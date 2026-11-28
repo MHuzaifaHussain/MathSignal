@@ -8427,4 +8427,70 @@ const zModel = await import('../src/components/react/normalDistribution/model.ts
 	for (const attribute of ['component-url', 'renderer-url', 'before-hydration-url']) assert.ok(!ssr.includes(`${attribute}=`), `the server markup fixture has no ${attribute}`);
 }
 
+// ---- FunctionCurve week 3: shared helpers for the new setups' blocks ----
+// Every spoken line the week-3 sweeps render, as { setupId, line }, for the board-wide scans that follow them.
+const week3SpokenLines = [];
+// A label's words for the accessible-name check (R9): lowercased, with signs, punctuation and superscript and
+// subscript characters dropped, letters and digits split apart, then split on spaces.
+const NAME_TOKEN_DROPPED = /[−+=×·÷≈(),:;²³ˣ₁₂₀]/g;
+function nameTokens(text) {
+	return text
+		.toLowerCase()
+		.replace(NAME_TOKEN_DROPPED, ' ')
+		.replace(/(\p{L})(\d)/gu, '$1 $2')
+		.replace(/(\d)(\p{L})/gu, '$1 $2')
+		.split(' ')
+		.filter((token) => token !== '');
+}
+
+// ---- FunctionCurve week 3: the number formatter ----
+// Exact values print exactly (a decimal up to 9 places, else "p/q ≈ d.dddd"), floats print "≈" and 4 places, and "≈"
+// marks every rounded number and only those (decision 0026, spec "Number formatting" rules 1-11).
+{
+	assert.deepEqual(nameTokens('Gears: 2 · 3x at 0'), ['gears', '2', '3', 'x', 'at', '0']);
+	const F = fraction;
+	const { roundedDecimalText } = await import('../src/components/react/boardText.ts');
+	const N = await import('../src/components/react/functionCurve/numbers.ts');
+	const ex = (n, d) => N.exactNumber(F(n, d)), fl = N.floatNumber;
+	const vis = (line) => line.visible;
+	// Rule 1
+	for (const [n, d, text] of [[0,1,'0'],[1,2,'0.5'],[-3,4,'−0.75'],[105,8,'13.125'],[1024,1,'1,024'],[1048576,1,'1,048,576'],[-6754501,1e9,'−0.006754501']]) assert.equal(vis(N.numberLine(ex(n, d))), text);
+	// Rule 2
+	for (const [n, d, text] of [[273,1024,'273/1024 ≈ 0.2666'],[8,3,'8/3 ≈ 2.6667'],[2,3,'2/3 ≈ 0.6667'],[1,9,'1/9 ≈ 0.1111'],[16,27,'16/27 ≈ 0.5926'],[8,9,'8/9 ≈ 0.8889'],[2559,8192,'2559/8192 ≈ 0.3124']]) assert.equal(vis(N.numberLine(ex(n, d))), text);
+	assert.deepEqual(N.numberLine(ex(273, 1024)), { visible: '273/1024 ≈ 0.2666', spoken: '273 over 1024, about 0.2666' });
+	assert.equal(vis(N.sizeLine(ex(1, 131072))), '1/131072, under 0.0001');
+	assert.throws(() => N.numberLine(ex(1, 1000003)), /1\/1000003/);
+	assert.equal(roundedDecimalText(F(12345, 100000), 4), '0.1235');   // exactly on the half: up
+	assert.equal(roundedDecimalText(F(12344, 100000), 4), '0.1234');
+	assert.equal(roundedDecimalText(F(-2, 3), 4), '−0.6667');
+	assert.equal(roundedDecimalText(F(1, 2048), 4), '0.0005');
+	// Rule 3
+	assert.deepEqual(N.positionLine(F(4, 3)), { visible: '4/3', spoken: '4 over 3' });
+	assert.equal(vis(N.positionLine(F(3, 2))), '1.5');
+	assert.throws(() => N.positionLine(F(1, 13)), /1\/13/);
+	// Rule 4
+	assert.deepEqual(N.numberLine(fl(9.965784284662087)), { visible: '≈ 9.9658', spoken: 'about 9.9658' });
+	assert.equal(vis(N.numberLine(fl(1096.6331584284585))), '≈ 1,096.6332');
+	assert.deepEqual(N.numberLine(fl(-0.22119921692859512)), { visible: '≈ −0.2212', spoken: 'about minus 0.2212' });
+	assert.equal(vis(N.numberLine(fl(0.25000002))), '≈ 0.2500');
+	assert.equal(vis(N.sizeLine(fl(4e-5))), 'under 0.0001');
+	assert.throws(() => N.numberLine(fl(4e-5)), /rounds to 0/);
+	assert.throws(() => N.numberLine(fl(-4e-5)), /rounds to 0/);
+	assert.throws(() => N.numberLine(fl(0.12345)), /rounding boundary/);   // R8: within 1e-12 of a 4-place half
+	assert.throws(() => N.floatNumber(NaN), /NaN is not a finite number/);
+	assert.throws(() => N.numberLine(fl(0)), /rounds to 0/);   // an exact zero is exact; a float 0 is a model bug
+	// Rule 6 and 7
+	assert.equal(vis(N.equalsLine(ex(3, 1))), '= 3');
+	assert.equal(vis(N.equalsLine(ex(1, 9))), '= 1/9 ≈ 0.1111');
+	assert.equal(vis(N.equalsLine(fl(9.965784284662087))), '≈ 9.9658');
+	assert.deepEqual([ex(3, 1), ex(1, 9), fl(9.965784284662087)].map((n) => N.equalsLine(n).spoken), ['equals 3', 'equals 1 over 9, about 0.1111', 'about 9.9658']);
+	// A negative tiny exact value keeps its sign on the fraction only, so "≈ −0.0000" can't print.
+	assert.deepEqual(N.numberLine(ex(-1, 131072)), { visible: '−1/131072, under 0.0001', spoken: 'minus 1 over 131072, under 0.0001' });
+	assert.deepEqual(N.listLine([fl(1.718281828459045), fl(1.2974425414002564), fl(1.1361016667509656)]), { visible: 'about 1.7183, 1.2974 and 1.1361', spoken: 'about 1.7183, 1.2974 and 1.1361' });
+	assert.equal(vis(N.listLine([ex(21, 10), ex(201, 100), ex(2001, 1000)])), '2.1, 2.01 and 2.001');
+	assert.throws(() => N.listLine([ex(1, 1), fl(0.5)]), /mixed/);
+	// No artifact can print
+	for (const v of [0.1 + 0.2, -1e-9 + 1, 123.45678, 1e-3]) { const t = vis(N.numberLine(fl(v))); assert.ok(!/−0(?!\.)|e-|\d\.\d{5}/.test(t), t); }
+}
+
 console.log('Board check passed.');

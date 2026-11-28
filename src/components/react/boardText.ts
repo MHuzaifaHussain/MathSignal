@@ -97,6 +97,23 @@ export function decimalText(value: Fraction, digits: number): string {
 }
 
 /**
+ * A value rounded half up to exactly `places` decimals: "0.1235" for 0.12345, "−0.6667" for −2/3, trailing zeros kept,
+ * no grouping. The digits come from BigInt long division to one place more, then half up on the magnitude, so no float
+ * error enters. A value that rounds to zero is written without a sign, so "−0.0000" can't appear.
+ */
+export function roundedDecimalText(value: Fraction, places: number): string {
+	assertDigits(places, 'roundedDecimalText');
+	const exact = reduced(value, 'roundedDecimalText');
+	const scale = 10n ** BigInt(places);
+	const truncated = (BigInt(Math.abs(exact.numerator)) * scale * 10n) / BigInt(exact.denominator);
+	const rounded = (truncated + 5n) / 10n;
+	const whole = String(rounded / scale);
+	const fractionDigits = String(rounded % scale).padStart(places, '0');
+	const sign = exact.numerator < 0 && rounded !== 0n ? '−' : '';
+	return places === 0 ? `${sign}${whole}` : `${sign}${whole}.${fractionDigits}`;
+}
+
+/**
  * An amount as reader text: a whole number ("5"), else its exact decimal of up to 3 places ("2.275"), else the
  * reduced fraction and its value to 2 places ("19/400 ≈ 0.05"), so a rounded amount never reads as exact.
  */
