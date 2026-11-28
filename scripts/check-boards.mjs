@@ -8551,4 +8551,149 @@ function nameTokens(text) {
 	assert.ok(Number.isNaN(erf(NaN)));
 }
 
+// ---- FunctionCurve week 3: catalog and model ----
+// The composed, area and layer curves join the exact catalog, and rulers, slopes and misses work on any curve, exact
+// or float, beside the frozen exact-only ruler and miss (decision 0026, spec "Catalog and model").
+{
+	const fcFunctions = await import('../src/components/react/functionCurve/functions.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const { CATALOG } = fcFunctions, F = fraction;
+	const W = fcFunctions.WEEK3_CATALOG;
+	const coeffs = (f) => f.pieces[0].coefficients;
+	assert.deepEqual(coeffs(W['chain-whole']), [1, 0, 2, 0, 1].map((n) => F(n, 1)));
+	assert.deepEqual(coeffs(W['gears-whole']), [0, 6].map((n) => F(n, 1)));
+	assert.deepEqual(coeffs(W['loss-whole']), [9, -12, 4].map((n) => F(n, 1)));
+	assert.deepEqual(fcFunctions.integralCoefficients([F(3,1), F(2,1), F(1,1)]), [F(0,1), F(3,1), F(1,1), F(1,3)]);
+	assert.deepEqual(fcFunctions.derivativeCoefficients(fcFunctions.integralCoefficients([F(3,1), F(2,1), F(1,1)])), [F(3,1), F(2,1), F(1,1)]);
+	const hill = W['beta-hill'];
+	assert.deepEqual([[0,1],[0,2],[1,2]].map(([a,b]) => fcFunctions.areaBetween(hill, F(a,1), F(b,1))), [F(5,16), F(1,1), F(11,16)]);
+	assert.deepEqual(fcFunctions.areaBetween(W['bowl-area'], F(0,1), F(2,1)), F(8,3));
+	// G = (8x³ − 3x⁴)/16 has derivative coefficients equal to the hill's middle piece
+	assert.deepEqual(fcFunctions.derivativeCoefficients([0, 0, 0, 8, -3].map((n) => F(n, 16))), hill.pieces[1].coefficients);
+	assert.deepEqual(W['chain-whole'].name, { visible: 'y = (x² + 1)²', spoken: 'y equals x squared plus 1, all squared' });
+	assert.deepEqual(hill.name, { visible: 'y = ¾x²(2 − x)', spoken: 'y equals three quarters x squared times 2 minus x' });
+	for (const v of [-3, -2.5, -2, -1, -0.5, 0, 0.5, 1]) fcFunctions.layerCurve('relu', F(v * 2, 2)); // validates
+	assert.throws(() => fcFunctions.compose(CATALOG.relu, CATALOG.square, 'chain-whole', { visible: 'y', spoken: 'y' }, 'x'), /chain-whole needs single-piece curves/);
+	// Rulers on any curve
+	const FL = (await import('../src/components/react/functionCurve/floatCurves.ts')).FLOAT_CATALOG;
+	assert.throws(() => fcModel.curveRuler(FL.log, F(1, 2), F(-1, 2)), (e) => e.message === 'model.ruler: log has no value at x = 0');
+	assert.throws(() => fcModel.curveValue(FL.log, F(0, 1)), /log has no value at x = 0/);
+	const r = (f, a, h) => fcModel.curveRuler(f, F(...a), F(...h));
+	assert.equal(r(FL.pow2, [0,1], [1,1]).slope.kind, 'exact'); assert.equal(r(FL.pow2, [0,1], [-1,1]).slope.kind, 'exact');
+	assert.equal(r(FL.pow2, [0,1], [1,2]).slope.kind, 'float');
+	assert.deepEqual([FL.sigmoid, FL.tanh, FL.gelu].map((f) => fcModel.curveSlope(f, F(0,1)).value), [F(1,4), F(1,1), F(1,2)].map((v) => ({ kind: 'exact', value: v })));
+	assert.equal(fcModel.curveSlope(FL.log, F(7, 2)).value.kind, 'exact');
+	// Exact curves give the same Fractions as the frozen ruler
+	assert.deepEqual(fcModel.curveRuler(CATALOG.square, F(1,1), F(1,2)).slope, { kind: 'exact', value: fcModel.ruler(CATALOG.square, F(1,1), F(1,2)).slope });
+
+	// Every week-3 entry's names, variables and pieces, as the spec's "Exact catalog additions" table lists them.
+	const ints = (...ns) => ns.map((n) => F(n, 1));
+	assert.deepEqual(Object.entries(W).map(([key, f]) => [key, f.id, f.variable, f.name.visible, f.name.spoken]), [
+		['chain-inner', 'chain-inner', 'x', 'u = x² + 1', 'u equals x squared plus 1'],
+		['chain-outer', 'chain-outer', 'u', 'y = u²', 'y equals u squared'],
+		['chain-whole', 'chain-whole', 'x', 'y = (x² + 1)²', 'y equals x squared plus 1, all squared'],
+		['gears-inner', 'gears-inner', 'x', 'u = 3x', 'u equals 3 x'],
+		['gears-outer', 'gears-outer', 'u', 'y = 2u', 'y equals 2 u'],
+		['gears-whole', 'gears-whole', 'x', 'y = 6x', 'y equals 6 x'],
+		['loss-inner', 'loss-inner', 'w', 'u = 2w', 'u equals 2 w'],
+		['loss-outer', 'loss-outer', 'u', 'L = (u − 3)²', 'L equals u minus 3, squared'],
+		['loss-whole', 'loss-whole', 'w', 'L = (2w − 3)²', 'L equals 2 w minus 3, squared'],
+		['beta-hill', 'beta-hill', 'x', 'y = ¾x²(2 − x)', 'y equals three quarters x squared times 2 minus x'],
+		['bowl-area', 'bowl-area', 'x', 'y = x²', 'y equals x squared'],
+	]);
+	assert.deepEqual([coeffs(W['chain-inner']), coeffs(W['chain-outer']), coeffs(W['gears-inner']), coeffs(W['gears-outer']), coeffs(W['loss-inner']), coeffs(W['loss-outer']), coeffs(W['bowl-area'])],
+		[ints(1, 0, 1), ints(0, 0, 1), ints(0, 3), ints(0, 2), ints(0, 2), ints(9, -6, 1), ints(0, 0, 1)]);
+	assert.deepEqual(hill.pieces, [
+		{ from: null, to: F(0, 1), coefficients: ints(0) },
+		{ from: F(0, 1), to: F(2, 1), coefficients: [F(0, 1), F(0, 1), F(3, 2), F(-3, 4)] },
+		{ from: F(2, 1), to: null, coefficients: ints(0) },
+	]);
+	assert.deepEqual(fcFunctions.slopeAt(hill, F(2, 1)), { kind: 'corner', left: F(-3, 1), right: F(0, 1) });
+	assert.deepEqual(fcFunctions.slopeAt(hill, F(0, 1)), { kind: 'exact', value: F(0, 1) });
+	assert.equal(CATALOG.square.name.visible, 'y = x²', 'CATALOG.square stays as it is');
+	assert.ok(Object.values(W).every((f) => f.kind === undefined || f.kind === 'exact'), 'an exact curve is never marked float (R7)');
+	// Composition and area edge cases
+	const line = (id, variable, ...ns) => ({ id, name: { visible: id, spoken: id }, variable, pieces: [{ from: null, to: null, coefficients: ints(...ns) }] });
+	assert.deepEqual(coeffs(fcFunctions.compose(line('chain-outer', 'u', 5), line('chain-inner', 'x', 0, 7), 'chain-whole', { visible: 'y', spoken: 'y' }, 'x')), ints(5), 'a constant outer stays constant');
+	assert.deepEqual(coeffs(fcFunctions.compose(line('chain-outer', 'u', 1, 0, 0), line('chain-inner', 'x', 0, 1), 'chain-whole', { visible: 'y', spoken: 'y' }, 'x')), ints(1), 'trailing zero powers are dropped');
+	assert.throws(() => fcFunctions.compose(CATALOG.square, CATALOG.abs, 'gears-whole', { visible: 'y', spoken: 'y' }, 'x'), (e) => e.message === 'functions.compose: gears-whole needs single-piece curves');
+	assert.deepEqual(fcFunctions.integralCoefficients([]), [F(0, 1)]);
+	assert.throws(() => fcFunctions.areaBetween(hill, F(1, 1), F(1, 1)), /beta-hill/);
+	assert.throws(() => fcFunctions.areaBetween(hill, F(2, 1), F(1, 1)), /beta-hill/);
+	assert.deepEqual([[-1, 0], [-1, 3], [2, 5], [0, 4, 3]].map(([a, b, d = 1]) => fcFunctions.areaBetween(hill, F(a, 1), F(b, d))), [F(0, 1), F(1, 1), F(0, 1), F(16, 27)]);
+	assert.deepEqual(fcFunctions.areaBetween(CATALOG.abs, F(-1, 1), F(2, 1)), F(5, 2), 'area over a corner adds both pieces');
+	assert.deepEqual(fcFunctions.areaBetween(CATALOG.loss, F(0, 1), F(3, 1)), F(9, 1));
+	// The layer curves: values at 0, 1 and 2, corners, and names, over every v the slider reaches.
+	const vs = Array.from({ length: 9 }, (_, index) => F(index - 6, 2));
+	for (const v of vs) {
+		const none = fcFunctions.layerCurve('none', v);
+		const relu = fcFunctions.layerCurve('relu', v);
+		assert.deepEqual([none.id, relu.id, none.variable, relu.variable], ['layer-none', 'layer-relu', 'x', 'x']);
+		assert.deepEqual([0, 1, 2].map((x) => fcFunctions.evaluate(none, F(x, 1))), [F(-v.numerator, v.denominator), F(1, 1), addFractions(F(2, 1), v)], `none at v = ${toNumber(v)}`);
+		assert.deepEqual([0, 1, 2].map((x) => fcFunctions.evaluate(relu, F(x, 1))), [F(0, 1), F(1, 1), addFractions(F(2, 1), v)], `relu at v = ${toNumber(v)}`);
+		assert.deepEqual(fcFunctions.evaluate(relu, F(-2, 1)), F(0, 1));
+		assert.equal(none.pieces.length, 1);
+		assert.equal(fcFunctions.slopeAt(relu, F(1, 1)).kind, v.numerator === 0 ? 'exact' : 'corner');
+		assert.equal(fcFunctions.slopeAt(relu, F(0, 1)).kind, 'corner');
+	}
+	const names = (activation) => [F(1, 1), F(0, 1), F(-1, 1), F(-2, 1), F(1, 2), F(-3, 1), F(-5, 2)].map((v) => fcFunctions.layerCurve(activation, v).name);
+	assert.deepEqual(names('none'), [
+		{ visible: 'y = 2x − 1', spoken: 'y equals 2 x minus 1' },
+		{ visible: 'y = x', spoken: 'y equals x' },
+		{ visible: 'y = 1', spoken: 'y equals 1' },
+		{ visible: 'y = −x + 2', spoken: 'y equals minus x plus 2' },
+		{ visible: 'y = 1.5x − 0.5', spoken: 'y equals 1.5 x minus 0.5' },
+		{ visible: 'y = −2x + 3', spoken: 'y equals minus 2 x plus 3' },
+		{ visible: 'y = −1.5x + 2.5', spoken: 'y equals minus 1.5 x plus 2.5' },
+	]);
+	assert.deepEqual(names('relu'), [
+		{ visible: 'y = ReLU(x) + ReLU(x − 1)', spoken: 'y equals relu of x plus relu of x minus 1' },
+		{ visible: 'y = ReLU(x)', spoken: 'y equals relu of x' },
+		{ visible: 'y = ReLU(x) − ReLU(x − 1)', spoken: 'y equals relu of x minus relu of x minus 1' },
+		{ visible: 'y = ReLU(x) − 2 ReLU(x − 1)', spoken: 'y equals relu of x minus 2 relu of x minus 1' },
+		{ visible: 'y = ReLU(x) + 0.5 ReLU(x − 1)', spoken: 'y equals relu of x plus 0.5 relu of x minus 1' },
+		{ visible: 'y = ReLU(x) − 3 ReLU(x − 1)', spoken: 'y equals relu of x minus 3 relu of x minus 1' },
+		{ visible: 'y = ReLU(x) − 2.5 ReLU(x − 1)', spoken: 'y equals relu of x minus 2.5 relu of x minus 1' },
+	]);
+	// The model on any curve: domains, values, slopes, rulers and misses.
+	assert.deepEqual([fcModel.inDomain(FL.log, F(0, 1)), fcModel.inDomain(FL.log, F(-1, 2)), fcModel.inDomain(FL.log, F(1, 64)), fcModel.inDomain(FL.exp, F(-9, 1)), fcModel.inDomain(CATALOG.cube, F(-9, 1))], [false, false, true, true, true]);
+	assert.deepEqual(fcModel.curveValue(CATALOG.cube, F(1, 2)), { kind: 'exact', value: F(1, 8) });
+	assert.deepEqual(fcModel.curveValue(FL.pow2, F(-2, 1)), { kind: 'exact', value: F(1, 4) });
+	assert.deepEqual(fcModel.curveValue(FL.pow2, F(1, 2)), { kind: 'float', value: Math.SQRT2 });
+	assert.throws(() => fcModel.curveValue(FL.log2, F(-1, 1)), (e) => e.message === 'model.curveValue: log2 has no value at x = -1');
+	assert.throws(() => fcModel.curveSlope(FL.log, F(0, 1)), /log has no value at x = 0/);
+	assert.deepEqual(fcModel.curveSlope(CATALOG.relu, F(0, 1)), { kind: 'corner', left: F(0, 1), right: F(1, 1) });
+	assert.deepEqual(fcModel.curveSlope(CATALOG.loss, F(1, 1)), { kind: 'value', value: { kind: 'exact', value: F(-4, 1) } });
+	assert.deepEqual(fcModel.curveSlope(FL.exp, F(1, 1)), { kind: 'value', value: { kind: 'float', value: Math.E } });
+	assert.deepEqual(fcModel.curveSlope(FL.log, F(7, 2)).value.value, F(2, 7));
+	assert.deepEqual(r(FL.pow2, [0, 1], [1, 1]), { start: { x: F(0, 1), y: { kind: 'exact', value: F(1, 1) } }, end: { x: F(1, 1), y: { kind: 'exact', value: F(2, 1) } }, rise: { kind: 'exact', value: F(1, 1) }, run: F(1, 1), slope: { kind: 'exact', value: F(1, 1) } });
+	assert.deepEqual(r(FL.pow2, [0, 1], [-1, 1]).slope, { kind: 'exact', value: F(1, 2) });
+	const halfStep = r(FL.pow2, [0, 1], [1, 2]);
+	assert.deepEqual([halfStep.start.y, halfStep.end.y.kind, halfStep.rise.kind], [{ kind: 'exact', value: F(1, 1) }, 'float', 'float']);
+	assert.equal(halfStep.rise.value, Math.SQRT2 - 1);
+	assert.equal(halfStep.slope.value, (Math.SQRT2 - 1) / 0.5, 'a float slope is computed from the unrounded values');
+	assert.equal(halfStep.slope.value.toFixed(4), '0.8284');
+	assert.throws(() => fcModel.curveRuler(FL.sigmoid, F(1, 2), F(0, 1)), (e) => e.message === 'model.ruler: h = 0 on sigmoid at x = 1/2 has no slope');
+	assert.throws(() => fcModel.curveRuler(CATALOG.loss, F(1, 1), F(0, 1)), (e) => e.message === 'model.ruler: h = 0 on loss at w = 1 has no slope');
+	assert.throws(() => fcModel.curveRuler(FL.log, F(-1, 2), F(1, 1)), (e) => e.message === 'model.ruler: log has no value at x = -1/2');
+	for (const [a, h] of [[[1, 1], [1, 2]], [[-1, 2], [-1, 4]], [[3, 1], [1, 1]], [[0, 1], [-1, 1]]]) {
+		for (const f of [CATALOG.square, CATALOG.cube, CATALOG.loss, CATALOG.abs]) {
+			const frozen = fcModel.ruler(f, F(...a), F(...h));
+			const any = fcModel.curveRuler(f, F(...a), F(...h));
+			assert.deepEqual(any, { start: { x: frozen.start.x, y: { kind: 'exact', value: frozen.start.y } }, end: { x: frozen.end.x, y: { kind: 'exact', value: frozen.end.y } }, rise: { kind: 'exact', value: frozen.rise }, run: frozen.run, slope: { kind: 'exact', value: frozen.slope } }, `${f.id} at ${a} with h ${h}`);
+			const frozenMiss = fcModel.miss(f, F(...a), F(...h));
+			const anyMiss = fcModel.curveMiss(f, F(...a), F(...h));
+			assert.deepEqual(anyMiss, frozenMiss === null || frozenMiss.kind === 'matches' ? frozenMiss : { kind: frozenMiss.kind, size: { kind: 'exact', value: frozenMiss.size } }, `${f.id} miss at ${a} with h ${h}`);
+		}
+	}
+	assert.equal(fcModel.curveMiss(CATALOG.relu, F(0, 1), F(1, 2)), null, 'no tangent at a corner');
+	assert.deepEqual(fcModel.curveMiss(CATALOG.relu, F(1, 1), F(1, 2)), { kind: 'matches' });
+	assert.deepEqual(fcModel.curveMiss(FL.pow2, F(0, 1), F(1, 1)).kind, 'above');
+	const sigmoidMiss = fcModel.curveMiss(FL.sigmoid, F(0, 1), F(1, 1));
+	assert.deepEqual([sigmoidMiss.kind, sigmoidMiss.size.kind], ['below', 'float']);
+	assert.equal(sigmoidMiss.size.value, 0.25 - (FL.sigmoid.value(1) - 0.5));
+	assert.deepEqual(fcModel.curveMiss(FL.log, F(1, 1), F(1, 1)).kind, 'below');
+	assert.ok(fcFunctions.isFloatCurve(FL.gelu) && !fcFunctions.isFloatCurve(CATALOG.relu) && !fcFunctions.isFloatCurve(W['chain-whole']));
+}
+
 console.log('Board check passed.');

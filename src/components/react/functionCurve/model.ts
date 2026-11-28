@@ -4,7 +4,8 @@
 import { absoluteFraction, addFractions, compareFractions, divideFractions, formatFraction, fraction, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import { decimalText } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { evaluate, slopeAt, type ExactFunction } from './functions.ts';
+import { evaluate, isFloatCurve, slopeAt, type CurveFunction, type ExactFunction } from './functions.ts';
+import { exactNumber, floatNumber, type BoardNumber } from './numbers.ts';
 
 /**
  * Every number the board prints is written in full. The longest decimals on the week-2 grids have 9 places
@@ -54,6 +55,100 @@ export function miss(f: ExactFunction, a: Fraction, h: Fraction): Miss | null {
 	const order = compareFractions(gap, fraction(0, 1));
 	if (order === 0) return { kind: 'matches' };
 	return { kind: order > 0 ? 'above' : 'below', size: absoluteFraction(gap) };
+}
+
+// Rulers on any curve (R6): the curve* functions sit beside the frozen, exact-only ruler and miss, take exact or float
+// curves, and return BoardNumbers. A number is exact when every input is (spec rule 8): an exact curve, or a float
+// curve's declared exactValue or exactSlope; otherwise it is a float computed from the unrounded values.
+
+/** True when the curve has a value at x: every exact curve everywhere, a float curve above its domain's edge. */
+export function inDomain(f: CurveFunction, x: Fraction): boolean {
+	if (!isFloatCurve(f) || f.domain === null) return true;
+	return toNumber(x) > f.domain.above;
+}
+
+const outsideDomain = (caller: string, f: CurveFunction, x: Fraction) => new Error(`model.${caller}: ${f.id} has no value at ${f.variable} = ${formatFraction(x)}`);
+
+/** f(x) as a BoardNumber: exact on an exact curve or at a float curve's declared exact point, else a float. */
+export function curveValue(f: CurveFunction, x: Fraction): BoardNumber {
+	if (!inDomain(f, x)) throw outsideDomain('curveValue', f, x);
+	if (!isFloatCurve(f)) return exactNumber(evaluate(f, x));
+	const exact = f.exactValue(x);
+	return exact === null ? floatNumber(f.value(toNumber(x))) : exactNumber(exact);
+}
+
+export type BoardSlope = { kind: 'value'; value: BoardNumber } | { kind: 'corner'; left: Fraction; right: Fraction };
+
+/** The tangent's slope at x: a corner on an exact curve where two pieces meet at an angle, else a BoardNumber. */
+export function curveSlope(f: CurveFunction, x: Fraction): BoardSlope {
+	if (!inDomain(f, x)) throw outsideDomain('curveSlope', f, x);
+	if (!isFloatCurve(f)) {
+		const slope = slopeAt(f, x);
+		return slope.kind === 'corner' ? slope : { kind: 'value', value: exactNumber(slope.value) };
+	}
+	const exact = f.exactSlope(x);
+	return { kind: 'value', value: exact === null ? floatNumber(f.slope(toNumber(x))) : exactNumber(exact) };
+}
+
+export interface BoardRuler {
+	start: { x: Fraction; y: BoardNumber };
+	end: { x: Fraction; y: BoardNumber };
+	rise: BoardNumber;
+	run: Fraction;
+	slope: BoardNumber;
+}
+
+/** A BoardNumber's value as a float, unrounded: an exact one through toNumber. */
+const asFloat = (n: BoardNumber): number => (n.kind === 'exact' ? toNumber(n.value) : n.value);
+
+/**
+ * The ruler from (a, f(a)) to (a + h, f(a + h)) on any curve. On an exact curve it is the frozen ruler's Fractions; on
+ * a float curve the rise and slope are exact when both ends are, else floats from the unrounded end values.
+ */
+export function curveRuler(f: CurveFunction, a: Fraction, h: Fraction): BoardRuler {
+	if (h.numerator === 0) throw new Error(`model.ruler: h = 0 on ${f.id} at ${f.variable} = ${formatFraction(a)} has no slope`);
+	if (!isFloatCurve(f)) {
+		const exact = ruler(f, a, h);
+		return {
+			start: { x: exact.start.x, y: exactNumber(exact.start.y) },
+			end: { x: exact.end.x, y: exactNumber(exact.end.y) },
+			rise: exactNumber(exact.rise),
+			run: h,
+			slope: exactNumber(exact.slope),
+		};
+	}
+	const endX = addFractions(a, h);
+	for (const x of [a, endX]) if (!inDomain(f, x)) throw outsideDomain('ruler', f, x);
+	const start = { x: a, y: curveValue(f, a) };
+	const end = { x: endX, y: curveValue(f, endX) };
+	if (start.y.kind === 'exact' && end.y.kind === 'exact') {
+		const rise = subtractFractions(end.y.value, start.y.value);
+		return { start, end, rise: exactNumber(rise), run: h, slope: exactNumber(divideFractions(rise, h)) };
+	}
+	const rise = asFloat(end.y) - asFloat(start.y);
+	return { start, end, rise: floatNumber(rise), run: h, slope: floatNumber(rise / toNumber(h)) };
+}
+
+export type BoardMiss = { kind: 'above' | 'below'; size: BoardNumber } | { kind: 'matches' };
+
+/** How the ruler's slope compares with the tangent's at a on any curve, or null at a corner, where there is no tangent. */
+export function curveMiss(f: CurveFunction, a: Fraction, h: Fraction): BoardMiss | null {
+	if (!isFloatCurve(f)) {
+		const exact = miss(f, a, h);
+		return exact === null || exact.kind === 'matches' ? exact : { kind: exact.kind, size: exactNumber(exact.size) };
+	}
+	const tangent = curveSlope(f, a);
+	if (tangent.kind === 'corner') return null;
+	const slope = curveRuler(f, a, h).slope;
+	if (slope.kind === 'exact' && tangent.value.kind === 'exact') {
+		const gap = subtractFractions(slope.value, tangent.value.value);
+		const order = compareFractions(gap, fraction(0, 1));
+		if (order === 0) return { kind: 'matches' };
+		return { kind: order > 0 ? 'above' : 'below', size: exactNumber(absoluteFraction(gap)) };
+	}
+	const gap = asFloat(slope) - asFloat(tangent.value);
+	if (gap === 0) return { kind: 'matches' };
+	return { kind: gap > 0 ? 'above' : 'below', size: floatNumber(Math.abs(gap)) };
 }
 
 export type CornerLine = 'under' | 'above-right' | 'above-left';
