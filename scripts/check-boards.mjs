@@ -8430,9 +8430,10 @@ const zModel = await import('../src/components/react/normalDistribution/model.ts
 // ---- FunctionCurve week 3: shared helpers for the new setups' blocks ----
 // Every spoken line the week-3 sweeps render, as { setupId, line }, for the board-wide scans that follow them.
 const week3SpokenLines = [];
-// A label's words for the accessible-name check (R9): lowercased, with signs, punctuation and superscript and
-// subscript characters dropped, letters and digits split apart, then split on spaces.
-const NAME_TOKEN_DROPPED = /[−+=×·÷≈(),:;²³ˣ₁₂₀]/g;
+// A label's words for the accessible-name check (R9): lowercased, with signs, punctuation and every superscript and
+// subscript character dropped (digits, signs and letters: "2⁻ᵏ", "log₂", "log₁₀", "eˣ"), letters and digits split apart,
+// then split on spaces.
+const NAME_TOKEN_DROPPED = /[−+=×·÷≈(),:;\u00B2\u00B3\u00B9\u02B0-\u02B8\u02E0-\u02E4\u1D2C-\u1D6A\u1D9B-\u1DBF\u2070-\u209C]/gu;
 function nameTokens(text) {
 	return text
 		.toLowerCase()
@@ -8448,6 +8449,7 @@ function nameTokens(text) {
 // marks every rounded number and only those (decision 0026, spec "Number formatting" rules 1-11).
 {
 	assert.deepEqual(nameTokens('Gears: 2 · 3x at 0'), ['gears', '2', '3', 'x', 'at', '0']);
+	assert.deepEqual(nameTokens('2⁻ᵏ, log₂ 1,000 and log₁₀ eˣ'), ['2', 'log', '1', '000', 'and', 'log', 'e']);
 	const F = fraction;
 	const { roundedDecimalText } = await import('../src/components/react/boardText.ts');
 	const N = await import('../src/components/react/functionCurve/numbers.ts');
@@ -8484,13 +8486,27 @@ function nameTokens(text) {
 	assert.equal(vis(N.equalsLine(ex(1, 9))), '= 1/9 ≈ 0.1111');
 	assert.equal(vis(N.equalsLine(fl(9.965784284662087))), '≈ 9.9658');
 	assert.deepEqual([ex(3, 1), ex(1, 9), fl(9.965784284662087)].map((n) => N.equalsLine(n).spoken), ['equals 3', 'equals 1 over 9, about 0.1111', 'about 9.9658']);
-	// A negative tiny exact value keeps its sign on the fraction only, so "≈ −0.0000" can't print.
-	assert.deepEqual(N.numberLine(ex(-1, 131072)), { visible: '−1/131072, under 0.0001', spoken: 'minus 1 over 131072, under 0.0001' });
 	assert.deepEqual(N.listLine([fl(1.718281828459045), fl(1.2974425414002564), fl(1.1361016667509656)]), { visible: 'about 1.7183, 1.2974 and 1.1361', spoken: 'about 1.7183, 1.2974 and 1.1361' });
 	assert.equal(vis(N.listLine([ex(21, 10), ex(201, 100), ex(2001, 1000)])), '2.1, 2.01 and 2.001');
 	assert.throws(() => N.listLine([ex(1, 1), fl(0.5)]), /mixed/);
 	// No artifact can print
 	for (const v of [0.1 + 0.2, -1e-9 + 1, 123.45678, 1e-3]) { const t = vis(N.numberLine(fl(v))); assert.ok(!/−0(?!\.)|e-|\d\.\d{5}/.test(t), t); }
+	// A negative exact value that rounds to 0 throws, as a signed float does (rule 4).
+	assert.throws(() => N.numberLine(ex(-1, 131072)), /-1\/131072 rounds to 0/);
+	// Edge cases
+	assert.equal(roundedDecimalText(F(-12345, 100000), 4), '−0.1235');   // half up on the magnitude
+	assert.deepEqual([F(5, 2), F(7, 3), F(-5, 2), F(-1, 3)].map((v) => roundedDecimalText(v, 0)), ['3', '2', '−3', '0']);
+	assert.throws(() => N.floatNumber(Infinity), /Infinity is not a finite number/);
+	assert.throws(() => N.floatNumber(-Infinity), /-Infinity is not a finite number/);
+	assert.throws(() => N.sizeLine(fl(-0.5)), /never negative/);
+	assert.throws(() => N.sizeLine(ex(-1, 2)), /never negative/);
+	assert.throws(() => N.listLine([]), /empty/);
+	assert.deepEqual(N.fractionLine(F(1, 32768)), { visible: '1/32768', spoken: '1 over 32768' });
+	assert.throws(() => N.fractionLine(F(1, 1000003)), /1\/1000003/);
+	assert.deepEqual(N.numberLine(ex(-1024, 1)), { visible: '−1,024', spoken: 'minus 1,024' });
+	assert.deepEqual(N.positionLine(F(-4, 3)), { visible: '−4/3', spoken: 'minus 4 over 3' });
+	assert.deepEqual(N.listLine([fl(1.718281828459045)]), { visible: 'about 1.7183', spoken: 'about 1.7183' });
+	assert.equal(vis(N.numberLine({ kind: 'exact', value: { numerator: 2, denominator: 6 } })), '1/3 ≈ 0.3333');   // a literal is reduced
 }
 
 console.log('Board check passed.');

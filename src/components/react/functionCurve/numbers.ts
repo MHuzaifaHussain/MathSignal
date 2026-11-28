@@ -2,8 +2,8 @@
 // decimal of up to 9 places, else the reduced fraction and its value to 4 places ("8/3 ≈ 2.6667"). Floats print "≈"
 // and 4 places. "≈" marks every rounded number and only those. Exactness comes from the input's kind, never from a
 // float's digits. Every rounding goes through boardText, so this module holds FunctionCurve's rules, not a second engine.
-import { fraction, formatFraction, type Fraction } from '../boardMath.ts';
-import { decimalText, fractionText, groupThousands, joinWords, roundedDecimalText, terminatesWithin } from '../boardText.ts';
+import { formatFraction, type Fraction } from '../boardMath.ts';
+import { checkedFraction, decimalText, fractionText, groupThousands, joinWords, roundedDecimalText, terminatesWithin } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 
 /** Most places an exact value is written with before it becomes "p/q ≈ d.dddd" (decision 0020 item 3). */
@@ -25,14 +25,8 @@ const ZERO_AT_PLACES = (0).toFixed(FLOAT_DECIMAL_PLACES);
 
 export type BoardNumber = { kind: 'exact'; value: Fraction } | { kind: 'float'; value: number };
 
-/** The value reduced, after checking it holds safe integers, so a hand-built object literal can't slip through. */
-function reduced(value: Fraction, caller: string): Fraction {
-	const { numerator, denominator } = value;
-	if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator)) {
-		throw new Error(`numbers.${caller}: ${numerator}/${denominator} is not a fraction of safe integers`);
-	}
-	return fraction(numerator, denominator);
-}
+/** The value checked and reduced, with the error naming this module's caller. */
+const reduced = (value: Fraction, caller: string): Fraction => checkedFraction(value, `numbers.${caller}`);
 
 function assertPrintableDenominator(value: Fraction, caller: string): void {
 	if (value.denominator <= MAX_FRACTION_DENOMINATOR) return;
@@ -69,13 +63,18 @@ function groupedDecimal(text: string): string {
 	return fractionDigits === undefined ? grouped : `${grouped}.${fractionDigits}`;
 }
 
-/** Rule 1, else rule 2: "13.125", "1,024"; "8/3 ≈ 2.6667"; "1/131072, under 0.0001". */
+/**
+ * Rule 1, else rule 2: "13.125", "1,024"; "8/3 ≈ 2.6667"; "1/131072, under 0.0001". Reduces again, because a hand-built
+ * BoardNumber literal skips exactNumber. A negative value that rounds to 0 throws, as a signed float does (rule 4).
+ */
 function exactText(value: Fraction): string {
-	if (terminatesWithin(value, EXACT_DECIMAL_PLACES)) return groupedDecimal(decimalText(value, EXACT_DECIMAL_PLACES));
-	assertPrintableDenominator(value, 'exactText');
-	const rounded = roundedDecimalText(value, FLOAT_DECIMAL_PLACES);
-	if (rounded === ZERO_AT_PLACES) return `${fractionText(value)}, ${UNDER_LAST_PLACE}`;
-	return `${fractionText(value)} ≈ ${groupedDecimal(rounded)}`;
+	const exact = reduced(value, 'exactText');
+	if (terminatesWithin(exact, EXACT_DECIMAL_PLACES)) return groupedDecimal(decimalText(exact, EXACT_DECIMAL_PLACES));
+	assertPrintableDenominator(exact, 'exactText');
+	const rounded = roundedDecimalText(exact, FLOAT_DECIMAL_PLACES);
+	if (rounded !== ZERO_AT_PLACES) return `${fractionText(exact)} ≈ ${groupedDecimal(rounded)}`;
+	if (exact.numerator < 0) throw new Error(`numbers.exactText: ${formatFraction(exact)} rounds to 0`);
+	return `${fractionText(exact)}, ${UNDER_LAST_PLACE}`;
 }
 
 /** A float's 4-place digits with no "≈": "9.9658", "−0.2212". Throws near a rounding boundary or when it rounds to 0. */

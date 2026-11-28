@@ -39,14 +39,19 @@ export const AMOUNT_DECIMAL_PLACES = 3;
 /** Decimal places of the rounded value after "≈" in an amount that doesn't terminate. */
 const APPROXIMATE_DECIMAL_PLACES = 2;
 
-/** The value reduced, after checking it holds safe integers, so a hand-built object literal can't slip through. */
-function reduced(value: Fraction, caller: string): Fraction {
+/**
+ * The value reduced, after checking it holds safe integers, so a hand-built object literal can't slip through.
+ * `where` names the caller in the error, as "module.function".
+ */
+export function checkedFraction(value: Fraction, where: string): Fraction {
 	const { numerator, denominator } = value;
 	if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator)) {
-		throw new Error(`boardText.${caller}: ${numerator}/${denominator} is not a fraction of safe integers`);
+		throw new Error(`${where}: ${numerator}/${denominator} is not a fraction of safe integers`);
 	}
 	return fraction(numerator, denominator);
 }
+
+const reduced = (value: Fraction, caller: string): Fraction => checkedFraction(value, `boardText.${caller}`);
 
 function assertDigits(digits: number, caller: string): void {
 	if (!Number.isInteger(digits) || digits < 0) throw new Error(`boardText.${caller}: digits must be a whole number from 0 up, got ${digits}`);
