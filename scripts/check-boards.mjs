@@ -8509,4 +8509,46 @@ function nameTokens(text) {
 	assert.equal(vis(N.numberLine({ kind: 'exact', value: { numerator: 2, denominator: 6 } })), '1/3 ≈ 0.3333');   // a literal is reduced
 }
 
+// ---- FunctionCurve week 3: float curves and erf ----
+// The ten float curves, each with its own slope and its declared exact points, and fdlibm's erf against CPython's
+// math.erf (decision 0026, spec "Float catalog").
+{
+	const F = fraction;
+	const { erf } = await import('../src/components/react/functionCurve/erf.ts');
+	const table = JSON.parse(readText('scripts/fixtures/erf-table.json'));
+	assert.equal(table.length, 1201);
+	table.forEach((expected, i) => assert.ok(Math.abs(erf((i - 600) / 100) - expected) <= 1e-15, `erf(${(i - 600) / 100})`));
+	assert.ok(readText('src/components/react/functionCurve/erf.ts').trimStart().startsWith('/*') && readText('src/components/react/functionCurve/erf.ts').includes('Permission to use, copy, modify, and distribute this'));
+	const FC = await import('../src/components/react/functionCurve/floatCurves.ts');
+	assert.deepEqual(Object.values(FC.FLOAT_CATALOG).map((f) => [f.id, f.name.visible, f.name.spoken]), [
+		['pow2','y = 2ˣ','y equals 2 to the x'], ['pow10','y = 10ˣ','y equals 10 to the x'], ['exp','y = eˣ','y equals e to the x'], ['pow3','y = 3ˣ','y equals 3 to the x'],
+		['log2','y = log₂ x','y equals log base 2 of x'], ['log10','y = log₁₀ x','y equals log base 10 of x'], ['log','y = log x','y equals log x'],
+		['sigmoid','sigmoid(x)','sigmoid of x'], ['tanh','tanh(x)','tanch of x'], ['gelu','GELU(x)','gelu of x']]);
+	const c = FC.FLOAT_CATALOG;
+	assert.deepEqual(c.pow2.exactValue(F(-2, 1)), F(1, 4)); assert.deepEqual(c.pow3.exactValue(F(-2, 1)), F(1, 9)); assert.equal(c.pow2.exactValue(F(1, 2)), null);
+	assert.deepEqual(c.log2.exactValue(F(1, 2)), F(-1, 1)); assert.deepEqual(c.log10.exactValue(F(1000, 1)), F(3, 1)); assert.equal(c.log10.exactValue(F(2, 1)), null);
+	assert.deepEqual(c.log.exactSlope(F(3, 2)), F(2, 3)); assert.deepEqual(c.exp.exactSlope(F(0, 1)), F(1, 1)); assert.equal(c.exp.exactSlope(F(1, 1)), null);
+	assert.deepEqual([c.sigmoid, c.tanh, c.gelu].map((f) => [f.exactValue(F(0, 1)), f.exactSlope(F(0, 1))]), [[F(1, 2), F(1, 4)], [F(0, 1), F(1, 1)], [F(0, 1), F(1, 2)]]);
+	assert.equal(c.log.domain.above, 0); assert.equal(c.exp.domain, null);
+	const broken = { ...c.pow2, exactValue: (x) => (compareFractions(x, F(3, 1)) === 0 ? F(9, 1) : c.pow2.exactValue(x)) };
+	assert.throws(() => FC.validateFloatFunction(broken, [F(3, 1)]), /pow2 at x = 3/);
+	assert.throws(() => FC.validateFloatFunction(c.log, [F(0, 1)]), /log has no value at x = 0/);
+	// Spot values the pages quote
+	assert.equal(c.gelu.value(1).toFixed(4), '0.8413'); assert.equal(c.gelu.value(-1).toFixed(4), '-0.1587'); assert.equal(c.gelu.slope(4).toFixed(4), '1.0005');
+	// Every curve passes over a grid of halves (the logs over their domain), and the exact points are the declared ones.
+	const grid = (from, to, step) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, index) => F(Math.round((from + index * step) * 4), 4));
+	for (const f of Object.values(c)) FC.validateFloatFunction(f, f.domain ? grid(0.25, 4, 0.25) : grid(-3, 3, 0.5));
+	assert.deepEqual([c.pow10, c.log2, c.log10].map((f) => f.exactValue(f.id === 'pow10' ? F(-3, 1) : F(1, 64))), [F(1, 1000), F(-6, 1), null]);
+	assert.deepEqual([c.log2.exactValue(F(1, 1)), c.log.exactValue(F(1, 1)), c.log.exactValue(F(2, 1)), c.log2.exactValue(F(3, 2))], [F(0, 1), F(0, 1), null, null]);
+	assert.throws(() => c.log.exactSlope(F(-1, 2)), /log has no value at x = -0.5/);
+	assert.throws(() => FC.validateFloatFunction(c.log2, [F(-1, 1)]), /log2 has no value at x = -1/);
+	const badSlope = { ...c.tanh, slope: (x) => 1 - Math.tanh(x) };
+	assert.throws(() => FC.validateFloatFunction(badSlope, [F(1, 1)]), /tanh at x = 1: slope/);
+	const badExactSlope = { ...c.sigmoid, exactSlope: () => F(1, 2) };
+	assert.throws(() => FC.validateFloatFunction(badExactSlope, [F(0, 1)]), /sigmoid at x = 0: exactSlope/);
+	assert.ok(Object.is(erf(0), 0) && Object.is(erf(-0), -0), 'erf keeps the sign of zero');
+	assert.deepEqual([erf(Infinity), erf(-Infinity), erf(7), erf(-30)], [1, -1, 1, -1]);
+	assert.ok(Number.isNaN(erf(NaN)));
+}
+
 console.log('Board check passed.');
