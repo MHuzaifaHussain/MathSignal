@@ -98,8 +98,8 @@ export interface BoardRuler {
 	slope: BoardNumber;
 }
 
-/** A BoardNumber's value as a float, unrounded: an exact one through toNumber. */
-const asFloat = (n: BoardNumber): number => (n.kind === 'exact' ? toNumber(n.value) : n.value);
+/** A BoardNumber's value as a float, unrounded: an exact one through toNumber, so the plane draws the same Fraction. */
+export const asFloat = (n: BoardNumber): number => (n.kind === 'exact' ? toNumber(n.value) : n.value);
 
 /**
  * The ruler from (a, f(a)) to (a + h, f(a + h)) on any curve. On an exact curve it is the frozen ruler's Fractions; on

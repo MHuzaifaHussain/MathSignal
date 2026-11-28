@@ -5,13 +5,13 @@ import { layoutPlaneSize } from "../boardScale.ts";
 import { Segment } from "../planeLines";
 import { plotColors } from "../plotColors";
 import useBoardScale from "../useBoardScale.ts";
-import { evaluate, pieceCurve } from "./functions.ts";
+import { pieceCurve } from "./functions.ts";
 import { axisLabels, layoutLabels, numberedValues, numberedValuesFor, planeLabels, type PlacedLabel } from "./labelLayout.ts";
-import { LABEL_SIZE, viewNumbers } from "./model.ts";
+import { LABEL_SIZE, asFloat, curveValue, viewNumbers } from "./model.ts";
 import { planeMarks, type Mark, type MarkColor, type MarkFill } from "./marks.ts";
 import { areaOutline, drawnDomain, floatCurveY, stripOutline, tickEnds, type AreaMark, type FloatCurveMark, type PlaneDrawing, type YScale } from "./planeModel.ts";
-import { pointValue, viewOf } from "./setups.ts";
-import { curveFor, type CurveState } from "./state.ts";
+import { pointValue, rulerPresetOf } from "./setups.ts";
+import type { CurveState } from "./state.ts";
 
 /** The only place mark colors become CSS: marks.ts decides which mark is ink, muted or ochre. */
 export const MARK_COLORS: Readonly<Record<MarkColor, string>> = { ink: plotColors.ink, muted: plotColors.inkMuted, ochre: plotColors.attention, axis: plotColors.axis };
@@ -85,16 +85,15 @@ export default function CurvePlane({ state, size, onMovePoint }: CurvePlaneProps
   const scale = useBoardScale();
   // The label layout is measured in base px, so it runs at the base size and the text is drawn LABEL_SIZE × scale.
   const layoutSize = layoutPlaneSize(size, scale);
-  const curveView = viewOf(state.preset);
+  const { view: curveView, curve: f } = rulerPresetOf(state.preset);
   const { x, y } = viewNumbers(curveView.view);
-  const f = curveFor(state);
   const [low, high] = curveView.xIndexRange;
   // Snap a drag to the slider's grid, on the curve.
   const constrain = useCallback(
     (point: vec.Vector2): vec.Vector2 => {
       const xIndex = Math.min(Math.max(Math.round(point[0] * 2), low), high);
       const at = pointValue(xIndex);
-      return [toNumber(at), toNumber(evaluate(f, at))];
+      return [toNumber(at), asFloat(curveValue(f, at))];
     },
     [f, low, high],
   );

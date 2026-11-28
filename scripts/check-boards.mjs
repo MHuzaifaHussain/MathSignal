@@ -8910,4 +8910,91 @@ function nameTokens(text) {
 	assert.deepEqual(table.rows, fcSay.tableRows(opening).map((row) => ({ key: String(row.hIndex), header: row.header, cells: row.cells.map((line) => ({ line })) })));
 }
 
+// ---- FunctionCurve week 3: the ruler family ----
+// The published setups read their curve and view through one preset record, and every island checks that its setup
+// belongs to its family. The new validation rules run only on setups that declare their own copy.
+{
+	const F = fraction;
+	const { CATALOG } = await import('../src/components/react/functionCurve/functions.ts');
+	const { FLOAT_CATALOG } = await import('../src/components/react/functionCurve/floatCurves.ts');
+	const fcSetups = await import('../src/components/react/functionCurve/setups.ts');
+	const fcState = await import('../src/components/react/functionCurve/state.ts');
+	const fcSay = await import('../src/components/react/functionCurve/describe.ts');
+	const fcInitial = fcState.initialState;
+	const S = fcSetups;
+	assert.equal(S.rulerPresetOf('bowl').view, S.CURVE_VIEWS.square); // the same object
+	assert.equal(S.rulerPresetOf('hinge').curve, CATALOG.relu);
+	assert.deepEqual(S.rulerPresetOf('loss').name, CATALOG.loss.name);
+	assert.throws(() => S.assertSetupFamily('FunctionCurveArea', 'area', 'exp-slope'), (e) => e.message === 'FunctionCurveArea: setup "exp-slope" belongs to FunctionCurve');
+	assert.throws(() => S.assertSetupFamily('FunctionCurve', 'rulers', 'slice'), (e) => e.message === 'FunctionCurve: unknown setup "slice"');
+	S.assertSetupFamily('FunctionCurve', 'rulers', 'corner');
+	assert.deepEqual(Object.keys(S.SETUP_FAMILIES).sort(), ['activation-slopes', 'area-so-far', 'chain-of-rulers', 'corner', 'doubling-jar', 'exp-slope', 'ruler-to-tangent', 'stack-layers', 'strips-to-area']);
+	assert.equal(fcSay.guessSpokenLabel(fcInitial('ruler-to-tangent')), undefined);
+
+	// Every week-2 preset's record: its own label and point, and the week-2 curve and view objects.
+	for (const [id, preset] of Object.entries(S.PRESETS)) {
+		const record = S.rulerPresetOf(id);
+		assert.equal(record.label, preset.label, id);
+		assert.equal(record.curve, CATALOG[preset.curve], id);
+		assert.equal(record.view, S.CURVE_VIEWS[preset.curve], id);
+		assert.equal(record.xIndex, preset.xIndex, id);
+		assert.equal(record.name, CATALOG[preset.curve].name, id);
+	}
+	assert.deepEqual(S.WEEK3_RULER_PRESETS, {});
+	assert.deepEqual(S.ISLAND_OF, { rulers: 'FunctionCurve', chain: 'FunctionCurveChain', area: 'FunctionCurveArea', layers: 'FunctionCurveLayers', jar: 'FunctionCurveJar' });
+	assert.throws(() => S.assertSetupFamily('FunctionCurve', 'rulers', 'doubling-jar'), (e) => e.message === 'FunctionCurve: setup "doubling-jar" belongs to FunctionCurveJar');
+
+	// The controls the board draws, in tray order: the opening of both setups and states after Check.
+	const R2T = 'ruler-to-tangent';
+	const run = (setupId, ...actions) => actions.reduce(fcState.reducer, fcInitial(setupId));
+	assert.deepEqual(fcSay.controlsFor(fcInitial(R2T)), ['guess', 'h', 'show-as', 'check', 'table']);
+	assert.deepEqual(fcSay.controlsFor(fcInitial('corner')), ['h', 'choice', 'show-as', 'check', 'table']);
+	assert.deepEqual(fcSay.controlsFor(run(R2T, { type: 'guess', index: 8 }, { type: 'check' })), ['point', 'h', 'show-as', 'check', 'presets', 'table']);
+	const cornerChecked = run('corner', { type: 'choice', choice: 'two' }, { type: 'check' });
+	assert.deepEqual(fcSay.controlsFor(cornerChecked), ['point', 'h', 'show-as', 'check', 'presets', 'lines', 'table']);
+	assert.deepEqual(fcSay.controlsFor(fcState.reducer(cornerChecked, { type: 'lines', on: true })), ['point', 'h', 'show-as', 'check', 'presets', 'lines', 'line-slope', 'table']);
+	assert.deepEqual(fcSay.controlsFor(fcState.reducer(cornerChecked, { type: 'preset', id: 'smooth' })), ['point', 'h', 'show-as', 'check', 'presets', 'table']);
+	// Week-2 curves have no domain, so the ruler ladder is the frozen one, untrimmed.
+	assert.equal(fcState.allowedHIndices(fcInitial(R2T)), S.PRE_CHECK_H_INDICES);
+	assert.equal(fcState.allowedHIndices(cornerChecked), S.ALL_H_INDICES);
+
+	// validateSetup's new rules, on a synthetic setup that declares its copy: log x on [−0.5, 4.5] × [−2.5, 2].
+	{
+		const log = FLOAT_CATALOG.log;
+		const logView = {
+			view: { x: [F(-1, 2), F(9, 2)], y: [F(-5, 2), F(2, 1)] },
+			equalScale: false,
+			xLines: 1,
+			yLines: 1,
+			axisNames: null,
+			xIndexRange: [4, 8],
+			strip: { y: [-2.5, 2.5], labels: [-2, 0, 2], leftNumbers: [], nameSpot: 'top-left' },
+		};
+		const logPreset = { id: 'log-test', label: 'Log', curve: log, xIndex: 4, view: logView, name: log.name };
+		const setup = {
+			...S.SETUPS[R2T],
+			id: 'synthetic',
+			presets: ['log-test'],
+			openingPreset: 'log-test',
+			guess: { maxIndex: 8, openingIndex: 0, answerIndex: 2 },
+			guessStep: F(1, 4),
+			stages: ['ruler', 'tangent', 'slope-curve'],
+			openingStage: 'ruler',
+			copy: 'exp-slope',
+		};
+		const withView = (patch) => ({ 'log-test': { ...logPreset, view: { ...logView, ...patch } } });
+		const grids = { presets: { 'log-test': logPreset } };
+		S.validateSetup(setup, grids);
+		const fails = (patch, presets, message) =>
+			assert.throws(() => S.validateSetup({ ...setup, ...patch }, { presets }), (error) => error.message === `FunctionCurve setup "synthetic": ${message}`);
+		fails({ guess: { ...setup.guess, answerIndex: 10 } }, grids.presets, 'the answer 2.5 is not on the guess grid');
+		fails({}, withView({ xIndexRange: [0, 8] }), 'preset "log-test" can put the point outside its curve\'s domain, at 0');
+		fails({}, withView({ xIndexRange: [1, 8] }), 'preset "log-test" can put a ruler end outside its curve\'s domain, at -0.5');
+		fails({ guessStep: F(1, 13) }, grids.presets, 'a grid position 1/13 has no exact decimal and a denominator over 12');
+		// The same setup without its own copy keeps to the week-2 rules.
+		const { copy: _copy, ...withoutCopy } = setup;
+		S.validateSetup({ ...withoutCopy, guessStep: F(1, 13) }, grids);
+	}
+}
+
 console.log('Board check passed.');

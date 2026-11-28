@@ -9,32 +9,35 @@ import {
 	OPENING_H_INDEX,
 	OPENING_LINE_SLOPE,
 	PRE_CHECK_H_INDICES,
-	PRESETS,
 	SLIDE_PRESET,
 	SLIDE_X_INDICES,
-	curveOf,
 	getSetup,
+	isWeekTwoPreset,
 	pointValue,
-	viewOf,
+	rulerPresetOf,
 	type Choice,
-	type PresetId,
+	type CurveView,
+	type RulerPresetId,
 	type Setup,
 	type SetupId,
 	type Stage,
 } from './setups.ts';
-import { compareFractions, type Fraction } from '../boardMath.ts';
-import type { ExactFunction } from './functions.ts';
+import { addFractions, compareFractions, type Fraction } from '../boardMath.ts';
+import type { SpokenLine } from '../guided/spokenLine.ts';
+import { isFloatCurve, type CurveFunction, type ExactFunction } from './functions.ts';
+import { inDomain } from './model.ts';
 
 /**
- * Why Slide just left the choice: another preset, or a seat outside the slide. It lasts until the interaction that
- * caused it has been announced (a point move that continues the same slider burst or drag keeps it), then the next
- * action clears it, so it is said once.
+ * Why Slide just left the choice: another preset, or a seat outside the slide; or ('log-ladder') why h moved: the
+ * ruler it held would reach outside the curve's domain. It lasts until the interaction that caused it has been
+ * announced (a point move that continues the same slider burst or drag keeps it), then the next action clears it, so
+ * it is said once.
  */
-export type Notice = 'slide-preset' | 'slide-range';
+export type Notice = 'slide-preset' | 'slide-range' | 'log-ladder';
 
 export interface CurveState extends guided.CheckProgress {
 	setupId: SetupId;
-	preset: PresetId;
+	preset: RulerPresetId;
 	/** 2x as a signed integer. */
 	xIndex: number;
 	/** An index on the full 12-value ladder, before Check too, so Check never moves the ruler. */
@@ -68,7 +71,7 @@ export type Action =
 	| { type: 'choice'; choice: Choice }
 	| { type: 'check' }
 	| { type: 'show-answer' }
-	| { type: 'preset'; id: PresetId }
+	| { type: 'preset'; id: RulerPresetId }
 	| { type: 'stage'; stage: Stage }
 	| { type: 'lines'; on: boolean }
 	| { type: 'line-slope'; index: number }
@@ -76,23 +79,43 @@ export type Action =
 	| { type: 'reset' };
 
 export const setupOf = (state: CurveState): Setup => getSetup(state.setupId);
-export const curveFor = (state: CurveState): ExactFunction => curveOf(state.preset);
+export const curveFor = (state: CurveState): CurveFunction => rulerPresetOf(state.preset).curve;
+/** The view of the preset in use: each preset has its own. */
+export const curveViewFor = (state: CurveState): CurveView => rulerPresetOf(state.preset).view;
+/** The curve's name in sentences, as the preset in use gives it. */
+export const curveNameFor = (state: CurveState): SpokenLine => rulerPresetOf(state.preset).name;
+
+/** The curve as an exact one, for what only an exact curve has (pieces, a corner, the slide); throws on a float curve. */
+export function exactCurveFor(state: CurveState): ExactFunction {
+	const f = curveFor(state);
+	if (isFloatCurve(f)) throw new Error(`FunctionCurve: preset "${state.preset}" has the float curve ${f.id}, which has no pieces`);
+	return f;
+}
 export const covered = (state: CurveState): boolean => !state.checked;
 export const pointOf = (state: CurveState): Fraction => pointValue(state.xIndex);
 export const hOf = (state: CurveState): Fraction => H_LADDER[state.hIndex];
 
-/** The ruler lengths the reader may pick now: the 6 long ones before Check, all 12 after. */
-export const allowedHIndices = (state: CurveState): readonly number[] => (covered(state) ? PRE_CHECK_H_INDICES : ALL_H_INDICES);
+/**
+ * The ruler lengths the reader may pick now: the 6 long ones before Check, all 12 after, less any whose other end
+ * leaves the curve's domain. A curve with no domain (every week-2 curve) keeps the ladder as it is.
+ */
+export function allowedHIndices(state: CurveState): readonly number[] {
+	const ladder = covered(state) ? PRE_CHECK_H_INDICES : ALL_H_INDICES;
+	const f = curveFor(state);
+	if (!isFloatCurve(f) || f.domain === null) return ladder;
+	const a = pointOf(state);
+	return ladder.filter((index) => inDomain(f, addFractions(a, H_LADDER[index])));
+}
 
-export const lineSlopesOf = (preset: PresetId): readonly Fraction[] => LINE_SLOPES[preset] ?? [];
-export const hasCornerLines = (preset: PresetId): boolean => lineSlopesOf(preset).length > 0;
+export const lineSlopesOf = (preset: RulerPresetId): readonly Fraction[] => (isWeekTwoPreset(preset) ? (LINE_SLOPES[preset] ?? []) : []);
+export const hasCornerLines = (preset: RulerPresetId): boolean => lineSlopesOf(preset).length > 0;
 export const lineSlopeOf = (state: CurveState): Fraction => {
 	const slope = lineSlopesOf(state.preset)[state.lineSlopeIndex];
 	if (!slope) throw new Error(`FunctionCurve: preset "${state.preset}" has no line slope ${state.lineSlopeIndex}`);
 	return slope;
 };
 
-function openingLineSlopeIndex(preset: PresetId): number {
+function openingLineSlopeIndex(preset: RulerPresetId): number {
 	const slopes = lineSlopesOf(preset);
 	if (slopes.length === 0) return 0;
 	const index = slopes.findIndex((slope) => compareFractions(slope, OPENING_LINE_SLOPE) === 0);
@@ -101,7 +124,7 @@ function openingLineSlopeIndex(preset: PresetId): number {
 }
 
 /** The Slide picture covers only the Bowl with x from 1 to 2. */
-export function slideFits(preset: PresetId, xIndex: number): boolean {
+export function slideFits(preset: RulerPresetId, xIndex: number): boolean {
 	return preset === SLIDE_PRESET && xIndex >= SLIDE_X_INDICES[0] && xIndex <= SLIDE_X_INDICES[1];
 }
 
@@ -115,7 +138,7 @@ export function stageAllowed(state: CurveState, stage: Stage): boolean {
 
 export function initialState(setupId: SetupId): CurveState {
 	const setup = getSetup(setupId);
-	const preset = PRESETS[setup.openingPreset];
+	const preset = rulerPresetOf(setup.openingPreset);
 	return {
 		setupId,
 		checked: false,
@@ -156,9 +179,9 @@ function check(state: CurveState): CurveState {
 	return { ...state, ...guided.recordCheck(state, state.choice === setup.answerChoice, setup.checkMode), refused: false };
 }
 
-function choosePreset(state: CurveState, id: PresetId): CurveState {
+function choosePreset(state: CurveState, id: RulerPresetId): CurveState {
 	if (!setupOf(state).presets.includes(id)) throw new Error(`FunctionCurve: setup "${state.setupId}" has no preset "${id}"`);
-	const preset = PRESETS[id];
+	const preset = rulerPresetOf(id);
 	const moved = {
 		...state,
 		preset: id,
@@ -185,7 +208,7 @@ function step(state: CurveState, action: Action): CurveState {
 		}
 		case 'point': {
 			if (covered(state)) return state;
-			const [low, high] = viewOf(state.preset).xIndexRange;
+			const [low, high] = curveViewFor(state).xIndexRange;
 			assertIndex('point index', action.xIndex, low, high);
 			return keepStageFitting({ ...state, xIndex: action.xIndex, missShown: false }, 'slide-range');
 		}
@@ -232,9 +255,9 @@ function sameState(a: CurveState, b: CurveState): boolean {
  * The preset the board shows now, drawn pressed: one of the setup's presets with the same curve and point, or null
  * once the reader has moved the point away from every preset.
  */
-export function activePresetOf(state: CurveState): PresetId | null {
-	const curve = PRESETS[state.preset].curve;
-	return setupOf(state).presets.find((id) => PRESETS[id].curve === curve && PRESETS[id].xIndex === state.xIndex) ?? null;
+export function activePresetOf(state: CurveState): RulerPresetId | null {
+	const curve = curveFor(state);
+	return setupOf(state).presets.find((id) => rulerPresetOf(id).curve === curve && rulerPresetOf(id).xIndex === state.xIndex) ?? null;
 }
 
 /** Where the h slider sits: its position among the allowed rulers. */

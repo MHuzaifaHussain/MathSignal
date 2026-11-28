@@ -5,7 +5,7 @@ import { pieceCurve } from "./functions.ts";
 import { LABEL_DISTANCE, LABEL_SIZE, labelTextPoint, scaleOf, viewNumbers, type Scale } from "./model.ts";
 import { STRIP_NUMBER_OFFSET, stripMarks, type Mark } from "./marks.ts";
 import { drawnDomain, floatCurveY, type PlaneDrawing } from "./planeModel.ts";
-import { viewOf } from "./setups.ts";
+import { rulerPresetOf } from "./setups.ts";
 import type { CurveState } from "./state.ts";
 import { MARK_COLORS, MarkDot } from "./CurvePlane.tsx";
 
@@ -67,7 +67,7 @@ function StripMark({ mark, unitsPerPixel, boardScale, drawing }: StripMarkProps)
  * Every mark comes from stripMarks (marks.ts).
  */
 export default function SlopeStrip({ state, width }: SlopeStripProps) {
-  const curveView = viewOf(state.preset);
+  const curveView = rulerPresetOf(state.preset).view;
   const { x } = viewNumbers(curveView.view);
   const { y, labels } = curveView.strip;
   const step = Math.min(...labels.slice(1).map((value, index) => value - labels[index]));

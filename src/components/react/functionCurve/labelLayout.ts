@@ -11,8 +11,8 @@ import { LABEL_DISTANCE, axisNumber, fitLabel, planeScale, textBox, viewNumbers,
 import { WEIGHTS, planeMarks, type Mark, type MarkColor, type MarkLabel, type Vec } from './marks.ts';
 import { exactNumber, numberLine } from './numbers.ts';
 import { PIECE_SAMPLES, TICK_HALF_LENGTH, areaTopEdge, floatCurvePoints, gridlineY, stripOutline, tickEnds, yAxisX, type PlaneDrawing, type PlaneView } from './planeModel.ts';
-import { viewOf, type CurveView } from './setups.ts';
-import type { CurveState } from './state.ts';
+import type { CurveView } from './setups.ts';
+import { curveViewFor, type CurveState } from './state.ts';
 
 /** Every side a label can take, clockwise from the right. */
 const SIDES: readonly Attach[] = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
@@ -170,7 +170,7 @@ function dotsOf(marks: readonly Mark[]): Obstacles['dots'] {
 }
 
 function obstaclesFor(state: CurveState, marks: readonly Mark[], planeSize: number): Obstacles {
-	const curveView = viewOf(state.preset);
+	const curveView = curveViewFor(state);
 	const lines: Obstacles['lines'] = [];
 	for (const mark of marks) {
 		const points = markLine(mark, curveView.view);
@@ -224,7 +224,7 @@ function dotHitsBox(at: Vec, radiusPixels: number, box: LabelBox, scale: Scale):
  */
 export function numberedValues(state: CurveState, planeSize: number, marks: readonly Mark[] = planeMarks(state)): AxisValues {
 	if (state.stage === 'slide') return { x: [], y: [] };
-	const curveView = viewOf(state.preset);
+	const curveView = curveViewFor(state);
 	return unstruckNumbers(gridNumbers(curveView), curveView.view, planeSize, dotsOf(marks), marks);
 }
 
@@ -335,7 +335,7 @@ function bestSpot(mark: Mark, view: View, planeSize: number, obstacles: Obstacle
  * forbids on every reachable state.
  */
 export function planeLabels(state: CurveState, planeSize: number): readonly PlacedLabel[] {
-	const view = viewOf(state.preset).view;
+	const view = curveViewFor(state).view;
 	const marks = planeMarks(state);
 	const obstacles = obstaclesFor(state, marks, planeSize);
 	// The axis names sit on their axes' ends; every other label keeps clear of the axis lines too.

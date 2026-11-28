@@ -5,10 +5,11 @@
 import { absoluteFraction, toNumber, type Fraction } from '../boardMath.ts';
 import type { LineStyle } from '../planeLines.tsx';
 import type { FloatCurveId } from './floatCurves.ts';
-import { derivativeCoefficients, evaluate, slopeAt, type Piece } from './functions.ts';
-import { axisNumber, numberText, ruler, type Attach, type CurvePoint } from './model.ts';
-import { viewOf, type CurveView } from './setups.ts';
-import { covered, curveFor, hOf, lineSlopeOf, pointOf, type CurveState } from './state.ts';
+import { derivativeCoefficients, slopeAt, type Piece } from './functions.ts';
+import { asFloat, axisNumber, curveRuler, curveSlope, curveValue, numberText, type Attach } from './model.ts';
+import { numberLine, positionLine, type BoardNumber } from './numbers.ts';
+import type { CurveView } from './setups.ts';
+import { covered, curveFor, curveViewFor, exactCurveFor, hOf, lineSlopeOf, pointOf, type CurveState } from './state.ts';
 
 /** 'axis' is the axes' own color, for the strip's numbers, drawn here so they clear the open dots (STRIP_NUMBER_OFFSET). */
 export type MarkColor = 'ink' | 'muted' | 'ochre' | 'axis';
@@ -93,7 +94,7 @@ export type OchreElement = 'corner-line' | 'tangent' | 'ruler';
 export function drawsTangent(state: CurveState): boolean {
 	if (covered(state) || state.linesOn) return false;
 	if (state.stage !== 'tangent' && state.stage !== 'slope-curve') return false;
-	return slopeAt(curveFor(state), pointOf(state)).kind === 'exact';
+	return curveSlope(curveFor(state), pointOf(state)).kind === 'value';
 }
 
 /** The one ochre element: the corner line while its switch is on, else the tangent when drawn, else the ruler. */
@@ -102,7 +103,8 @@ export function ochreElement(state: CurveState): OchreElement {
 	return drawsTangent(state) ? 'tangent' : 'ruler';
 }
 
-const asVec = (point: CurvePoint): Vec => [toNumber(point.x), toNumber(point.y)];
+/** A point on the curve where the plane draws it; an exact height goes through toNumber, as before week 3. */
+const asVec = (point: { x: Fraction; y: BoardNumber }): Vec => [toNumber(point.x), asFloat(point.y)];
 const label = (text: string, at: Vec, attach: Attach, alsoAt: readonly Vec[] = []): MarkLabel => ({ text, at, attach, color: 'ink', alsoAt });
 
 /** Points along a segment, as fractions of the way from `from` to `to`. */
@@ -112,7 +114,7 @@ const LEG_FRACTIONS = [1 / 3, 2 / 3] as const;
 
 /** Points on the line through `point` with this slope at these x offsets from it, keeping those inside the view. */
 function onLine(state: CurveState, point: Vec, slope: number, offsets: readonly number[]): Vec[] {
-	const view = viewOf(state.preset).view;
+	const view = curveViewFor(state).view;
 	const inside = (value: number, [low, high]: readonly [Fraction, Fraction]) => value >= toNumber(low) && value <= toNumber(high);
 	return offsets.map((offset): Vec => [point[0] + offset, point[1] + slope * offset]).filter((at) => inside(at[0], view.x) && inside(at[1], view.y));
 }
@@ -124,8 +126,8 @@ const pieceDomain = (piece: Piece, left: number, right: number): Vec => [
 ];
 
 function curveMarks(state: CurveState): Mark[] {
-	const f = curveFor(state);
-	const view = viewOf(state.preset).view;
+	const f = exactCurveFor(state);
+	const view = curveViewFor(state).view;
 	const left = toNumber(view.x[0]);
 	const right = toNumber(view.x[1]);
 	if (state.stage === 'slide') {
@@ -146,18 +148,19 @@ function curveMarks(state: CurveState): Mark[] {
 	}));
 }
 
-function legLabels(state: CurveState, rise: Fraction): { run: string; rise: string } {
+function legLabels(state: CurveState, rise: BoardNumber): { run: string; rise: string } {
 	const h = hOf(state);
 	if (state.stage === 'slide') {
-		const up = rise.numerator >= 0;
-		return { run: `${numberText(absoluteFraction(h))} across`, rise: `${numberText(absoluteFraction(rise))} ${up ? 'up' : 'down'}` };
+		// The slide is drawn only on the Bowl, an exact curve.
+		if (rise.kind !== 'exact') throw new Error(`FunctionCurve: the slide's rise on "${state.preset}" is not exact`);
+		const up = rise.value.numerator >= 0;
+		return { run: `${numberText(absoluteFraction(h))} across`, rise: `${numberText(absoluteFraction(rise.value))} ${up ? 'up' : 'down'}` };
 	}
-	return { run: `run ${numberText(h)}`, rise: `rise ${numberText(rise)}` };
+	return { run: `run ${positionLine(h).visible}`, rise: `rise ${numberLine(rise).visible}` };
 }
 
 function rulerMarks(state: CurveState, ochre: OchreElement): Mark[] {
-	const f = curveFor(state);
-	const r = ruler(f, pointOf(state), hOf(state));
+	const r = curveRuler(curveFor(state), pointOf(state), hOf(state));
 	const start = asVec(r.start);
 	const end = asVec(r.end);
 	const corner: Vec = [end[0], start[1]];
@@ -166,7 +169,8 @@ function rulerMarks(state: CurveState, ochre: OchreElement): Mark[] {
 	const runMiddle: Vec = [(start[0] + corner[0]) / 2, start[1]];
 	const riseMiddle: Vec = [corner[0], (corner[1] + end[1]) / 2];
 	// The run label sits on the side of the run leg away from the rise; the rise label outside the triangle.
-	const runAttach: Attach = r.rise.numerator > 0 ? 's' : 'n';
+	const riseSign = Math.sign(asFloat(r.rise));
+	const runAttach: Attach = riseSign > 0 ? 's' : 'n';
 	const riseAttach: Attach = r.run.numerator > 0 ? 'e' : 'w';
 	return [
 		{ kind: 'run-leg', from: start, to: corner, color: 'muted', lineStyle: 'dotted', weight: WEIGHTS.leg, label: labeled ? label(words.run, runMiddle, runAttach, along(start, corner, LEG_FRACTIONS)) : undefined },
@@ -177,7 +181,7 @@ function rulerMarks(state: CurveState, ochre: OchreElement): Mark[] {
 			color: 'muted',
 			lineStyle: 'dotted',
 			weight: WEIGHTS.leg,
-			label: labeled && r.rise.numerator !== 0 ? label(words.rise, riseMiddle, riseAttach, along(corner, end, LEG_FRACTIONS)) : undefined,
+			label: labeled && riseSign !== 0 ? label(words.rise, riseMiddle, riseAttach, along(corner, end, LEG_FRACTIONS)) : undefined,
 		},
 		{ kind: 'ruler', from: start, to: end, color: ochre === 'ruler' ? 'ochre' : 'ink', lineStyle: 'dashed', weight: WEIGHTS.ruler },
 		{ kind: 'ruler-end', at: end, movable: false, color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot },
@@ -185,27 +189,27 @@ function rulerMarks(state: CurveState, ochre: OchreElement): Mark[] {
 }
 
 /** "tangent" sits along the line, a unit to the side of the point that stays inside the view. */
-function tangentMark(state: CurveState, slope: Fraction): Mark {
+function tangentMark(state: CurveState, slope: BoardNumber): Mark {
 	const at = asVec(pointOnCurve(state));
-	const view = viewOf(state.preset).view;
-	const toLeft = at[0] - 1 >= toNumber(view.x[0]) + 0.5 && toNumber(slope) > 0;
+	const view = curveViewFor(state).view;
+	const toLeft = at[0] - 1 >= toNumber(view.x[0]) + 0.5 && asFloat(slope) > 0;
 	const side = toLeft ? -1 : 1;
-	const labelAt: Vec = [at[0] + side, at[1] + side * toNumber(slope)];
+	const labelAt: Vec = [at[0] + side, at[1] + side * asFloat(slope)];
 	return {
 		kind: 'tangent',
 		point: at,
-		slope: toNumber(slope),
+		slope: asFloat(slope),
 		color: 'ochre',
 		lineStyle: 'solid',
 		weight: WEIGHTS.tangent,
 		// Above-left or below-right of a rising line, above-right of a falling or flat one, so the word clears the line.
-		label: label('tangent', labelAt, toNumber(slope) > 0 ? (toLeft ? 'nw' : 'se') : 'ne', onLine(state, at, toNumber(slope), [0.5, 1.5, -0.5, -1, -1.5].map((offset) => side * offset))),
+		label: label('tangent', labelAt, asFloat(slope) > 0 ? (toLeft ? 'nw' : 'se') : 'ne', onLine(state, at, asFloat(slope), [0.5, 1.5, -0.5, -1, -1.5].map((offset) => side * offset))),
 	};
 }
 
-const pointOnCurve = (state: CurveState): CurvePoint => {
+const pointOnCurve = (state: CurveState): { x: Fraction; y: BoardNumber } => {
 	const x = pointOf(state);
-	return { x, y: evaluate(curveFor(state), x) };
+	return { x, y: curveValue(curveFor(state), x) };
 };
 
 /** The line s·x through the corner, labeled below it on the side where it stays inside the view. */
@@ -231,12 +235,12 @@ function cornerLineMark(state: CurveState): Mark {
 function pointMark(state: CurveState): Mark {
 	const point = pointOnCurve(state);
 	const start = asVec(point);
-	const text = state.stage === 'slide' ? 'you' : `(${numberText(point.x)}, ${numberText(point.y)})`;
+	const text = state.stage === 'slide' ? 'you' : `(${positionLine(point.x).visible}, ${numberLine(point.y).visible})`;
 	return { kind: 'point', at: start, movable: !covered(state), color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: label(text, start, 'w') };
 }
 
 function axisNameMarks(state: CurveState): Mark[] {
-	const curveView = viewOf(state.preset);
+	const curveView = curveViewFor(state);
 	if (!curveView.axisNames || state.stage === 'slide') return [];
 	const right = toNumber(curveView.view.x[1]);
 	const top = toNumber(curveView.view.y[1]);
@@ -252,9 +256,9 @@ function axisNameMarks(state: CurveState): Mark[] {
  */
 export function planeMarks(state: CurveState): readonly Mark[] {
 	const ochre = ochreElement(state);
-	const slope = slopeAt(curveFor(state), pointOf(state));
+	const slope = curveSlope(curveFor(state), pointOf(state));
 	const marks: Mark[] = [...axisNameMarks(state), ...curveMarks(state), ...rulerMarks(state, ochre)];
-	if (drawsTangent(state) && slope.kind === 'exact') marks.push(tangentMark(state, slope.value));
+	if (drawsTangent(state) && slope.kind === 'value') marks.push(tangentMark(state, slope.value));
 	if (state.linesOn) marks.push(cornerLineMark(state));
 	marks.push(pointMark(state));
 	return marks;
@@ -266,8 +270,9 @@ export function planeMarks(state: CurveState): readonly Mark[] {
  */
 export function stripMarks(state: CurveState): readonly Mark[] {
 	if (state.stage !== 'slope-curve' || covered(state)) return [];
-	const f = curveFor(state);
-	const view = viewOf(state.preset).view;
+	const f = exactCurveFor(state);
+	const curveView = curveViewFor(state);
+	const { view } = curveView;
 	const left = toNumber(view.x[0]);
 	const right = toNumber(view.x[1]);
 	const marks: Mark[] = f.pieces.map((piece) => ({
@@ -290,13 +295,13 @@ export function stripMarks(state: CurveState): readonly Mark[] {
 	if (here.kind === 'exact') {
 		marks.push({ kind: 'value-dot', at: [toNumber(pointOf(state)), toNumber(here.value)], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot });
 	}
-	const { strip } = viewOf(state.preset);
+	const { strip } = curveView;
 	for (const value of strip.labels.filter((entry) => entry !== 0)) {
 		const side: Attach = strip.leftNumbers.includes(value) ? 'w' : 'e';
 		const number: MarkLabel = { text: axisNumber(value), at: [0, value], attach: side, color: 'axis', alsoAt: [] };
 		marks.push({ kind: 'axis-number', at: [0, value], color: 'axis', lineStyle: 'solid', weight: WEIGHTS.dot, label: number });
 	}
-	const name = stripNameLabel(viewOf(state.preset));
+	const name = stripNameLabel(curveView);
 	marks.push({ kind: 'axis-name', at: name.at, color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: name });
 	return marks;
 }

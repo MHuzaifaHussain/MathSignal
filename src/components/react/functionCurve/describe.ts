@@ -1,15 +1,31 @@
 // Every sentence FunctionCurve shows or speaks, as { visible, spoken } pairs: the screen writes "x = −0.5" and "y = x²",
 // a screen reader hears "x equals minus 0.5" and "y equals x squared". Pure, so scripts/check-boards.mjs pins every
 // string. Board strings are plain Unicode, never KaTeX (decision 0007). Design and reasoning: decision 0020.
-import { absoluteFraction, compareFractions, fraction, type Fraction } from '../boardMath.ts';
-import { capitalize, joinWords } from '../boardText.ts';
+import { absoluteFraction, addFractions, fraction, type Fraction } from '../boardMath.ts';
+import { capitalize } from '../boardText.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
-import { evaluate, slopeAt, type ExactFunction } from './functions.ts';
-import { cornerLine, miss, numberText, offBoard, ruler, spokenNumber, type Miss } from './model.ts';
-import { H_LADDER, PRE_CHECK_H_INDICES, PRESETS, SLIDE_X_INDICES, curveOf, guessValue, pointValue, viewOf, type Choice, type PresetId, type Stage } from './setups.ts';
-import { allowedHIndices, covered, curveFor, hOf, lineSlopeOf, lineSlopesOf, pointOf, setupOf, type Action, type CurveState } from './state.ts';
+import { evaluate, isFloatCurve, type CurveFunction } from './functions.ts';
+import { asFloat, cornerLine, curveMiss, curveRuler, curveSlope, curveValue, numberText, ruler, spokenNumber, type BoardMiss } from './model.ts';
+import { equalsLine, exactNumber, listLine, numberLine, positionLine, sizeLine, type BoardNumber } from './numbers.ts';
+import { H_LADDER, PRE_CHECK_H_INDICES, SLIDE_X_INDICES, curveOf, guessValue, pointOffView, pointValue, rulerPresetOf, type Choice, type RulerPresetId, type Stage } from './setups.ts';
+import {
+	allowedHIndices,
+	covered,
+	curveFor,
+	curveNameFor,
+	curveViewFor,
+	exactCurveFor,
+	hasCornerLines,
+	hOf,
+	lineSlopeOf,
+	lineSlopesOf,
+	pointOf,
+	setupOf,
+	type Action,
+	type CurveState,
+} from './state.ts';
 
 type Part = string | SpokenLine;
 
@@ -44,14 +60,18 @@ export const CHOICE_OPTIONS: readonly { value: Choice; label: string }[] = [
 ];
 
 const variableOf = (state: CurveState) => curveFor(state).variable;
-/** "x = 1", spoken "x equals 1". */
-const at = (variable: string, value: Fraction): SpokenLine => line(variable, EQUALS, num(value));
+/** A grid position: "x = 1", spoken "x equals 1". */
+const at = (variable: string, value: Fraction): SpokenLine => line(variable, EQUALS, positionLine(value));
+/** A value: "y = 1" or "y ≈ 1.6487", never "y = ≈ 1.6487". */
+const valueAt = (variable: string, value: BoardNumber): SpokenLine => line(variable, ' ', equalsLine(value));
 const pointAt = (state: CurveState) => at(variableOf(state), pointOf(state));
+/** A slope on either side of a corner, always exact. */
+const cornerSide = (value: Fraction): SpokenLine => numberLine(exactNumber(value));
 
 /** The point the setup asks about: x = 1 on ruler-to-tangent, x = 0 on corner. */
-function questionPoint(state: CurveState): { f: ExactFunction; a: Fraction } {
-	const preset = PRESETS[setupOf(state).openingPreset];
-	return { f: curveOf(preset.id), a: pointValue(preset.xIndex) };
+function questionPoint(state: CurveState): { f: CurveFunction; a: Fraction; name: SpokenLine } {
+	const preset = rulerPresetOf(setupOf(state).openingPreset);
+	return { f: preset.curve, a: pointValue(preset.xIndex), name: preset.name };
 }
 
 /** The guess slider's label, "Your slope at x = 1". */
@@ -66,6 +86,9 @@ export function choiceLegend(state: CurveState): string {
 	return `Slope at ${f.variable} = ${numberText(a)}`;
 }
 
+/** The guess slider's label in words, where the setup gives one; it replaces the slider's accessible name. */
+export const guessSpokenLabel = (state: CurveState): string | undefined => setupOf(state).guessLabel?.spoken;
+
 export const pointLabel = (state: CurveState): string => `Point ${variableOf(state)}`;
 
 export function statusLine(state: CurveState): SpokenLine | null {
@@ -76,15 +99,15 @@ export function statusLine(state: CurveState): SpokenLine | null {
 }
 
 export function boardLabel(state: CurveState): SpokenLine {
-	const f = curveFor(state);
+	const name = curveNameFor(state);
 	const from = line(' with a ruler from ', pointAt(state), '.');
 	if (!covered(state)) {
-		return line('The curve ', f.name, from, ` Move the point with the ${pointLabel(state)} slider and choose the ruler with Ruler length h.`);
+		return line('The curve ', name, from, ` Move the point with the ${pointLabel(state)} slider and choose the ruler with Ruler length h.`);
 	}
 	if (setupOf(state).guess) {
-		return line('The curve ', f.name, from, ' Choose the ruler with the Ruler length h slider, set Your slope at ', pointAt(state), ', then press Check.');
+		return line('The curve ', name, from, ' Choose the ruler with the Ruler length h slider, set Your slope at ', pointAt(state), ', then press Check.');
 	}
-	return line('The ', f.name, ' curve', from, ' Try ruler lengths on both sides with the Ruler length h slider, choose One slope or Two different slopes, then press Check.');
+	return line('The ', name, ' curve', from, ' Try ruler lengths on both sides with the Ruler length h slider, choose One slope or Two different slopes, then press Check.');
 }
 
 /** The note under the h slider. */
@@ -93,74 +116,86 @@ export function hNote(state: CurveState): SpokenLine {
 	return covered(state) ? line(first, ' Shorter rulers appear after Check.') : first;
 }
 
+/** "x = 0.5, y = 0.25" or "w = 0, loss 9": the point on the curve at x. */
+function pointOnCurve(f: CurveFunction, x: Fraction): SpokenLine {
+	const y = curveValue(f, x);
+	return f.id === 'loss' ? line(at('w', x), ', loss ', numberLine(y)) : line(at('x', x), ', ', valueAt('y', y));
+}
+
 /** Line A, the point. */
 export function pointLine(state: CurveState): SpokenLine {
-	const f = curveFor(state);
 	const a = pointOf(state);
-	const y = evaluate(f, a);
-	if (state.stage === 'slide') return line(`You sit ${numberText(a)} ${squares(a)} across, ${numberText(y)} ${squares(y)} up.`);
-	if (f.id === 'loss') return line('Loss at ', at('w', a), ': ', num(y), '.');
-	return line('Point: ', at('x', a), ', ', at('y', y), '.');
+	if (state.stage === 'slide') {
+		// The slide is drawn only on the Bowl, an exact curve.
+		const y = evaluate(exactCurveFor(state), a);
+		return line(`You sit ${numberText(a)} ${squares(a)} across, ${numberText(y)} ${squares(y)} up.`);
+	}
+	const f = curveFor(state);
+	if (f.id === 'loss') return line('Loss at ', at('w', a), ': ', numberLine(curveValue(f, a)), '.');
+	return line('Point: ', pointOnCurve(f, a), '.');
 }
 
 /** Line B, the ruler. */
 export function rulerLine(state: CurveState): SpokenLine {
-	const r = ruler(curveFor(state), pointOf(state), hOf(state));
 	if (state.stage === 'slide') {
+		const r = ruler(exactCurveFor(state), pointOf(state), hOf(state));
 		const up = `: ${numberText(r.slope)} up for every 1 across.`;
 		if (r.run.numerator > 0) return line(`A pencil to ${numberText(r.end.x)} across climbs ${numberText(r.rise)} ${squares(r.rise)} in ${numberText(r.run)}${up}`);
 		const drop = absoluteFraction(r.rise);
 		return line(`A pencil back to ${numberText(r.end.x)} across drops ${numberText(drop)} ${squares(drop)} in ${numberText(absoluteFraction(r.run))}${up}`);
 	}
-	return line('Ruler to ', at(variableOf(state), r.end.x), ': rise ', num(r.rise), ' over run ', num(r.run), ', slope ', num(r.slope), '.');
+	const r = curveRuler(curveFor(state), pointOf(state), hOf(state));
+	return line('Ruler to ', at(variableOf(state), r.end.x), ': rise ', numberLine(r.rise), ' over run ', positionLine(r.run), ', slope ', numberLine(r.slope), '.');
 }
 
 /** The edge sentence, when the ruler's other end is off the board. */
 export function edgeLine(state: CurveState): SpokenLine | null {
-	const r = ruler(curveFor(state), pointOf(state), hOf(state));
-	if (!offBoard(viewOf(state.preset).view, r.end)) return null;
+	const f = curveFor(state);
+	const r = curveRuler(f, pointOf(state), hOf(state));
+	if (!pointOffView(curveViewFor(state).view, r.end.x, r.end.y)) return null;
 	if (state.stage === 'slide') return line("The pencil's other end is off the paper.");
-	const height = curveFor(state).id === 'loss' ? line(', loss ', num(r.end.y)) : line(', ', at('y', r.end.y));
+	const height = f.id === 'loss' ? line(', loss ', numberLine(r.end.y)) : line(', ', valueAt('y', r.end.y));
 	return {
-		visible: `The ruler's other end, (${numberText(r.end.x)}, ${numberText(r.end.y)}), is off the board.`,
+		visible: `The ruler's other end, (${positionLine(r.end.x).visible}, ${numberLine(r.end.y).visible}), is off the board.`,
 		spoken: line("The ruler's other end, at ", at(variableOf(state), r.end.x), height, ', is off the board.').spoken,
 	};
 }
 
 /** " This ruler's slope, 2.01, is 0.01 above it." */
-function comparison(rulerSlope: Fraction, result: Miss): SpokenLine {
-	const start = line(" This ruler's slope, ", num(rulerSlope), ', ');
+function comparison(rulerSlope: BoardNumber, result: BoardMiss): SpokenLine {
+	const start = line(" This ruler's slope, ", numberLine(rulerSlope), ', ');
 	if (result.kind === 'matches') return line(start, 'matches it.');
-	return line(start, 'is ', num(result.size), ` ${result.kind} it.`);
+	return line(start, 'is ', sizeLine(result.size), ` ${result.kind} it.`);
 }
 
 /** "rulers to the right give 1, rulers to the left give 0" */
-const twoSides = (right: Fraction, left: Fraction) => line('rulers to the right give ', num(right), ', rulers to the left give ', num(left));
+const twoSides = (right: Fraction, left: Fraction) => line('rulers to the right give ', cornerSide(right), ', rulers to the left give ', cornerSide(left));
 
-function lossDirection(slope: Fraction): SpokenLine {
-	const sign = compareFractions(slope, fraction(0, 1));
+function lossDirection(slope: BoardNumber): SpokenLine {
+	const sign = Math.sign(asFloat(slope));
 	if (sign === 0) return line('Slope 0: the loss is flat here.');
-	return line('Slope ', num(slope), `: a step to the right ${sign < 0 ? 'lowers' : 'raises'} the loss.`);
+	return line('Slope ', numberLine(slope), `: a step to the right ${sign < 0 ? 'lowers' : 'raises'} the loss.`);
 }
 
 /** Line C, in the Tangent and Slope curve stages only. */
 export function tangentLine(state: CurveState): SpokenLine | null {
 	if (covered(state) || (state.stage !== 'tangent' && state.stage !== 'slope-curve')) return null;
 	const f = curveFor(state);
+	const name = curveNameFor(state);
 	const a = pointOf(state);
-	const slope = slopeAt(f, a);
+	const slope = curveSlope(f, a);
 	const where = pointAt(state);
 	if (state.stage === 'slope-curve') {
 		if (slope.kind === 'corner') {
-			return line('Slope curve: ', f.name, ' has no slope at ', where, '. ', capitalized(twoSides(slope.right, slope.left)), '.');
+			return line('Slope curve: ', name, ' has no slope at ', where, '. ', capitalized(twoSides(slope.right, slope.left)), '.');
 		}
-		return line('Slope curve: at ', where, ' the slope of ', f.name, ' is ', num(slope.value), '.');
+		return line('Slope curve: at ', where, ' the slope of ', name, ' is ', numberLine(slope.value), '.');
 	}
 	if (slope.kind === 'corner') return line('No tangent at ', where, ': ', twoSides(slope.right, slope.left), '.');
-	const result = miss(f, a, hOf(state));
+	const result = curveMiss(f, a, hOf(state));
 	if (!result) throw new Error(`FunctionCurve: ${f.id} has a tangent at ${numberText(a)} but no miss`);
-	const opening = f.id === 'loss' ? lossDirection(slope.value) : line('Tangent at ', where, ': slope ', num(slope.value), '.');
-	return line(opening, comparison(ruler(f, a, hOf(state)).slope, result));
+	const opening = f.id === 'loss' ? lossDirection(slope.value) : line('Tangent at ', where, ': slope ', numberLine(slope.value), '.');
+	return line(opening, comparison(curveRuler(f, a, hOf(state)).slope, result));
 }
 
 const capitalized = (part: SpokenLine): SpokenLine => ({ visible: capitalize(part.visible), spoken: capitalize(part.spoken) });
@@ -169,7 +204,7 @@ const capitalized = (part: SpokenLine): SpokenLine => ({ visible: capitalize(par
 export function cornerLineReadout(state: CurveState): SpokenLine | null {
 	if (!state.linesOn) return null;
 	const s = lineSlopeOf(state);
-	switch (cornerLine(curveFor(state), s)) {
+	switch (cornerLine(exactCurveFor(state), s)) {
 		case 'under':
 			return line('A line of slope ', num(s), ' through the corner stays on or below the curve everywhere.');
 		case 'above-right':
@@ -192,24 +227,33 @@ export function noticeLine(state: CurveState): SpokenLine | null {
 			return line('Showing Ruler: the slide picture is only for ', curveOf('bowl').name, '.');
 		case 'slide-range':
 			return line('Showing Ruler: the slide picture covers seats from ', at('x', pointValue(SLIDE_X_INDICES[0])), ' to ', at('x', pointValue(SLIDE_X_INDICES[1])), '.');
+		case 'log-ladder':
+			return line('Showing ', at('h', hOf(state)), ': rulers that reach ', at(variableOf(state), domainEdge(state)), ' or below are left out.');
 	}
 }
 
+/** Where the curve's domain stops (log x: 0); throws on a curve with no domain, which never trims h. */
+function domainEdge(state: CurveState): Fraction {
+	const f = curveFor(state);
+	if (!isFloatCurve(f) || f.domain === null) throw new Error(`FunctionCurve: ${f.id} has no domain edge, so no ruler is left out`);
+	return fraction(f.domain.above, 1);
+}
+
 /** The slopes of the pre-Check rulers at the question point: right side from longest to shortest, then the left side. */
-function preCheckSlopes(state: CurveState): { right: readonly Fraction[]; left: readonly Fraction[] } {
+function preCheckSlopes(state: CurveState): { right: readonly BoardNumber[]; left: readonly BoardNumber[] } {
 	const { f, a } = questionPoint(state);
-	const slopes = PRE_CHECK_H_INDICES.map((index) => ({ h: H_LADDER[index], slope: ruler(f, a, H_LADDER[index]).slope }));
+	const slopes = PRE_CHECK_H_INDICES.map((index) => ({ h: H_LADDER[index], slope: curveRuler(f, a, H_LADDER[index]).slope }));
 	const right = slopes.filter((entry) => entry.h.numerator > 0).reverse();
 	const left = slopes.filter((entry) => entry.h.numerator < 0);
 	return { right: right.map((entry) => entry.slope), left: left.map((entry) => entry.slope) };
 }
 
-const listed = (values: readonly Fraction[]) => joinWords(values.map(numberText));
+const listed = (values: readonly BoardNumber[]) => listLine(values).visible;
 
 /** Check's verdict, or null while there is none. */
 export function feedbackLine(state: CurveState): SpokenLine | null {
 	const setup = setupOf(state);
-	const { f, a } = questionPoint(state);
+	const { f, a, name } = questionPoint(state);
 	if (setup.guess) {
 		const answer = numberText(guessValue(setup.guess.answerIndex));
 		const { right, left } = preCheckSlopes(state);
@@ -225,10 +269,10 @@ export function feedbackLine(state: CurveState): SpokenLine | null {
 		);
 	}
 	if (!state.checked) return null;
-	const corner = slopeAt(f, a);
+	const corner = curveSlope(f, a);
 	if (corner.kind !== 'corner') throw new Error(`FunctionCurve: setup "${setup.id}" asks about a point with no corner`);
-	const sides = line('Every ruler to the right gives ', num(corner.right), ' and every ruler to the left gives ', num(corner.left), ', however short');
-	if (state.choice === setup.answerChoice) return line('Yes. ', sides, '. ', capitalized(f.name), ' has no single slope at ', at(f.variable, a), '.');
+	const sides = line('Every ruler to the right gives ', cornerSide(corner.right), ' and every ruler to the left gives ', cornerSide(corner.left), ', however short');
+	if (state.choice === setup.answerChoice) return line('Yes. ', sides, '. ', capitalized(name), ' has no single slope at ', at(f.variable, a), '.');
 	return line('Not quite. ', sides, ', so there is no single slope at ', at(f.variable, a), '.');
 }
 
@@ -245,13 +289,36 @@ export function chalkNote(state: CurveState): { long: string; short: string } | 
 }
 
 /** "Bowl: x squared at 1 is already showing.": said when a press of the preset in view changes nothing. */
-export function alreadyShowingLine(id: PresetId): string {
-	return `${PRESETS[id].label.spoken} is already showing.`;
+export function alreadyShowingLine(id: RulerPresetId): string {
+	const { label } = rulerPresetOf(id);
+	return `${typeof label === 'string' ? label : label.spoken} is already showing.`;
 }
 
-export function presetsFor(state: CurveState): readonly { id: PresetId; label: SpokenLine }[] {
+export function presetsFor(state: CurveState): readonly { id: RulerPresetId; label: string | SpokenLine }[] {
 	if (covered(state)) return [];
-	return setupOf(state).presets.map((id) => ({ id, label: PRESETS[id].label }));
+	return setupOf(state).presets.map((id) => ({ id, label: rulerPresetOf(id).label }));
+}
+
+/** The controls in the ruler family's tray, in tray order. */
+export type RulerControlId = 'guess' | 'point' | 'h' | 'choice' | 'show-as' | 'check' | 'presets' | 'lines' | 'line-slope' | 'table';
+
+/** The controls the tray draws now, in tray order: the answer controls before Check, the exploring ones after. */
+export function controlsFor(state: CurveState): readonly RulerControlId[] {
+	const setup = setupOf(state);
+	const isCovered = covered(state);
+	const drawn: readonly (readonly [RulerControlId, boolean])[] = [
+		['guess', setup.guess !== null && isCovered],
+		['point', !isCovered],
+		['h', true],
+		['choice', setup.choices !== null && isCovered],
+		['show-as', true],
+		['check', true],
+		['presets', presetsFor(state).length > 0],
+		['lines', !isCovered && hasCornerLines(state.preset)],
+		['line-slope', state.linesOn],
+		['table', true],
+	];
+	return drawn.filter(([, shown]) => shown).map(([id]) => id);
 }
 
 // ---- Table view ----
@@ -259,11 +326,11 @@ export function presetsFor(state: CurveState): readonly { id: PresetId; label: S
 /** True when the table compares each ruler with the tangent: Tangent or Slope curve, at a point that has one. */
 export function tableShowsMiss(state: CurveState): boolean {
 	if (covered(state) || (state.stage !== 'tangent' && state.stage !== 'slope-curve')) return false;
-	return slopeAt(curveFor(state), pointOf(state)).kind === 'exact';
+	return curveSlope(curveFor(state), pointOf(state)).kind === 'value';
 }
 
 export function tableHeaders(state: CurveState): { caption: SpokenLine; columns: readonly [string, string, string] } {
-	const caption = line('Rulers of length h from ', pointAt(state), ' on ', curveFor(state).name);
+	const caption = line('Rulers of length h from ', pointAt(state), ' on ', curveNameFor(state));
 	return { caption, columns: tableShowsMiss(state) ? ['h', 'Slope', 'Miss'] : ['h', 'Rise', 'Slope'] };
 }
 
@@ -275,7 +342,7 @@ export interface TableRow {
 	cells: readonly [SpokenLine, SpokenLine];
 }
 
-const missCell = (result: Miss): SpokenLine => (result.kind === 'matches' ? line('matches') : line(num(result.size), ` ${result.kind}`));
+const missCell = (result: BoardMiss): SpokenLine => (result.kind === 'matches' ? line('matches') : line(sizeLine(result.size), ` ${result.kind}`));
 
 export function tableRows(state: CurveState): readonly TableRow[] {
 	const f = curveFor(state);
@@ -283,10 +350,10 @@ export function tableRows(state: CurveState): readonly TableRow[] {
 	const withMiss = tableShowsMiss(state);
 	return allowedHIndices(state).map((hIndex) => {
 		const h = H_LADDER[hIndex];
-		const r = ruler(f, a, h);
-		const result = withMiss ? miss(f, a, h) : null;
-		const cells: readonly [SpokenLine, SpokenLine] = result ? [num(r.slope), missCell(result)] : [num(r.rise), num(r.slope)];
-		return { hIndex, header: line(num(h), hIndex === state.hIndex ? ' (shown)' : ''), cells };
+		const r = curveRuler(f, a, h);
+		const result = withMiss ? curveMiss(f, a, h) : null;
+		const cells: readonly [SpokenLine, SpokenLine] = result ? [numberLine(r.slope), missCell(result)] : [numberLine(r.rise), numberLine(r.slope)];
+		return { hIndex, header: line(positionLine(h), hIndex === state.hIndex ? ' (shown)' : ''), cells };
 	});
 }
 
@@ -326,19 +393,14 @@ export const hFormat = (state: CurveState) => (position: number): string => numb
 export function hDescription(state: CurveState) {
 	return (position: number): string => {
 		const h = H_LADDER[allowedHIndices(state)[position]];
-		const end = ruler(curveFor(state), pointOf(state), h).end.x;
-		return line('h', EQUALS, num(h), ', ruler to ', at(variableOf(state), end)).spoken;
+		const end = addFractions(pointOf(state), h);
+		return line('h', EQUALS, positionLine(h), ', ruler to ', at(variableOf(state), end)).spoken;
 	};
 }
 
 export const pointFormat = (xIndex: number): string => numberText(pointValue(xIndex));
 export function pointDescription(state: CurveState) {
-	return (xIndex: number): string => {
-		const f = curveFor(state);
-		const x = pointValue(xIndex);
-		const y = evaluate(f, x);
-		return (f.id === 'loss' ? line(at('w', x), ', loss ', num(y)) : line(at('x', x), ', ', at('y', y))).spoken;
-	};
+	return (xIndex: number): string => pointOnCurve(curveFor(state), pointValue(xIndex)).spoken;
 }
 
 export const lineSlopeFormat = (state: CurveState) => (index: number): string => numberText(lineSlopesOf(state.preset)[index]);

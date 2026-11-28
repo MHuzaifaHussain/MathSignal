@@ -24,10 +24,12 @@ import {
   chalkNote,
   checkRefusal,
   choiceLegend,
+  controlsFor,
   feedbackLine,
   guessDescription,
   guessFormat,
   guessLabel,
+  guessSpokenLabel,
   hDescription,
   hFormat,
   hNote,
@@ -41,14 +43,15 @@ import {
   readoutLines,
   rulerTable,
   statusLine,
+  type RulerControlId,
 } from "./functionCurve/describe.ts";
-import { getSetup, viewOf, type SetupId, type Stage } from "./functionCurve/setups.ts";
+import { assertSetupFamily, getSetup, type SetupId, type Stage } from "./functionCurve/setups.ts";
 import {
   activePresetOf,
   allowedHIndices,
   covered,
+  curveViewFor,
   hPosition,
-  hasCornerLines,
   initialState,
   lineSlopesOf,
   reducer,
@@ -103,6 +106,7 @@ interface FunctionCurveProps {
  * holds its answer until the reader commits with Check. Design and reasoning: decision 0020.
  */
 export default function FunctionCurve({ setup: setupId }: FunctionCurveProps) {
+  assertSetupFamily("FunctionCurve", "rulers", setupId);
   const setup = getSetup(setupId);
   const [state, dispatch] = useReducer(reducer, setupId, initialState);
   const [announcement, announce] = useAnnouncer();
@@ -206,6 +210,8 @@ export default function FunctionCurve({ setup: setupId }: FunctionCurveProps) {
   };
 
   const isCovered = covered(state);
+  const controls = controlsFor(state);
+  const draws = (control: RulerControlId) => controls.includes(control);
   const status = statusLine(state);
   const verdict = feedbackLine(state);
   const checkReason = checkRefusal(state);
@@ -213,16 +219,17 @@ export default function FunctionCurve({ setup: setupId }: FunctionCurveProps) {
   const notice = noticeLine(state);
   const presets = presetsFor(state);
   const hIndices = allowedHIndices(state);
-  const curveView = viewOf(state.preset);
+  const curveView = curveViewFor(state);
   const describeH = hDescription(state);
   const describePoint = pointDescription(state);
 
   const tray = (
     <>
       {/* The answer controls come before Check, so a keyboard reader sets the answer and then tabs on to Check. */}
-      {setup.guess && isCovered && (
+      {draws("guess") && setup.guess && (
         <TraySlider
           label={guessLabel(state)}
+          spokenLabel={guessSpokenLabel(state)}
           value={state.guessIndex}
           min={0}
           max={setup.guess.maxIndex}
@@ -233,7 +240,7 @@ export default function FunctionCurve({ setup: setupId }: FunctionCurveProps) {
           describe={guessDescription}
         />
       )}
-      {!isCovered && (
+      {draws("point") && (
         <TraySlider
           label={pointLabel(state)}
           value={state.xIndex}
@@ -246,43 +253,53 @@ export default function FunctionCurve({ setup: setupId }: FunctionCurveProps) {
           describe={describePoint}
         />
       )}
-      <TraySlider
-        label={CONTROL_LABELS.h}
-        value={hPosition(state)}
-        min={0}
-        max={hIndices.length - 1}
-        step={1}
-        largeStep={1}
-        onValueChange={(value) => moveSlider("h", value)}
-        onValueCommitted={(value) => commitSlider("h", value)}
-        format={hFormat(state)}
-        describe={describeH}
-      />
-      <p className="ms-fncurve-note">
-        <SpokenText line={hNote(state)} />
-      </p>
-      {setup.choices && isCovered && (
+      {/* The slider and its note are separate children, not a fragment: React's useId follows the tree's shape, so the
+          published boards' generated ids stay the same. */}
+      {draws("h") && (
+        <TraySlider
+          label={CONTROL_LABELS.h}
+          value={hPosition(state)}
+          min={0}
+          max={hIndices.length - 1}
+          step={1}
+          largeStep={1}
+          onValueChange={(value) => moveSlider("h", value)}
+          onValueCommitted={(value) => commitSlider("h", value)}
+          format={hFormat(state)}
+          describe={describeH}
+        />
+      )}
+      {draws("h") && (
+        <p className="ms-fncurve-note">
+          <SpokenText line={hNote(state)} />
+        </p>
+      )}
+      {draws("choice") && setup.choices && (
         <TrayChoice legend={choiceLegend(state)} options={CHOICE_OPTIONS} value={state.choice} onChange={(choice) => send({ type: "choice", choice })} />
       )}
-      <StageChoice legend={CONTROL_LABELS.showAs} options={STAGE_OPTIONS} isAllowed={(stage) => stageAllowed(state, stage)} value={state.stage} onChange={(stage) => send({ type: "stage", stage })} />
-      <CheckButtons
-        progress={state}
-        checkLabel={CONTROL_LABELS.check}
-        showAnswerLabel={CONTROL_LABELS.showAnswer}
-        checkRefusalId={checkReason ? checkReasonId : null}
-        onCheck={pressCheck}
-        onShowAnswer={() => send({ type: "show-answer" })}
-      />
+      {draws("show-as") && (
+        <StageChoice legend={CONTROL_LABELS.showAs} options={STAGE_OPTIONS} isAllowed={(stage) => stageAllowed(state, stage)} value={state.stage} onChange={(stage) => send({ type: "stage", stage })} />
+      )}
+      {draws("check") && (
+        <CheckButtons
+          progress={state}
+          checkLabel={CONTROL_LABELS.check}
+          showAnswerLabel={CONTROL_LABELS.showAnswer}
+          checkRefusalId={checkReason ? checkReasonId : null}
+          onCheck={pressCheck}
+          onShowAnswer={() => send({ type: "show-answer" })}
+        />
+      )}
       {checkReason && <RefusalNote id={checkReasonId}>{checkReason}</RefusalNote>}
-      {presets.length > 0 && (
+      {draws("presets") && (
         <PresetButtons label={CONTROL_LABELS.presets} caption={CONTROL_LABELS.presetsCaption} presets={presets} activeId={activePresetOf(state)} onPick={(id) => pickPreset(id as CurveState["preset"])} />
       )}
-      {!isCovered && hasCornerLines(state.preset) && (
+      {draws("lines") && (
         <button type="button" role="switch" aria-checked={state.linesOn} className="ms-board-button ms-board-switch" onClick={() => send({ type: "lines", on: !state.linesOn })}>
           {CONTROL_LABELS.lines}
         </button>
       )}
-      {state.linesOn && (
+      {draws("line-slope") && (
         <TraySlider
           label={CONTROL_LABELS.lineSlope}
           value={state.lineSlopeIndex}
@@ -296,9 +313,11 @@ export default function FunctionCurve({ setup: setupId }: FunctionCurveProps) {
           describe={lineSlopeDescription(state)}
         />
       )}
-      <TableFold open={state.tableOpen} onToggle={(open) => send({ type: "table", open })}>
-        <CurveTables table={rulerTable(state)} />
-      </TableFold>
+      {draws("table") && (
+        <TableFold open={state.tableOpen} onToggle={(open) => send({ type: "table", open })}>
+          <CurveTables table={rulerTable(state)} />
+        </TableFold>
+      )}
     </>
   );
 
