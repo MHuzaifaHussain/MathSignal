@@ -8696,4 +8696,218 @@ function nameTokens(text) {
 	assert.ok(fcFunctions.isFloatCurve(FL.gelu) && !fcFunctions.isFloatCurve(CATALOG.relu) && !fcFunctions.isFloatCurve(W['chain-whole']));
 }
 
+// ---- FunctionCurve week 3: marks and label layout (decision 0026) ----
+// The new mark kinds, the generic label layout and the log scale, on synthetic drawings: labels clear strip outlines,
+// reading lines, the area's top edge, target dots and each other on 270, 325 and 400px planes, at every board scale
+// (Review Focus 5). The week-2 path stays on its own code (the snapshot block above).
+{
+	const F = fraction;
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcMarks = await import('../src/components/react/functionCurve/marks.ts');
+	const SIZES = [270, 325, 400];
+	const linear = { kind: 'linear' };
+	const hillPlane = { view: { x: [F(-1, 4), F(9, 4)], y: [F(-3, 20), F(21, 20)] }, equalScale: false, xLines: 0.5, yLines: 0.25, axisNames: null, yScale: linear };
+	const style = (color, lineStyle, weight) => ({ color, lineStyle, weight });
+	const tag = (text, at, attach) => ({ text, at, attach, color: 'ink', alsoAt: [] });
+	const drawing = (plane, marks) => ({ plane, marks, optionalLabel: () => false });
+	const touches = (box, from, to) => {
+		// A segment against a box, by sampling: fine enough for the axis-parallel and gentle lines used here.
+		for (let step = 0; step <= 400; step += 1) {
+			const x = from[0] + ((to[0] - from[0]) * step) / 400;
+			const y = from[1] + ((to[1] - from[1]) * step) / 400;
+			if (x >= box.left && x <= box.right && y >= box.bottom && y <= box.top) return true;
+		}
+		return false;
+	};
+	const overlap = (one, two) => one.left < two.right && two.left < one.right && one.bottom < two.top && two.bottom < one.top;
+
+	// A strip outline is a line to clear: the label inside it leaves 'e', where it would cross the right edge.
+	// The strip carries the label; the same label on an axis-number mark (no line, no dot) is the strip-free control.
+	const stripTag = tag('f(0.5)', [0.5, 0.4], 'e');
+	const strip = { kind: 'strip', from: [0, 0], to: [1, 0.75], ...style('ochre', 'dashed', fcMarks.WEIGHTS.strip), label: stripTag };
+	const stripFree = { kind: 'axis-number', at: [0.5, 0.4], ...style('ink', 'solid', fcMarks.WEIGHTS.dot), label: stripTag };
+	const stripEdges = [[[0, 0], [1, 0]], [[1, 0], [1, 0.75]], [[1, 0.75], [0, 0.75]], [[0, 0.75], [0, 0]]];
+	let movedByStrip = 0;
+	for (const size of SIZES) {
+		const [alone] = fcLayout.layoutLabels(drawing(hillPlane, [stripFree]), size);
+		assert.equal(alone.attach, 'e', `${size}px: with nothing near, the label keeps its own side`);
+		const [placed] = fcLayout.layoutLabels(drawing(hillPlane, [strip]), size);
+		assert.deepEqual(placed.collisions, [], `${size}px: the label clears the strip`);
+		for (const [from, to] of stripEdges) assert.ok(!touches(placed.box, from, to), `${size}px: the label crosses the strip edge ${from} to ${to}`);
+		// The label's own side, with the 2px every label keeps from a line, reaches the outline on the smallest plane.
+		const clearance = { x: 2 * (2.5 / size), y: 2 * (1.2 / size) };
+		const padded = { left: alone.box.left - clearance.x, right: alone.box.right + clearance.x, bottom: alone.box.bottom - clearance.y, top: alone.box.top + clearance.y };
+		if (stripEdges.some(([from, to]) => touches(padded, from, to))) {
+			assert.notEqual(placed.attach, 'e', `${size}px: the outline moved the label`);
+			movedByStrip += 1;
+		}
+	}
+	assert.ok(movedByStrip > 0, "the label's own side crosses the outline on some plane, so the outline is tested");
+
+	// A log scale: Doubling plots log₂ y on [−1, 12.75], with the point at night 10 and its two reading lines.
+	const fcPlane = await import('../src/components/react/functionCurve/planeModel.ts');
+	assert.equal(fcPlane.logY(4096, 2), 12);
+	assert.equal(fcPlane.logY(1024, 2), 10);
+	assert.equal(fcPlane.logY(1000, 10), 3);
+	assert.equal(fcPlane.logY(1, 10), 0);
+	assert.equal(fcPlane.logY(Math.E ** 2, Math.E), 2);
+	assert.throws(() => fcPlane.logY(0, 2), (error) => error.message === 'planeModel.logY: 0 has no logarithm');
+	assert.throws(() => fcPlane.logY(-4, 2), /-4 has no logarithm/);
+	assert.throws(() => fcPlane.logY(8, 1), /base 1/);
+	const doublingScale = { kind: 'log', base: 2, gridlines: Array.from({ length: 13 }, (_, k) => 2 ** k), labeled: [1, 4, 16, 64, 256, 1024, 4096] };
+	const doublingPlane = { view: { x: [F(-1, 2), F(25, 2)], y: [F(-1, 1), F(51, 4)] }, equalScale: false, xLines: 2, yLines: 1, axisNames: null, yScale: doublingScale };
+	const night10 = [10, fcPlane.logY(1024, 2)];
+	const readingLines = [
+		{ kind: 'reading-line', from: night10, to: [10, 0], ...style('muted', 'dotted', fcMarks.WEIGHTS.readingLine) },
+		{ kind: 'reading-line', from: night10, to: [0, night10[1]], ...style('muted', 'dotted', fcMarks.WEIGHTS.readingLine) },
+	];
+	const jarCurve = { kind: 'float-curve', curve: 'pow2', of: 'value', domain: [-0.5, 12.5], ...style('ink', 'solid', fcMarks.WEIGHTS.curve) };
+	const jarPoint = { kind: 'point', at: night10, movable: true, ...style('ochre', 'solid', fcMarks.WEIGHTS.dot) };
+	const gridlineLabels = fcPlane.gridlineLabelMarks(doublingPlane);
+	assert.deepEqual(gridlineLabels.map((mark) => [mark.kind, mark.y, mark.color]), doublingScale.labeled.map((y) => ['gridline-label', y, 'axis']));
+	// The brief's case: the point and its reading lines. The curve joins below, on the planes where "1" has room.
+	const jar = drawing(doublingPlane, [...readingLines, jarPoint, ...gridlineLabels]);
+	for (const size of SIZES) {
+		const labels = fcLayout.layoutLabels(jar, size);
+		assert.deepEqual(labels.map((label) => label.text), ['1', '4', '16', '64', '256', '1,024', '4,096'], `${size}px: every labeled gridline is placed, through numberLine`);
+		assert.ok(labels.every((label) => label.color === 'axis'), `${size}px: gridline labels take the axes' color`);
+		labels.forEach((label, index) => {
+			assert.deepEqual(label.collisions, [], `${size}px: "${label.text}" collides with ${label.collisions.join(', ')}`);
+			const value = doublingScale.labeled[index];
+			assert.ok(label.box.bottom <= fcPlane.logY(value, 2) + 1 && label.box.top >= fcPlane.logY(value, 2) - 1, `${size}px: "${label.text}" sits by its gridline`);
+			for (const line of readingLines) assert.ok(!touches(label.box, line.from, line.to), `${size}px: "${label.text}" crosses a reading line`);
+			const scale = { x: 13 / size, y: 13.75 / size };
+			const nearestX = Math.min(Math.max(night10[0], label.box.left), label.box.right);
+			const nearestY = Math.min(Math.max(night10[1], label.box.bottom), label.box.top);
+			assert.ok(Math.hypot((nearestX - night10[0]) / scale.x, (nearestY - night10[1]) / scale.y) > 15, `${size}px: "${label.text}" covers the point`);
+			for (const other of labels.slice(index + 1)) assert.ok(!overlap(label.box, other.box), `${size}px: "${label.text}" and "${other.text}" overlap`);
+		});
+		// The horizontal reading line runs along 1,024's gridline, so it moved that label off its own side.
+		const unread = fcLayout.layoutLabels(drawing(doublingPlane, [jarPoint, ...gridlineLabels]), size);
+		assert.equal(unread[5].attach, 'e', `${size}px: without reading lines "1,024" sits right of the axis on its gridline`);
+		assert.notEqual(labels[5].attach, 'e', `${size}px: the reading line moved "1,024"`);
+		// Mafs numbers nothing on a log y axis; the nights stay numbered.
+		assert.deepEqual(fcLayout.numberedValuesFor(jar, size), { x: [2, 4, 6, 8, 10, 12], y: [] });
+	}
+	// With 2ˣ drawn (log₂ 2ˣ = x, through the origin), "1" has no spot on a 270px plane: the view's 1 below the axis is
+	// 19.6px, too little for a label under the axis, and the curve crosses every spot above it. The jar's own task pins
+	// its states and fixes its view; at 325 and 400px every label is clear.
+	const jarWithCurve = drawing(doublingPlane, [jarCurve, ...readingLines, jarPoint, ...gridlineLabels]);
+	for (const size of [325, 400]) assert.deepEqual(fcLayout.layoutLabels(jarWithCurve, size).flatMap((label) => label.collisions), [], `${size}px`);
+	assert.deepEqual(fcLayout.layoutLabels(jarWithCurve, 270)[0].collisions, ['float-curve'], 'a required label is kept with what it touches');
+	assert.throws(() => fcLayout.layoutLabels(drawing(hillPlane, gridlineLabels), 325), /gridline label 1 needs a log scale/);
+	assert.throws(() => fcPlane.gridlineLabelMarks(hillPlane), /needs a log scale/);
+	const tenfold = { ...doublingPlane, yScale: { kind: 'log', base: 10, gridlines: [1, 10, 100, 1000], labeled: [1, 10, 100, 1000] } };
+	assert.deepEqual(fcLayout.layoutLabels(drawing(tenfold, fcPlane.gridlineLabelMarks(tenfold)), 270).map((label) => label.text), ['1', '10', '100', '1,000']);
+	const halfGridline = { ...doublingPlane, yScale: { ...doublingScale, labeled: [1.5] } };
+	assert.throws(() => fcLayout.layoutLabels(drawing(halfGridline, fcPlane.gridlineLabelMarks(halfGridline)), 270), /gridline label 1.5 is not a whole number/);
+
+	// The area's top edge and a target dot are obstacles too; a target dot hides the axis number under it.
+	const hillArea = { kind: 'area', pieces: [{ coefficients: [F(0, 1), F(0, 1), F(3, 2), F(-3, 4)], domain: [0, 2] }], ...style('ochre', 'solid', fcMarks.WEIGHTS.area) };
+	const overHill = { kind: 'axis-number', at: [1, 0.8], ...style('ink', 'solid', fcMarks.WEIGHTS.dot), label: tag('top', [1, 0.8], 's') };
+	assert.equal(fcLayout.layoutLabels(drawing(hillPlane, [overHill]), 325)[0].attach, 's');
+	const [aboveArea] = fcLayout.layoutLabels(drawing(hillPlane, [hillArea, overHill]), 325);
+	assert.deepEqual(aboveArea.collisions, []);
+	assert.notEqual(aboveArea.attach, 's', "the area's top edge moved the label");
+	const target = { kind: 'target-dot', at: [1.5, 0.5], ...style('ink', 'solid', fcMarks.WEIGHTS.targetDot) };
+	const [aim] = fcLayout.layoutLabels(drawing(hillPlane, [{ ...target, label: tag('aim', [1.5, 0.5], 'e') }]), 325);
+	assert.deepEqual(aim.collisions, []);
+	assert.equal(aim.attach, 'e', "a target dot's own label keeps its side");
+	assert.ok(Math.abs((aim.box.left - 1.5) * (325 / 2.5) - (6 + 3 + 2)) < 1e-9, 'a target dot is a dot of radius 6: its label starts past it');
+	// Another mark's label that would sit on a target dot moves off it.
+	const underTarget = { kind: 'top-tick', at: [1.5, 0], ...style('ink', 'solid', fcMarks.WEIGHTS.tick), label: tag('aim', [1.5, 0], 'n') };
+	assert.equal(fcLayout.layoutLabels(drawing(hillPlane, [underTarget]), 325)[0].attach, 'n');
+	const [offTarget] = fcLayout.layoutLabels(drawing(hillPlane, [{ ...target, at: [1.5, 0.07] }, underTarget]), 325);
+	assert.deepEqual(offTarget.collisions, []);
+	assert.notEqual(offTarget.attach, 'n', 'a target dot is an obstacle');
+	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, []), 325), { x: [0.5, 1, 1.5, 2], y: [0.25, 0.5, 0.75, 1] });
+	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [{ ...target, at: [0.5, 0] }]), 325).x, [1, 1.5, 2], 'a target dot on the axis hides its number');
+	// A labeled tick on the x-axis: its label starts past the tick's end, and the tick is drawn from the layout's size.
+	const tick = { kind: 'top-tick', at: [4 / 3, 0], ...style('ink', 'solid', fcMarks.WEIGHTS.tick), label: tag('To', [4 / 3, 0], 'n') };
+	const [tickLabel] = fcLayout.layoutLabels(drawing(hillPlane, [tick]), 325);
+	assert.deepEqual(tickLabel.collisions, []);
+	const [tickLow, tickHigh] = fcPlane.tickEnds(tick, hillPlane.view, 325);
+	assert.deepEqual([tickLow[0], tickHigh[0]], [4 / 3, 4 / 3]);
+	assert.ok(Math.abs((tickHigh[1] - tickLow[1]) * (325 / 1.2) - 2 * fcPlane.TICK_HALF_LENGTH) < 1e-9, 'the tick is TICK_HALF_LENGTH base px each side of the axis');
+	assert.ok(tickLabel.box.bottom > tickHigh[1], 'the tick label clears the tick');
+	// The area is drawn from its top edge back along the axis, and a log curve starts below the view.
+	const outline = fcPlane.areaOutline(hillArea);
+	assert.deepEqual([outline[0], outline.at(-2), outline.at(-1)], [[0, 0], [2, 0], [0, 0]]);
+	assert.ok(Math.abs(outline[1 + 48][1] - 0.75) < 1e-12, 'the top edge passes the hill at x = 1');
+	const logView = { x: [F(-1, 2), F(9, 2)], y: [F(-5, 2), F(2, 1)] };
+	const logCurve = { kind: 'float-curve', curve: 'log', of: 'value', domain: [-0.5, 4.5], ...style('ink', 'solid', fcMarks.WEIGHTS.curve) };
+	const [logStart, logEnd] = fcPlane.drawnDomain(logCurve, logView);
+	assert.ok(Math.abs(logStart - Math.exp(-3.5)) < 1e-15 && logEnd === 4.5, 'log x enters from b^(y_min − 1), below the view');
+	assert.deepEqual(fcPlane.drawnDomain({ ...logCurve, curve: 'log2' }, logView), [2 ** -3.5, 4.5]);
+	assert.deepEqual(fcPlane.drawnDomain({ ...logCurve, domain: [0.5, 4.5] }, logView), [0.5, 4.5], 'a domain that starts inside the view is kept');
+	const slopeView = { x: [F(-1, 2), F(9, 2)], y: [F(-1, 2), F(5, 2)] };
+	const [slopeStart] = fcPlane.drawnDomain({ ...logCurve, of: 'slope' }, slopeView);
+	assert.ok(Math.abs(slopeStart - 1 / 3.5) < 1e-15, "log x's slope 1/x enters from above the view");
+	assert.deepEqual(fcPlane.drawnDomain(jarCurve, doublingPlane.view), [-0.5, 12.5]);
+	const sample = fcPlane.floatCurveY(jarCurve, doublingScale);
+	assert.deepEqual([sample(0), sample(10), sample(12)], [0, 10, 12], 'on a log plane 2ˣ plots as a straight line');
+	assert.equal(fcPlane.floatCurveY({ ...jarCurve, of: 'slope' }, linear)(0), Math.LN2);
+
+	// Scale invariance (Review Focus 5): the boards lay out at layoutPlaneSize(drawn size, scale).
+	const { layoutPlaneSize } = await import('../src/components/react/boardScale.ts');
+	for (const d of [jar, jarWithCurve, drawing(hillPlane, [strip]), drawing(hillPlane, [hillArea, overHill, tick])]) {
+		for (const s of [1, 1.25, 1.5]) {
+			assert.deepEqual(fcLayout.layoutLabels(d, layoutPlaneSize(325 * s, s)), fcLayout.layoutLabels(d, 325), `scale ${s}`);
+			assert.deepEqual(fcLayout.numberedValuesFor(d, layoutPlaneSize(325 * s, s)), fcLayout.numberedValuesFor(d, 325), `scale ${s}`);
+		}
+	}
+
+	// An optional label with no clear spot is dropped; a required one is kept with what it touches.
+	const crowded = [{ ...strip, label: tag('the strip height is 0.5625', [0.5, 0.4], 'e') }];
+	assert.deepEqual(fcLayout.layoutLabels({ ...drawing(hillPlane, crowded), optionalLabel: () => true }, 270), []);
+	assert.ok(fcLayout.layoutLabels(drawing(hillPlane, crowded), 270)[0].collisions.length > 0);
+
+	// The new weights; the week-2 ones are unchanged.
+	assert.deepEqual(fcMarks.WEIGHTS, { curve: 2.5, ruler: 2.5, tangent: 3, leg: 2, cornerLine: 3, ground: 1.5, dot: 0, openDot: 2, strip: 2, area: 0, targetDot: 2, readingLine: 1.5, tick: 2 });
+
+	// The area's fill: --ms-attention at the CSS fill opacity over --ms-board, in both themes. The ink curve keeps 3:1
+	// over the blend (WCAG 1.4.11); check:design checks tokens, not blends.
+	const { palette } = await import('../src/design/palette.mjs');
+	const { contrastRatio, parseHex } = await import('./lib/color.mjs');
+	const css = readText('src/styles/components.css');
+	const areaRule = css.match(/\n\.ms-fncurve-area \{([^}]*)\}/);
+	assert.ok(areaRule, 'components.css styles .ms-fncurve-area');
+	const opacity = Number(areaRule[1].match(/fill-opacity: ([\d.]+);/)[1]);
+	assert.equal(opacity, 0.28);
+	const toHex = (channels) => `#${channels.map((channel) => Math.round(channel * 255).toString(16).padStart(2, '0')).join('')}`;
+	for (const theme of ['light', 'dark']) {
+		const colors = palette[theme];
+		const blend = toHex(parseHex(colors.attention).map((channel, index) => channel * opacity + parseHex(colors.board)[index] * (1 - opacity)));
+		assert.ok(contrastRatio(colors.boardInk, blend) >= 3, `${theme}: the ink curve over the area is ${contrastRatio(colors.boardInk, blend).toFixed(2)}:1`);
+	}
+	// The hatch replaces the fill in forced colors, inside the last forced-colors block (the week-2 assert reads it).
+	assert.ok(/\n\.ms-fncurve-area-hatch \{\s*display: none;\s*\}/.test(css), 'the hatch is hidden normally');
+	assert.ok(/\ntd\.ms-fncurve-wrap \{\s*white-space: normal;\s*\}/.test(css), 'a wrapping cell wraps');
+	assert.ok(css.indexOf('\ntd.ms-fncurve-wrap') > css.indexOf('\n.ms-fncurve-table td:last-child'), 'the wrap rule follows the nowrap cell rule');
+	const forced = css.slice(css.lastIndexOf('@media (forced-colors: active)'));
+	assert.ok(/\.ms-fncurve-area \{\s*display: none;\s*\}/.test(forced) && /\.ms-fncurve-area-hatch \{\s*display: inline;\s*\}/.test(forced), 'forced colors swap the fill for the hatch');
+	assert.ok(/\.ms-fncurve-hatch-line \{\s*stroke: Highlight;\s*\}/.test(forced), "the hatch's lines are Highlight");
+
+	// The drawing: DrawnPlane lays out at the base size, gives each area its own pattern id, and draws the area as two
+	// paths; the table takes a CurveTable and holds no control.
+	const curvePlane = readText('src/components/react/functionCurve/CurvePlane.tsx');
+	assert.ok(curvePlane.includes('export function DrawnPlane('), 'CurvePlane.tsx exports DrawnPlane');
+	assert.ok(curvePlane.includes('layoutLabels(drawing, layoutSize)') && curvePlane.includes('numberedValuesFor(drawing, layoutSize)'), 'DrawnPlane lays out at the base size');
+	assert.ok(curvePlane.includes('useId()') && curvePlane.includes('className="ms-fncurve-area"') && curvePlane.includes('className="ms-fncurve-area-hatch"'), 'the area is a fill and a hatch, its pattern id from useId');
+	assert.ok(readText('src/components/react/functionCurve/SlopeStrip.tsx').includes('export function DrawnStrip('), 'SlopeStrip.tsx exports DrawnStrip');
+	const tables = readText('src/components/react/functionCurve/CurveTables.tsx');
+	for (const token of ['<button', '<input', '<select', '<textarea', 'tabIndex', 'onFocus', 'onKeyDown', 'onClick']) assert.ok(!tables.includes(token), `CurveTables holds ${token}`);
+	assert.ok(tables.includes('export default function CurveTables({ table }: { table: CurveTable })'));
+	assert.ok(readText('src/components/react/FunctionCurve.tsx').includes('<CurveTables table={rulerTable(state)} />'));
+	// rulerTable is the frozen headers and rows as a CurveTable.
+	const fcState = await import('../src/components/react/functionCurve/state.ts');
+	const fcSay = await import('../src/components/react/functionCurve/describe.ts');
+	const opening = fcState.initialState('ruler-to-tangent');
+	const table = fcSay.rulerTable(opening);
+	const headers = fcSay.tableHeaders(opening);
+	assert.deepEqual(table.caption, headers.caption);
+	assert.deepEqual(table.columns, headers.columns.map((column) => ({ visible: column, spoken: column })));
+	assert.deepEqual(table.rows, fcSay.tableRows(opening).map((row) => ({ key: String(row.hIndex), header: row.header, cells: row.cells.map((line) => ({ line })) })));
+}
+
 console.log('Board check passed.');

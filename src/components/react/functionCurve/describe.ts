@@ -290,6 +290,26 @@ export function tableRows(state: CurveState): readonly TableRow[] {
 	});
 }
 
+/**
+ * A table any family's board shows inside its Table view (CurveTables.tsx): a caption, spoken column headers, and
+ * rows of a spoken header and cells. A cell with `wraps` may break across lines; every other cell keeps to one.
+ */
+export interface CurveTable {
+	caption: SpokenLine;
+	columns: readonly SpokenLine[];
+	rows: readonly { key: string; header: SpokenLine; cells: readonly { line: SpokenLine; wraps?: boolean }[] }[];
+}
+
+/** The ruler family's table: the frozen headers and rows as a CurveTable. */
+export function rulerTable(state: CurveState): CurveTable {
+	const headers = tableHeaders(state);
+	return {
+		caption: headers.caption,
+		columns: headers.columns.map((column) => line(column)),
+		rows: tableRows(state).map((row) => ({ key: String(row.hIndex), header: row.header, cells: row.cells.map((cell) => ({ line: cell })) })),
+	};
+}
+
 /** The body of the Table view announcement, after the shared opening. */
 export function tableFoldBody(state: CurveState): SpokenLine {
 	const count = allowedHIndices(state).length;

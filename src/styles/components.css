@@ -2643,6 +2643,35 @@
 	padding-inline-end: 0;
 }
 
+/* A table cell that may wrap (a long week-3 value); every other cell keeps to one line. */
+td.ms-fncurve-wrap {
+	white-space: normal;
+}
+
+/* Week 3 marks (decision 0026). A strip's outline is dashed longer than the ruler, so the two read apart. */
+.ms-fncurve-strip-outline {
+	--mafs-line-stroke-dash-style: 0.375rem, 0.25rem;
+}
+
+/* The shaded area: ochre at a fill opacity, under the ink curve (check-boards keeps the curve at 3:1 over it). */
+.ms-fncurve-area {
+	fill-opacity: 0.28;
+}
+
+/* The hatch stands in for the fill in forced colors only, where a translucent fill is lost. */
+.ms-fncurve-area-hatch {
+	display: none;
+}
+
+.ms-fncurve-hatch-line {
+	stroke-width: 0.125rem;
+}
+
+/* A target dot: a hollow ink ring, 2px at the base size, filled with the board's color (CurvePlane's MARK_FILLS). */
+.ms-board .MafsView .ms-fncurve-target {
+	stroke-width: 0.125rem;
+}
+
 @media print {
 	.ms-fncurve-note {
 		display: none;
@@ -2665,5 +2694,17 @@
 
 	.ms-fncurve-feedback:focus-visible {
 		outline-color: Highlight;
+	}
+
+	.ms-fncurve-area {
+		display: none;
+	}
+
+	.ms-fncurve-area-hatch {
+		display: inline;
+	}
+
+	.ms-fncurve-hatch-line {
+		stroke: Highlight;
 	}
 }

@@ -4,6 +4,7 @@
 // Design and reasoning: decision 0020.
 import { absoluteFraction, toNumber, type Fraction } from '../boardMath.ts';
 import type { LineStyle } from '../planeLines.tsx';
+import type { FloatCurveId } from './floatCurves.ts';
 import { derivativeCoefficients, evaluate, slopeAt, type Piece } from './functions.ts';
 import { axisNumber, numberText, ruler, type Attach, type CurvePoint } from './model.ts';
 import { viewOf, type CurveView } from './setups.ts';
@@ -44,13 +45,37 @@ export type Mark = MarkStyle &
 		| { kind: 'value-dot'; at: Vec }
 		| { kind: 'axis-name'; at: Vec }
 		| { kind: 'axis-number'; at: Vec }
+		// Week 3 (decision 0026). A float curve is sampled from its value or its slope; on a log plane its values, and a
+		// gridline label's y, are values the plane's yScale transforms (planeModel.ts). Every other coordinate is plotted.
+		| { kind: 'float-curve'; curve: FloatCurveId; of: 'value' | 'slope'; domain: Vec }
+		| { kind: 'strip'; from: Vec; to: Vec }
+		| { kind: 'area'; pieces: readonly { coefficients: readonly Fraction[]; domain: Vec }[] }
+		| { kind: 'target-dot'; at: Vec }
+		| { kind: 'reading-line'; from: Vec; to: Vec }
+		| { kind: 'top-tick'; at: Vec }
+		| { kind: 'gridline-label'; y: number }
 	);
 
 /**
  * Line weights in pixels. The tangent and the corner line are heavier, so the one ochre line stands out by weight too.
- * A filled dot has no stroke weight; an open dot's ring is 2px.
+ * A filled dot has no stroke weight; an open dot's ring and a target dot's ring are 2px. A shaded area has no outline:
+ * its top edge is the curve drawn over it.
  */
-export const WEIGHTS = { curve: 2.5, ruler: 2.5, tangent: 3, leg: 2, cornerLine: 3, ground: 1.5, dot: 0, openDot: 2 } as const;
+export const WEIGHTS = {
+	curve: 2.5,
+	ruler: 2.5,
+	tangent: 3,
+	leg: 2,
+	cornerLine: 3,
+	ground: 1.5,
+	dot: 0,
+	openDot: 2,
+	strip: 2,
+	area: 0,
+	targetDot: 2,
+	readingLine: 1.5,
+	tick: 2,
+} as const;
 
 /**
  * How far from the y-axis the strip's numbers start, right or left, in pixels: clear of an open dot on the axis (Mafs'

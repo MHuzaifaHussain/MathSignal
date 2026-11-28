@@ -39,6 +39,7 @@ import {
   pointLabel,
   presetsFor,
   readoutLines,
+  rulerTable,
   statusLine,
 } from "./functionCurve/describe.ts";
 import { getSetup, viewOf, type SetupId, type Stage } from "./functionCurve/setups.ts";
@@ -296,7 +297,7 @@ export default function FunctionCurve({ setup: setupId }: FunctionCurveProps) {
         />
       )}
       <TableFold open={state.tableOpen} onToggle={(open) => send({ type: "table", open })}>
-        <CurveTables state={state} />
+        <CurveTables table={rulerTable(state)} />
       </TableFold>
     </>
   );

@@ -3,9 +3,14 @@
 // first spot whose box clears the plane's edges, the drawn axis numbers, the dots, every drawn line, the axis lines
 // and the labels placed before it. Pure, so scripts/check-boards.mjs places every label of every reachable state on
 // the plane sizes phones and desktops draw. Design and reasoning: decision 0020.
+// Week 3 (decision 0026): layoutLabels and numberedValuesFor run the same placement on any PlaneDrawing, with the new
+// marks as obstacles; planeLabels and numberedValues stay the week-2 path for the published setups.
+import { fraction } from '../boardMath.ts';
 import { pieceCurve } from './functions.ts';
 import { LABEL_DISTANCE, axisNumber, fitLabel, planeScale, textBox, viewNumbers, type Attach, type LabelBox, type Scale, type View } from './model.ts';
-import { WEIGHTS, planeMarks, type Mark, type MarkColor, type Vec } from './marks.ts';
+import { WEIGHTS, planeMarks, type Mark, type MarkColor, type MarkLabel, type Vec } from './marks.ts';
+import { exactNumber, numberLine } from './numbers.ts';
+import { PIECE_SAMPLES, TICK_HALF_LENGTH, areaTopEdge, floatCurvePoints, gridlineY, stripOutline, tickEnds, yAxisX, type PlaneDrawing, type PlaneView } from './planeModel.ts';
 import { viewOf, type CurveView } from './setups.ts';
 import type { CurveState } from './state.ts';
 
@@ -40,7 +45,7 @@ const LINE_LABELS: ReadonlySet<Mark['kind']> = new Set(['tangent', 'corner-line'
 /** Room a label's box (its halo included) keeps from lines, numbers and other labels, in pixels. */
 const LABEL_CLEARANCE = 2;
 /** Samples per curve piece when testing a label against it. */
-const CURVE_SAMPLES = 96;
+const CURVE_SAMPLES = PIECE_SAMPLES;
 
 export interface PlacedLabel {
 	text: string;
@@ -78,11 +83,14 @@ const multiplesInside = (low: number, high: number, step: number): number[] => {
 	return values;
 };
 
+/** What numbering a plane's axes reads: a week-2 CurveView or a week-3 PlaneView. */
+type NumberedGrid = Pick<CurveView, 'view' | 'xLines' | 'yLines' | 'axisNames'>;
+
 /**
  * The axis values a view can number: every grid line inside the view but 0. Where the axes are named, the top y
  * number gives way to the name ("loss" sits where 10 would).
  */
-export function gridNumbers(curveView: CurveView): AxisValues {
+export function gridNumbers(curveView: NumberedGrid): AxisValues {
 	const { x, y } = viewNumbers(curveView.view);
 	const ys = multiplesInside(y[0], y[1], curveView.yLines);
 	return { x: multiplesInside(x[0], x[1], curveView.xLines), y: curveView.axisNames ? ys.slice(0, -1) : ys };
@@ -107,7 +115,7 @@ const yNumberBox = (value: number, scale: Scale): LabelBox => ({
 });
 
 /** The boxes Mafs' numbers at these axis values cover on a plane this size. */
-export function axisNumberBoxes(curveView: CurveView, planeSize: number, values: AxisValues): NamedBox[] {
+export function axisNumberBoxes(curveView: NumberedGrid, planeSize: number, values: AxisValues): NamedBox[] {
 	const scale = planeScale(curveView.view, planeSize);
 	const xBoxes = values.x.map((value) => ({ name: `x-axis number ${axisNumber(value)}`, box: xNumberBox(value, scale) }));
 	const yBoxes = values.y.map((value) => ({ name: `y-axis number ${axisNumber(value)}`, box: yNumberBox(value, scale) }));
@@ -217,15 +225,21 @@ function dotHitsBox(at: Vec, radiusPixels: number, box: LabelBox, scale: Scale):
 export function numberedValues(state: CurveState, planeSize: number, marks: readonly Mark[] = planeMarks(state)): AxisValues {
 	if (state.stage === 'slide') return { x: [], y: [] };
 	const curveView = viewOf(state.preset);
-	const scale = planeScale(curveView.view, planeSize);
-	const dots = dotsOf(marks);
-	const ochreLines = marks.flatMap((mark) => (mark.kind === 'tangent' || mark.kind === 'corner-line' ? [markLine(mark, curveView.view) ?? []] : []));
+	return unstruckNumbers(gridNumbers(curveView), curveView.view, planeSize, dotsOf(marks), marks);
+}
+
+/**
+ * The grid numbers no dot and no ochre straight line (the tangent or the corner line) passes through, since Mafs draws
+ * the numbers under the marks and nothing moves them.
+ */
+function unstruckNumbers(grid: AxisValues, view: View, planeSize: number, dots: Obstacles['dots'], marks: readonly Mark[]): AxisValues {
+	const scale = planeScale(view, planeSize);
+	const ochreLines = marks.flatMap((mark) => (mark.kind === 'tangent' || mark.kind === 'corner-line' ? [markLine(mark, view) ?? []] : []));
 	const clear = (box: LabelBox) => {
 		if (dots.some((dot) => dotHitsBox(dot.at, dot.radius, box, scale))) return false;
 		const struck = grow(box, OCHRE_LINE_HALF_WEIGHT * scale.x, OCHRE_LINE_HALF_WEIGHT * scale.y);
 		return !ochreLines.some((points) => points.some((point, index) => index > 0 && segmentHitsBox(points[index - 1], point, struck)));
 	};
-	const grid = gridNumbers(curveView);
 	return { x: grid.x.filter((value) => clear(xNumberBox(value, scale))), y: grid.y.filter((value) => clear(yNumberBox(value, scale))) };
 }
 
@@ -263,8 +277,14 @@ export function sidesFrom(preferred: Attach): readonly Attach[] {
 	return order;
 }
 
-/** A label's first distance from its anchor: a dot's labels start outside the dot (or the handle's ring). */
+/**
+ * A label's first distance from its anchor: a dot's labels start outside the dot (or the handle's ring), and a top
+ * tick's past the tick's end. A target dot's label keeps LABEL_CLEARANCE more, so it never starts exactly on the edge
+ * of the room the dot keeps (DOT_CLEARANCE), where rounding decides whether it touches.
+ */
 function firstDistance(mark: Mark): number {
+	if (mark.kind === 'target-dot') return DOT_RADIUS + DOT_CLEARANCE + LABEL_CLEARANCE;
+	if (mark.kind === 'top-tick') return TICK_HALF_LENGTH + LABEL_DISTANCE;
 	if (mark.kind !== 'point') return LABEL_DISTANCE;
 	return (mark.movable ? HANDLE_RING_RADIUS : DOT_RADIUS) + DOT_CLEARANCE;
 }
@@ -288,10 +308,10 @@ const isOptional = (state: CurveState, mark: Mark) => OPTIONAL_LABELS.has(mark.k
  * The first clear spot for a label: the nearest distance first, then its own anchor before the others along what it
  * names, then its own side first. When none is clear, the spot touching the fewest things, with what it touches.
  */
-function bestSpot(mark: Mark, view: View, planeSize: number, obstacles: Obstacles, placed: readonly PlacedLabel[]): PlacedLabel {
+function bestSpot(mark: Mark, view: View, planeSize: number, obstacles: Obstacles, placed: readonly PlacedLabel[], onlySides?: readonly Attach[]): PlacedLabel {
 	const scale = planeScale(view, planeSize);
 	const label = mark.label!;
-	const sides = mark.kind === 'axis-name' ? [label.attach] : sidesFrom(label.attach);
+	const sides = onlySides ?? (mark.kind === 'axis-name' ? [label.attach] : sidesFrom(label.attach));
 	const anchors = [label.at, ...label.alsoAt];
 	let best: PlacedLabel | null = null;
 	for (const extra of FARTHER_STEPS) {
@@ -331,6 +351,122 @@ export function planeLabels(state: CurveState, planeSize: number): readonly Plac
 		byMark.set(mark, spot);
 	}
 	return labeled.flatMap((mark) => byMark.get(mark) ?? []);
+}
+
+// ---- Week 3: any PlaneDrawing (decision 0026) ----
+
+/**
+ * The order labels claim their spots on a week-3 plane: gridline labels and axis names (each has one place), the
+ * point's, the other dots' and ticks', the ochre straight lines', then the rest. Equal ranks keep drawing order.
+ */
+const DRAWING_PLACING_RANK: Readonly<Record<Mark['kind'], number>> = {
+	'gridline-label': 0,
+	'axis-name': 0,
+	'axis-number': 0,
+	point: 1,
+	'target-dot': 2,
+	'top-tick': 2,
+	'ruler-end': 2,
+	'open-dot': 2,
+	'value-dot': 2,
+	tangent: 3,
+	'corner-line': 3,
+	curve: 4,
+	'float-curve': 4,
+	area: 4,
+	strip: 4,
+	ground: 4,
+	ruler: 4,
+	'reading-line': 5,
+	'rise-leg': 5,
+	'run-leg': 5,
+};
+
+/** A gridline label keeps to its gridline: right of the y-axis on it, else just above or below it. */
+const GRIDLINE_LABEL_SIDES: readonly Attach[] = ['e', 'ne', 'se'];
+
+/** A gridline label's text: its value through the number formatter, so 1024 reads "1,024". */
+function gridlineText(value: number): string {
+	if (!Number.isSafeInteger(value)) throw new Error(`labelLayout: the gridline label ${value} is not a whole number`);
+	return numberLine(exactNumber(fraction(value, 1))).visible;
+}
+
+/** The label a mark carries on this plane: its own, or for a gridline label one built beside the y-axis. */
+function labelOf(mark: Mark, plane: PlaneView): MarkLabel | undefined {
+	if (mark.kind !== 'gridline-label') return mark.label;
+	const at: Vec = [yAxisX(plane.view), gridlineY(mark.y, plane.yScale)];
+	return { text: gridlineText(mark.y), at, attach: 'e', color: 'axis', alsoAt: [] };
+}
+
+/** The lines a week-3 plane's labels clear: every drawn line, strip outline, reading line, tick and the area's top edge. */
+function drawingLines(marks: readonly Mark[], plane: PlaneView, planeSize: number): Obstacles['lines'] {
+	return marks.flatMap((mark): Obstacles['lines'] => {
+		switch (mark.kind) {
+			case 'float-curve':
+				return [{ name: mark.kind, points: floatCurvePoints(mark, plane) }];
+			case 'strip':
+				return [{ name: mark.kind, points: stripOutline(mark) }];
+			case 'area':
+				// Only the top edge: the sides and the bottom lie on the axis or under the curve's own ends.
+				return [{ name: 'area top edge', points: areaTopEdge(mark) }];
+			case 'reading-line':
+				return [{ name: mark.kind, points: [mark.from, mark.to] }];
+			case 'top-tick':
+				return [{ name: mark.kind, points: [...tickEnds(mark, plane.view, planeSize)] }];
+			default: {
+				const points = markLine(mark, plane.view);
+				return points ? [{ name: mark.kind, points }] : [];
+			}
+		}
+	});
+}
+
+/** A week-3 plane's dots: the week-2 ones, and target dots as dots of a Point's radius. */
+function drawingDots(marks: readonly Mark[]): Obstacles['dots'] {
+	return marks.flatMap((mark) => (mark.kind === 'target-dot' ? [{ name: mark.kind, at: mark.at, radius: DOT_RADIUS }] : dotsOf([mark])));
+}
+
+/**
+ * The axis values Mafs numbers on this drawing at this size: the plane's grid numbers less any a dot or the ochre
+ * straight line passes through, as numberedValues does. On a log y axis Mafs numbers nothing on y; its gridline
+ * labels are label-layout entries instead.
+ */
+export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): AxisValues {
+	const { plane, marks } = drawing;
+	const grid = gridNumbers(plane);
+	const numbered = plane.yScale.kind === 'log' ? { x: grid.x, y: [] } : grid;
+	return unstruckNumbers(numbered, plane.view, planeSize, drawingDots(marks), marks);
+}
+
+/**
+ * A week-3 plane's labels at this size, in drawing order, each on the first clear spot (bestSpot). Gridline labels
+ * are always required; for any other label the drawing says whether it may be left out when no spot is clear. A
+ * required label with no clear spot keeps its least-crowded one and lists what it touches.
+ */
+export function layoutLabels(drawing: PlaneDrawing, planeSize: number): readonly PlacedLabel[] {
+	const { plane, marks } = drawing;
+	const obstacles: Obstacles = {
+		boxes: axisNumberBoxes(plane, planeSize, numberedValuesFor(drawing, planeSize)),
+		dots: drawingDots(marks),
+		lines: drawingLines(marks, plane, planeSize),
+	};
+	// The axis names sit on their axes' ends; every other label keeps clear of the axis lines too.
+	const withAxes: Obstacles = { ...obstacles, lines: [...obstacles.lines, ...axisLines(plane.view)] };
+	const labeled = marks.flatMap((mark) => {
+		const label = labelOf(mark, plane);
+		return label ? [{ mark, withLabel: { ...mark, label } }] : [];
+	});
+	const ordered = [...labeled].sort((one, two) => DRAWING_PLACING_RANK[one.mark.kind] - DRAWING_PLACING_RANK[two.mark.kind]);
+	const placed: PlacedLabel[] = [];
+	const byMark = new Map<Mark, PlacedLabel>();
+	for (const { mark, withLabel } of ordered) {
+		const gridline = mark.kind === 'gridline-label';
+		const spot = bestSpot(withLabel, plane.view, planeSize, mark.kind === 'axis-name' ? obstacles : withAxes, placed, gridline ? GRIDLINE_LABEL_SIDES : undefined);
+		if (spot.collisions.length > 0 && !gridline && drawing.optionalLabel(mark)) continue;
+		placed.push(spot);
+		byMark.set(mark, spot);
+	}
+	return labeled.flatMap(({ mark }) => byMark.get(mark) ?? []);
 }
 
 /** The values Mafs numbers on an axis, as its label function: "" for every grid line left unnumbered. */
