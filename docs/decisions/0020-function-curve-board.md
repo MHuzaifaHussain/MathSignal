@@ -1,6 +1,6 @@
 # 0020: FunctionCurve, a Mafs board for slopes, rulers and corners
 
-Status: accepted, 2026-11-25, except the drawing: the plane and the slope strip as drawn (Consequences) stay provisional. The browser pass of 2026-11-26 found label collisions, which are fixed below; the second pass's residuals are fixed too (2026-11-27), and print and Windows high contrast are still owed.
+Status: accepted, 2026-11-25, except the drawing: the plane and the slope strip as drawn (Consequences) stay provisional. The browser pass of 2026-11-26 found label collisions, which are fixed below; the second pass's residuals are fixed too (2026-11-27), and print and Windows high contrast are still owed. Amended by [0026](0026-function-curve-float-curves.md) (proposed).
 
 ## Context
 The derivatives page teaches the slope at a point by shortening a ruler (a secant) on both sides of x = 1 on y = x² until its slope settles, then shows the tangent and the slope curve, and uses ReLU's corner at 0 to show where no single slope exists. Later calculus and activation pages reuse the same picture. The page sets the reader's flow; the board-wide rules (one ochre element, controls that are the question not rendered before Check, tray sliders as the keyboard path, shared modules) win over the page where they disagree. The ladder of rulers (2.1, 2.01, 2.001) is the lesson, so floats, which print 0.1 + 0.2 artifacts, can't carry it.
