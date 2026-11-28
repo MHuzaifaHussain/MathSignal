@@ -15,6 +15,7 @@ import {
 	isWeekTwoPreset,
 	pointValue,
 	rulerPresetOf,
+	rulersInDomain,
 	type Choice,
 	type CurveView,
 	type RulerPresetId,
@@ -22,10 +23,9 @@ import {
 	type SetupId,
 	type Stage,
 } from './setups.ts';
-import { addFractions, compareFractions, type Fraction } from '../boardMath.ts';
+import { absoluteFraction, compareFractions, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { isFloatCurve, type CurveFunction, type ExactFunction } from './functions.ts';
-import { inDomain } from './model.ts';
 
 /**
  * Why Slide just left the choice: another preset, or a seat outside the slide; or ('log-ladder') why h moved: the
@@ -103,8 +103,21 @@ export function allowedHIndices(state: CurveState): readonly number[] {
 	const ladder = covered(state) ? PRE_CHECK_H_INDICES : ALL_H_INDICES;
 	const f = curveFor(state);
 	if (!isFloatCurve(f) || f.domain === null) return ladder;
-	const a = pointOf(state);
-	return ladder.filter((index) => inDomain(f, addFractions(a, H_LADDER[index])));
+	return rulersInDomain(f, pointOf(state), ladder);
+}
+
+/**
+ * After a point move or a preset press: when the ruler h held would leave the curve's domain, h moves to the longest
+ * allowed ruler on the same side, with the 'log-ladder' notice. validateSetup proves one is always left on each side.
+ */
+function keepRulerInDomain(state: CurveState): CurveState {
+	const allowed = allowedHIndices(state);
+	if (allowed.includes(state.hIndex)) return state;
+	const side = Math.sign(hOf(state).numerator);
+	const sameSide = allowed.filter((index) => Math.sign(H_LADDER[index].numerator) === side);
+	if (sameSide.length === 0) throw new Error(`FunctionCurve: preset "${state.preset}" has no ruler on h's side at x index ${state.xIndex}`);
+	const longest = sameSide.reduce((best, index) => (compareFractions(absoluteFraction(H_LADDER[index]), absoluteFraction(H_LADDER[best])) > 0 ? index : best));
+	return { ...state, hIndex: longest, notice: 'log-ladder' };
 }
 
 export const lineSlopesOf = (preset: RulerPresetId): readonly Fraction[] => (isWeekTwoPreset(preset) ? (LINE_SLOPES[preset] ?? []) : []);
@@ -189,7 +202,7 @@ function choosePreset(state: CurveState, id: RulerPresetId): CurveState {
 		linesOn: state.linesOn && hasCornerLines(id),
 		lineSlopeIndex: openingLineSlopeIndex(id),
 	};
-	return keepStageFitting(moved, 'slide-preset');
+	return keepRulerInDomain(keepStageFitting(moved, 'slide-preset'));
 }
 
 /** Every value change clears a stale miss. */
@@ -210,7 +223,7 @@ function step(state: CurveState, action: Action): CurveState {
 			if (covered(state)) return state;
 			const [low, high] = curveViewFor(state).xIndexRange;
 			assertIndex('point index', action.xIndex, low, high);
-			return keepStageFitting({ ...state, xIndex: action.xIndex, missShown: false }, 'slide-range');
+			return keepRulerInDomain(keepStageFitting({ ...state, xIndex: action.xIndex, missShown: false }, 'slide-range'));
 		}
 		case 'choice':
 			if (!setup.choices || state.checked) return state;

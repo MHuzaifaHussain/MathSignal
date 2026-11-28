@@ -1,15 +1,16 @@
 // Every sentence FunctionCurve shows or speaks, as { visible, spoken } pairs: the screen writes "x = −0.5" and "y = x²",
 // a screen reader hears "x equals minus 0.5" and "y equals x squared". Pure, so scripts/check-boards.mjs pins every
 // string. Board strings are plain Unicode, never KaTeX (decision 0007). Design and reasoning: decision 0020.
-import { absoluteFraction, addFractions, fraction, type Fraction } from '../boardMath.ts';
+import { absoluteFraction, addFractions, compareFractions, fraction, type Fraction } from '../boardMath.ts';
 import { capitalize } from '../boardText.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
 import { evaluate, isFloatCurve, type CurveFunction } from './functions.ts';
-import { asFloat, cornerLine, curveMiss, curveRuler, curveSlope, curveValue, numberText, ruler, spokenNumber, type BoardMiss } from './model.ts';
+import * as floatCopy from './floatRulerCopy.ts';
+import { asFloat, cornerLine, curveMiss, curveRuler, curveSlope, curveValue, numberText, ruler, spokenNumber, type BoardMiss, type BoardRuler } from './model.ts';
 import { equalsLine, exactNumber, listLine, numberLine, positionLine, sizeLine, type BoardNumber } from './numbers.ts';
-import { H_LADDER, PRE_CHECK_H_INDICES, SLIDE_X_INDICES, curveOf, guessValue, pointOffView, pointValue, rulerPresetOf, type Choice, type RulerPresetId, type Stage } from './setups.ts';
+import { H_LADDER, PRE_CHECK_H_INDICES, SLIDE_X_INDICES, curveOf, guessValue, pointOffView, pointValue, rulerPresetOf, setupGuessValue, type Choice, type RulerPresetId, type Stage } from './setups.ts';
 import {
 	allowedHIndices,
 	covered,
@@ -40,6 +41,10 @@ const EQUALS: SpokenLine = { visible: ' = ', spoken: ' equals ' };
 const num = spokenNumber;
 const isOne = (value: Fraction) => value.numerator === value.denominator;
 const squares = (value: Fraction) => (isOne(value) ? 'square' : 'squares');
+/** Rulers this long or longer print their rise even with a float end (spec rule 5): the pre-Check lengths. */
+const RISE_SHOWN_FROM = fraction(1, 4);
+/** True for a setup whose sentences live in floatRulerCopy.ts. */
+const hasOwnCopy = (state: CurveState): boolean => setupOf(state).copy !== undefined;
 
 export const STAGE_LABELS: Readonly<Record<Stage, string>> = { slide: 'Slide', ruler: 'Ruler', tangent: 'Tangent', 'slope-curve': 'Slope curve' };
 
@@ -76,6 +81,7 @@ function questionPoint(state: CurveState): { f: CurveFunction; a: Fraction; name
 
 /** The guess slider's label, "Your slope at x = 1". */
 export function guessLabel(state: CurveState): string {
+	if (hasOwnCopy(state)) return (floatCopy.guessLabel(state) as SpokenLine).visible;
 	const { f, a } = questionPoint(state);
 	return `Your slope at ${f.variable} = ${numberText(a)}`;
 }
@@ -89,9 +95,12 @@ export function choiceLegend(state: CurveState): string {
 /** The guess slider's label in words, where the setup gives one; it replaces the slider's accessible name. */
 export const guessSpokenLabel = (state: CurveState): string | undefined => setupOf(state).guessLabel?.spoken;
 
-export const pointLabel = (state: CurveState): string => `Point ${variableOf(state)}`;
+export function pointLabel(state: CurveState): string {
+	return `Point ${variableOf(state)}`;
+}
 
 export function statusLine(state: CurveState): SpokenLine | null {
+	if (hasOwnCopy(state)) return floatCopy.statusLine(state);
 	if (!covered(state)) return null;
 	const { f, a } = questionPoint(state);
 	if (setupOf(state).guess) return line('Find the slope exactly at ', at(f.variable, a), ': try rulers on both sides, set your guess, then press Check.');
@@ -99,6 +108,7 @@ export function statusLine(state: CurveState): SpokenLine | null {
 }
 
 export function boardLabel(state: CurveState): SpokenLine {
+	if (hasOwnCopy(state)) return floatCopy.boardLabel(state) as SpokenLine;
 	const name = curveNameFor(state);
 	const from = line(' with a ruler from ', pointAt(state), '.');
 	if (!covered(state)) {
@@ -112,6 +122,7 @@ export function boardLabel(state: CurveState): SpokenLine {
 
 /** The note under the h slider. */
 export function hNote(state: CurveState): SpokenLine {
+	if (hasOwnCopy(state)) return floatCopy.ladderNote(state) as SpokenLine;
 	const first = line('h', EQUALS, '0 is left out: rise 0 over run 0 has no value.');
 	return covered(state) ? line(first, ' Shorter rulers appear after Check.') : first;
 }
@@ -145,7 +156,17 @@ export function rulerLine(state: CurveState): SpokenLine {
 		return line(`A pencil back to ${numberText(r.end.x)} across drops ${numberText(drop)} ${squares(drop)} in ${numberText(absoluteFraction(r.run))}${up}`);
 	}
 	const r = curveRuler(curveFor(state), pointOf(state), hOf(state));
-	return line('Ruler to ', at(variableOf(state), r.end.x), ': rise ', numberLine(r.rise), ' over run ', positionLine(r.run), ', slope ', numberLine(r.slope), '.');
+	const to = line('Ruler to ', at(variableOf(state), r.end.x), ': ');
+	if (!showsRise(r)) return line(to, 'slope ', numberLine(r.slope), '.');
+	return line(to, 'rise ', numberLine(r.rise), ' over run ', positionLine(r.run), ', slope ', numberLine(r.slope), '.');
+}
+
+/**
+ * True when a ruler's rise is printed (spec rule 5): always when it is exact, else only from |h| = 0.25, since a float
+ * rise of a shorter ruler keeps too few significant digits at 4 places.
+ */
+export function showsRise(r: BoardRuler): boolean {
+	return r.rise.kind === 'exact' || compareFractions(absoluteFraction(r.run), RISE_SHOWN_FROM) >= 0;
 }
 
 /** The edge sentence, when the ruler's other end is off the board. */
@@ -162,7 +183,7 @@ export function edgeLine(state: CurveState): SpokenLine | null {
 }
 
 /** " This ruler's slope, 2.01, is 0.01 above it." */
-function comparison(rulerSlope: BoardNumber, result: BoardMiss): SpokenLine {
+export function comparison(rulerSlope: BoardNumber, result: BoardMiss): SpokenLine {
 	const start = line(" This ruler's slope, ", numberLine(rulerSlope), ', ');
 	if (result.kind === 'matches') return line(start, 'matches it.');
 	return line(start, 'is ', sizeLine(result.size), ` ${result.kind} it.`);
@@ -179,6 +200,7 @@ function lossDirection(slope: BoardNumber): SpokenLine {
 
 /** Line C, in the Tangent and Slope curve stages only. */
 export function tangentLine(state: CurveState): SpokenLine | null {
+	if (hasOwnCopy(state)) return floatCopy.tangentLine(state);
 	if (covered(state) || (state.stage !== 'tangent' && state.stage !== 'slope-curve')) return null;
 	const f = curveFor(state);
 	const name = curveNameFor(state);
@@ -233,7 +255,7 @@ export function noticeLine(state: CurveState): SpokenLine | null {
 }
 
 /** Where the curve's domain stops (log x: 0); throws on a curve with no domain, which never trims h. */
-function domainEdge(state: CurveState): Fraction {
+export function domainEdge(state: CurveState): Fraction {
 	const f = curveFor(state);
 	if (!isFloatCurve(f) || f.domain === null) throw new Error(`FunctionCurve: ${f.id} has no domain edge, so no ruler is left out`);
 	return fraction(f.domain.above, 1);
@@ -252,6 +274,7 @@ const listed = (values: readonly BoardNumber[]) => listLine(values).visible;
 
 /** Check's verdict, or null while there is none. */
 export function feedbackLine(state: CurveState): SpokenLine | null {
+	if (hasOwnCopy(state)) return floatCopy.feedbackLine(state);
 	const setup = setupOf(state);
 	const { f, a, name } = questionPoint(state);
 	if (setup.guess) {
@@ -284,7 +307,7 @@ export function checkRefusal(state: CurveState): string | null {
 
 /** The handwritten note, in the Tangent stage of ruler-to-tangent only. */
 export function chalkNote(state: CurveState): { long: string; short: string } | null {
-	if (covered(state) || !setupOf(state).guess || state.stage !== 'tangent') return null;
+	if (covered(state) || !setupOf(state).guess || hasOwnCopy(state) || state.stage !== 'tangent') return null;
 	return { long: "shorter ruler, closer to the curve's own tilt", short: 'shorter ruler, closer tilt' };
 }
 
@@ -311,7 +334,8 @@ export function controlsFor(state: CurveState): readonly RulerControlId[] {
 		['point', !isCovered],
 		['h', true],
 		['choice', setup.choices !== null && isCovered],
-		['show-as', true],
+		// A setup with its own copy draws no stage choice before Check: Ruler is its only stage then.
+		['show-as', !isCovered || setup.copy === undefined],
 		['check', true],
 		['presets', presetsFor(state).length > 0],
 		['lines', !isCovered && hasCornerLines(state.preset)],
@@ -352,7 +376,8 @@ export function tableRows(state: CurveState): readonly TableRow[] {
 		const h = H_LADDER[hIndex];
 		const r = curveRuler(f, a, h);
 		const result = withMiss ? curveMiss(f, a, h) : null;
-		const cells: readonly [SpokenLine, SpokenLine] = result ? [numberLine(r.slope), missCell(result)] : [numberLine(r.rise), numberLine(r.slope)];
+		const rise = showsRise(r) ? numberLine(r.rise) : line('not shown');
+		const cells: readonly [SpokenLine, SpokenLine] = result ? [numberLine(r.slope), missCell(result)] : [rise, numberLine(r.slope)];
 		return { hIndex, header: line(positionLine(h), hIndex === state.hIndex ? ' (shown)' : ''), cells };
 	});
 }
@@ -379,6 +404,7 @@ export function rulerTable(state: CurveState): CurveTable {
 
 /** The body of the Table view announcement, after the shared opening. */
 export function tableFoldBody(state: CurveState): SpokenLine {
+	if (hasOwnCopy(state)) return floatCopy.tableFoldBody(state) as SpokenLine;
 	const count = allowedHIndices(state).length;
 	const holds = tableShowsMiss(state) ? "their slope and how far each misses the tangent's slope" : 'their rise and slope';
 	return line(`It lists the ${count} rulers from `, pointAt(state), `, with ${holds}.`);
@@ -388,6 +414,20 @@ export function tableFoldBody(state: CurveState): SpokenLine {
 
 export const guessFormat = (index: number): string => numberText(guessValue(index));
 export const guessDescription = (index: number): string => `your slope ${num(guessValue(index)).spoken}`;
+
+/** The guess slider's value text on the setup's own step; the published setups keep the frozen guessFormat itself. */
+export function guessFormatFor(state: CurveState): (index: number) => string {
+	const setup = setupOf(state);
+	if (setup.guessStep === undefined) return guessFormat;
+	return (index) => positionLine(setupGuessValue(setup, index)).visible;
+}
+
+/** The guess slider's spoken value, "your slope 1.25", on the setup's own step; the published setups keep guessDescription. */
+export function guessDescriptionFor(state: CurveState): (index: number) => string {
+	const setup = setupOf(state);
+	if (setup.guessStep === undefined) return guessDescription;
+	return (index) => `your slope ${positionLine(setupGuessValue(setup, index)).spoken}`;
+}
 
 export const hFormat = (state: CurveState) => (position: number): string => numberText(H_LADDER[allowedHIndices(state)[position]]);
 export function hDescription(state: CurveState) {
@@ -415,7 +455,7 @@ export function announcementFor(state: CurveState, action: Action): string | nul
 	switch (action.type) {
 		case 'guess': {
 			const { f, a } = questionPoint(state);
-			return line('Your slope at ', at(f.variable, a), ': ', num(guessValue(state.guessIndex)), '.').spoken;
+			return line('Your slope at ', at(f.variable, a), ': ', num(setupGuessValue(setupOf(state), state.guessIndex)), '.').spoken;
 		}
 		case 'h':
 			return spokenAll(readoutLines(state).slice(1));

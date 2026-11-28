@@ -26,8 +26,8 @@ import {
   choiceLegend,
   controlsFor,
   feedbackLine,
-  guessDescription,
-  guessFormat,
+  guessDescriptionFor,
+  guessFormatFor,
   guessLabel,
   guessSpokenLabel,
   hDescription,
@@ -236,8 +236,8 @@ export default function FunctionCurve({ setup: setupId }: FunctionCurveProps) {
           step={1}
           onValueChange={(value) => moveSlider("guess", value)}
           onValueCommitted={(value) => commitSlider("guess", value)}
-          format={guessFormat}
-          describe={guessDescription}
+          format={guessFormatFor(state)}
+          describe={guessDescriptionFor(state)}
         />
       )}
       {draws("point") && (

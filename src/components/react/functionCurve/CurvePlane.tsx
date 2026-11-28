@@ -5,10 +5,10 @@ import { layoutPlaneSize } from "../boardScale.ts";
 import { Segment } from "../planeLines";
 import { plotColors } from "../plotColors";
 import useBoardScale from "../useBoardScale.ts";
-import { pieceCurve } from "./functions.ts";
+import { isFloatCurve, pieceCurve } from "./functions.ts";
 import { axisLabels, layoutLabels, numberedValues, numberedValuesFor, planeLabels, type PlacedLabel } from "./labelLayout.ts";
 import { LABEL_SIZE, asFloat, curveValue, viewNumbers } from "./model.ts";
-import { planeMarks, type Mark, type MarkColor, type MarkFill } from "./marks.ts";
+import { planeMarks, rulerDrawing, type Mark, type MarkColor, type MarkFill } from "./marks.ts";
 import { areaOutline, drawnDomain, floatCurveY, stripOutline, tickEnds, type AreaMark, type FloatCurveMark, type PlaneDrawing, type YScale } from "./planeModel.ts";
 import { pointValue, rulerPresetOf } from "./setups.ts";
 import type { CurveState } from "./state.ts";
@@ -98,6 +98,8 @@ export default function CurvePlane({ state, size, onMovePoint }: CurvePlaneProps
     [f, low, high],
   );
   const handleMove = useCallback((point: vec.Vector2) => onMovePoint(Math.round(point[0] * 2)), [onMovePoint]);
+  // A float preset (exp-slope) draws through the week-3 plane, whose label layout clears the sampled curve.
+  if (isFloatCurve(f)) return <DrawnPlane drawing={rulerDrawing(state)} size={size} onMovePoint={handleMove} constrain={constrain} />;
   const slide = state.stage === "slide";
   const marks = planeMarks(state);
   // A number gives way where a dot or the ochre line covers it, so it depends on the state and the plane's size.

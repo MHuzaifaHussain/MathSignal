@@ -5,16 +5,16 @@ import { absoluteFraction, addFractions, compareFractions, formatFraction, fract
 import { terminatesWithin } from '../boardText.ts';
 import type { CheckMode } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { validateFloatFunction } from './floatCurves.ts';
+import { FLOAT_CATALOG, validateFloatFunction } from './floatCurves.ts';
 import { CATALOG, isFloatCurve, type CurveFunction, type CurveId, type ExactFunction } from './functions.ts';
-import { CURVE_DECIMAL_PLACES, curveValue, inDomain, offBoard, type View } from './model.ts';
+import { CURVE_DECIMAL_PLACES, asFloat, curveValue, inDomain, offBoard, type View } from './model.ts';
 import { EXACT_DECIMAL_PLACES, type BoardNumber } from './numbers.ts';
 
-export type SetupId = 'ruler-to-tangent' | 'corner';
+export type SetupId = 'ruler-to-tangent' | 'corner' | 'exp-slope';
 /** The five islands, one per setup family (decision 0026). */
 export type Family = 'rulers' | 'chain' | 'area' | 'layers' | 'jar';
 /** Every setup id of every family; SetupId is the ruler family's, and grows as each setup lands. */
-export type AnySetupId = SetupId | 'exp-slope' | 'activation-slopes' | 'chain-of-rulers' | 'strips-to-area' | 'area-so-far' | 'stack-layers' | 'doubling-jar';
+export type AnySetupId = SetupId | 'activation-slopes' | 'chain-of-rulers' | 'strips-to-area' | 'area-so-far' | 'stack-layers' | 'doubling-jar';
 
 export const SETUP_FAMILIES: Readonly<Record<AnySetupId, Family>> = {
 	'ruler-to-tangent': 'rulers',
@@ -64,7 +64,7 @@ export const guessValue = (index: number): Fraction => multiplyFractions(f(index
 /** The point's x is a half-step index, the same meaning on every range: xIndex = 2x. */
 export const pointValue = (xIndex: number): Fraction => f(xIndex, 2);
 
-export type StripNameSpot = 'top-left' | 'top-left-of-axis' | 'top-right-of-axis';
+export type StripNameSpot = 'top-left' | 'top-left-of-axis' | 'top-right-of-axis' | 'top-right';
 
 export interface StripView {
 	y: readonly [number, number];
@@ -76,8 +76,8 @@ export interface StripView {
 	/** Numbers drawn left of the y-axis, because the slope curve runs through their height on the right. */
 	leftNumbers: readonly number[];
 	/**
-	 * Where the strip's name, "slope", hangs from the strip's top edge: inside its top-left corner, or just left or right
-	 * of the y-axis where the slope curve is low there. Wherever it hangs it misses the slope curve, the dots, the
+	 * Where the strip's name, "slope", hangs from the strip's top edge: inside its top-left or top-right corner, or just
+	 * left or right of the y-axis where the slope curve is low there. Wherever it hangs it misses the slope curve, the dots, the
 	 * numbers and the y-axis line (checked by check-boards).
 	 */
 	nameSpot: StripNameSpot;
@@ -145,7 +145,7 @@ export const PRESETS: Readonly<Record<PresetId, CurvePreset>> = {
 };
 
 /** The week-3 ruler presets' ids, filled in as their setups land. */
-export type WeekThreePresetId = never;
+export type WeekThreePresetId = 'base-e' | 'base-2' | 'base-3' | 'log';
 export type RulerPresetId = PresetId | WeekThreePresetId;
 
 /** Everything the ruler family reads from a preset: its button, its curve, where it puts the point, and its own view. */
@@ -161,7 +161,38 @@ export interface RulerPreset {
 	name: SpokenLine;
 }
 
-export const WEEK3_RULER_PRESETS: Readonly<Record<WeekThreePresetId, RulerPreset>> = {};
+// exp-slope (decision 0026, spec "Views"). The bases share one view. y runs from −1.25 to 10.75, not the spec's −1 to
+// 10.5, so every axis number keeps the 4px margin on a 270px plane; the same ruler ends are off the board either way.
+const POWER_VIEW: View = { x: range(f(-5, 2), f(5, 2)), y: range(f(-5, 4), f(43, 4)) };
+/**
+ * The bases' slope strip numbers only 5, left of the y-axis, where every base's slope stays low: the plane's numbers
+ * every 2 would crowd a strip a quarter as tall.
+ */
+const POWER_STRIP: StripView = { y: [-1.25, 10.75], labels: [0, 5], leftNumbers: [5], nameSpot: 'top-left' };
+const powerView = (): CurveView => ({ view: POWER_VIEW, equalScale: false, xLines: 1, yLines: 2, axisNames: null, xIndexRange: [-4, 4], strip: POWER_STRIP });
+/**
+ * log x from x = 0.5 (ruling 12): the rulers that would reach x ≤ 0 are left out there (state.ts). Its slope 1/x runs off
+ * the strip's top near the y-axis, so the strip's name hangs in the top-right corner, where 1/x is low; the strip reaches
+ * 2.5, half a unit above the plane, so the name clears the slope's dot at x = 4.
+ */
+const LOG_VIEW: CurveView = {
+	view: { x: range(f(-1, 2), f(9, 2)), y: range(f(-5, 2), f(2, 1)) },
+	equalScale: false,
+	xLines: 1,
+	yLines: 1,
+	axisNames: null,
+	xIndexRange: [1, 8],
+	strip: { y: [-2.5, 2.5], labels: [-1, 0, 1], leftNumbers: [], nameSpot: 'top-right' },
+};
+
+const floatPreset = (id: WeekThreePresetId, label: SpokenLine, curve: CurveFunction, xIndex: number, view: CurveView): RulerPreset => ({ id, label, curve, xIndex, view, name: curve.name });
+
+export const WEEK3_RULER_PRESETS: Readonly<Record<WeekThreePresetId, RulerPreset>> = {
+	'base-e': floatPreset('base-e', { visible: 'Base e: eˣ at 0', spoken: 'Base e: e to the x at 0' }, FLOAT_CATALOG.exp, 0, powerView()),
+	'base-2': floatPreset('base-2', { visible: 'Base 2: 2ˣ at 0', spoken: 'Base 2: 2 to the x at 0' }, FLOAT_CATALOG.pow2, 0, powerView()),
+	'base-3': floatPreset('base-3', { visible: 'Base 3: 3ˣ at 0', spoken: 'Base 3: 3 to the x at 0' }, FLOAT_CATALOG.pow3, 0, powerView()),
+	log: floatPreset('log', { visible: 'Log: log x at 2', spoken: 'Log: log x at 2' }, FLOAT_CATALOG.log, 4, LOG_VIEW),
+};
 
 /** The week-2 presets as records: the frozen PRESETS fields, with the same CATALOG and CURVE_VIEWS objects. */
 const WEEK2_RULER_PRESETS: Readonly<Record<PresetId, RulerPreset>> = Object.fromEntries(
@@ -246,6 +277,21 @@ export const SETUPS: Readonly<Record<SetupId, Setup>> = {
 		waitsForCheck: ['tangent', 'slope-curve'],
 		openingStage: 'ruler',
 	},
+	'exp-slope': {
+		id: 'exp-slope',
+		presets: ['base-e', 'base-2', 'base-3', 'log'],
+		openingPreset: 'base-e',
+		checkMode: 'retry',
+		guess: { maxIndex: 8, openingIndex: 0, answerIndex: 4 },
+		choices: null,
+		answerChoice: null,
+		stages: ['ruler', 'tangent', 'slope-curve'],
+		waitsForCheck: ['tangent', 'slope-curve'],
+		openingStage: 'ruler',
+		guessStep: f(1, 4),
+		guessLabel: { visible: 'Your slope at x = 0', spoken: 'Your slope at x equals 0' },
+		copy: 'exp-slope',
+	},
 };
 
 export const MAX_PRESETS = 4;
@@ -265,8 +311,13 @@ export interface SetupGrids {
 export const curveOf = (preset: PresetId): ExactFunction => CATALOG[PRESETS[preset].curve];
 export const viewOf = (preset: PresetId): CurveView => CURVE_VIEWS[PRESETS[preset].curve];
 
-/** The guess slider's value at an index: index × the setup's step. */
-const setupGuessValue = (setup: Setup, index: number): Fraction => multiplyFractions(f(index, 1), setup.guessStep ?? GUESS_STEP);
+/** The guess slider's value at an index: index × the setup's step (GUESS_STEP on the published setups). */
+export const setupGuessValue = (setup: Setup, index: number): Fraction => multiplyFractions(f(index, 1), setup.guessStep ?? GUESS_STEP);
+
+/** The ladder indices among `indices` whose ruler from x stays inside the curve's domain: all of them on a curve with none. */
+export function rulersInDomain(curve: CurveFunction, x: Fraction, indices: readonly number[], ladder: readonly Fraction[] = H_LADDER): number[] {
+	return indices.filter((index) => inDomain(curve, addFractions(x, ladder[index])));
+}
 
 /** True when the point (x, y) lies strictly outside the view (model.offBoard); a float y is compared as a float. */
 export function pointOffView(view: View, x: Fraction, y: BoardNumber): boolean {
@@ -306,29 +357,46 @@ function validatePreset(setup: Setup, preset: RulerPreset, fail: Fail): void {
 }
 
 /**
- * The rules for a setup with its own copy (decision 0026): every grid position prints, every ruler end any point can
- * hold stays in the curve's domain (h survives a point move or a preset press), the answer is on the guess grid, and a
- * float curve is checked at every point and ruler end it reaches.
+ * The rulers a point offers once those leaving the curve's domain are left out (as state.allowedHIndices does): each
+ * has a value at its other end, and at least one is left on each side, where a moved h lands. Returns their other ends.
  */
-function validateOwnCopy(setup: Setup, presets: readonly RulerPreset[], ladder: readonly Fraction[], fail: Fail): void {
+function checkedRulerEnds(preset: RulerPreset, x: Fraction, indices: readonly number[], ladder: readonly Fraction[], fail: Fail): Fraction[] {
+	const allowed = rulersInDomain(preset.curve, x, indices, ladder);
+	const ends = allowed.map((index) => addFractions(x, ladder[index]));
+	for (const end of ends) {
+		if (!Number.isFinite(asFloat(curveValue(preset.curve, end)))) fail(`preset "${preset.id}" can put a ruler end outside its curve's domain, at ${toNumber(end)}`);
+	}
+	for (const [side, sign] of [['left', -1], ['right', 1]] as const) {
+		if (!allowed.some((index) => Math.sign(ladder[index].numerator) === sign)) fail(`preset "${preset.id}" leaves no ruler on the ${side} at ${toNumber(x)}`);
+	}
+	return ends;
+}
+
+/**
+ * The rules for a setup with its own copy (decision 0026): every grid position prints, every reachable point keeps a
+ * ruler on each side once the rulers leaving the curve's domain are left out (checkedRulerEnds), the opening ruler is
+ * one of them, the answer is on the guess grid, and a float curve is checked at every point and ruler end it draws.
+ */
+function validateOwnCopy(setup: Setup, presets: readonly RulerPreset[], ladder: readonly Fraction[], preCheck: readonly number[], fail: Fail): void {
 	const guessValues = setup.guess ? Array.from({ length: setup.guess.maxIndex + 1 }, (_, index) => setupGuessValue(setup, index)) : [];
 	for (const position of [...ladder, ...guessValues, ...presets.flatMap((preset) => reachablePoints(preset.view))]) {
 		if (!terminatesWithin(position, EXACT_DECIMAL_PLACES) && position.denominator > MAX_POSITION_DENOMINATOR) {
 			fail(`a grid position ${formatFraction(position)} has no exact decimal and a denominator over ${MAX_POSITION_DENOMINATOR}`);
 		}
 	}
+	const allIndices = ladder.map((_, index) => index);
 	const reached = presets.map((preset) => {
 		const xs: Fraction[] = [];
-		for (const x of reachablePoints(preset.view)) {
-			xs.push(x);
-			for (const h of ladder) {
-				const end = addFractions(x, h);
-				if (!inDomain(preset.curve, end)) fail(`preset "${preset.id}" can put a ruler end outside its curve's domain, at ${toNumber(end)}`);
-				xs.push(end);
-			}
-		}
+		for (const x of reachablePoints(preset.view)) xs.push(x, ...checkedRulerEnds(preset, x, allIndices, ladder, fail));
 		return { curve: preset.curve, xs };
 	});
+	// Before Check the point stays at the opening preset's, with the long rulers only, starting at OPENING_H_INDEX.
+	const opening = presets.find((preset) => preset.id === setup.openingPreset);
+	if (opening) {
+		const x = pointValue(opening.xIndex);
+		checkedRulerEnds(opening, x, preCheck, ladder, fail);
+		if (!rulersInDomain(opening.curve, x, preCheck, ladder).includes(OPENING_H_INDEX)) fail("opens on a ruler it doesn't offer");
+	}
 	if (setup.guess) {
 		const { answerIndex, maxIndex } = setup.guess;
 		if (!Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex > maxIndex) {
@@ -365,7 +433,7 @@ export function validateSetup(setup: Setup, grids: SetupGrids = {}): void {
 		grids.presets?.[id] ?? (isWeekTwoPreset(id) ? { ...rulerPresetOf(id), view: views[PRESETS[id].curve] } : rulerPresetOf(id));
 	const presets = setup.presets.map(presetFor);
 	for (const preset of presets) validatePreset(setup, preset, fail);
-	if (setup.copy) validateOwnCopy(setup, presets, ladder, fail);
+	if (setup.copy) validateOwnCopy(setup, presets, ladder, preCheck, fail);
 }
 
 for (const setup of Object.values(SETUPS)) validateSetup(setup);

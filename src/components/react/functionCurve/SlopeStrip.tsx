@@ -1,9 +1,9 @@
 import { Coordinates, Mafs, Plot, Text } from "mafs";
 import { layoutPlaneSize } from "../boardScale.ts";
 import useBoardScale from "../useBoardScale.ts";
-import { pieceCurve } from "./functions.ts";
+import { isFloatCurve, pieceCurve } from "./functions.ts";
 import { LABEL_DISTANCE, LABEL_SIZE, labelTextPoint, scaleOf, viewNumbers, type Scale } from "./model.ts";
-import { STRIP_NUMBER_OFFSET, stripMarks, type Mark } from "./marks.ts";
+import { STRIP_NUMBER_OFFSET, floatStripDrawing, stripLineStep, stripMarks, type Mark } from "./marks.ts";
 import { drawnDomain, floatCurveY, type PlaneDrawing } from "./planeModel.ts";
 import { rulerPresetOf } from "./setups.ts";
 import type { CurveState } from "./state.ts";
@@ -67,11 +67,13 @@ function StripMark({ mark, unitsPerPixel, boardScale, drawing }: StripMarkProps)
  * Every mark comes from stripMarks (marks.ts).
  */
 export default function SlopeStrip({ state, width }: SlopeStripProps) {
-  const curveView = rulerPresetOf(state.preset).view;
+  const { view: curveView, curve } = rulerPresetOf(state.preset);
   const { x } = viewNumbers(curveView.view);
-  const { y, labels } = curveView.strip;
-  const step = Math.min(...labels.slice(1).map((value, index) => value - labels[index]));
+  const { y } = curveView.strip;
+  const step = stripLineStep(curveView.strip);
   const boardScale = useBoardScale();
+  // A float preset (exp-slope) draws its slope through the week-3 strip.
+  if (isFloatCurve(curve)) return <DrawnStrip drawing={floatStripDrawing(state)} width={width} />;
   const height = Math.round(width * STRIP_HEIGHT_RATIO);
   // Label offsets are in base px (STRIP_NUMBER_OFFSET, LABEL_DISTANCE), so they are placed on the strip's base size.
   const unitsPerPixel = scaleOf(x, y, layoutPlaneSize(width, boardScale), layoutPlaneSize(height, boardScale));

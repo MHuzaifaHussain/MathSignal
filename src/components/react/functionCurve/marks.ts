@@ -2,13 +2,14 @@
 // is decided here, and CurvePlane.tsx and SlopeStrip.tsx only map the list to Mafs. So scripts/check-boards.mjs can
 // enumerate every reachable state and check that exactly one mark is ochre and every label is ink.
 // Design and reasoning: decision 0020.
-import { absoluteFraction, toNumber, type Fraction } from '../boardMath.ts';
+import { absoluteFraction, fraction, toNumber, type Fraction } from '../boardMath.ts';
 import type { LineStyle } from '../planeLines.tsx';
 import type { FloatCurveId } from './floatCurves.ts';
-import { derivativeCoefficients, slopeAt, type Piece } from './functions.ts';
+import { derivativeCoefficients, isFloatCurve, slopeAt, type Piece } from './functions.ts';
 import { asFloat, axisNumber, curveRuler, curveSlope, curveValue, numberText, type Attach } from './model.ts';
 import { numberLine, positionLine, type BoardNumber } from './numbers.ts';
-import type { CurveView } from './setups.ts';
+import type { PlaneDrawing, PlaneView } from './planeModel.ts';
+import type { CurveView, StripView } from './setups.ts';
 import { covered, curveFor, curveViewFor, exactCurveFor, hOf, lineSlopeOf, pointOf, type CurveState } from './state.ts';
 
 /** 'axis' is the axes' own color, for the strip's numbers, drawn here so they clear the open dots (STRIP_NUMBER_OFFSET). */
@@ -126,10 +127,13 @@ const pieceDomain = (piece: Piece, left: number, right: number): Vec => [
 ];
 
 function curveMarks(state: CurveState): Mark[] {
-	const f = exactCurveFor(state);
 	const view = curveViewFor(state).view;
 	const left = toNumber(view.x[0]);
 	const right = toNumber(view.x[1]);
+	const curve = curveFor(state);
+	// A float curve is one sampled plot across the view; CurvePlane draws it through planeModel's domain rule.
+	if (isFloatCurve(curve)) return [{ kind: 'float-curve', curve: curve.id, of: 'value', domain: [left, right], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.curve }];
+	const f = exactCurveFor(state);
 	if (state.stage === 'slide') {
 		// The slide starts at the ground: x² for x ≥ 0 in ink, and the ground left of it muted.
 		return [
@@ -270,9 +274,29 @@ export function planeMarks(state: CurveState): readonly Mark[] {
  */
 export function stripMarks(state: CurveState): readonly Mark[] {
 	if (state.stage !== 'slope-curve' || covered(state)) return [];
-	const f = exactCurveFor(state);
 	const curveView = curveViewFor(state);
-	const { view } = curveView;
+	const curve = curveFor(state);
+	const lines = isFloatCurve(curve) ? floatSlopeMarks(state) : exactSlopeMarks(state);
+	return [...lines, ...stripNumberMarks(curveView)];
+}
+
+/** A float curve's slope across the view, and an ink dot at (a, f′(a)): a float curve has no corners. */
+function floatSlopeMarks(state: CurveState): Mark[] {
+	const curve = curveFor(state);
+	if (!isFloatCurve(curve)) throw new Error(`FunctionCurve: ${curve.id} is not a float curve`);
+	const { view } = curveViewFor(state);
+	const slope = curveSlope(curve, pointOf(state));
+	if (slope.kind !== 'value') throw new Error(`FunctionCurve: ${curve.id} has no slope at ${toNumber(pointOf(state))}`);
+	return [
+		{ kind: 'float-curve', curve: curve.id, of: 'slope', domain: [toNumber(view.x[0]), toNumber(view.x[1])], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.curve },
+		{ kind: 'value-dot', at: [toNumber(pointOf(state)), asFloat(slope.value)], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot },
+	];
+}
+
+/** f′ piece by piece, open dots where it jumps, and the value dot where the slope exists. */
+function exactSlopeMarks(state: CurveState): Mark[] {
+	const f = exactCurveFor(state);
+	const { view } = curveViewFor(state);
 	const left = toNumber(view.x[0]);
 	const right = toNumber(view.x[1]);
 	const marks: Mark[] = f.pieces.map((piece) => ({
@@ -295,6 +319,12 @@ export function stripMarks(state: CurveState): readonly Mark[] {
 	if (here.kind === 'exact') {
 		marks.push({ kind: 'value-dot', at: [toNumber(pointOf(state)), toNumber(here.value)], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot });
 	}
+	return marks;
+}
+
+/** The strip's own y numbers, clear of the y-axis, and its name. */
+function stripNumberMarks(curveView: CurveView): Mark[] {
+	const marks: Mark[] = [];
 	const { strip } = curveView;
 	for (const value of strip.labels.filter((entry) => entry !== 0)) {
 		const side: Attach = strip.leftNumbers.includes(value) ? 'w' : 'e';
@@ -319,5 +349,42 @@ export function stripNameLabel(curveView: CurveView): MarkLabel {
 			return label('slope', [0, top], 'sw');
 		case 'top-right-of-axis':
 			return label('slope', [0, top], 'se');
+		case 'top-right':
+			return label('slope', [toNumber(curveView.view.x[1]), top], 'sw');
 	}
+}
+
+/** The step of the strip's grid lines: the smallest gap between its numbered values. */
+export function stripLineStep(strip: StripView): number {
+	return Math.min(...strip.labels.slice(1).map((value, index) => value - strip.labels[index]));
+}
+
+// ---- Float presets (decision 0026): the plane and the strip as week-3 drawings ----
+
+const LINEAR = { kind: 'linear' } as const;
+/** The labels a float preset's plane may leave out when no spot is clear: each repeats a readout (as labelLayout.ts). */
+const OPTIONAL_RULER_LABELS: ReadonlySet<Mark['kind']> = new Set(['tangent', 'rise-leg', 'run-leg', 'point']);
+/** Strip edges are written in quarters; a value off that grid is a mistake in setups.ts. */
+const STRIP_EDGE_DENOMINATOR = 4;
+
+function stripEdge(value: number): Fraction {
+	const scaled = value * STRIP_EDGE_DENOMINATOR;
+	if (!Number.isInteger(scaled)) throw new Error(`FunctionCurve: the strip edge ${value} is not a multiple of 1/${STRIP_EDGE_DENOMINATOR}`);
+	return fraction(scaled, STRIP_EDGE_DENOMINATOR);
+}
+
+/** A float preset's plane as a week-3 drawing, which DrawnPlane and layoutLabels take: the same marks as planeMarks. */
+export function rulerDrawing(state: CurveState): PlaneDrawing {
+	const curveView = curveViewFor(state);
+	const plane: PlaneView = { view: curveView.view, equalScale: curveView.equalScale, xLines: curveView.xLines, yLines: curveView.yLines, axisNames: curveView.axisNames, yScale: LINEAR };
+	return { plane, marks: planeMarks(state), optionalLabel: (mark) => OPTIONAL_RULER_LABELS.has(mark.kind) };
+}
+
+/** A float preset's slope strip as a week-3 drawing, which DrawnStrip takes: the plane's x range, the strip's own y. */
+export function floatStripDrawing(state: CurveState): PlaneDrawing {
+	const curveView = curveViewFor(state);
+	const { strip } = curveView;
+	const view = { x: curveView.view.x, y: [stripEdge(strip.y[0]), stripEdge(strip.y[1])] as const };
+	const plane: PlaneView = { view, equalScale: false, xLines: curveView.xLines, yLines: stripLineStep(strip), axisNames: null, yScale: LINEAR };
+	return { plane, marks: stripMarks(state), optionalLabel: () => false };
 }

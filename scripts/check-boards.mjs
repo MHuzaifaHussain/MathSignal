@@ -8940,7 +8940,7 @@ function nameTokens(text) {
 		assert.equal(record.xIndex, preset.xIndex, id);
 		assert.equal(record.name, CATALOG[preset.curve].name, id);
 	}
-	assert.deepEqual(S.WEEK3_RULER_PRESETS, {});
+	assert.deepEqual(Object.keys(S.WEEK3_RULER_PRESETS), ['base-e', 'base-2', 'base-3', 'log']);
 	assert.deepEqual(S.ISLAND_OF, { rulers: 'FunctionCurve', chain: 'FunctionCurveChain', area: 'FunctionCurveArea', layers: 'FunctionCurveLayers', jar: 'FunctionCurveJar' });
 	assert.throws(() => S.assertSetupFamily('FunctionCurve', 'rulers', 'doubling-jar'), (e) => e.message === 'FunctionCurve: setup "doubling-jar" belongs to FunctionCurveJar');
 
@@ -8989,11 +8989,506 @@ function nameTokens(text) {
 			assert.throws(() => S.validateSetup({ ...setup, ...patch }, { presets }), (error) => error.message === `FunctionCurve setup "synthetic": ${message}`);
 		fails({ guess: { ...setup.guess, answerIndex: 10 } }, grids.presets, 'the answer 2.5 is not on the guess grid');
 		fails({}, withView({ xIndexRange: [0, 8] }), 'preset "log-test" can put the point outside its curve\'s domain, at 0');
-		fails({}, withView({ xIndexRange: [1, 8] }), 'preset "log-test" can put a ruler end outside its curve\'s domain, at -0.5');
+		// Rulers that reach x ≤ 0 are left out, so the rule fails where a point has no ruler left on one side: on a ladder of
+		// ±1 only, x = 0.5 has none on the left. With the full ladder x = 0.5 keeps −0.25 to −0.001 and passes.
+		const leaves = (grids2, message) => assert.throws(() => S.validateSetup(setup, grids2), (error) => error.message === `FunctionCurve setup "synthetic": ${message}`);
+		leaves({ ladder: [F(-1, 1), F(1, 1)], preCheck: [0, 1], presets: withView({ xIndexRange: [1, 8] }) }, 'preset "log-test" leaves no ruler on the left at 0.5');
+		S.validateSetup(setup, { presets: withView({ xIndexRange: [1, 8] }) });
+		// Before Check only the long rulers are offered at the opening point: from x = 0.5 the pre-Check rulers −1, −0.5
+		// and 1 leave none on the left, though the full ladder after Check would.
+		leaves({ preCheck: [0, 1, 11], presets: { 'log-test': { ...logPreset, xIndex: 1, view: { ...logView, xIndexRange: [1, 8] } } } }, 'preset "log-test" leaves no ruler on the left at 0.5');
+		leaves({ preCheck: [0, 1, 2, 10], presets: { 'log-test': { ...logPreset, xIndex: 1, view: { ...logView, xIndexRange: [1, 8] } } } }, "opens on a ruler it doesn't offer");
 		fails({ guessStep: F(1, 13) }, grids.presets, 'a grid position 1/13 has no exact decimal and a denominator over 12');
 		// The same setup without its own copy keeps to the week-2 rules.
 		const { copy: _copy, ...withoutCopy } = setup;
 		S.validateSetup({ ...withoutCopy, guessStep: F(1, 13) }, grids);
+	}
+}
+
+// ---- FunctionCurve week 3: exp-slope ----
+// Logarithms board 2: rulers on eˣ, 2ˣ, 3ˣ and log x. Every pinned string, the templates over the whole grid, the Log
+// preset's trimmed ladder (R10), the spoiler scan before Check (Review Focus 4), one ochre mark, and the labels of the
+// page's pinned states (Review Focus 5).
+{
+	const F = fraction;
+	const fcSetups = await import('../src/components/react/functionCurve/setups.ts');
+	const fcState = await import('../src/components/react/functionCurve/state.ts');
+	const fcSay = await import('../src/components/react/functionCurve/describe.ts');
+	const fcMarks = await import('../src/components/react/functionCurve/marks.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const floatCopy = await import('../src/components/react/functionCurve/floatRulerCopy.ts');
+	const fcNumbers = await import('../src/components/react/functionCurve/numbers.ts');
+	const { FLOAT_CATALOG } = await import('../src/components/react/functionCurve/floatCurves.ts');
+	const EXP = 'exp-slope';
+	const start = fcState.initialState(EXP);
+	const run = (...actions) => actions.reduce(fcState.reducer, start);
+	/** A state after Check, with the given fields; every combination used here is one the reducer can reach. */
+	const after = (patch) => ({ ...start, checked: true, ...patch });
+	const hAt = (n, d) => fcSetups.H_LADDER.findIndex((h) => compareFractions(h, F(n, d)) === 0);
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const text = (value) => fcModel.numberText(value);
+	const PASS = [{ type: 'guess', index: 4 }, { type: 'check' }];
+	const PRESET_IDS = ['base-e', 'base-2', 'base-3', 'log'];
+
+	// The setup and its presets, as the brief gives them.
+	const setup = fcSetups.SETUPS[EXP];
+	assert.deepEqual(
+		[setup.presets, setup.openingPreset, setup.checkMode, setup.guess, setup.guessStep, setup.stages, setup.waitsForCheck, setup.openingStage, setup.copy, setup.guessLabel],
+		[PRESET_IDS, 'base-e', 'retry', { maxIndex: 8, openingIndex: 0, answerIndex: 4 }, F(1, 4), ['ruler', 'tangent', 'slope-curve'], ['tangent', 'slope-curve'], 'ruler', 'exp-slope', pair('Your slope at x = 0', 'Your slope at x equals 0')],
+	);
+	const presetRecord = (id) => {
+		const preset = fcSetups.rulerPresetOf(id);
+		const { view, xLines, yLines, xIndexRange } = preset.view;
+		return [preset.label, preset.curve.id, preset.xIndex, fcModel.viewNumbers(view), xLines, yLines, xIndexRange, preset.name];
+	};
+	const powerView = { x: [-2.5, 2.5], y: [-1.25, 10.75] };
+	assert.deepEqual(PRESET_IDS.map(presetRecord), [
+		[pair('Base e: eˣ at 0', 'Base e: e to the x at 0'), 'exp', 0, powerView, 1, 2, [-4, 4], FLOAT_CATALOG.exp.name],
+		[pair('Base 2: 2ˣ at 0', 'Base 2: 2 to the x at 0'), 'pow2', 0, powerView, 1, 2, [-4, 4], FLOAT_CATALOG.pow2.name],
+		[pair('Base 3: 3ˣ at 0', 'Base 3: 3 to the x at 0'), 'pow3', 0, powerView, 1, 2, [-4, 4], FLOAT_CATALOG.pow3.name],
+		[pair('Log: log x at 2'), 'log', 4, { x: [-0.5, 4.5], y: [-2.5, 2] }, 1, 1, [1, 8], FLOAT_CATALOG.log.name],
+	]);
+	for (const name of ['statusLine', 'boardLabel', 'guessLabel', 'feedbackLine', 'tangentLine', 'tableFoldBody', 'ladderNote']) assert.equal(typeof floatCopy[name], 'function', `floatRulerCopy.${name}`);
+	fcSetups.assertSetupFamily('FunctionCurve', 'rulers', EXP);
+
+	// ---- Before Check ----
+	assert.deepEqual(fcSay.statusLine(start), pair('Find the slope exactly at x = 0: try rulers on both sides, set your guess, then press Check.', 'Find the slope exactly at x equals 0: try rulers on both sides, set your guess, then press Check.'));
+	assert.deepEqual(
+		fcSay.boardLabel(start),
+		pair(
+			'The curve y = eˣ with a ruler from x = 0. Choose the ruler with the Ruler length h slider, set Your slope at x = 0, then press Check.',
+			'The curve y equals e to the x with a ruler from x equals 0. Choose the ruler with the Ruler length h slider, set Your slope at x equals 0, then press Check.',
+		),
+	);
+	assert.deepEqual(
+		fcSay.boardLabel(after({ xIndex: 2 })),
+		pair('The curve y = eˣ with a ruler from x = 1. Move the point with the Point x slider and choose the ruler with Ruler length h.', 'The curve y equals e to the x with a ruler from x equals 1. Move the point with the Point x slider and choose the ruler with Ruler length h.'),
+	);
+	assert.deepEqual(fcSay.pointLine(start), pair('Point: x = 0, y = 1.', 'Point: x equals 0, y equals 1.'));
+	const preCheckRulers = {
+		'1': 'Ruler to x = 1: rise ≈ 1.7183 over run 1, slope ≈ 1.7183.',
+		'0.5': 'Ruler to x = 0.5: rise ≈ 0.6487 over run 0.5, slope ≈ 1.2974.',
+		'0.25': 'Ruler to x = 0.25: rise ≈ 0.2840 over run 0.25, slope ≈ 1.1361.',
+		'−0.25': 'Ruler to x = −0.25: rise ≈ −0.2212 over run −0.25, slope ≈ 0.8848.',
+		'−0.5': 'Ruler to x = −0.5: rise ≈ −0.3935 over run −0.5, slope ≈ 0.7869.',
+		'−1': 'Ruler to x = −1: rise ≈ −0.6321 over run −1, slope ≈ 0.6321.',
+	};
+	assert.deepEqual(Object.fromEntries(fcSetups.PRE_CHECK_H_INDICES.map((hIndex) => [text(fcSetups.H_LADDER[hIndex]), fcSay.rulerLine({ ...start, hIndex }).visible])), preCheckRulers);
+	assert.equal(fcSay.rulerLine({ ...start, hIndex: hAt(1, 2) }).spoken, 'Ruler to x equals 0.5: rise about 0.6487 over run 0.5, slope about 1.2974.');
+	assert.deepEqual(fcSay.hNote(start), pair('h = 0 is left out: rise 0 over run 0 has no value. Shorter rulers appear after Check.', 'h equals 0 is left out: rise 0 over run 0 has no value. Shorter rulers appear after Check.'));
+	// The guess slider: its label, its accessible name ("<label>, <spokenLabel>", TraySlider) and its own value only.
+	assert.equal(fcSay.guessLabel(start), 'Your slope at x = 0');
+	assert.equal(`${fcSay.guessLabel(start)}, ${fcSay.guessSpokenLabel(start)}`, 'Your slope at x = 0, Your slope at x equals 0');
+	const guessTexts = Array.from({ length: 9 }, (_, index) => fcSay.guessFormatFor(start)(index));
+	assert.deepEqual(guessTexts, ['0', '0.25', '0.5', '0.75', '1', '1.25', '1.5', '1.75', '2']);
+	assert.deepEqual(Array.from({ length: 9 }, (_, index) => fcSay.guessDescriptionFor(start)(index)), guessTexts.map((value) => `your slope ${value}`));
+	assert.equal(fcSay.guessDescriptionFor(start)(5), 'your slope 1.25');
+	assert.equal(fcSay.announcementFor(run({ type: 'guess', index: 5 }), { type: 'guess', index: 5 }), 'Your slope at x equals 0: 1.25.');
+	// The published setup keeps its frozen slider texts, the very same functions.
+	assert.equal(fcSay.guessFormatFor(fcState.initialState('ruler-to-tangent')), fcSay.guessFormat);
+	assert.equal(fcSay.guessDescriptionFor(fcState.initialState('ruler-to-tangent')), fcSay.guessDescription);
+	assert.deepEqual(fcSay.controlsFor(start), ['guess', 'h', 'check', 'table'], 'no Point x, Show as or presets before Check');
+	assert.deepEqual(fcSay.presetsFor(start), []);
+	assert.deepEqual(['ruler', 'tangent', 'slope-curve'].filter((stage) => fcState.stageAllowed(start, stage)), ['ruler']);
+	// The table before Check.
+	assert.deepEqual(fcSay.tableHeaders(start).caption, pair('Rulers of length h from x = 0 on y = eˣ', 'Rulers of length h from x equals 0 on y equals e to the x'));
+	assert.deepEqual(fcSay.tableHeaders(start).columns, ['h', 'Rise', 'Slope']);
+	assert.deepEqual(
+		fcSay.tableFoldBody(start),
+		pair('It lists the 6 rulers from x = 0, with their rise and slope. Values with ≈ are rounded to 4 decimal places.', 'It lists the 6 rulers from x equals 0, with their rise and slope. Values said with about are rounded to 4 decimal places.'),
+	);
+	assert.deepEqual(
+		fcSay.tableRows(start).map((row) => [row.header.visible, ...row.cells.map((cell) => cell.visible)]),
+		[
+			['−1', '≈ −0.6321', '≈ 0.6321'],
+			['−0.5', '≈ −0.3935', '≈ 0.7869'],
+			['−0.25', '≈ −0.2212', '≈ 0.8848'],
+			['0.25', '≈ 0.2840', '≈ 1.1361'],
+			['0.5', '≈ 0.6487', '≈ 1.2974'],
+			['1 (shown)', '≈ 1.7183', '≈ 1.7183'],
+		],
+	);
+
+	// ---- Check ----
+	const evidence = 'Rulers to the right gave about 1.7183, 1.2974 and 1.1361; rulers to the left gave about 0.6321, 0.7869 and 0.8848. Both sides close in on 1, the curve\'s height at x';
+	assert.deepEqual(fcSay.feedbackLine(run(...PASS)), pair(`Yes, 1. ${evidence} = 0.`, `Yes, 1. ${evidence} equals 0.`));
+	const twoMisses = [{ type: 'guess', index: 5 }, { type: 'check' }, { type: 'guess', index: 6 }, { type: 'check' }];
+	const shown = run(...twoMisses, { type: 'show-answer' });
+	assert.equal(shown.guessIndex, 4);
+	assert.deepEqual(fcSay.feedbackLine(shown), pair(`Here it is: 1. ${evidence} = 0.`, `Here it is: 1. ${evidence} equals 0.`));
+	assert.deepEqual(
+		fcSay.feedbackLine(run(...twoMisses.slice(0, 2))),
+		pair('Not yet: 1.25 is not where the rulers close in. The slope at x = 0 sits between the left and right rulers.', 'Not yet: 1.25 is not where the rulers close in. The slope at x equals 0 sits between the left and right rulers.'),
+	);
+	assert.equal(fcSay.feedbackLine(run(...twoMisses)).visible, 'Not yet: 1.5 is not where the rulers close in. The slope at x = 0 sits between the left and right rulers. You can now show the answer.');
+	assert.equal(fcSay.feedbackLine(run({ type: 'guess', index: 5 }, { type: 'check' }, { type: 'guess', index: 6 })), null, 'a change of guess clears the miss');
+
+	// ---- After Check ----
+	assert.deepEqual(fcSay.controlsFor(run(...PASS)), ['point', 'h', 'show-as', 'check', 'presets', 'table']);
+	assert.deepEqual(fcSay.presetsFor(run(...PASS)).map((entry) => entry.label), PRESET_IDS.map((id) => fcSetups.rulerPresetOf(id).label));
+	assert.equal(fcSay.hNote(run(...PASS)).visible, 'h = 0 is left out: rise 0 over run 0 has no value.');
+	const ruler = (patch) => fcSay.rulerLine(after(patch)).visible;
+	// Short float rulers state the slope only (rule 5).
+	assert.deepEqual(
+		[[1, 10], [1, 100], [1, 1000], [-1, 1000], [-1, 100], [-1, 10]].map((h) => ruler({ hIndex: hAt(...h) })),
+		[
+			'Ruler to x = 0.1: slope ≈ 1.0517.',
+			'Ruler to x = 0.01: slope ≈ 1.0050.',
+			'Ruler to x = 0.001: slope ≈ 1.0005.',
+			'Ruler to x = −0.001: slope ≈ 0.9995.',
+			'Ruler to x = −0.01: slope ≈ 0.9950.',
+			'Ruler to x = −0.1: slope ≈ 0.9516.',
+		],
+	);
+	assert.equal(fcSay.rulerLine(after({ hIndex: hAt(1, 100) })).spoken, 'Ruler to x equals 0.01: slope about 1.0050.');
+	// Exact rulers on a float curve: both ends of 2ˣ exact at whole x.
+	assert.deepEqual(
+		[[1, 1], [-1, 1], [1, 2]].map((h) => ruler({ preset: 'base-2', hIndex: hAt(...h) })),
+		['Ruler to x = 1: rise 1 over run 1, slope 1.', 'Ruler to x = −1: rise −0.5 over run −1, slope 0.5.', 'Ruler to x = 0.5: rise ≈ 0.4142 over run 0.5, slope ≈ 0.8284.'],
+	);
+	assert.deepEqual(fcSay.pointLine(after({ xIndex: 2 })), pair('Point: x = 1, y ≈ 2.7183.', 'Point: x equals 1, y about 2.7183.'));
+	assert.deepEqual(fcSay.pointLine(after({ preset: 'base-3', xIndex: -4 })), pair('Point: x = −2, y = 1/9 ≈ 0.1111.', 'Point: x equals minus 2, y equals 1 over 9, about 0.1111.'));
+	// Line C in Tangent: the slope beside the height, then 0020's comparison with the ruler.
+	const tangent = (patch) => fcSay.tangentLine(after({ stage: 'tangent', hIndex: hAt(1, 1), ...patch }));
+	assert.deepEqual(
+		tangent({ xIndex: 2 }),
+		pair(
+			"Tangent at x = 1: slope ≈ 2.7183, the same as the height ≈ 2.7183. This ruler's slope, ≈ 4.6708, is ≈ 1.9525 above it.",
+			"Tangent at x equals 1: slope about 2.7183, the same as the height about 2.7183. This ruler's slope, about 4.6708, is about 1.9525 above it.",
+		),
+	);
+	const opens = (patch, expected) => {
+		const said = tangent(patch).visible;
+		assert.ok(said.startsWith(`${expected} This ruler's slope, `), `"${said}" starts "${expected}"`);
+	};
+	opens({ xIndex: 0 }, 'Tangent at x = 0: slope 1, the same as the height 1.');
+	opens({ preset: 'base-2', xIndex: 2 }, 'Tangent at x = 1: slope ≈ 1.3863, which is ≈ 0.6931 times the height 2.');
+	opens({ preset: 'base-2', xIndex: 0 }, 'Tangent at x = 0: slope ≈ 0.6931, which is ≈ 0.6931 times the height 1.');
+	opens({ preset: 'base-2', xIndex: 1 }, 'Tangent at x = 0.5: slope ≈ 0.9803, which is ≈ 0.6931 times the height ≈ 1.4142.');
+	opens({ preset: 'base-3', xIndex: 2 }, 'Tangent at x = 1: slope ≈ 3.2958, which is ≈ 1.0986 times the height 3.');
+	opens({ preset: 'log', xIndex: 4 }, 'Tangent at x = 2: slope 0.5, which is 1 ÷ 2.');
+	opens({ preset: 'log', xIndex: 3 }, 'Tangent at x = 1.5: slope 2/3 ≈ 0.6667, which is 1 ÷ 1.5.');
+	assert.ok(tangent({ preset: 'log', xIndex: 3 }).spoken.startsWith('Tangent at x equals 1.5: slope 2 over 3, about 0.6667, which is 1 divided by 1.5.'));
+	assert.ok(tangent({ preset: 'base-2', xIndex: 2 }).spoken.startsWith('Tangent at x equals 1: slope about 1.3863, which is about 0.6931 times the height 2.'));
+	// A miss under 0.00005 reads "under 0.0001": log x at 4 with h = 0.001.
+	assert.ok(tangent({ preset: 'log', xIndex: 8, hIndex: hAt(1, 1000) }).visible.endsWith(' is under 0.0001 below it.'));
+	// Line C in Slope curve.
+	const slopeCurve = (patch) => fcSay.tangentLine(after({ stage: 'slope-curve', ...patch }));
+	assert.deepEqual(slopeCurve({ xIndex: 2 }), pair('Slope curve: at x = 1 the slope of y = eˣ is ≈ 2.7183, its own height.', 'Slope curve: at x equals 1 the slope of y equals e to the x is about 2.7183, its own height.'));
+	assert.equal(slopeCurve({ xIndex: 0 }).visible, 'Slope curve: at x = 0 the slope of y = eˣ is 1, its own height.');
+	assert.equal(slopeCurve({ preset: 'base-2', xIndex: 2 }).visible, 'Slope curve: at x = 1 the slope of y = 2ˣ is ≈ 1.3863.');
+	assert.equal(slopeCurve({ preset: 'base-3', xIndex: 2 }).visible, 'Slope curve: at x = 1 the slope of y = 3ˣ is ≈ 3.2958.');
+	assert.deepEqual(slopeCurve({ preset: 'log', xIndex: 8 }), pair('Slope curve: at x = 4 the slope of y = log x is 0.25, which is 1 ÷ 4.', 'Slope curve: at x equals 4 the slope of y equals log x is 0.25, which is 1 divided by 4.'));
+	// Log's rulers at 2, right side long to short, then the left.
+	assert.deepEqual(
+		[[1, 1], [1, 2], [1, 4], [-1, 4], [-1, 2], [-1, 1]].map((h) => ruler({ preset: 'log', xIndex: 4, hIndex: hAt(...h) }).replace(/^.*slope /, '')),
+		['≈ 0.4055.', '≈ 0.4463.', '≈ 0.4711.', '≈ 0.5341.', '≈ 0.5754.', '≈ 0.6931.'],
+	);
+	// The edge sentence for a float end.
+	assert.deepEqual(
+		fcSay.edgeLine(after({ xIndex: 4, hIndex: hAt(1, 1) })),
+		pair("The ruler's other end, (3, ≈ 20.0855), is off the board.", "The ruler's other end, at x equals 3, y about 20.0855, is off the board."),
+	);
+	// Slider value texts after Check: 0020's, with float heights.
+	assert.equal(fcSay.pointFormat(2), '1');
+	assert.equal(fcSay.pointDescription(after({}))(2), 'x equals 1, y about 2.7183');
+	{
+		const state = after({ xIndex: 2 });
+		const position = fcState.allowedHIndices(state).indexOf(hAt(1, 2));
+		assert.equal(fcSay.hDescription(state)(position), 'h equals 0.5, ruler to x equals 1.5');
+		assert.equal(fcSay.hFormat(state)(position), '0.5');
+	}
+	// The table after Check: short rows read "not shown" in the Rise cell, and the body says so.
+	{
+		const state = after({});
+		const rows = fcSay.tableRows(state);
+		assert.equal(rows.length, 12);
+		for (const row of rows) {
+			const short = compareFractions(absoluteFraction(fcSetups.H_LADDER[row.hIndex]), F(1, 4)) < 0;
+			assert.equal(row.cells[0].visible === 'not shown', short, row.header.visible);
+		}
+		assert.deepEqual(
+			fcSay.tableFoldBody(state),
+			pair(
+				'It lists the 12 rulers from x = 0, with their rise and slope; rises are shown for rulers of length 0.25 or more. Values with ≈ are rounded to 4 decimal places.',
+				'It lists the 12 rulers from x equals 0, with their rise and slope; rises are shown for rulers of length 0.25 or more. Values said with about are rounded to 4 decimal places.',
+			),
+		);
+		const withMiss = after({ stage: 'tangent' });
+		assert.deepEqual(fcSay.tableHeaders(withMiss).columns, ['h', 'Slope', 'Miss']);
+		assert.equal(fcSay.tableFoldBody(withMiss).visible, "It lists the 12 rulers from x = 0, with their slope and how far each misses the tangent's slope. Values with ≈ are rounded to 4 decimal places.");
+		assert.equal(fcSay.tableFoldBody(after({ preset: 'log', xIndex: 1 })).visible.split(',')[0], 'It lists the 10 rulers from x = 0.5');
+	}
+
+	// ---- The Log preset's trimmed ladder (R10) ----
+	const allowedTexts = (state) => fcState.allowedHIndices(state).map((index) => text(fcSetups.H_LADDER[index]));
+	const atHalf = after({ preset: 'log', xIndex: 1, hIndex: hAt(-1, 4) });
+	assert.deepEqual(allowedTexts(atHalf), ['−0.25', '−0.1', '−0.01', '−0.001', '0.001', '0.01', '0.1', '0.25', '0.5', '1']);
+	assert.deepEqual(allowedTexts(atHalf).filter((value) => Math.abs(Number(value.replace('−', '-'))) >= 0.25), ['−0.25', '0.25', '0.5', '1']);
+	assert.deepEqual(allowedTexts(after({ preset: 'log', xIndex: 2 })), fcSetups.H_LADDER.map(text).filter((value) => value !== '−1'));
+	assert.deepEqual(
+		fcSay.hNote(atHalf),
+		pair(
+			'h = 0 is left out: rise 0 over run 0 has no value. Rulers that reach x = 0 or below are left out: log has no value there.',
+			'h equals 0 is left out: rise 0 over run 0 has no value. Rulers that reach x equals 0 or below are left out: log has no value there.',
+		),
+	);
+	assert.equal(fcSay.hNote(after({ preset: 'log', xIndex: 4 })).visible, 'h = 0 is left out: rise 0 over run 0 has no value.');
+	// No reachable point or ruler end lies at x ≤ 0.
+	for (let xIndex = 1; xIndex <= 8; xIndex += 1) {
+		const state = after({ preset: 'log', xIndex });
+		assert.ok(toNumber(fcState.pointOf(state)) > 0);
+		for (const hIndex of fcState.allowedHIndices(state)) assert.ok(toNumber(addFractions(fcState.pointOf(state), fcSetups.H_LADDER[hIndex])) > 0, `log at ${xIndex / 2}, h#${hIndex}`);
+	}
+	// A point move that leaves h out moves it to the longest allowed ruler on the same side, with a notice said once.
+	{
+		const onLog = run(...PASS, { type: 'preset', id: 'log' }, { type: 'point', xIndex: 3 }, { type: 'h', index: hAt(-1, 1) });
+		assert.deepEqual([onLog.xIndex, onLog.hIndex, onLog.notice], [3, hAt(-1, 1), null]);
+		const moved = fcState.reducer(onLog, { type: 'point', xIndex: 1 });
+		assert.deepEqual([moved.xIndex, moved.hIndex, moved.notice], [1, hAt(-1, 4), 'log-ladder']);
+		assert.equal(fcState.hPosition(moved), 0);
+		const notice = pair('Showing h = −0.25: rulers that reach x = 0 or below are left out.', 'Showing h equals minus 0.25: rulers that reach x equals 0 or below are left out.');
+		assert.deepEqual(fcSay.noticeLine(moved), notice);
+		assert.ok(fcSay.announcementFor(moved, { type: 'point', xIndex: 1 }).startsWith(`${notice.spoken} Point: x equals 0.5`));
+		// A move that continues the same burst keeps it; the next action clears it.
+		assert.equal(fcState.reducer(moved, { type: 'point', xIndex: 2, continues: true }).notice, 'log-ladder');
+		assert.equal(fcState.reducer(moved, { type: 'table', open: true }).notice, null);
+		assert.equal(fcState.reducer(moved, { type: 'point', xIndex: 2 }).notice, null);
+		// A move that keeps h allowed raises nothing; a right-side h is never trimmed.
+		const right = fcState.reducer({ ...onLog, hIndex: hAt(1, 1) }, { type: 'point', xIndex: 1 });
+		assert.deepEqual([right.hIndex, right.notice], [hAt(1, 1), null]);
+		// The h slider's position is never −1 in any reachable state.
+		for (let xIndex = 1; xIndex <= 8; xIndex += 1) {
+			for (const hIndex of fcSetups.ALL_H_INDICES) {
+				const landed = fcState.reducer({ ...onLog, hIndex: hIndex <= 5 ? hAt(-1, 4) : hIndex }, { type: 'point', xIndex });
+				const back = fcState.reducer({ ...onLog, xIndex: 4, hIndex }, { type: 'point', xIndex });
+				for (const state of [landed, back]) assert.ok(fcState.hPosition(state) >= 0, `h has a slider position at log x = ${xIndex / 2}, h#${hIndex}`);
+			}
+		}
+	}
+
+	// ---- Templates over the whole grid, every string rendered (R8, Review Focus 2) ----
+	const spokenOf = [];
+	const reachable = [];
+	for (const hIndex of fcSetups.PRE_CHECK_H_INDICES) reachable.push({ ...start, hIndex });
+	for (const preset of PRESET_IDS) {
+		const [low, high] = fcSetups.rulerPresetOf(preset).view.xIndexRange;
+		for (let xIndex = low; xIndex <= high; xIndex += 1) {
+			for (const hIndex of fcState.allowedHIndices(after({ preset, xIndex }))) {
+				for (const stage of setup.stages) reachable.push(after({ preset, xIndex, hIndex, stage }));
+			}
+		}
+	}
+	assert.ok(reachable.length > 900, `enumerated ${reachable.length} exp-slope states`);
+	for (const state of reachable) {
+		const where = `${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage} checked=${state.checked}`;
+		const r = fcModel.curveRuler(fcState.curveFor(state), fcState.pointOf(state), fcState.hOf(state));
+		const lineB = fcSay.rulerLine(state).visible;
+		const floatEnd = r.start.y.kind === 'float' || r.end.y.kind === 'float';
+		const long = compareFractions(absoluteFraction(r.run), F(1, 4)) >= 0;
+		// "≈" marks every rounded number: a float, or an exact value that needs "p/q ≈ d" (3ˣ at x = −2: rise −2/27).
+		const roundedExact = [r.rise, r.slope].some((n) => n.kind === 'exact' && !terminatesWithin(n.value, 9));
+		assert.equal(lineB.includes('≈'), floatEnd || roundedExact, `line B holds ≈ exactly when an end is a float or a value is rounded: ${where}: ${lineB}`);
+		assert.equal(lineB.includes(': rise '), long || !floatEnd, `line B has a rise clause exactly when |h| ≥ 0.25 or both ends are exact: ${where}: ${lineB}`);
+		const lines = [
+			fcSay.statusLine(state),
+			fcSay.boardLabel(state),
+			fcSay.hNote(state),
+			...fcSay.readoutLines(state),
+			fcSay.feedbackLine(state),
+			fcSay.noticeLine(state),
+			fcSay.tableHeaders(state).caption,
+			fcSay.tableFoldBody(state),
+			...fcSay.tableRows(state).flatMap((row) => [row.header, ...row.cells]),
+		].filter(Boolean);
+		spokenOf.push(...lines.map((entry) => entry.spoken));
+		spokenOf.push(...fcState.allowedHIndices(state).map((_, position) => fcSay.hDescription(state)(position)), fcSay.pointDescription(state)(state.xIndex));
+		for (const action of [{ type: 'h', index: state.hIndex }, { type: 'point', xIndex: state.xIndex }, { type: 'stage', stage: state.stage }]) spokenOf.push(fcSay.announcementFor(state, action));
+		fcMarks.planeMarks(state);
+		fcMarks.stripMarks(state);
+	}
+	// Spoken lines say their symbols in words.
+	for (const said of spokenOf) {
+		assert.ok(!/[≈÷×·²ˣ₂₁₀¾]|\d\/\d/.test(said), `a spoken line holds a symbol: "${said}"`);
+		assert.ok(!said.replaceAll(' (shown)', '').includes('('), `a spoken line holds a bracket: "${said}"`);
+		week3SpokenLines.push({ setupId: EXP, line: said });
+	}
+
+	// ---- Spoilers before Check (Review Focus 4) ----
+	{
+		const BANS = [/tangent/i, /derivative/i, /close in/, /Slope curve/, /′/, /height/, /same as/, /log/i, /1\/x/, /Base 2/, /Base 3/, /Log:/];
+		const CONTROL_TEXT = { guess: (state) => [fcSay.guessLabel(state), fcSay.guessSpokenLabel(state)], h: () => [fcSay.CONTROL_LABELS.h], check: () => [fcSay.CONTROL_LABELS.check, fcSay.CONTROL_LABELS.showAnswer], table: () => ['Table view'] };
+		/** Every string a covered board shows or speaks, but the guess slider's own value text and what follows a commit. */
+		const coveredStrings = (state) => {
+			const pairs = [fcSay.statusLine(state), fcSay.boardLabel(state), fcSay.hNote(state), ...fcSay.readoutLines(state), fcSay.noticeLine(state), fcSay.tableHeaders(state).caption, fcSay.tableFoldBody(state)].filter(Boolean);
+			const texts = pairs.flatMap((entry) => [entry.visible, entry.spoken]);
+			texts.push(...fcSay.tableHeaders(state).columns, ...fcSay.tableRows(state).flatMap((row) => [row.header, ...row.cells].flatMap((entry) => [entry.visible, entry.spoken])));
+			texts.push(...fcSay.controlsFor(state).flatMap((control) => CONTROL_TEXT[control](state)));
+			texts.push(...fcState.allowedHIndices(state).flatMap((_, position) => [fcSay.hFormat(state)(position), fcSay.hDescription(state)(position)]));
+			texts.push(...[...fcMarks.planeMarks(state), ...fcMarks.stripMarks(state)].flatMap((mark) => (mark.label ? [mark.label.text] : [])));
+			for (const action of [{ type: 'h', index: state.hIndex }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }]) {
+				const said = fcSay.announcementFor(state, action);
+				if (said) texts.push(said);
+			}
+			return texts;
+		};
+		let covered = 0;
+		for (const misses of [0, 1, 2]) {
+			const missActions = Array.from({ length: misses }, () => [{ type: 'guess', index: 1 }, { type: 'check' }]).flat();
+			for (const hIndex of fcSetups.PRE_CHECK_H_INDICES) {
+				for (let guessIndex = 0; guessIndex <= 8; guessIndex += 1) {
+					for (const open of [false, true]) {
+						const state = run(...missActions, { type: 'h', index: hIndex }, { type: 'table', open }, { type: 'guess', index: guessIndex });
+						assert.equal(state.checked, false);
+						assert.deepEqual(fcSay.controlsFor(state), ['guess', 'h', 'check', 'table'], 'no presets, Point x or stages before Check');
+						for (const said of coveredStrings(state)) for (const ban of BANS) assert.ok(!ban.test(said), `exp-slope before Check says ${ban}: "${said}"`);
+						// No slope field equals 1: line B's slope and the table's Slope cells.
+						const r = fcModel.curveRuler(fcState.curveFor(state), fcState.pointOf(state), fcState.hOf(state));
+						assert.notEqual(fcNumbers.numberLine(r.slope).visible, '1');
+						const slopeColumn = fcSay.tableHeaders(state).columns.indexOf('Slope') - 1;
+						for (const row of fcSay.tableRows(state)) assert.notEqual(row.cells[slopeColumn].visible, '1');
+						covered += 1;
+					}
+				}
+			}
+		}
+		assert.equal(covered, 324);
+	}
+
+	// ---- One ochre mark in every reachable state; labels ink ----
+	for (const state of reachable) {
+		const where = `${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage}`;
+		const marks = fcMarks.planeMarks(state);
+		assert.equal(marks.filter((mark) => mark.color === 'ochre').length, 1, `exactly one ochre mark: ${where}`);
+		assert.equal(marks.find((mark) => mark.color === 'ochre').kind, fcMarks.drawsTangent(state) ? 'tangent' : 'ruler', where);
+		assert.deepEqual(marks.filter((mark) => mark.kind === 'float-curve').map((mark) => [mark.curve, mark.of, mark.color]), [[fcState.curveFor(state).id, 'value', 'ink']], where);
+		for (const mark of [...marks, ...fcMarks.stripMarks(state)]) if (mark.label) assert.equal(mark.label.color, mark.kind === 'axis-number' ? 'axis' : 'ink', `${mark.kind}'s label: ${where}`);
+		assert.equal(fcMarks.stripMarks(state).filter((mark) => mark.color === 'ochre').length, 0, `the strip is ink only: ${where}`);
+		assert.deepEqual(fcMarks.rulerDrawing(state).marks, marks, `the drawing holds the plane's marks: ${where}`);
+	}
+
+	// ---- Labels of the page's pinned states (Review Focus 5), and every axis number fits its view ----
+	{
+		const SIZES = [270, 325, 400];
+		const SCALES = [1, 1.25, 1.5];
+		// Each pinned state, with the labels that give way on a 270px plane (none elsewhere). As on the derivatives board
+		// (the S-curve's point at x = −1.5), a label that repeats a readout gives way on a phone when no spot is clear:
+		// eˣ's point label "(1, ≈ 2.7183)" is 115px wide, and the y-axis, the tangent and the curve leave it no room near
+		// the point; on log x at 2 with h = 1 the rise label meets "run 1". Both values stay in lines A and B.
+		const pinned = [
+			[{ ...start, hIndex: hAt(1, 4) }, []],
+			[{ ...start, hIndex: hAt(-1, 4) }, []],
+			// Tangent with a short ruler, as the derivatives page's pinned Tangent state (h = 0.01).
+			[after({ preset: 'base-e', xIndex: 2, hIndex: hAt(1, 100), stage: 'tangent' }), ['(1, ≈ 2.7183)']],
+			[after({ preset: 'base-2', xIndex: 2, hIndex: hAt(1, 100), stage: 'tangent' }), []],
+			[after({ preset: 'base-3', xIndex: 2, hIndex: hAt(1, 100), stage: 'tangent' }), []],
+			[after({ preset: 'log', xIndex: 4, hIndex: hAt(1, 1) }), ['rise ≈ 0.4055']],
+			[after({ preset: 'log', xIndex: 1, hIndex: hAt(-1, 4) }), []],
+		];
+		for (const [state, phoneDrops] of pinned) {
+			const drawing = fcMarks.rulerDrawing(state);
+			const { x, y } = fcModel.viewNumbers(drawing.plane.view);
+			const texts = drawing.marks.filter((mark) => mark.label).map((mark) => mark.label.text);
+			for (const size of SIZES) {
+				for (const scale of SCALES) {
+					const placed = fcLayout.layoutLabels(drawing, layoutPlaneSize(size * scale, scale));
+					const where = `${JSON.stringify(state)} on a ${size}px plane at scale ${scale}`;
+					const kept = size === 270 ? texts.filter((entry) => !phoneDrops.includes(entry)) : texts;
+					assert.deepEqual(placed.map((label) => label.text), kept, `every label kept: ${where}`);
+					for (const label of placed) {
+						assert.deepEqual(label.collisions, [], `"${label.text}" is clear: ${where}`);
+						const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size - 1e-9;
+						const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size - 1e-9;
+						const { box } = label;
+						assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `"${label.text}" stays on the plane: ${where}`);
+					}
+				}
+			}
+		}
+		for (const preset of PRESET_IDS) {
+			const curveView = fcSetups.rulerPresetOf(preset).view;
+			const { x, y } = fcModel.viewNumbers(curveView.view);
+			for (const size of SIZES) {
+				const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size;
+				const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size;
+				for (const { name, box } of fcLayout.axisNumberBoxes(curveView, size, fcLayout.gridNumbers(curveView))) {
+					assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `the ${name} fits the ${preset} view on a ${size}px plane`);
+				}
+			}
+		}
+		// The bases' view runs y from −1.25 to 10.75 (the spec's [−1, 10.5] doesn't fit its numbers at 270px); the same
+		// ruler ends are off the board, so the same states have an edge sentence.
+		const specView = { x: [F(-5, 2), F(5, 2)], y: [F(-1, 1), F(21, 2)] };
+		let edges = 0;
+		for (const state of reachable.filter((entry) => entry.preset !== 'log')) {
+			const r = fcModel.curveRuler(fcState.curveFor(state), fcState.pointOf(state), fcState.hOf(state));
+			assert.equal(fcSay.edgeLine(state) !== null, fcSetups.pointOffView(specView, r.end.x, r.end.y), `${state.preset} x=${state.xIndex / 2} h#${state.hIndex}`);
+			if (fcSay.edgeLine(state)) edges += 1;
+		}
+		assert.ok(edges > 0);
+	}
+
+	// ---- The float presets' slope strips: the week-2 strip checks, on the float slope ----
+	{
+		const STRIP_ROOM = 2;
+		const boxesMeet = (one, two) => one.left < two.right && two.left < one.right && one.bottom < two.top && two.bottom < one.top;
+		const pixelsFromBox = (at, box, scale) => Math.hypot((Math.min(Math.max(at[0], box.left), box.right) - at[0]) / scale.x, (Math.min(Math.max(at[1], box.bottom), box.top) - at[1]) / scale.y);
+		for (const preset of PRESET_IDS) {
+			const { curve, view: curveView } = fcSetups.rulerPresetOf(preset);
+			/** The x where the slope curve passes through the box, sampled across it, inside the curve's domain; else null. */
+			const slopeCurveHits = (box) => {
+				for (let step = 0; step <= 200; step += 1) {
+					const at = box.left + ((box.right - box.left) * step) / 200;
+					if (curve.domain !== null && !(at > curve.domain.above)) continue;
+					const slope = curve.slope(at);
+					if (slope >= box.bottom && slope <= box.top) return at;
+				}
+				return null;
+			};
+			const [low, high] = curveView.strip.y;
+			const [left, right] = fcModel.viewNumbers(curveView.view).x;
+			const name = fcMarks.stripNameLabel(curveView);
+			for (const size of [270, 325, 400]) {
+				const stripHeight = Math.round(size * 0.25);
+				const pixelsPerUnit = stripHeight / (high - low);
+				const unitsAcross = (right - left) / size;
+				const scale = fcModel.scaleOf([left, right], [low, high], size, stripHeight);
+				const drawnName = fcModel.textBox(scale, fcModel.labelTextPoint(scale, name.at, name.attach, fcModel.LABEL_DISTANCE), name.attach, name.text);
+				const nameBox = { left: drawnName.left - STRIP_ROOM * scale.x, right: drawnName.right + STRIP_ROOM * scale.x, bottom: drawnName.bottom - STRIP_ROOM * scale.y, top: drawnName.top + STRIP_ROOM * scale.y };
+				assert.ok(nameBox.left >= left && nameBox.right <= right && nameBox.top <= high, `"slope" sits inside a ${size}px ${preset} strip`);
+				assert.ok(nameBox.right < 0 || nameBox.left > 0, `"slope" misses the y-axis line on a ${size}px ${preset} strip`);
+				const nameHit = slopeCurveHits({ ...nameBox, bottom: nameBox.bottom - (fcMarks.WEIGHTS.curve / 2) * scale.y, top: nameBox.top + (fcMarks.WEIGHTS.curve / 2) * scale.y });
+				assert.equal(nameHit, null, `"slope" misses the ${preset} slope curve on a ${size}px strip (x = ${nameHit})`);
+				for (let xIndex = curveView.xIndexRange[0]; xIndex <= curveView.xIndexRange[1]; xIndex += 1) {
+					const dots = fcMarks.stripMarks(after({ preset, xIndex, stage: 'slope-curve' })).filter((mark) => mark.kind === 'value-dot');
+					assert.equal(dots.length, 1);
+					for (const dot of dots) {
+						assert.ok(dot.at[1] >= low && dot.at[1] <= high, `the slope at x = ${xIndex / 2} is on the ${preset} strip`);
+						assert.ok(pixelsFromBox(dot.at, drawnName, scale) >= 6 + STRIP_ROOM, `"slope" misses the value dot at (${dot.at}) on a ${size}px ${preset} strip`);
+					}
+				}
+				for (const value of curveView.strip.labels.filter((entry) => entry !== 0)) {
+					assert.ok((value - low) * pixelsPerUnit >= 5.6 && (high - value) * pixelsPerUnit >= 8.4, `the strip number ${value} fits a ${size}px ${preset} strip`);
+					const width = fcModel.axisNumber(value).length * 11.5;
+					const fromAxis = fcMarks.STRIP_NUMBER_OFFSET - STRIP_ROOM;
+					const onLeft = curveView.strip.leftNumbers.includes(value);
+					const box = {
+						left: (onLeft ? -(fromAxis + width + 2 * STRIP_ROOM) : fromAxis) * unitsAcross,
+						right: (onLeft ? -fromAxis : fromAxis + width + 2 * STRIP_ROOM) * unitsAcross,
+						bottom: value - (7.1 + STRIP_ROOM) / pixelsPerUnit,
+						top: value + (9.9 + STRIP_ROOM) / pixelsPerUnit,
+					};
+					const hit = slopeCurveHits(box);
+					assert.equal(hit, null, `the strip number ${value} misses the ${preset} slope curve on a ${size}px strip (x = ${hit})`);
+					assert.ok(!boxesMeet(box, nameBox), `the strip number ${value} misses "slope" on a ${size}px ${preset} strip`);
+				}
+			}
+		}
+		const strip = fcMarks.stripMarks(after({ preset: 'log', xIndex: 4, stage: 'slope-curve' }));
+		assert.deepEqual(strip.filter((mark) => mark.kind === 'float-curve').map((mark) => [mark.curve, mark.of, mark.color]), [['log', 'slope', 'ink']]);
+		assert.deepEqual(strip.find((mark) => mark.kind === 'value-dot').at, [2, 0.5]);
+		assert.deepEqual(fcMarks.stripMarks(after({ stage: 'tangent' })), [], 'no strip outside Slope curve');
 	}
 }
 

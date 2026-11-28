@@ -1,6 +1,6 @@
 ---
 title: FunctionCurve lab
-description: A draft page for trying both FunctionCurve setups, ruler-to-tangent and corner, during development. Drafts are never built for the live site.
+description: A draft page for trying the FunctionCurve ruler setups, ruler-to-tangent, corner and exp-slope, during development. Drafts are never built for the live site.
 draft: true
 ---
 
@@ -24,4 +24,12 @@ ReLU at x = 0. After Check, turn on Lines under the corner and try every slope s
 
 <div class="not-content">
   <FunctionCurve client:visible setup="corner" />
+</div>
+
+## exp-slope
+
+Rulers on y = eˣ at x = 0, then 2ˣ, 3ˣ and log x after Check. After Check, Log at x = 0.5 with h = −0.25.
+
+<div class="not-content">
+  <FunctionCurve client:visible setup="exp-slope" />
 </div>
