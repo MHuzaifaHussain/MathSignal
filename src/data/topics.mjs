@@ -346,6 +346,42 @@ export const TOPICS = [
 		prerequisites: [],
 		leadsTo: [],
 	},
+	{
+		id: 'calculus/logarithms-and-exponentials',
+		title: 'Logarithms and exponentials',
+		description: 'Repeated multiplying and its undo: how many doublings reach a number, why e is the natural base, and why models add logs.',
+		recap: 'An exponential bˣ multiplies by b for every step of x, and the logarithm log_b runs it backward: log_b y is the power that turns b into y, so log₂ 1,000 ≈ 9.97 doublings. Logs turn products into sums; log with no base means base e ≈ 2.718, where eˣ has slope eˣ.',
+		status: 'planned',
+		prerequisites: ['calculus/derivatives'],
+		leadsTo: [],
+	},
+	{
+		id: 'calculus/chain-rule',
+		title: 'Chain rule',
+		description: 'How the slopes of two linked functions multiply, and why backpropagation is the chain rule applied one link at a time.',
+		recap: 'If u = g(x) and y = f(u), the slope of the chain is the outer slope, read at u = g(x), times the inner slope: dy/dx = f′(g(x)) × g′(x). For y = (x² + 1)² at x = 1 that is 4 × 2 = 8.',
+		status: 'planned',
+		prerequisites: ['calculus/derivatives'],
+		leadsTo: [],
+	},
+	{
+		id: 'calculus/integrals-for-probability',
+		title: 'Integrals for probability',
+		description: 'The area under a curve, found by adding thinner and thinner strips, and how it turns a density into probabilities and means.',
+		recap: 'The integral of f from a to b is the area under its graph between them: the number that totals of thinner and thinner strips, height times width, close in on. It equals G(b) − G(a) for any G with G′ = f, so x² from 0 to 2 has area 8/3; under a probability density, it is the chance of landing between a and b.',
+		status: 'planned',
+		prerequisites: ['calculus/derivatives'],
+		leadsTo: [],
+	},
+	{
+		id: 'ml/activation-functions',
+		title: 'Activation functions',
+		description: 'Why a network needs a bend between its layers, and how ReLU, sigmoid, tanh and GELU bend it.',
+		recap: 'An activation function is a fixed nonlinear function, such as ReLU(z) = max(0, z), applied to each unit\'s weighted sum. Without one, stacked layers collapse into a single straight-line map; with ReLU the output is straight pieces joined at corners.',
+		status: 'planned',
+		prerequisites: ['calculus/derivatives'],
+		leadsTo: [],
+	},
 ];
 
 const BY_ID = new Map(TOPICS.map((topic) => [topic.id, topic]));
