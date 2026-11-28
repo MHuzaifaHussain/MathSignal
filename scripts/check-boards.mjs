@@ -8406,4 +8406,25 @@ const zModel = await import('../src/components/react/normalDistribution/model.ts
 	assert.deepEqual(strays, ['border: 2px solid var(--ms-rule);'], 'components.css sizes in rem (decision 0025)');
 }
 
+// ---- FunctionCurve week 3: the published board is unchanged (decision 0026) ----
+// The derivatives page's ruler-to-tangent and corner boards were frozen before FunctionCurve grew: every string, slider
+// text, announcement, mark and label over the states the week-2 checks enumerate, compared record by record.
+{
+	const { gunzipSync } = await import('node:zlib');
+	const { week2Snapshot, SNAPSHOT_PATH } = await import('./fixtures/make-function-curve-week2.mjs');
+	const fixture = JSON.parse(gunzipSync(readFileSync(SNAPSHOT_PATH)).toString('utf8'));
+	const actual = week2Snapshot();
+	assert.deepEqual(actual.counts, fixture.counts, 'the week-2 state counts');
+	for (const part of ['drawing', 'covered']) {
+		assert.equal(actual[part].length, fixture[part].length, `${part} records`);
+		for (let index = 0; index < actual[part].length; index += 1) {
+			assert.deepEqual(JSON.parse(JSON.stringify(actual[part][index])), fixture[part][index], actual[part][index].key);
+		}
+	}
+	// The server markup fixture holds the two boards, without the attributes that name built chunks.
+	const ssr = readText('scripts/fixtures/derivatives-islands-ssr.html');
+	assert.equal(ssr.match(/<astro-island\b/g)?.length, 2, 'the server markup fixture holds two islands');
+	for (const attribute of ['component-url', 'renderer-url', 'before-hydration-url']) assert.ok(!ssr.includes(`${attribute}=`), `the server markup fixture has no ${attribute}`);
+}
+
 console.log('Board check passed.');
