@@ -12913,4 +12913,28 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	}
 }
 
+// On a week-3 plane a fixed dot's label starts LABEL_CLEARANCE (2px) past the room the dot keeps (its 6px radius and
+// 3px clearance), as a target dot's does, so it never starts exactly on that edge, where rounding decides whether its
+// own side counts as touching: on a clear plane it takes its own side at every size.
+{
+	const F = fraction;
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcMarks = await import('../src/components/react/functionCurve/marks.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const plane = { view: { x: [F(-5, 1), F(5, 1)], y: [F(-5, 1), F(5, 1)] }, equalScale: true, xLines: 1, yLines: 1, axisNames: null, yScale: { kind: 'linear' } };
+	const at = [2, 2];
+	const drawing = {
+		plane,
+		marks: [{ kind: 'point', at, movable: false, color: 'ochre', lineStyle: 'solid', weight: 1, label: fcMarks.markLabel('(2, 2)', at, 'e') }],
+		optionalLabel: () => false,
+	};
+	for (const size of [270, 325, 400]) {
+		const scale = fcModel.planeScale(plane.view, size);
+		const [label] = fcLayout.layoutLabels(drawing, size);
+		assert.deepEqual([label.text, label.attach, label.collisions], ['(2, 2)', 'e', []], `${size}px`);
+		const gap = (label.box.left - at[0]) / scale.x;
+		assert.ok(Math.abs(gap - (6 + 3 + 2)) < 1e-9, `${size}px: the label starts 11px from the dot, not ${gap}`);
+	}
+}
+
 console.log('Board check passed.');

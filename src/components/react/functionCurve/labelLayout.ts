@@ -300,6 +300,15 @@ function firstDistance(mark: Mark): number {
 }
 
 /**
+ * firstDistance on a week-3 plane, where a fixed dot's label keeps LABEL_CLEARANCE more as a target dot's does, for the
+ * same reason. The week-2 path (planeLabels) keeps firstDistance, so its labels don't move.
+ */
+function drawingFirstDistance(mark: Mark): number {
+	if (mark.kind === 'point' && !mark.movable) return DOT_RADIUS + DOT_CLEARANCE + LABEL_CLEARANCE;
+	return firstDistance(mark);
+}
+
+/**
  * The order labels claim their spots: axis names (they have one place), the point's label, the ochre line's (tangent
  * or corner line), then the legs'.
  */
@@ -309,7 +318,15 @@ const PLACING_ORDER: readonly Mark['kind'][] = ['axis-name', 'point', 'tangent',
  * The first clear spot for a label: the nearest distance first, then its own anchor before the others along what it
  * names, then its own side first. When none is clear, the spot touching the fewest things, with what it touches.
  */
-function bestSpot(mark: Mark, view: View, planeSize: number, obstacles: Obstacles, placed: readonly PlacedLabel[], onlySides?: readonly Attach[]): PlacedLabel {
+function bestSpot(
+	mark: Mark,
+	view: View,
+	planeSize: number,
+	obstacles: Obstacles,
+	placed: readonly PlacedLabel[],
+	onlySides?: readonly Attach[],
+	distanceOf: (mark: Mark) => number = firstDistance,
+): PlacedLabel {
 	const scale = planeScale(view, planeSize);
 	const label = mark.label!;
 	const sides = onlySides ?? (mark.kind === 'axis-name' ? [label.attach] : sidesFrom(label.attach));
@@ -318,7 +335,7 @@ function bestSpot(mark: Mark, view: View, planeSize: number, obstacles: Obstacle
 	for (const extra of FARTHER_STEPS) {
 		for (const anchor of anchors) {
 			for (const attach of sides) {
-				const fitted = fitLabel(view, anchor, attach, label.text, planeSize, firstDistance(mark) + extra);
+				const fitted = fitLabel(view, anchor, attach, label.text, planeSize, distanceOf(mark) + extra);
 				const box = textBox(scale, fitted.textAt, attach, label.text);
 				const collisions = collisionsOf(mark, box, obstacles, placed, scale);
 				const spot = { text: label.text, color: label.color, attach, textAt: fitted.textAt, box, collisions };
@@ -478,7 +495,8 @@ export function layoutLabels(drawing: PlaneDrawing, planeSize: number, numbered:
 	const byMark = new Map<Mark, PlacedLabel>();
 	for (const { mark, withLabel } of ordered) {
 		const gridline = mark.kind === 'gridline-label';
-		const spot = bestSpot(withLabel, plane.view, planeSize, mark.kind === 'axis-name' ? obstacles : withAxes, placed, gridline ? GRIDLINE_LABEL_SIDES : undefined);
+		const sides = gridline ? GRIDLINE_LABEL_SIDES : undefined;
+		const spot = bestSpot(withLabel, plane.view, planeSize, mark.kind === 'axis-name' ? obstacles : withAxes, placed, sides, drawingFirstDistance);
 		if (spot.collisions.length > 0 && !gridline && drawing.optionalLabel(mark)) continue;
 		placed.push(spot);
 		byMark.set(mark, spot);
