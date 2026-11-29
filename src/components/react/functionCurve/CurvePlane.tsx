@@ -148,12 +148,12 @@ function AreaShape({ mark, color, hatchId }: { mark: AreaMark; color: string; ha
   );
 }
 
-/** The hatch the area shows in forced colors: diagonal lines HATCH_SPACING base px apart, stroked in components.css. */
+/** The hatch the area shows in forced colors: diagonal lines HATCH_SPACING base px apart, each down the middle of its tile so the tile edge clips none of its stroke (components.css). */
 function HatchPattern({ id, scale }: { id: string; scale: number }) {
   const spacing = HATCH_SPACING * scale;
   return (
     <pattern id={id} patternUnits="userSpaceOnUse" width={spacing} height={spacing} patternTransform="rotate(45)">
-      <line x1={0} y1={0} x2={0} y2={spacing} className="ms-fncurve-hatch-line" />
+      <line x1={spacing / 2} y1={0} x2={spacing / 2} y2={spacing} className="ms-fncurve-hatch-line" />
     </pattern>
   );
 }

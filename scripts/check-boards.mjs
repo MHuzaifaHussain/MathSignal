@@ -12864,4 +12864,10 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	assert.equal(floatSource.split('has no value at x = ').length - 1, 1, 'floatCurves spells the domain message once');
 }
 
+// The forced-colors hatch draws each line down the middle of its tile, so the tile's edge clips none of its stroke.
+{
+	const curvePlane = readText('src/components/react/functionCurve/CurvePlane.tsx');
+	assert.ok(curvePlane.includes('<line x1={spacing / 2} y1={0} x2={spacing / 2} y2={spacing} className="ms-fncurve-hatch-line" />'), 'the hatch line is centered in its tile');
+}
+
 console.log('Board check passed.');
