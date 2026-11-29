@@ -20,7 +20,7 @@ import {
 import type { CurveTable } from './describe.ts';
 import { offBoard, type BoardMiss, type Ruler } from './model.ts';
 import { exactNumber, numberLine, positionLine, sizeLine } from './numbers.ts';
-import { at, comparison, EQUALS, line, type Part } from './rulerText.ts';
+import { at, comparison, EQUALS, hNoteLine, line, movePointSentence, type Part } from './rulerText.ts';
 import { pointValue } from './setups.ts';
 
 const num = (value: Fraction): SpokenLine => numberLine(exactNumber(value));
@@ -73,15 +73,12 @@ export function statusLine(state: ChainState): SpokenLine | null {
 export function boardLabel(state: ChainState): SpokenLine {
 	const preset = chainPresetOf(state);
 	const opening = line('The chain ', preset.whole.name, `, shown as the ${LINK_NAMES[state.link]}, with a ruler from `, at(inputOf(preset), chainPointOf(state)), '.');
-	if (!chainCovered(state)) return line(opening, ` Move the point with the ${pointLabel(state)} slider and choose the ruler with Ruler length h.`);
+	if (!chainCovered(state)) return line(opening, movePointSentence(pointLabel(state)));
 	return line(opening, ' Choose the view with Show as and the ruler with the Ruler length h slider, set ', CHAIN_LABELS.guess, ', then press Check.');
 }
 
-/** The note under the h slider: why h = 0 is missing, and before Check that shorter rulers come later. */
-export function hNote(state: ChainState): SpokenLine {
-	const first = line('h', EQUALS, '0 is left out: rise 0 over run 0 has no value.');
-	return chainCovered(state) ? line(first, ' Shorter rulers appear after Check.') : first;
-}
+/** The note under the h slider, the ruler boards' own. */
+export const hNote = (state: ChainState): SpokenLine => hNoteLine(chainCovered(state));
 
 // ---- Readouts ----
 
@@ -285,7 +282,6 @@ export function chainTable(state: ChainState): CurveTable {
 	});
 	return { caption: line('Rulers of length h from ', at(inputOf(preset), x), ' through ', preset.whole.name), columns: columns.map((column) => line(column)), rows };
 }
-
 
 /** The body of the Table view announcement, after the shared opening. */
 export function tableFoldBody(state: ChainState): SpokenLine {

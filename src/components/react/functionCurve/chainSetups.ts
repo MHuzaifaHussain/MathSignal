@@ -57,8 +57,8 @@ export const CHAIN_OPENING: { readonly preset: ChainPresetId; readonly hIndex: n
 
 // ---- Views ----
 // The spec's views, with each bottom (and the Gears top) moved out only as far as the axis numbers need to fit a 270px
-// plane with the 4px margin (ruling 15's rule): Chain Inner from 0 to −0.75, Chain Outer and Whole from −1 to −1.5,
-// Gears from ±9.5 to ±10.25, Loss chain Outer and Whole from −1 to −3. Decision 0026 records them. Axis names are drawn
+// plane with the 4px margin (ruling 15's rule, applied here by ruling 18): Chain Inner from 0 to −0.75, Chain Outer and
+// Whole from −1 to −1.5, Gears from ±9.5 to ±10.25, Loss chain Outer and Whole from −1 to −3. Axis names are drawn
 // where a letter differs from x and y: u up the inner link and across the outer one, and w and loss on Loss chain.
 
 const LINEAR = { kind: 'linear' } as const;
@@ -149,9 +149,9 @@ export function chainRulers(preset: ChainPreset, x: Fraction, h: Fraction): Chai
 }
 
 /** A tangent's slope on a single-piece link: always exact (the chain links are polynomials). */
-export function linkSlope(f: ExactFunction, at: Fraction): Fraction {
-	const slope = slopeAt(f, at);
-	if (slope.kind !== 'exact') throw new Error(`chainSetups: ${f.id} has a corner at ${numberText(at)}`);
+export function linkSlope(link: ExactFunction, at: Fraction): Fraction {
+	const slope = slopeAt(link, at);
+	if (slope.kind !== 'exact') throw new Error(`chainSetups: ${link.id} has a corner at ${numberText(at)}`);
 	return slope.value;
 }
 

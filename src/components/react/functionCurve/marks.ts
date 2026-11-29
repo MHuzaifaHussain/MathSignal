@@ -6,7 +6,7 @@ import { absoluteFraction, fraction, toNumber, type Fraction } from '../boardMat
 import type { LineStyle } from '../planeLines.tsx';
 import type { FloatCurveId } from './floatCurves.ts';
 import { derivativeCoefficients, isFloatCurve, slopeAt, type Piece } from './functions.ts';
-import { asFloat, axisNumber, curveRuler, curveSlope, curveValue, numberText, type Attach } from './model.ts';
+import { asFloat, axisNumber, curveRuler, curveSlope, curveValue, numberText, type Attach, type View } from './model.ts';
 import { numberLine, positionLine, type BoardNumber } from './numbers.ts';
 import type { PlaneDrawing, PlaneView } from './planeModel.ts';
 import type { CurveView, StripView } from './setups.ts';
@@ -87,7 +87,7 @@ export const WEIGHTS = {
 export const STRIP_NUMBER_OFFSET = 10;
 
 /** Rise and run legs are labeled only when they are long enough to hold a label (|h| ≥ 0.5). */
-const LABELED_RUN = 0.5;
+export const LABELED_RUN = 0.5;
 
 export type OchreElement = 'corner-line' | 'tangent' | 'ruler';
 
@@ -106,19 +106,24 @@ export function ochreElement(state: CurveState): OchreElement {
 
 /** A point on the curve where the plane draws it; an exact height goes through toNumber, as before week 3. */
 const asVec = (point: { x: Fraction; y: BoardNumber }): Vec => [toNumber(point.x), asFloat(point.y)];
-const label = (text: string, at: Vec, attach: Attach, alsoAt: readonly Vec[] = []): MarkLabel => ({ text, at, attach, color: 'ink', alsoAt });
+/** An ink label for a mark: its text, anchor and first side, and the other anchors it may move to. */
+export const markLabel = (text: string, at: Vec, attach: Attach, alsoAt: readonly Vec[] = []): MarkLabel => ({ text, at, attach, color: 'ink', alsoAt });
+const label = markLabel;
 
 /** Points along a segment, as fractions of the way from `from` to `to`. */
-const along = (from: Vec, to: Vec, fractions: readonly number[]): Vec[] => fractions.map((t) => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
+export const along = (from: Vec, to: Vec, fractions: readonly number[]): Vec[] => fractions.map((t) => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
 /** Where else a leg's label may sit: a third and two thirds of the way along it. */
-const LEG_FRACTIONS = [1 / 3, 2 / 3] as const;
+export const LEG_FRACTIONS = [1 / 3, 2 / 3] as const;
+
+/** True when the value lies in the range, ends included. */
+export const insideRange = (value: number, [low, high]: readonly [Fraction, Fraction]): boolean => value >= toNumber(low) && value <= toNumber(high);
 
 /** Points on the line through `point` with this slope at these x offsets from it, keeping those inside the view. */
-function onLine(state: CurveState, point: Vec, slope: number, offsets: readonly number[]): Vec[] {
-	const view = curveViewFor(state).view;
-	const inside = (value: number, [low, high]: readonly [Fraction, Fraction]) => value >= toNumber(low) && value <= toNumber(high);
-	return offsets.map((offset): Vec => [point[0] + offset, point[1] + slope * offset]).filter((at) => inside(at[0], view.x) && inside(at[1], view.y));
+export function onLineIn(view: View, point: Vec, slope: number, offsets: readonly number[]): Vec[] {
+	return offsets.map((offset): Vec => [point[0] + offset, point[1] + slope * offset]).filter((at) => insideRange(at[0], view.x) && insideRange(at[1], view.y));
 }
+
+const onLine = (state: CurveState, point: Vec, slope: number, offsets: readonly number[]): Vec[] => onLineIn(curveViewFor(state).view, point, slope, offsets);
 
 /** The stretch of x a piece covers on the board: an open end runs to the view's edge. */
 const pieceDomain = (piece: Piece, left: number, right: number): Vec => [
@@ -163,21 +168,26 @@ function legLabels(state: CurveState, rise: BoardNumber): { run: string; rise: s
 	return { run: `run ${positionLine(h).visible}`, rise: `rise ${numberLine(rise).visible}` };
 }
 
-function rulerMarks(state: CurveState, ochre: OchreElement): Mark[] {
-	const r = curveRuler(curveFor(state), pointOf(state), hOf(state));
-	const start = asVec(r.start);
-	const end = asVec(r.end);
+/** A ruler as drawn: its ends, which way it climbs and runs, its leg words (null for unlabeled legs), and its color. */
+export interface RulerShape {
+	start: Vec;
+	end: Vec;
+	riseSign: number;
+	runPositive: boolean;
+	/** The legs' words; `rise` is null where the rise leg carries no label. */
+	words: { run: string; rise: string | null } | null;
+	ochre: boolean;
+}
+
+/** The dotted run and rise legs, the dashed ruler and its end, with the legs' labels where the shape gives words. */
+export function rulerShapeMarks({ start, end, riseSign, runPositive, words, ochre }: RulerShape): Mark[] {
 	const corner: Vec = [end[0], start[1]];
-	const labeled = Math.abs(toNumber(r.run)) >= LABELED_RUN;
-	// Only labeled legs format their numbers: a short float ruler's rise can round to 0 (tanh at 4, h = 0.01), which the
-	// formatter refuses, and such a rise is never printed (spec rule 5).
-	const words = labeled ? legLabels(state, r.rise) : null;
 	const runMiddle: Vec = [(start[0] + corner[0]) / 2, start[1]];
 	const riseMiddle: Vec = [corner[0], (corner[1] + end[1]) / 2];
 	// The run label sits on the side of the run leg away from the rise; the rise label outside the triangle.
-	const riseSign = Math.sign(asFloat(r.rise));
 	const runAttach: Attach = riseSign > 0 ? 's' : 'n';
-	const riseAttach: Attach = r.run.numerator > 0 ? 'e' : 'w';
+	const riseAttach: Attach = runPositive ? 'e' : 'w';
+	const riseWords = words?.rise ?? null;
 	return [
 		{ kind: 'run-leg', from: start, to: corner, color: 'muted', lineStyle: 'dotted', weight: WEIGHTS.leg, label: words ? label(words.run, runMiddle, runAttach, along(start, corner, LEG_FRACTIONS)) : undefined },
 		{
@@ -187,31 +197,43 @@ function rulerMarks(state: CurveState, ochre: OchreElement): Mark[] {
 			color: 'muted',
 			lineStyle: 'dotted',
 			weight: WEIGHTS.leg,
-			label: words && riseSign !== 0 ? label(words.rise, riseMiddle, riseAttach, along(corner, end, LEG_FRACTIONS)) : undefined,
+			label: riseWords !== null && riseSign !== 0 ? label(riseWords, riseMiddle, riseAttach, along(corner, end, LEG_FRACTIONS)) : undefined,
 		},
-		{ kind: 'ruler', from: start, to: end, color: ochre === 'ruler' ? 'ochre' : 'ink', lineStyle: 'dashed', weight: WEIGHTS.ruler },
+		{ kind: 'ruler', from: start, to: end, color: ochre ? 'ochre' : 'ink', lineStyle: 'dashed', weight: WEIGHTS.ruler },
 		{ kind: 'ruler-end', at: end, movable: false, color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot },
 	];
 }
 
-/** "tangent" sits along the line, a unit to the side of the point that stays inside the view. */
-function tangentMark(state: CurveState, slope: BoardNumber): Mark {
-	const at = asVec(pointOnCurve(state));
-	const view = curveViewFor(state).view;
-	const toLeft = at[0] - 1 >= toNumber(view.x[0]) + 0.5 && asFloat(slope) > 0;
+function rulerMarks(state: CurveState, ochre: OchreElement): Mark[] {
+	const r = curveRuler(curveFor(state), pointOf(state), hOf(state));
+	const labeled = Math.abs(toNumber(r.run)) >= LABELED_RUN;
+	// Only labeled legs format their numbers: a short float ruler's rise can round to 0 (tanh at 4, h = 0.01), which the
+	// formatter refuses, and such a rise is never printed (spec rule 5).
+	const words = labeled ? legLabels(state, r.rise) : null;
+	return rulerShapeMarks({ start: asVec(r.start), end: asVec(r.end), riseSign: Math.sign(asFloat(r.rise)), runPositive: r.run.numerator > 0, words, ochre: ochre === 'ruler' });
+}
+
+/**
+ * The ochre tangent through `at` with this slope. "tangent" sits along the line, a unit to the side of the point that
+ * stays inside the view.
+ */
+export function tangentShape(at: Vec, slope: number, view: View): Mark {
+	const toLeft = at[0] - 1 >= toNumber(view.x[0]) + 0.5 && slope > 0;
 	const side = toLeft ? -1 : 1;
-	const labelAt: Vec = [at[0] + side, at[1] + side * asFloat(slope)];
+	const labelAt: Vec = [at[0] + side, at[1] + side * slope];
 	return {
 		kind: 'tangent',
 		point: at,
-		slope: asFloat(slope),
+		slope,
 		color: 'ochre',
 		lineStyle: 'solid',
 		weight: WEIGHTS.tangent,
 		// Above-left or below-right of a rising line, above-right of a falling or flat one, so the word clears the line.
-		label: label('tangent', labelAt, asFloat(slope) > 0 ? (toLeft ? 'nw' : 'se') : 'ne', onLine(state, at, asFloat(slope), [0.5, 1.5, -0.5, -1, -1.5].map((offset) => side * offset))),
+		label: label('tangent', labelAt, slope > 0 ? (toLeft ? 'nw' : 'se') : 'ne', onLineIn(view, at, slope, [0.5, 1.5, -0.5, -1, -1.5].map((offset) => side * offset))),
 	};
 }
+
+const tangentMark = (state: CurveState, slope: BoardNumber): Mark => tangentShape(asVec(pointOnCurve(state)), asFloat(slope), curveViewFor(state).view);
 
 const pointOnCurve = (state: CurveState): { x: Fraction; y: BoardNumber } => {
 	const x = pointOf(state);
@@ -364,8 +386,8 @@ export function stripLineStep(strip: StripView): number {
 // ---- Float presets (decision 0026): the plane and the strip as week-3 drawings ----
 
 const LINEAR = { kind: 'linear' } as const;
-/** The labels a float preset's plane may leave out when no spot is clear: each repeats a readout (as labelLayout.ts). */
-const OPTIONAL_RULER_LABELS: ReadonlySet<Mark['kind']> = new Set(['tangent', 'rise-leg', 'run-leg', 'point']);
+/** The labels a week-3 ruler plane may leave out when no spot is clear: each repeats a readout (as labelLayout.ts). */
+export const OPTIONAL_RULER_LABELS: ReadonlySet<Mark['kind']> = new Set(['tangent', 'rise-leg', 'run-leg', 'point']);
 /** Strip edges are written in quarters; a value off that grid is a mistake in setups.ts. */
 const STRIP_EDGE_DENOMINATOR = 4;
 

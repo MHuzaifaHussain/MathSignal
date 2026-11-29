@@ -10313,7 +10313,20 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 		for (const entry of lines) assert.ok(!/≈|\d\/\d/.test(entry.visible), `every value prints exactly within 9 places: ${where}: "${entry.visible}"`);
 		spokenOf.push(...lines.map((entry) => entry.spoken));
 		spokenOf.push(...chainState.allowedChainH(state).map((_, position) => chainSay.hDescription(state)(position)), chainSay.pointDescription(state)(state.xIndex));
-		for (const action of [{ type: 'h', index: state.hIndex }, { type: 'point', xIndex: state.xIndex }, { type: 'link', link: state.link }, { type: 'preset', id: state.preset }, { type: 'tangent', on: state.tangentOn }]) {
+		const everyAction = [
+			{ type: 'h', index: state.hIndex },
+			{ type: 'point', xIndex: state.xIndex },
+			{ type: 'link', link: state.link },
+			{ type: 'preset', id: state.preset },
+			{ type: 'tangent', on: state.tangentOn },
+			{ type: 'table', open: true },
+			{ type: 'table', open: false },
+			{ type: 'reset' },
+			{ type: 'guess', index: state.guessIndex },
+			{ type: 'check' },
+			{ type: 'show-answer' },
+		];
+		for (const action of everyAction) {
 			const said = chainSay.announcementFor(state, action);
 			if (said) spokenOf.push(said);
 		}
@@ -10368,7 +10381,7 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 							const table = chainSay.chainTable(state);
 							const readouts = [chainSay.statusLine(state), chainSay.boardLabel(state), chainSay.hNote(state), ...chainSay.readoutLines(state), table.caption, ...table.columns, chainSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])].filter(Boolean);
 							const texts = readouts.flatMap((entry) => [entry.visible, entry.spoken]);
-							texts.push(chainSay.CHAIN_LABELS.guess.visible, chainSay.CHAIN_LABELS.guess.spoken, chainSay.CHAIN_LABELS.h, chainSay.CHAIN_LABELS.showAs, ...Object.values(chainSay.CHAIN_LABELS.links), 'Check', 'Show the answer', 'Table view');
+							texts.push(chainSay.CHAIN_LABELS.guess.visible, chainSay.CHAIN_LABELS.guess.spoken, chainSay.CHAIN_LABELS.h, chainSay.CHAIN_LABELS.showAs, ...Object.values(chainSay.CHAIN_LABELS.links), chainSay.CHAIN_LABELS.check, chainSay.CHAIN_LABELS.showAnswer, tableFold.TABLE_FOLD_LABEL);
 							texts.push(...chainState.allowedChainH(state).map((_, position) => chainSay.hDescription(state)(position)));
 							texts.push(...chainMarks.chainDrawing(state).marks.flatMap((mark) => (mark.label ? [mark.label.text] : [])));
 							for (const action of [{ type: 'h', index: state.hIndex }, { type: 'link', link }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }]) {
@@ -10447,21 +10460,55 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 			[after({ preset: 'loss-chain', xIndex: 0, hIndex: half, link: 'whole', tangentOn: true }), []],
 		];
 		const OPTIONAL = ['tangent', 'rise-leg', 'run-leg', 'point'];
+		const KNOWN_COLLISIONS = ['gears inner x=0.5 h#9 270px "x" touches rise-leg'];
+		/**
+		 * True when what a left-out label says is still on screen in words (ruling 17): the point's two coordinates as line
+		 * A writes them ("u = 2," or "loss 9."), the run or rise as line B writes it ("over run 0.5," or "rise 1.25 over"),
+		 * or, for the tangent's name, the switch on with the tangent's slope in its readout line.
+		 */
+		const stillSaid = (state, mark) => {
+			const [lineA, lineB] = chainSay.readoutLines(state).map(vis);
+			const { text } = mark.label;
+			switch (mark.kind) {
+				case 'tangent':
+					return state.checked && state.tangentOn && chainSay.tangentLine(state) !== null;
+				case 'run-leg':
+					return lineB.includes(` over ${text}, `);
+				case 'rise-leg':
+					return lineB.includes(`: ${text} over `) || lineB.includes(`, ${text} over `);
+				case 'point': {
+					const preset = CHAIN_PRESETS[state.preset];
+					const input = preset.inner.variable;
+					const output = state.preset === 'loss-chain' ? 'loss' : 'y';
+					const names = { inner: [input, 'u'], outer: ['u', output], whole: [input, output] }[state.link];
+					const values = text.slice(1, -1).split(', ');
+					const said = (name, value) => (name === 'loss' ? `loss ${value}` : `${name} = ${value}`);
+					return names.every((name, index) => [',', '.'].some((end) => lineA.includes(` ${said(name, values[index])}${end}`)));
+				}
+				default:
+					return false;
+			}
+		};
+		// The check is exact: "0.5" is not found inside "10.5625", nor "1" inside "1.25".
+		{
+			const point = (text) => ({ kind: 'point', label: { text } });
+			assert.ok(stillSaid(start, point('(1, 4)')));
+			assert.ok(!stillSaid(start, point('(1, 4.5)')) && !stillSaid(start, point('(0.5, 4)')));
+			assert.ok(stillSaid({ ...start, hIndex: hAt(1, 2), link: 'inner' }, { kind: 'run-leg', label: { text: 'run 0.5' } }));
+			assert.ok(!stillSaid(start, { kind: 'run-leg', label: { text: 'run 0.5' } }));
+			assert.ok(stillSaid({ ...start, hIndex: hAt(1, 2), link: 'inner' }, { kind: 'rise-leg', label: { text: 'rise 1.25' } }));
+			assert.ok(!stillSaid({ ...start, hIndex: hAt(1, 2), link: 'inner' }, { kind: 'rise-leg', label: { text: 'rise 1.2' } }));
+			assert.ok(!stillSaid(start, { kind: 'tangent', label: { text: 'tangent' } }), 'no tangent name before Check');
+		}
 		// The opening's rise leg stands at x = 2, past the view's right edge: it carries no label, and the edge sentence names the end.
 		assert.deepEqual(chainMarks.chainDrawing(start).marks.filter((mark) => mark.label).map((mark) => mark.label.text), ['run 1', '(1, 4)']);
 		for (const [state, phoneDrops] of pinned) {
 			const drawing = chainMarks.chainDrawing(state);
 			const texts = drawing.marks.filter((mark) => mark.label).map((mark) => mark.label.text);
-			const readout = chainSay.readoutLines(state);
 			for (const text of phoneDrops) {
 				const mark = drawing.marks.find((entry) => entry.label?.text === text);
 				assert.ok(mark && OPTIONAL.includes(mark.kind) && drawing.optionalLabel(mark), `only an optional label gives way: "${text}"`);
-				// What a dropped label says stays on screen in words: its number in line A or B, or the tangent's slope in its line.
-				if (mark.kind === 'tangent') assert.ok(state.tangentOn && chainSay.tangentLine(state) !== null, `the tangent's slope is read out: "${text}"`);
-				else {
-					const numbers = text.replace(/^(rise|run) /, '').replace(/[()]/g, '').split(', ');
-					assert.ok(numbers.every((value) => readout.slice(0, 2).some((entry) => entry.visible.includes(value))), `"${text}" is in line A or B`);
-				}
+				assert.ok(stillSaid(state, mark), `"${text}" is still said in line A or B`);
 			}
 			for (const size of SIZES) {
 				for (const scale of SCALES) {
@@ -10494,6 +10541,43 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 				}
 			}
 		}
+		// Ruling 17: in every reachable state, at every size and scale, a label gives way only when it is optional and
+		// what it says is still on screen; required labels (the axis names) never do. Every placed label stays on the
+		// plane, and none touches anything but one known case: on Gears' inner link at x = 0.5, h = 1 the axis name "x"
+		// touches the dotted rise leg on a 270px plane, where a required label keeps its least-crowded spot.
+		{
+			const reachable = [...afterStates];
+			for (const hIndex of CHAIN_PRE_CHECK) for (const link of LINKS) reachable.push({ ...start, hIndex, link });
+			const collisions = new Set();
+			let layouts = 0;
+			for (const state of reachable) {
+				const drawing = chainMarks.chainDrawing(state);
+				const labeled = drawing.marks.filter((mark) => mark.label);
+				const { x, y } = fcModel.viewNumbers(drawing.plane.view);
+				for (const size of SIZES) {
+					for (const scale of SCALES) {
+						const where = `${state.checked ? 'after' : 'before'} ${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.link} tangent=${state.tangentOn} on a ${size}px plane at scale ${scale}`;
+						const placed = fcLayout.layoutLabels(drawing, layoutPlaneSize(size * scale, scale));
+						const kept = new Set(placed.map((label) => label.text));
+						for (const mark of labeled.filter((entry) => !kept.has(entry.label.text))) {
+							assert.ok(OPTIONAL.includes(mark.kind) && drawing.optionalLabel(mark), `a required label gives way: "${mark.label.text}": ${where}`);
+							assert.ok(stillSaid(state, mark), `"${mark.label.text}" gives way but isn't said in a readout: ${where}`);
+						}
+						for (const label of placed) {
+							if (label.collisions.length > 0) collisions.add(`${state.preset} ${state.link} x=${state.xIndex / 2} h#${state.hIndex} ${size}px "${label.text}" touches ${label.collisions.join(', ')}`);
+							const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size - 1e-9;
+							const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size - 1e-9;
+							const { box } = label;
+							assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `"${label.text}" stays on the plane: ${where}`);
+						}
+						layouts += 1;
+					}
+				}
+			}
+			assert.equal(layouts, (1260 + 18) * 9);
+			assert.deepEqual([...collisions], KNOWN_COLLISIONS);
+		}
+
 		// The views changed only where the axis numbers need room: against the spec's views, the ruler ends off the
 		// board are the same on Chain and Loss chain, and on Gears only the ends at y = ±9.6 come on.
 		const q = (value) => F(Math.round(value * 4), 4);
@@ -10517,7 +10601,7 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 				}
 			}
 		}
-		assert.deepEqual(changed, ['gears outer x=−1.5 h=−0.1', 'gears whole x=−1.5 h=−0.1', 'gears outer x=1.5 h=0.1', 'gears whole x=1.5 h=0.1'].map((entry) => entry.replace('x=−1.5', 'x=-1.5')));
+		assert.deepEqual(changed, ['gears outer x=-1.5 h=−0.1', 'gears whole x=-1.5 h=−0.1', 'gears outer x=1.5 h=0.1', 'gears whole x=1.5 h=0.1']);
 	}
 
 	// ---- File scans: the island and the chain modules (0020's scans, which cover functionCurve/, and the island) ----

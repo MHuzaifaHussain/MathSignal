@@ -58,15 +58,21 @@ export const rulerFrom = (state: CurveState): SpokenLine => line(' with a ruler 
  */
 export function rulerBoardLabel(state: CurveState, guessName: Part): SpokenLine {
 	const opening = line('The curve ', curveNameFor(state), rulerFrom(state));
-	if (!covered(state)) return line(opening, ` Move the point with the ${pointLabel(state)} slider and choose the ruler with Ruler length h.`);
+	if (!covered(state)) return line(opening, movePointSentence(pointLabel(state)));
 	return line(opening, ' Choose the ruler with the Ruler length h slider, set ', guessName, ', then press Check.');
 }
 
-/** The h note's opening: why h = 0 is missing, and before Check that shorter rulers come later. */
-export function hNoteOpening(state: CurveState): SpokenLine {
+/** The board label's closing sentence after Check, with its leading space: " Move the point with the Point x slider …". */
+export const movePointSentence = (pointName: string): string => ` Move the point with the ${pointName} slider and choose the ruler with Ruler length h.`;
+
+/** The h note: why h = 0 is missing, and while the board is covered that shorter rulers come later. */
+export function hNoteLine(isCovered: boolean): SpokenLine {
 	const first = line('h', EQUALS, '0 is left out: rise 0 over run 0 has no value.');
-	return covered(state) ? line(first, ' Shorter rulers appear after Check.') : first;
+	return isCovered ? line(first, ' Shorter rulers appear after Check.') : first;
 }
+
+/** The h note's opening on a ruler board. */
+export const hNoteOpening = (state: CurveState): SpokenLine => hNoteLine(covered(state));
 
 /** Rulers this long or longer print their rise even with a float end (spec rule 5): the pre-Check lengths. */
 const RISE_SHOWN_FROM = fraction(1, 4);
