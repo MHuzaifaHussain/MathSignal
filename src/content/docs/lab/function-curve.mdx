@@ -1,10 +1,11 @@
 ---
 title: FunctionCurve lab
-description: A draft page for trying the FunctionCurve ruler setups during development, from ruler-to-tangent to activation-slopes. Never built for the live site.
+description: A draft page for trying the FunctionCurve ruler setups during development, from ruler-to-tangent to chain-of-rulers. Never built for the live site.
 draft: true
 ---
 
 import FunctionCurve from "../../../components/react/FunctionCurve.tsx";
+import FunctionCurveChain from "../../../components/react/FunctionCurveChain.tsx";
 
 Development only. Each board below is one `setup`.
 
@@ -40,4 +41,12 @@ Rulers on sigmoid(x) at x = 0, then tanh(x), GELU(x) and ReLU(x) after Check. Af
 
 <div class="not-content">
   <FunctionCurve client:visible setup="activation-slopes" />
+</div>
+
+## chain-of-rulers
+
+One ruler through u = x² + 1, y = u² and the whole chain (x² + 1)², at x = 1 with h = 1 on Whole chain. Before Check, try every view at h = 0.5. After Check, turn on Tangent at h = 0.01, then try Chain at x = 0.5 with h = −1 on Outer link, and open the table at 320px at x = −1.5 (the widest row).
+
+<div class="not-content">
+  <FunctionCurveChain client:visible setup="chain-of-rulers" />
 </div>

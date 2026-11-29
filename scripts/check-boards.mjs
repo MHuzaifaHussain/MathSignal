@@ -9964,4 +9964,580 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	}
 }
 
+// ---- FunctionCurve week 3: chain-of-rulers (decision 0026) ----
+// The chain rule board: one ruler through an inner link u = g(x), an outer link y = f(u) and the whole chain f(g(x)),
+// shown one view at a time. Every pinned string, every state after Check (210 per view), Reset, the misses, the
+// spoiler sweep before Check (2,700 states), one ochre mark, the pinned label states, the views and the island guard.
+{
+	const F = fraction;
+	const chainSetups = await import('../src/components/react/functionCurve/chainSetups.ts');
+	const chainState = await import('../src/components/react/functionCurve/chainState.ts');
+	const chainSay = await import('../src/components/react/functionCurve/chainDescribe.ts');
+	const chainMarks = await import('../src/components/react/functionCurve/chainMarks.ts');
+	const fcSetups = await import('../src/components/react/functionCurve/setups.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const fcCurves = await import('../src/components/react/functionCurve/functions.ts');
+	const { NOTATION } = await import('../src/data/notation.mjs');
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const vis = (entry) => entry.visible;
+	const start = chainState.initialChainState();
+	const run = (...actions) => actions.reduce(chainState.chainReducer, start);
+	/** A state after Check with these fields; every combination used here is one the reducer can reach. */
+	const after = (patch) => ({ ...start, checked: true, ...patch });
+	const { CHAIN_LADDER, CHAIN_PRE_CHECK, CHAIN_GUESS, CHAIN_PRESETS } = chainSetups;
+	const hAt = (n, d) => CHAIN_LADDER.findIndex((h) => compareFractions(h, F(n, d)) === 0);
+	const PRESET_IDS = ['chain', 'gears', 'loss-chain'];
+	const LINKS = ['inner', 'outer', 'whole'];
+	const PASS = [{ type: 'guess', index: 16 }, { type: 'check' }];
+	const passed = run(...PASS);
+
+	// ---- The setup's records ----
+	assert.deepEqual(CHAIN_LADDER, fcSetups.H_LADDER.filter((h) => compareFractions(absoluteFraction(h), F(1, 1000)) !== 0), 'the chain ladder is H_LADDER without ±0.001');
+	assert.equal(CHAIN_LADDER.length, 10);
+	assert.deepEqual(CHAIN_PRE_CHECK, [0, 1, 2, 7, 8, 9]);
+	assert.deepEqual(CHAIN_PRE_CHECK.map((index) => fcModel.numberText(CHAIN_LADDER[index])), ['−1', '−0.5', '−0.25', '0.25', '0.5', '1']);
+	assert.deepEqual(CHAIN_GUESS, { step: F(1, 2), maxIndex: 24, openingIndex: 0, answerIndex: 16 });
+	assert.deepEqual(Object.keys(CHAIN_PRESETS), PRESET_IDS);
+	const W = fcCurves.WEEK3_CATALOG;
+	assert.deepEqual(
+		PRESET_IDS.map((id) => {
+			const preset = CHAIN_PRESETS[id];
+			return [preset.id, preset.label, preset.inner, preset.outer, preset.whole, preset.xIndex, preset.xIndexRange];
+		}),
+		[
+			['chain', pair('Chain: (x² + 1)² at 1', 'Chain: x squared plus 1, all squared, at 1'), W['chain-inner'], W['chain-outer'], W['chain-whole'], 2, [-3, 3]],
+			['gears', pair('Gears: 2 · 3x at 0', 'Gears: 2 times 3 x at 0'), W['gears-inner'], W['gears-outer'], W['gears-whole'], 0, [-3, 3]],
+			['loss-chain', pair('Loss chain: (2w − 3)² at 0', 'Loss chain: 2 w minus 3, squared, at 0'), W['loss-inner'], W['loss-outer'], W['loss-whole'], 0, [0, 6]],
+		],
+	);
+	// The views: the spec's, with each bottom (and Gears' top) moved out just far enough that every axis number fits a
+	// 270px plane with the 4px margin (ruling 15's rule; decision 0026 records the change).
+	const viewRecord = (plane) => [fcModel.viewNumbers(plane.view), plane.xLines, plane.yLines, plane.axisNames, plane.equalScale, plane.yScale.kind];
+	assert.deepEqual(
+		PRESET_IDS.map((id) => LINKS.map((link) => viewRecord(CHAIN_PRESETS[id].views[link]))),
+		[
+			[
+				[{ x: [-2, 2], y: [-0.75, 5.5] }, 1, 1, { x: 'x', y: 'u' }, false, 'linear'],
+				[{ x: [0, 6.5], y: [-1.5, 12] }, 1, 2, { x: 'u', y: 'y' }, false, 'linear'],
+				[{ x: [-1.75, 1.75], y: [-1.5, 12] }, 1, 2, null, false, 'linear'],
+			],
+			[
+				[{ x: [-1.75, 1.75], y: [-10.25, 10.25] }, 1, 3, { x: 'x', y: 'u' }, false, 'linear'],
+				[{ x: [-5.5, 5.5], y: [-10.25, 10.25] }, 2, 3, { x: 'u', y: 'y' }, false, 'linear'],
+				[{ x: [-1.75, 1.75], y: [-10.25, 10.25] }, 1, 3, null, false, 'linear'],
+			],
+			[
+				[{ x: [-0.5, 3.5], y: [-1, 7] }, 1, 1, { x: 'w', y: 'u' }, false, 'linear'],
+				[{ x: [-1, 7], y: [-3, 26] }, 1, 5, { x: 'u', y: 'loss' }, false, 'linear'],
+				[{ x: [-0.5, 3.5], y: [-3, 26] }, 1, 5, { x: 'w', y: 'loss' }, false, 'linear'],
+			],
+		],
+	);
+	// The opening (critic must-change 4): Chain, x = 1, h = 1, Whole chain; Reset's target too.
+	assert.deepEqual(start, {
+		setupId: 'chain-of-rulers',
+		checked: false,
+		failedChecks: 0,
+		preset: 'chain',
+		xIndex: 2,
+		hIndex: 9,
+		guessIndex: 0,
+		link: 'whole',
+		tangentOn: false,
+		tableOpen: false,
+		missShown: false,
+		answerShown: false,
+	});
+	assert.deepEqual(chainSetups.CHAIN_OPENING, { preset: 'chain', hIndex: 9, link: 'whole' });
+
+	// ---- chainRulers: whole = inner × outer wherever Δu ≠ 0 ----
+	{
+		const at = chainSetups.chainRulers(CHAIN_PRESETS.chain, F(1, 1), F(1, 2));
+		assert.deepEqual([at.inner.slope, at.outer.slope, at.whole.slope], [F(5, 2), F(21, 4), F(105, 8)]);
+		assert.deepEqual([at.outer.start.x, at.outer.run], [F(2, 1), F(5, 4)], 'the outer ruler starts at u = 2 and runs the inner rise');
+		assert.equal(chainSetups.chainRulers(CHAIN_PRESETS.chain, F(1, 2), F(-1, 1)).outer, null, 'no outer ruler where Δu = 0');
+		const broken = { ...CHAIN_PRESETS.chain, whole: W['chain-inner'] };
+		assert.throws(() => chainSetups.chainRulers(broken, F(1, 1), F(1, 2)), { message: 'chainRulers: chain at x = 1, h = 0.5: whole slope is not inner × outer' });
+		assert.throws(() => chainSetups.chainRulers(CHAIN_PRESETS.chain, F(1, 1), F(0, 1)), /h = 0/);
+		// validateChainSetup names what fails: a view that loses the point, and the broken composition.
+		const lostPoint = { ...CHAIN_PRESETS.chain, views: { ...CHAIN_PRESETS.chain.views, outer: { ...CHAIN_PRESETS.chain.views.outer, view: { x: [F(0, 1), F(3, 1)], y: [F(-3, 2), F(12, 1)] } } } };
+		assert.throws(() => chainSetups.validateChainSetup({ chain: lostPoint }), { message: 'validateChainSetup: chain loses its point on the outer link at x = −1.5' });
+		assert.throws(() => chainSetups.validateChainSetup({ chain: broken }), /whole slope is not inner × outer/);
+		chainSetups.validateChainSetup();
+	}
+
+	// ---- Before Check: the opening and every pinned string ----
+	assert.deepEqual(chainSay.statusLine(start), pair("Find the whole chain's slope exactly at x = 1: try rulers in each view, set your guess, then press Check.", "Find the whole chain's slope exactly at x equals 1: try rulers in each view, set your guess, then press Check."));
+	assert.deepEqual(
+		chainSay.boardLabel(start),
+		pair(
+			'The chain y = (x² + 1)², shown as the whole chain, with a ruler from x = 1. Choose the view with Show as and the ruler with the Ruler length h slider, set Your slope for the whole chain at x = 1, then press Check.',
+			'The chain y equals x squared plus 1, all squared, shown as the whole chain, with a ruler from x equals 1. Choose the view with Show as and the ruler with the Ruler length h slider, set Your slope for the whole chain at x equals 1, then press Check.',
+		),
+	);
+	assert.deepEqual(
+		chainSay.readoutLines(start),
+		[
+			pair('Point: x = 1, u = 2, y = 4.', 'Point: x equals 1, u equals 2, y equals 4.'),
+			pair('Ruler to x = 2: y goes from 4 to 25, rise 21 over run 1, slope 21.', 'Ruler to x equals 2: y goes from 4 to 25, rise 21 over run 1, slope 21.'),
+			pair("The ruler's other end, (2, 25), is off the board.", "The ruler's other end, at x equals 2, y equals 25, is off the board."),
+			pair("This ruler's slopes: inner 3, outer 7, whole 21."),
+		],
+	);
+	assert.deepEqual(chainSay.hNote(start), pair('h = 0 is left out: rise 0 over run 0 has no value. Shorter rulers appear after Check.', 'h equals 0 is left out: rise 0 over run 0 has no value. Shorter rulers appear after Check.'));
+	assert.equal(chainSay.hNote(passed).visible, 'h = 0 is left out: rise 0 over run 0 has no value.');
+	{
+		const half = hAt(1, 2);
+		const views = Object.fromEntries(LINKS.map((link) => [link, chainSay.readoutLines(run({ type: 'h', index: half }, { type: 'link', link }))]));
+		for (const link of LINKS) assert.deepEqual(views[link][0], pair('Point: x = 1, u = 2, y = 4.', 'Point: x equals 1, u equals 2, y equals 4.'), `line A on ${link}`);
+		assert.deepEqual(views.inner[1], pair('Ruler to x = 1.5: u goes from 2 to 3.25, rise 1.25 over run 0.5, slope 2.5.', 'Ruler to x equals 1.5: u goes from 2 to 3.25, rise 1.25 over run 0.5, slope 2.5.'));
+		assert.deepEqual(views.outer[1], pair('Ruler from u = 2 to u = 3.25: rise 6.5625 over run 1.25, slope 5.25.', 'Ruler from u equals 2 to u equals 3.25: rise 6.5625 over run 1.25, slope 5.25.'));
+		assert.deepEqual(views.whole[1], pair('Ruler to x = 1.5: y goes from 4 to 10.5625, rise 6.5625 over run 0.5, slope 13.125.', 'Ruler to x equals 1.5: y goes from 4 to 10.5625, rise 6.5625 over run 0.5, slope 13.125.'));
+		for (const link of LINKS) {
+			assert.equal(views[link].length, 3, `no edge sentence at h = 0.5 on ${link}`);
+			assert.deepEqual(views[link][2], pair("This ruler's slopes: inner 2.5, outer 5.25, whole 13.125."), `the slopes line on ${link}`);
+		}
+	}
+	assert.deepEqual(chainSay.edgeLine(run({ type: 'link', link: 'outer' })), pair("The ruler's other end, (5, 25), is off the board.", "The ruler's other end, at u equals 5, y equals 25, is off the board."));
+	// The slopes before Check, as the page lists them: h, then inner, outer and whole.
+	assert.deepEqual(
+		CHAIN_PRE_CHECK.map((hIndex) => chainSay.slopesLine({ ...start, hIndex }).visible),
+		[
+			"This ruler's slopes: inner 1, outer 3, whole 3.",
+			"This ruler's slopes: inner 1.5, outer 3.25, whole 4.875.",
+			"This ruler's slopes: inner 1.75, outer 3.5625, whole 6.234375.",
+			"This ruler's slopes: inner 2.25, outer 4.5625, whole 10.265625.",
+			"This ruler's slopes: inner 2.5, outer 5.25, whole 13.125.",
+			"This ruler's slopes: inner 3, outer 7, whole 21.",
+		],
+	);
+	// The labels (CHAIN_LABELS) and the guess slider.
+	assert.deepEqual(chainSay.CHAIN_LABELS.showAs, 'Show as');
+	assert.deepEqual(chainSay.CHAIN_LABELS.links, { inner: 'Inner link', outer: 'Outer link', whole: 'Whole chain' });
+	assert.equal(chainSay.CHAIN_LABELS.tangent, 'Tangent');
+	assert.deepEqual(chainSay.CHAIN_LABELS.guess, pair('Your slope for the whole chain at x = 1', 'Your slope for the whole chain at x equals 1'));
+	assert.equal(chainSay.CHAIN_LABELS.h, 'Ruler length h');
+	assert.equal(chainSay.pointLabel(start), 'Point x');
+	assert.equal(chainSay.pointLabel(after({ preset: 'loss-chain', xIndex: 0 })), 'Point w');
+	const guessTexts = Array.from({ length: 25 }, (_, index) => chainSay.guessFormat(index));
+	assert.deepEqual(guessTexts.slice(0, 4), ['0', '0.5', '1', '1.5']);
+	assert.equal(guessTexts[17], '8.5');
+	assert.equal(guessTexts[24], '12');
+	// A guess slider states only its own value (spec "Slider value texts").
+	assert.deepEqual(Array.from({ length: 25 }, (_, index) => chainSay.guessDescription(index)), guessTexts.map((value) => `your slope ${value}`));
+	assert.equal(chainSay.announcementFor(run({ type: 'guess', index: 17 }), { type: 'guess', index: 17 }), 'Your slope for the whole chain at x equals 1: 8.5.');
+	assert.deepEqual(chainSay.controlsFor(start), ['guess', 'h', 'show-as', 'check', 'table'], 'no Point x, presets or Tangent switch before Check');
+	assert.deepEqual(chainSay.presetsFor(start), []);
+	assert.deepEqual(chainState.allowedChainH(start), CHAIN_PRE_CHECK);
+	assert.deepEqual(chainState.allowedChainH(passed), CHAIN_LADDER.map((_, index) => index));
+
+	// ---- Accessible names (ruling 11, WCAG 2.5.3): every new control's name holds its visible label ----
+	{
+		const names = [
+			[`${chainSay.CHAIN_LABELS.guess.visible}, ${chainSay.CHAIN_LABELS.guess.spoken}`, chainSay.CHAIN_LABELS.guess.visible],
+			[chainSay.pointLabel(passed), chainSay.pointLabel(passed)],
+			[chainSay.CHAIN_LABELS.h, chainSay.CHAIN_LABELS.h],
+			[chainSay.CHAIN_LABELS.showAs, chainSay.CHAIN_LABELS.showAs],
+			...LINKS.map((link) => [chainSay.CHAIN_LABELS.links[link], chainSay.CHAIN_LABELS.links[link]]),
+			[chainSay.CHAIN_LABELS.tangent, chainSay.CHAIN_LABELS.tangent],
+			...chainSay.presetsFor(passed).map((entry) => [entry.label.spoken, entry.label.visible]),
+		];
+		for (const [name, visible] of names) {
+			const words = nameTokens(name);
+			assert.ok(nameTokens(visible).every((token) => words.includes(token)), `the accessible name "${name}" holds its label "${visible}"`);
+		}
+		assert.ok(names[0][0].startsWith(chainSay.CHAIN_LABELS.guess.visible), 'the guess slider is named "<label>, <spokenLabel>"');
+		assert.equal(chainSay.alreadyShowingLine('gears'), 'Gears: 2 times 3 x at 0 is already showing.');
+	}
+
+	// ---- Check (retry; the answer sets 8) ----
+	const evidence = pair("Every ruler's whole slope is its inner slope times its outer slope, and those close in on 2 and 4: 2 × 4 = 8.", "Every ruler's whole slope is its inner slope times its outer slope, and those close in on 2 and 4: 2 times 4 equals 8.");
+	assert.deepEqual(chainSay.feedbackLine(passed), pair(`Yes, 8. ${evidence.visible}`, `Yes, 8. ${evidence.spoken}`));
+	const twoMisses = [{ type: 'guess', index: 8 }, { type: 'check' }, { type: 'guess', index: 12 }, { type: 'check' }];
+	const shown = run(...twoMisses, { type: 'show-answer' });
+	assert.deepEqual([shown.guessIndex, shown.checked, shown.answerShown, shown.hIndex, shown.link], [16, true, true, 9, 'whole']);
+	assert.deepEqual(chainSay.feedbackLine(shown), pair(`Here it is: 8. ${evidence.visible}`, `Here it is: 8. ${evidence.spoken}`));
+	const MISS_ON_4 = pair('Not yet: the outer link sees u = 2, not 1. Look at the Outer link view: where does its point sit?', 'Not yet: the outer link sees u equals 2, not 1. Look at the Outer link view: where does its point sit?');
+	const MISS_ON_6 = pair('Not yet: 6 adds the two slopes. Compare one ruler\'s whole slope with its inner and outer slopes.');
+	const otherMiss = (g) => `Not yet: ${g} is not where the whole rulers close in. Rulers to the right and left of x = 1 bracket it.`;
+	const NUDGE = ' You can now show the answer.';
+	assert.deepEqual(chainSay.feedbackLine(run({ type: 'guess', index: 8 }, { type: 'check' })), MISS_ON_4);
+	assert.deepEqual(chainSay.feedbackLine(run({ type: 'guess', index: 12 }, { type: 'check' })), MISS_ON_6);
+	assert.deepEqual(chainSay.feedbackLine(run({ type: 'guess', index: 5 }, { type: 'check' })), pair(otherMiss('2.5'), 'Not yet: 2.5 is not where the whole rulers close in. Rulers to the right and left of x equals 1 bracket it.'));
+	assert.equal(chainSay.feedbackLine(run(...twoMisses)).visible, `${MISS_ON_6.visible}${NUDGE}`);
+	const missLines = [];
+	for (let guessIndex = 0; guessIndex <= 24; guessIndex += 1) {
+		if (guessIndex === 16) continue;
+		const once = chainSay.feedbackLine(run({ type: 'guess', index: guessIndex }, { type: 'check' }));
+		const twice = chainSay.feedbackLine(run({ type: 'guess', index: guessIndex === 0 ? 1 : 0 }, { type: 'check' }, { type: 'guess', index: guessIndex }, { type: 'check' }));
+		const expected = guessIndex === 8 ? MISS_ON_4.visible : guessIndex === 12 ? MISS_ON_6.visible : otherMiss(chainSay.guessFormat(guessIndex));
+		assert.equal(once.visible, expected);
+		assert.equal(twice.visible, `${expected}${NUDGE}`);
+		missLines.push(once, twice);
+	}
+	// A miss comes after a commit, so it may say "adds", but it never says "×" or "multiply", and never gives 8.
+	for (const said of missLines.flatMap((entry) => [entry.visible, entry.spoken])) {
+		assert.ok(!/×|multipl/.test(said), `a miss never multiplies: "${said}"`);
+		assert.ok(!/(?<![\d.])8(?![\d.])/.test(said), `a miss never gives 8: "${said}"`);
+	}
+	// Check never moves h, the view or the point.
+	{
+		const before = run({ type: 'h', index: 1 }, { type: 'link', link: 'inner' }, { type: 'guess', index: 3 });
+		const checked = chainState.chainReducer(before, { type: 'check' });
+		assert.deepEqual([checked.hIndex, checked.link, checked.xIndex, checked.missShown, checked.failedChecks], [1, 'inner', 2, true, 1]);
+		assert.equal(chainState.chainReducer(checked, { type: 'guess', index: 4 }).missShown, false, 'a new guess clears a stale miss');
+		assert.equal(chainState.chainReducer(checked, { type: 'h', index: 0 }).missShown, false, 'a new h clears a stale miss');
+	}
+
+	// ---- After Check ----
+	assert.deepEqual(chainSay.controlsFor(passed), ['point', 'h', 'show-as', 'check', 'presets', 'tangent', 'table']);
+	assert.deepEqual(chainSay.presetsFor(passed).map((entry) => entry.id), PRESET_IDS);
+	assert.deepEqual(chainSay.statusLine(passed), null);
+	assert.deepEqual(
+		chainSay.boardLabel(after({ link: 'inner' })),
+		pair(
+			'The chain y = (x² + 1)², shown as the inner link, with a ruler from x = 1. Move the point with the Point x slider and choose the ruler with Ruler length h.',
+			'The chain y equals x squared plus 1, all squared, shown as the inner link, with a ruler from x equals 1. Move the point with the Point x slider and choose the ruler with Ruler length h.',
+		),
+	);
+	assert.equal(chainSay.boardLabel(after({ preset: 'loss-chain', xIndex: 0, link: 'outer' })).visible, 'The chain L = (2w − 3)², shown as the outer link, with a ruler from w = 0. Move the point with the Point w slider and choose the ruler with Ruler length h.');
+	assert.deepEqual(chainSay.slopesLine(after({ hIndex: hAt(1, 2) })), pair('Inner 2.5 × outer 5.25 = whole 13.125.', 'Inner 2.5 times outer 5.25 equals whole 13.125.'));
+	// The Tangent switch: each link's own tangent; the whole one reads inner × outer (ruling 5).
+	const tangentOf = (patch) => chainSay.tangentLine(after({ tangentOn: true, ...patch }));
+	assert.deepEqual(tangentOf({ link: 'inner' }), pair('Tangent of the inner link at x = 1: slope 2.', 'Tangent of the inner link at x equals 1: slope 2.'));
+	assert.deepEqual(tangentOf({ link: 'outer' }), pair('Tangent of the outer link at u = 2: slope 4.', 'Tangent of the outer link at u equals 2: slope 4.'));
+	assert.deepEqual(
+		tangentOf({ link: 'whole', hIndex: hAt(1, 100) }),
+		pair("Tangent of the whole chain at x = 1: slope 8, which is 2 × 4. This ruler's slope, 8.080401, is 0.080401 above it.", "Tangent of the whole chain at x equals 1: slope 8, which is 2 times 4. This ruler's slope, 8.080401, is 0.080401 above it."),
+	);
+	assert.equal(chainSay.tangentLine(after({ link: 'whole' })), null, 'no tangent line while the switch is off');
+	assert.equal(chainSay.tangentLine({ ...start, tangentOn: true }), null, 'no tangent line before Check');
+	// Δu = 0: Chain at x = 0.5, h = −1 (and at x = −0.5, h = 1).
+	{
+		const flat = (link, patch = {}) => chainSay.readoutLines(after({ xIndex: 1, hIndex: hAt(-1, 1), link, ...patch }));
+		assert.deepEqual(flat('inner')[1], pair('Ruler to x = −0.5: u is 1.25 at both ends, rise 0 over run −1, slope 0.', 'Ruler to x equals minus 0.5: u is 1.25 at both ends, rise 0 over run minus 1, slope 0.'));
+		assert.deepEqual(flat('outer')[1], pair("The inner link didn't move, so the outer ruler has no length and no slope."));
+		assert.deepEqual(flat('whole')[1], pair('Ruler to x = −0.5: y goes from 1.5625 to 1.5625, rise 0 over run −1, slope 0.', 'Ruler to x equals minus 0.5: y goes from 1.5625 to 1.5625, rise 0 over run minus 1, slope 0.'));
+		for (const link of LINKS) assert.deepEqual(flat(link).at(-1), pair('Inner 0: the whole ruler is flat, slope 0.'), `the flat slopes line on ${link}`);
+		assert.deepEqual(flat('outer', { tangentOn: true }).at(-1), pair('Tangent of the outer link at u = 1.25: slope 2.5.', 'Tangent of the outer link at u equals 1.25: slope 2.5.'));
+		assert.equal(chainSay.readoutLines(after({ xIndex: -1, hIndex: hAt(1, 1), link: 'outer' }))[1].visible, "The inner link didn't move, so the outer ruler has no length and no slope.");
+	}
+	// Gears (after Check only) and Loss chain.
+	assert.deepEqual(chainSay.slopesLine(after({ preset: 'gears', xIndex: 0, hIndex: hAt(1, 2) })), pair('Inner 3 × outer 2 = whole 6. Straight links: every ruler gives the same slopes.', 'Inner 3 times outer 2 equals whole 6. Straight links: every ruler gives the same slopes.'));
+	{
+		const loss = after({ preset: 'loss-chain', xIndex: 0, hIndex: hAt(1, 2) });
+		assert.deepEqual(chainSay.pointLine(loss), pair('Point: w = 0, u = 0, loss 9.', 'Point: w equals 0, u equals 0, loss 9.'));
+		assert.deepEqual(chainSay.slopesLine(loss), pair('Inner 2 × outer −5 = whole −10.', 'Inner 2 times outer minus 5 equals whole minus 10.'));
+		assert.deepEqual(chainSay.tangentLine({ ...loss, tangentOn: true }), pair('Tangent of the whole chain at w = 0: slope −12, which is 2 × (−6). A step to the right lowers the loss.', 'Tangent of the whole chain at w equals 0: slope minus 12, which is 2 times minus 6. A step to the right lowers the loss.'));
+		assert.deepEqual(chainSay.rulerLine(loss), pair('Ruler to w = 0.5: loss goes from 9 to 4, rise −5 over run 0.5, slope −10.', 'Ruler to w equals 0.5: loss goes from 9 to 4, rise minus 5 over run 0.5, slope minus 10.'));
+		assert.equal(chainSay.rulerLine({ ...loss, link: 'outer' }).visible, 'Ruler from u = 0 to u = 1: rise −5 over run 1, slope −5.');
+		assert.equal(chainSay.tangentLine({ ...loss, xIndex: 3, tangentOn: true }).visible, 'Tangent of the whole chain at w = 1.5: slope 0, which is 2 × 0. The loss is flat here.');
+		assert.equal(chainSay.tangentLine({ ...loss, xIndex: 6, tangentOn: true }).visible, 'Tangent of the whole chain at w = 3: slope 12, which is 2 × 6. A step to the right raises the loss.');
+	}
+	assert.equal(chainSay.tangentLine(after({ preset: 'gears', xIndex: 0, tangentOn: true })).visible, "Tangent of the whole chain at x = 0: slope 6, which is 3 × 2. This ruler's slope, 6, matches it.");
+	assert.equal(chainSay.tangentLine(after({ xIndex: -2, tangentOn: true })).visible, "Tangent of the whole chain at x = −1: slope −8, which is −2 × 4. This ruler's slope, −3, is 5 above it.");
+	// Edge sentences of the other forms (my choice; the spec pins Whole and Outer on Chain).
+	assert.deepEqual(chainSay.edgeLine(after({ xIndex: 3, link: 'inner' })), pair("The ruler's other end, (2.5, 7.25), is off the board.", "The ruler's other end, at x equals 2.5, u equals 7.25, is off the board."));
+	assert.equal(chainSay.edgeLine(after({ preset: 'loss-chain', xIndex: 6, link: 'whole' })).spoken, "The ruler's other end, at w equals 4, loss 25, is off the board.");
+	// Slider value texts after Check.
+	assert.equal(chainSay.pointFormat(-3), '−1.5');
+	assert.equal(chainSay.pointDescription(after({}))(2), 'x equals 1, u equals 2, y equals 4');
+	assert.equal(chainSay.pointDescription(after({ preset: 'loss-chain', xIndex: 0 }))(0), 'w equals 0, u equals 0, loss 9');
+	{
+		const position = chainState.allowedChainH(passed).indexOf(hAt(1, 2));
+		assert.equal(chainSay.hFormat(passed)(position), '0.5');
+		assert.equal(chainSay.hDescription(passed)(position), 'h equals 0.5, ruler to x equals 1.5');
+		assert.equal(chainSay.hDescription(after({ preset: 'loss-chain', xIndex: 0 }))(position), 'h equals 0.5, ruler to w equals 0.5');
+	}
+	// Announcements: h says lines B on; a view, point or preset says every line; the switch says its line.
+	assert.equal(chainSay.announcementFor(start, { type: 'h', index: 9 }), "Ruler to x equals 2: y goes from 4 to 25, rise 21 over run 1, slope 21. The ruler's other end, at x equals 2, y equals 25, is off the board. This ruler's slopes: inner 3, outer 7, whole 21.");
+	assert.equal(chainSay.announcementFor(run({ type: 'link', link: 'inner' }), { type: 'link', link: 'inner' }).split('. ')[0], 'Point: x equals 1, u equals 2, y equals 4');
+	assert.equal(chainSay.announcementFor(after({ tangentOn: true, link: 'inner' }), { type: 'tangent', on: true }), 'Tangent of the inner link at x equals 1: slope 2.');
+	assert.equal(chainSay.announcementFor(passed, { type: 'check' }), null, 'focus moves to the verdict');
+	assert.equal(chainSay.announcementFor(run({ type: 'guess', index: 8 }, { type: 'check' }), { type: 'check' }), MISS_ON_4.spoken);
+	assert.equal(chainSay.announcementFor(start, { type: 'reset' }), chainSay.statusLine(start).spoken);
+
+	// ---- Table view ----
+	{
+		const cells = (table) => table.rows.map((row) => [row.header.visible, ...row.cells.map((cell) => cell.line.visible)]);
+		const table = chainSay.chainTable(start);
+		assert.deepEqual(table.caption, pair('Rulers of length h from x = 1 through y = (x² + 1)²', 'Rulers of length h from x equals 1 through y equals x squared plus 1, all squared'));
+		assert.deepEqual(table.columns, [pair('h'), pair('Inner'), pair('Outer'), pair('Whole')]);
+		assert.deepEqual(cells(table), [
+			['−1', '1', '3', '3'],
+			['−0.5', '1.5', '3.25', '4.875'],
+			['−0.25', '1.75', '3.5625', '6.234375'],
+			['0.25', '2.25', '4.5625', '10.265625'],
+			['0.5', '2.5', '5.25', '13.125'],
+			['1 (shown)', '3', '7', '21'],
+		]);
+		assert.deepEqual(chainSay.tableFoldBody(start), pair('It lists the 6 rulers from x = 1, with the inner, outer and whole slope of each.', 'It lists the 6 rulers from x equals 1, with the inner, outer and whole slope of each.'));
+		assert.equal(chainSay.announcementFor({ ...start, tableOpen: true }, { type: 'table', open: true }), 'Table shown under the switch. It lists the 6 rulers from x equals 1, with the inner, outer and whole slope of each.');
+		// The widest row: Chain, x = −1.5, h = −0.25.
+		assert.deepEqual(cells(chainSay.chainTable(after({ xIndex: -3 }))).find((row) => row[0] === '−0.25'), ['−0.25', '−3.25', '7.3125', '−23.765625']);
+		assert.equal(chainSay.chainTable(passed).rows.length, 10);
+		// The Outer cell where Δu = 0 reads "none".
+		assert.deepEqual(cells(chainSay.chainTable(after({ xIndex: 1 })))[0], ['−1', '0', 'none', '0']);
+		// With the Tangent switch on: h | Whole | Miss.
+		const withTangent = chainSay.chainTable(after({ tangentOn: true, hIndex: hAt(1, 100) }));
+		assert.deepEqual(withTangent.columns.map(vis), ['h', 'Whole', 'Miss']);
+		assert.deepEqual(cells(withTangent).slice(4, 6), [['−0.01', '7.920399', '0.079601 below'], ['0.01 (shown)', '8.080401', '0.080401 above']]);
+		assert.equal(chainSay.tableFoldBody(after({ tangentOn: true })).visible, "It lists the 10 rulers from x = 1, with the whole slope of each and how far it misses the whole chain's tangent.");
+		assert.deepEqual(cells(chainSay.chainTable(after({ preset: 'gears', xIndex: 0, tangentOn: true }))).map((row) => row[2]), Array(10).fill('matches'));
+	}
+
+	// ---- Every state after Check: each view × x × h (210 per view), exact within 9 places ----
+	const afterStates = [];
+	const flatStates = [];
+	for (const preset of PRESET_IDS) {
+		const [low, high] = CHAIN_PRESETS[preset].xIndexRange;
+		for (let xIndex = low; xIndex <= high; xIndex += 1) {
+			for (let hIndex = 0; hIndex < CHAIN_LADDER.length; hIndex += 1) {
+				const x = F(xIndex, 2);
+				const h = CHAIN_LADDER[hIndex];
+				const r = chainSetups.chainRulers(CHAIN_PRESETS[preset], x, h);
+				if (r.outer === null) flatStates.push(`${preset} x=${fcModel.numberText(x)} h=${fcModel.numberText(h)}`);
+				else assert.deepEqual(r.whole.slope, multiplyFractions(r.inner.slope, r.outer.slope), `whole = inner × outer: ${preset} ${xIndex} ${hIndex}`);
+				for (const link of LINKS) for (const tangentOn of [false, true]) afterStates.push(after({ preset, xIndex, hIndex, link, tangentOn }));
+			}
+		}
+	}
+	assert.equal(afterStates.length, 210 * 3 * 2, '210 states per view (3 presets × 7 points × 10 rulers), with the switch off and on');
+	assert.deepEqual(flatStates, ['chain x=−0.5 h=1', 'chain x=0.5 h=−1'], 'the only Δu = 0 states');
+	const spokenOf = [];
+	for (const state of afterStates) {
+		const where = `${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.link} tangent=${state.tangentOn}`;
+		const table = chainSay.chainTable(state);
+		const lines = [chainSay.boardLabel(state), chainSay.hNote(state), ...chainSay.readoutLines(state), table.caption, ...table.columns, chainSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])];
+		for (const entry of lines) assert.ok(!/≈|\d\/\d/.test(entry.visible), `every value prints exactly within 9 places: ${where}: "${entry.visible}"`);
+		spokenOf.push(...lines.map((entry) => entry.spoken));
+		spokenOf.push(...chainState.allowedChainH(state).map((_, position) => chainSay.hDescription(state)(position)), chainSay.pointDescription(state)(state.xIndex));
+		for (const action of [{ type: 'h', index: state.hIndex }, { type: 'point', xIndex: state.xIndex }, { type: 'link', link: state.link }, { type: 'preset', id: state.preset }, { type: 'tangent', on: state.tangentOn }]) {
+			const said = chainSay.announcementFor(state, action);
+			if (said) spokenOf.push(said);
+		}
+	}
+	for (const said of [...spokenOf, ...missLines.map((entry) => entry.spoken), evidence.spoken]) {
+		assert.ok(!/[≈÷×·²ˣ₂₁₀¾σ]|\d\/\d/.test(said), `a spoken line holds a symbol: "${said}"`);
+		assert.ok(!said.replaceAll(' (shown)', '').includes('('), `a spoken line holds a bracket: "${said}"`);
+		week3SpokenLines.push({ setupId: 'chain-of-rulers', line: said });
+	}
+
+	// ---- Reset after any action sequence returns the opening; a no-op returns the same object ----
+	{
+		const sequences = [
+			[{ type: 'h', index: 0 }, { type: 'link', link: 'outer' }, { type: 'table', open: true }],
+			[{ type: 'guess', index: 3 }, { type: 'check' }, { type: 'guess', index: 5 }, { type: 'check' }, { type: 'show-answer' }, { type: 'preset', id: 'loss-chain' }, { type: 'point', xIndex: 5 }, { type: 'tangent', on: true }],
+			[...PASS, { type: 'preset', id: 'gears' }, { type: 'h', index: 4 }, { type: 'link', link: 'inner' }, { type: 'table', open: true }],
+		];
+		for (const actions of sequences) assert.deepEqual(chainState.chainReducer(run(...actions), { type: 'reset' }), chainState.initialChainState());
+		assert.equal(chainState.chainReducer(start, { type: 'link', link: 'whole' }), start);
+		assert.equal(chainState.chainReducer(start, { type: 'h', index: 4 }), start, 'a short ruler waits for Check');
+		assert.equal(chainState.chainReducer(start, { type: 'point', xIndex: 0 }), start, 'x waits for Check');
+		assert.equal(chainState.chainReducer(start, { type: 'tangent', on: true }), start, 'the Tangent switch waits for Check');
+		assert.equal(chainState.chainReducer(start, { type: 'preset', id: 'gears' }), start, 'presets wait for Check');
+		assert.equal(chainState.chainReducer(start, { type: 'show-answer' }), start, 'no answer before two misses');
+		assert.equal(chainState.chainReducer(passed, { type: 'check' }), passed);
+		assert.equal(chainState.chainReducer(passed, { type: 'guess', index: 3 }), passed, 'the guess is fixed after Check');
+		const moved = chainState.chainReducer(passed, { type: 'preset', id: 'loss-chain' });
+		assert.deepEqual([moved.preset, moved.xIndex, moved.hIndex, moved.link], ['loss-chain', 0, 9, 'whole']);
+		assert.throws(() => chainState.chainReducer(passed, { type: 'point', xIndex: 4 }), /outside -3 to 3/);
+		assert.throws(() => chainState.chainReducer(start, { type: 'guess', index: 25 }), /outside 0 to 24/);
+		assert.equal(chainState.activeChainPresetOf(moved), 'loss-chain');
+		assert.equal(chainState.activeChainPresetOf(chainState.chainReducer(moved, { type: 'point', xIndex: 1 })), null);
+	}
+
+	// ---- Spoilers before Check (Review Focus 4): 2,700 states ----
+	{
+		const BANS = [/×/, /times/, /multipl/, /product/, /\badd/, /chain rule/i, /tangent/i, /derivative/, /close in/];
+		/** A miss verdict follows a commit: it may say "adds" and "close in", never "×", "multiply" or 8. */
+		const MISS_BANS = BANS.filter((ban) => !['\\badd', 'close in'].includes(ban.source));
+		let covered = 0;
+		for (const misses of [0, 1, 2]) {
+			const missActions = Array.from({ length: misses }, (_, index) => [{ type: 'guess', index: [8, 12][index] }, { type: 'check' }]).flat();
+			for (const hIndex of CHAIN_PRE_CHECK) {
+				for (const link of LINKS) {
+					for (let guessIndex = 0; guessIndex <= 24; guessIndex += 1) {
+						for (const open of [false, true]) {
+							const state = run(...missActions, { type: 'h', index: hIndex }, { type: 'link', link }, { type: 'table', open }, { type: 'guess', index: guessIndex });
+							const where = `misses=${misses} h#${hIndex} ${link} guess#${guessIndex} table=${open}`;
+							assert.equal(state.checked, false);
+							assert.deepEqual(chainSay.controlsFor(state), ['guess', 'h', 'show-as', 'check', 'table'], `no Tangent switch, Point x or presets before Check: ${where}`);
+							assert.deepEqual(chainSay.presetsFor(state), []);
+							const table = chainSay.chainTable(state);
+							const readouts = [chainSay.statusLine(state), chainSay.boardLabel(state), chainSay.hNote(state), ...chainSay.readoutLines(state), table.caption, ...table.columns, chainSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])].filter(Boolean);
+							const texts = readouts.flatMap((entry) => [entry.visible, entry.spoken]);
+							texts.push(chainSay.CHAIN_LABELS.guess.visible, chainSay.CHAIN_LABELS.guess.spoken, chainSay.CHAIN_LABELS.h, chainSay.CHAIN_LABELS.showAs, ...Object.values(chainSay.CHAIN_LABELS.links), 'Check', 'Show the answer', 'Table view');
+							texts.push(...chainState.allowedChainH(state).map((_, position) => chainSay.hDescription(state)(position)));
+							texts.push(...chainMarks.chainDrawing(state).marks.flatMap((mark) => (mark.label ? [mark.label.text] : [])));
+							for (const action of [{ type: 'h', index: state.hIndex }, { type: 'link', link }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }]) {
+								const said = chainSay.announcementFor(state, action);
+								if (said) texts.push(said);
+							}
+							for (const said of texts) for (const ban of BANS) assert.ok(!ban.test(said), `chain-of-rulers before Check says ${ban}: ${where}: "${said}"`);
+							// The guess's own value text and its announcement may say 8; nothing else does.
+							const guessTexts = [chainSay.guessFormat(guessIndex), chainSay.guessDescription(guessIndex), chainSay.announcementFor(state, { type: 'guess', index: guessIndex })];
+							for (const said of guessTexts) for (const ban of BANS) assert.ok(!ban.test(said), `the guess says ${ban}: ${where}: "${said}"`);
+							// The verdict and Check's announcement, with misses shown, under the bans that still apply after a commit.
+							const verdicts = [chainSay.feedbackLine(state), chainSay.feedbackLine(chainState.chainReducer(state, { type: 'check' }))].filter(Boolean);
+							const checkSaid = guessIndex === CHAIN_GUESS.answerIndex ? null : chainSay.announcementFor(chainState.chainReducer(state, { type: 'check' }), { type: 'check' });
+							for (const said of [...verdicts.flatMap((entry) => [entry.visible, entry.spoken]), ...(checkSaid ? [checkSaid] : [])]) {
+								if (said.startsWith('Yes, 8.')) continue;
+								for (const ban of MISS_BANS) assert.ok(!ban.test(said), `a miss says ${ban}: ${where}: "${said}"`);
+								assert.ok(!/(?<![\d.])8(?![\d.])/.test(said), `a miss gives 8: ${where}: "${said}"`);
+							}
+							// No slope field equals 8: line B's slope, the slopes line and the table's slope cells.
+							const r = chainState.chainRulersOf(state);
+							for (const slope of [r.inner.slope, r.outer?.slope, r.whole.slope].filter(Boolean)) assert.notEqual(fcModel.numberText(slope), '8', where);
+							for (const row of table.rows) for (const cell of row.cells) assert.notEqual(cell.line.visible, '8', where);
+							covered += 1;
+						}
+					}
+				}
+			}
+		}
+		assert.equal(covered, 2700);
+	}
+
+	// ---- One ochre mark in every reachable state: the link's ruler, its tangent, or the point on Outer when Δu = 0 ----
+	{
+		const reachable = [...afterStates];
+		for (const hIndex of CHAIN_PRE_CHECK) for (const link of LINKS) reachable.push({ ...start, hIndex, link });
+		let pointOchre = 0;
+		for (const state of reachable) {
+			const where = `${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.link} tangent=${state.tangentOn} checked=${state.checked}`;
+			const { marks } = chainMarks.chainDrawing(state);
+			const ochre = marks.filter((mark) => mark.color === 'ochre');
+			assert.equal(ochre.length, 1, `exactly one ochre mark: ${where}`);
+			const flat = state.link === 'outer' && chainState.chainRulersOf(state).outer === null;
+			const expected = state.checked && state.tangentOn ? 'tangent' : flat ? 'point' : 'ruler';
+			assert.equal(ochre[0].kind, expected, where);
+			if (expected === 'point') pointOchre += 1;
+			assert.equal(marks.filter((mark) => mark.kind === 'ruler').length, flat ? 0 : 1, `a ruler unless the outer link has none: ${where}`);
+			assert.deepEqual(marks.filter((mark) => mark.kind === 'curve').map((mark) => mark.color), ['ink'], where);
+			for (const mark of marks) if (mark.label) assert.equal(mark.label.color, 'ink', `${mark.kind}'s label: ${where}`);
+			assert.equal(marks.find((mark) => mark.kind === 'point').movable, state.checked && state.link !== 'outer', `the point drags after Check, on Inner and Whole only: ${where}`);
+		}
+		assert.equal(pointOchre, 2, 'the point is ochre only on Outer with Δu = 0 and the switch off');
+		// With the switch on in that state the tangent takes the ochre and the point goes back to ink.
+		const flatTangent = chainMarks.chainDrawing(after({ xIndex: 1, hIndex: hAt(-1, 1), link: 'outer', tangentOn: true })).marks;
+		assert.deepEqual(flatTangent.filter((mark) => mark.color === 'ochre').map((mark) => mark.kind), ['tangent']);
+		assert.equal(flatTangent.find((mark) => mark.kind === 'point').color, 'ink');
+	}
+
+	// ---- Labels of C's pinned states at 270, 325 and 400 px and scales 1, 1.25 and 1.5 (ruling 16) ----
+	{
+		const SIZES = [270, 325, 400];
+		const SCALES = [1, 1.25, 1.5];
+		const half = hAt(1, 2);
+		// Each pinned state with the optional labels that give way on a 270px plane only, each value still in line B: on
+		// the Whole chain at h = 0.5 the rise leg runs 0.25 from the right edge, beside the curve, and on Gears the run
+		// labels find no spot clear of the steep curve and the ruler.
+		const PHONE_DROPS = { inner: [], outer: [], whole: ['rise 6.5625'] };
+		const GEARS_DROPS = { inner: ['run 0.5'], outer: ['run 1.5'], whole: ['run 0.5'] };
+		const pinned = [
+			[start, []],
+			...LINKS.map((link) => [{ ...start, hIndex: half, link }, PHONE_DROPS[link]]),
+			[after({ hIndex: hAt(1, 100), link: 'whole', tangentOn: true }), []],
+			[after({ xIndex: 1, hIndex: hAt(-1, 1), link: 'inner' }), []],
+			[after({ xIndex: 1, hIndex: hAt(-1, 1), link: 'outer' }), []],
+			...LINKS.map((link) => [after({ preset: 'gears', xIndex: 0, hIndex: half, link }), GEARS_DROPS[link]]),
+			[after({ preset: 'loss-chain', xIndex: 0, hIndex: half, link: 'whole' }), []],
+			[after({ preset: 'loss-chain', xIndex: 0, hIndex: half, link: 'whole', tangentOn: true }), []],
+		];
+		const OPTIONAL = ['tangent', 'rise-leg', 'run-leg', 'point'];
+		// The opening's rise leg stands at x = 2, past the view's right edge: it carries no label, and the edge sentence names the end.
+		assert.deepEqual(chainMarks.chainDrawing(start).marks.filter((mark) => mark.label).map((mark) => mark.label.text), ['run 1', '(1, 4)']);
+		for (const [state, phoneDrops] of pinned) {
+			const drawing = chainMarks.chainDrawing(state);
+			const texts = drawing.marks.filter((mark) => mark.label).map((mark) => mark.label.text);
+			const readout = chainSay.readoutLines(state);
+			for (const text of phoneDrops) {
+				const mark = drawing.marks.find((entry) => entry.label?.text === text);
+				assert.ok(mark && OPTIONAL.includes(mark.kind) && drawing.optionalLabel(mark), `only an optional label gives way: "${text}"`);
+				// What a dropped label says stays on screen in words: its number in line A or B, or the tangent's slope in its line.
+				if (mark.kind === 'tangent') assert.ok(state.tangentOn && chainSay.tangentLine(state) !== null, `the tangent's slope is read out: "${text}"`);
+				else {
+					const numbers = text.replace(/^(rise|run) /, '').replace(/[()]/g, '').split(', ');
+					assert.ok(numbers.every((value) => readout.slice(0, 2).some((entry) => entry.visible.includes(value))), `"${text}" is in line A or B`);
+				}
+			}
+			for (const size of SIZES) {
+				for (const scale of SCALES) {
+					const placed = fcLayout.layoutLabels(drawing, layoutPlaneSize(size * scale, scale));
+					const where = `${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.link} tangent=${state.tangentOn} on a ${size}px plane at scale ${scale}`;
+					const kept = size === 270 ? texts.filter((entry) => !phoneDrops.includes(entry)) : texts;
+					assert.deepEqual(placed.map((label) => label.text), kept, `every label kept: ${where}`);
+					const { x, y } = fcModel.viewNumbers(drawing.plane.view);
+					for (const label of placed) {
+						assert.deepEqual(label.collisions, [], `"${label.text}" is clear: ${where}`);
+						const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size - 1e-9;
+						const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size - 1e-9;
+						const { box } = label;
+						assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `"${label.text}" stays on the plane: ${where}`);
+					}
+				}
+			}
+		}
+		// Every axis number of every link view fits it on every plane size.
+		for (const preset of PRESET_IDS) {
+			for (const link of LINKS) {
+				const plane = CHAIN_PRESETS[preset].views[link];
+				const { x, y } = fcModel.viewNumbers(plane.view);
+				for (const size of SIZES) {
+					const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size;
+					const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size;
+					for (const { name, box } of fcLayout.axisNumberBoxes(plane, size, fcLayout.gridNumbers(plane))) {
+						assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `the ${name} fits the ${preset} ${link} view on a ${size}px plane`);
+					}
+				}
+			}
+		}
+		// The views changed only where the axis numbers need room: against the spec's views, the ruler ends off the
+		// board are the same on Chain and Loss chain, and on Gears only the ends at y = ±9.6 come on.
+		const q = (value) => F(Math.round(value * 4), 4);
+		const specView = (x0, x1, y0, y1) => ({ x: [q(x0), q(x1)], y: [q(y0), q(y1)] });
+		const SPEC_VIEWS = {
+			chain: { inner: specView(-2, 2, 0, 5.5), outer: specView(0, 6.5, -1, 12), whole: specView(-1.75, 1.75, -1, 12) },
+			gears: { inner: specView(-1.75, 1.75, -9.5, 9.5), outer: specView(-5.5, 5.5, -9.5, 9.5), whole: specView(-1.75, 1.75, -9.5, 9.5) },
+			'loss-chain': { inner: specView(-0.5, 3.5, -1, 7), outer: specView(-1, 7, -1, 26), whole: specView(-0.5, 3.5, -1, 26) },
+		};
+		const changed = [];
+		for (const preset of PRESET_IDS) {
+			const [low, high] = CHAIN_PRESETS[preset].xIndexRange;
+			for (let xIndex = low; xIndex <= high; xIndex += 1) {
+				for (let hIndex = 0; hIndex < CHAIN_LADDER.length; hIndex += 1) {
+					const r = chainSetups.chainRulers(CHAIN_PRESETS[preset], F(xIndex, 2), CHAIN_LADDER[hIndex]);
+					for (const link of LINKS) {
+						if (r[link] === null) continue;
+						const end = r[link].end;
+						if (fcModel.offBoard(CHAIN_PRESETS[preset].views[link].view, end) !== fcModel.offBoard(SPEC_VIEWS[preset][link], end)) changed.push(`${preset} ${link} x=${xIndex / 2} h=${fcModel.numberText(CHAIN_LADDER[hIndex])}`);
+					}
+				}
+			}
+		}
+		assert.deepEqual(changed, ['gears outer x=−1.5 h=−0.1', 'gears whole x=−1.5 h=−0.1', 'gears outer x=1.5 h=0.1', 'gears whole x=1.5 h=0.1'].map((entry) => entry.replace('x=−1.5', 'x=-1.5')));
+	}
+
+	// ---- File scans: the island and the chain modules (0020's scans, which cover functionCurve/, and the island) ----
+	{
+		const island = readText('src/components/react/FunctionCurveChain.tsx');
+		for (const token of ['plotColors', 'var(--', '—', 'σ(', 'handleLabels', 'strokeDasharray', 'toFixed', 'formatNumber']) assert.ok(!island.includes(token), `FunctionCurveChain.tsx contains "${token}"`);
+		assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(island) && !/attach="|strokeWidth: \d|weight=\{\d/.test(island), 'FunctionCurveChain.tsx picks no color, side or weight itself');
+		assert.ok(/const send = useCallback\(\s*\(action: ChainAction\) => \{\s*sliderGuard\.interrupt\(\);/.test(island), 'every non-slider action interrupts the slider guard first');
+		assert.ok(island.includes('role="switch"') && island.includes('aria-checked={state.tangentOn}'), 'the Tangent control is a switch');
+		for (const file of ['chainSetups.ts', 'chainState.ts', 'chainDescribe.ts', 'chainMarks.ts']) {
+			const source = readText(`src/components/react/functionCurve/${file}`);
+			assert.ok(!/toFixed|formatNumber|decimalText/.test(source), `${file} formats a number outside numbers.ts`);
+		}
+	}
+
+	// ---- The island guard and the registry ----
+	assert.throws(() => fcSetups.assertSetupFamily('FunctionCurveChain', 'chain', 'exp-slope'), { message: 'FunctionCurveChain: setup "exp-slope" belongs to FunctionCurve' });
+	fcSetups.assertSetupFamily('FunctionCurveChain', 'chain', 'chain-of-rulers');
+	const notationKeys = new Set(NOTATION.map((entry) => entry.key));
+	assert.ok(notationKeys.has('composition') && notationKeys.has('inner-value'), 'the registry has composition and inner-value');
+}
+
 console.log('Board check passed.');
