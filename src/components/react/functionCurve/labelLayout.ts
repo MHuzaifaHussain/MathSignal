@@ -439,8 +439,9 @@ function drawingDots(marks: readonly Mark[]): Obstacles['dots'] {
 /**
  * The axis values Mafs numbers on this drawing at this size: the plane's grid numbers less any a dot or the ochre
  * straight line passes through, as numberedValues does, less any a strip's outline (its top or a side) crosses
- * (ruling 19), and less any an ochre curve crosses: the layers board's output, its one ochre element, is a straight
- * line across the plane as the tangent is. On a log y axis Mafs numbers nothing on y; its gridline labels are
+ * (ruling 19), less any an ochre curve crosses: the layers board's output, its one ochre element, is a straight
+ * line across the plane as the tangent is (ruling 23), and less any a reading line or a sampled float curve crosses
+ * (ruling 24: every drawn line on a week-3 plane strikes the numbers it passes through). On a log y axis Mafs numbers nothing on y; its gridline labels are
  * label-layout entries instead.
  */
 export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): AxisValues {
@@ -450,6 +451,8 @@ export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): Axi
 	const striking = marks.flatMap((mark): StrikingLine[] => {
 		if (mark.kind === 'strip') return [{ points: stripOutline(mark), halfWeight: mark.weight / 2 }];
 		if (mark.kind === 'curve' && mark.color === 'ochre') return [{ points: markLine(mark, plane.view) ?? [], halfWeight: mark.weight / 2 }];
+		if (mark.kind === 'reading-line') return [{ points: [mark.from, mark.to], halfWeight: mark.weight / 2 }];
+		if (mark.kind === 'float-curve') return [{ points: floatCurvePoints(mark, plane), halfWeight: mark.weight / 2 }];
 		return [];
 	});
 	return unstruckNumbers(numbered, plane.view, planeSize, drawingDots(marks), marks, striking);

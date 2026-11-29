@@ -8922,6 +8922,14 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	assert.notEqual(offTarget.attach, 'n', 'a target dot is an obstacle');
 	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, []), 325), { x: [0.5, 1, 1.5, 2], y: [0.25, 0.5, 0.75, 1] });
 	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [{ ...target, at: [0.5, 0] }]), 325).x, [1, 1.5, 2], 'a target dot on the axis hides its number');
+	// Every drawn line strikes the axis numbers it passes through (ruling 24): a reading line across the y number 0.5,
+	// and a sampled float curve (sigmoid, about 0.5 just right of the y-axis) through the same number's box.
+	const acrossHalf = { kind: 'reading-line', from: [1, 0.5], to: [0, 0.5], ...style('muted', 'dotted', fcMarks.WEIGHTS.readingLine) };
+	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [acrossHalf]), 325), { x: [0.5, 1, 1.5, 2], y: [0.25, 0.75, 1] }, 'a reading line strikes the number it crosses');
+	const downFromHalf = { ...acrossHalf, to: [1, 0] };
+	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [downFromHalf]), 325), { x: [0.5, 1, 1.5, 2], y: [0.25, 0.5, 0.75, 1] }, 'a reading line that ends on the axis leaves its x number');
+	const sigmoidCurve = { kind: 'float-curve', curve: 'sigmoid', of: 'value', domain: [-0.25, 2.25], ...style('ink', 'solid', fcMarks.WEIGHTS.curve) };
+	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [sigmoidCurve]), 325).y, [0.25, 0.75, 1], 'a float curve strikes the number it crosses');
 	// A labeled tick on the x-axis: its label starts past the tick's end, and the tick is drawn from the layout's size.
 	const tick = { kind: 'top-tick', at: [4 / 3, 0], ...style('ink', 'solid', fcMarks.WEIGHTS.tick), label: tag('To', [4 / 3, 0], 'n') };
 	const [tickLabel] = fcLayout.layoutLabels(drawing(hillPlane, [tick]), 325);
@@ -9896,20 +9904,21 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 			return fcState.curveFor(state).kind === 'float' ? fcLayout.layoutLabels(fcMarks.rulerDrawing(state), planeSize) : fcLayout.planeLabels(state, planeSize);
 		};
 		// Each pinned state, with the one optional label that gives way on a 270px plane (none elsewhere): the opening's
-		// rise label meets the run label, and on tanh and GELU the point's label "(4, ≈ 3.9999)" finds no clear spot beside
-		// the flat curve, the tangent and the plane's edge. Each value stays in lines A, B or C. The Tangent and Slope curve
-		// states use h = 0.01, as the derivatives page's pinned Tangent state does.
+		// rise label meets the run label, and on tanh at x = −4 and GELU the point's label "(4, ≈ 3.9999)" finds no clear
+		// spot beside the flat curve, the tangent and the plane's edge. Each value stays in lines A, B or C. The y numbers
+		// the curve strikes give way (ruling 24), which frees the spots tanh's point labels at 2 and 4 and GELU's tangent at
+		// −4 use. The Tangent and Slope curve states use h = 0.01, as the derivatives page's pinned Tangent state does.
 		const pinned = [
 			[start, ['rise ≈ 0.2311']],
 			...PRESET_IDS.map((preset) => [after({ preset, xIndex: 0, hIndex: SHORT, stage: 'tangent' }), []]),
 			[after({ preset: 'sigmoid', xIndex: 8, hIndex: SHORT, stage: 'slope-curve' }), []],
 			[after({ preset: 'sigmoid', xIndex: -8, hIndex: SHORT, stage: 'slope-curve' }), []],
 			[after({ preset: 'sigmoid', xIndex: 4, hIndex: SHORT, stage: 'slope-curve' }), []],
-			[after({ preset: 'tanh', xIndex: 8, hIndex: SHORT, stage: 'slope-curve' }), ['(4, ≈ 0.9993)']],
+			[after({ preset: 'tanh', xIndex: 8, hIndex: SHORT, stage: 'slope-curve' }), []],
 			[after({ preset: 'tanh', xIndex: -8, hIndex: SHORT, stage: 'slope-curve' }), ['(−4, ≈ −0.9993)']],
-			[after({ preset: 'tanh', xIndex: 4, hIndex: SHORT, stage: 'slope-curve' }), ['(2, ≈ 0.9640)']],
+			[after({ preset: 'tanh', xIndex: 4, hIndex: SHORT, stage: 'slope-curve' }), []],
 			[after({ preset: 'gelu', xIndex: 8, hIndex: SHORT, stage: 'slope-curve' }), ['(4, ≈ 3.9999)']],
-			[after({ preset: 'gelu', xIndex: -8, hIndex: SHORT, stage: 'slope-curve' }), ['tangent']],
+			[after({ preset: 'gelu', xIndex: -8, hIndex: SHORT, stage: 'slope-curve' }), []],
 			[after({ preset: 'gelu', xIndex: 4, hIndex: SHORT, stage: 'slope-curve' }), ['(2, ≈ 1.9545)']],
 			[after({ preset: 'relu-activation', xIndex: 8, hIndex: SHORT, stage: 'slope-curve' }), []],
 			[after({ preset: 'relu-activation', xIndex: -8, hIndex: SHORT, stage: 'slope-curve' }), []],
