@@ -7,10 +7,10 @@ import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
 import { evaluate, type CurveFunction } from './functions.ts';
 import * as floatCopy from './floatRulerCopy.ts';
-import { asFloat, cornerLine, curveMiss, curveRuler, curveSlope, curveValue, numberText, ruler, spokenNumber, type BoardMiss } from './model.ts';
+import { asFloat, cornerLine, curveMiss, curveRuler, curveSlope, curveValue, numberText, pointOffView, ruler, spokenNumber, type BoardMiss } from './model.ts';
 import { equalsLine, listLine, numberLine, positionLine, sizeLine, type BoardNumber } from './numbers.ts';
 import { at, capitalized, comparison, cornerReadout, cornerSide, domainEdge, EQUALS, rulerBoardLabel, guessStatusLine, hNoteOpening, line, pointLabel, preCheckSlopes, questionPoint, rulerFrom, showsRise, showsValueTable, tableShowsMiss } from './rulerText.ts';
-import { H_LADDER, SLIDE_X_INDICES, curveOf, guessValue, pointOffView, pointValue, rulerPresetOf, setupGuessValue, type Choice, type RulerPresetId, type Stage } from './setups.ts';
+import { H_LADDER, SLIDE_X_INDICES, curveOf, guessValue, pointValue, rulerPresetOf, setupGuessValue, type Choice, type RulerPresetId, type Stage } from './setups.ts';
 import {
 	allowedHIndices,
 	covered,

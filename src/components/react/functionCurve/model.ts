@@ -35,9 +35,12 @@ export interface Ruler {
 	slope: Fraction;
 }
 
+/** The error both ruler functions throw for h = 0: a ruler of length 0 has no slope. */
+const zeroRunError = (f: CurveFunction, a: Fraction) => new Error(`model.ruler: h = 0 on ${f.id} at ${f.variable} = ${formatFraction(a)} has no slope`);
+
 /** The ruler from (a, f(a)) to (a + h, f(a + h)): rise over run. A ruler of length 0 has no slope, so h = 0 throws. */
 export function ruler(f: ExactFunction, a: Fraction, h: Fraction): Ruler {
-	if (h.numerator === 0) throw new Error(`model.ruler: h = 0 on ${f.id} at ${f.variable} = ${formatFraction(a)} has no slope`);
+	if (h.numerator === 0) throw zeroRunError(f, a);
 	const start = { x: a, y: evaluate(f, a) };
 	const endX = addFractions(a, h);
 	const end = { x: endX, y: evaluate(f, endX) };
@@ -51,7 +54,11 @@ export type Miss = { kind: 'above' | 'below'; size: Fraction } | { kind: 'matche
 export function miss(f: ExactFunction, a: Fraction, h: Fraction): Miss | null {
 	const tangent = slopeAt(f, a);
 	if (tangent.kind === 'corner') return null;
-	const gap = subtractFractions(ruler(f, a, h).slope, tangent.value);
+	return gapMiss(subtractFractions(ruler(f, a, h).slope, tangent.value));
+}
+
+/** An exact gap between a ruler's slope and the tangent's as a Miss: it matches at 0, else lies above or below by its size. */
+function gapMiss(gap: Fraction): Miss {
 	const order = compareFractions(gap, fraction(0, 1));
 	if (order === 0) return { kind: 'matches' };
 	return { kind: order > 0 ? 'above' : 'below', size: absoluteFraction(gap) };
@@ -106,7 +113,7 @@ export const asFloat = (n: BoardNumber): number => (n.kind === 'exact' ? toNumbe
  * a float curve the rise and slope are exact when both ends are, else floats from the unrounded end values.
  */
 export function curveRuler(f: CurveFunction, a: Fraction, h: Fraction): BoardRuler {
-	if (h.numerator === 0) throw new Error(`model.ruler: h = 0 on ${f.id} at ${f.variable} = ${formatFraction(a)} has no slope`);
+	if (h.numerator === 0) throw zeroRunError(f, a);
 	if (!isFloatCurve(f)) {
 		const exact = ruler(f, a, h);
 		return {
@@ -131,21 +138,19 @@ export function curveRuler(f: CurveFunction, a: Fraction, h: Fraction): BoardRul
 
 export type BoardMiss = { kind: 'above' | 'below'; size: BoardNumber } | { kind: 'matches' };
 
+/** An exact Miss as a BoardMiss: its size becomes an exact BoardNumber. */
+const boardMissOf = (exact: Miss): BoardMiss => (exact.kind === 'matches' ? exact : { kind: exact.kind, size: exactNumber(exact.size) });
+
 /** How the ruler's slope compares with the tangent's at a on any curve, or null at a corner, where there is no tangent. */
 export function curveMiss(f: CurveFunction, a: Fraction, h: Fraction): BoardMiss | null {
 	if (!isFloatCurve(f)) {
 		const exact = miss(f, a, h);
-		return exact === null || exact.kind === 'matches' ? exact : { kind: exact.kind, size: exactNumber(exact.size) };
+		return exact === null ? null : boardMissOf(exact);
 	}
 	const tangent = curveSlope(f, a);
 	if (tangent.kind === 'corner') return null;
 	const slope = curveRuler(f, a, h).slope;
-	if (slope.kind === 'exact' && tangent.value.kind === 'exact') {
-		const gap = subtractFractions(slope.value, tangent.value.value);
-		const order = compareFractions(gap, fraction(0, 1));
-		if (order === 0) return { kind: 'matches' };
-		return { kind: order > 0 ? 'above' : 'below', size: exactNumber(absoluteFraction(gap)) };
-	}
+	if (slope.kind === 'exact' && tangent.value.kind === 'exact') return boardMissOf(gapMiss(subtractFractions(slope.value, tangent.value.value)));
 	const gap = asFloat(slope) - asFloat(tangent.value);
 	if (gap === 0) return { kind: 'matches' };
 	return { kind: gap > 0 ? 'above' : 'below', size: floatNumber(Math.abs(gap)) };
@@ -182,6 +187,14 @@ export interface View {
 export function offBoard(view: View, point: CurvePoint): boolean {
 	const outside = (value: Fraction, [low, high]: readonly [Fraction, Fraction]) => compareFractions(value, low) < 0 || compareFractions(value, high) > 0;
 	return outside(point.x, view.x) || outside(point.y, view.y);
+}
+
+/** True when the point (x, y) lies strictly outside the view (offBoard); a float y is compared as a float. */
+export function pointOffView(view: View, x: Fraction, y: BoardNumber): boolean {
+	if (y.kind === 'exact') return offBoard(view, { x, y: y.value });
+	const [left, right] = view.x;
+	const [low, high] = view.y;
+	return compareFractions(x, left) < 0 || compareFractions(x, right) > 0 || y.value < toNumber(low) || y.value > toNumber(high);
 }
 
 export const viewNumbers = (view: View) => ({

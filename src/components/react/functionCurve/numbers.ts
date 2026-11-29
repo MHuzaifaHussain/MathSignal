@@ -111,11 +111,14 @@ export function equalsLine(n: BoardNumber): SpokenLine {
 	return spokenLine(n.kind === 'exact' ? `= ${exactText(n.value)}` : numberVisible(n));
 }
 
+/** True when a grid position prints (rule 3): it has an exact decimal, or its denominator is at most 12. */
+export const isPrintablePosition = (value: Fraction): boolean => terminatesWithin(value, EXACT_DECIMAL_PLACES) || value.denominator <= MAX_POSITION_DENOMINATOR;
+
 /** A grid position, never rounded (rule 3): its exact decimal, or a bare fraction with a denominator up to 12. */
 export function positionLine(value: Fraction): SpokenLine {
 	const exact = reduced(value, 'positionLine');
 	if (terminatesWithin(exact, EXACT_DECIMAL_PLACES)) return spokenLine(exactText(exact));
-	if (exact.denominator > MAX_POSITION_DENOMINATOR) {
+	if (!isPrintablePosition(exact)) {
 		throw new Error(`numbers.positionLine: ${formatFraction(exact)} is a position with no exact decimal and a denominator over ${MAX_POSITION_DENOMINATOR}`);
 	}
 	return spokenLine(fractionText(exact));

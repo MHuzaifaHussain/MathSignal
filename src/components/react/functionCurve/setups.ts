@@ -7,8 +7,11 @@ import type { CheckMode } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { FLOAT_CATALOG, validateFloatFunction } from './floatCurves.ts';
 import { CATALOG, isFloatCurve, type CurveFunction, type CurveId, type ExactFunction } from './functions.ts';
-import { CURVE_DECIMAL_PLACES, asFloat, curveValue, inDomain, offBoard, type View } from './model.ts';
-import { EXACT_DECIMAL_PLACES, MAX_POSITION_DENOMINATOR, type BoardNumber } from './numbers.ts';
+import { CURVE_DECIMAL_PLACES, asFloat, curveValue, inDomain, pointOffView, type View } from './model.ts';
+
+/** Still exported here for callers that reach it through setups.ts; it lives beside offBoard in model.ts. */
+export { pointOffView } from './model.ts';
+import { MAX_POSITION_DENOMINATOR, isPrintablePosition } from './numbers.ts';
 
 export type SetupId = 'ruler-to-tangent' | 'corner' | 'exp-slope' | 'activation-slopes';
 /** The five islands, one per setup family (decision 0026). */
@@ -361,14 +364,6 @@ export function rulersInDomain(curve: CurveFunction, x: Fraction, indices: reado
 	return indices.filter((index) => inDomain(curve, addFractions(x, ladder[index])));
 }
 
-/** True when the point (x, y) lies strictly outside the view (model.offBoard); a float y is compared as a float. */
-export function pointOffView(view: View, x: Fraction, y: BoardNumber): boolean {
-	if (y.kind === 'exact') return offBoard(view, { x, y: y.value });
-	const [left, right] = view.x;
-	const [low, high] = view.y;
-	return compareFractions(x, left) < 0 || compareFractions(x, right) > 0 || y.value < toNumber(low) || y.value > toNumber(high);
-}
-
 /** Every point the preset's slider reaches, low to high. */
 function reachablePoints(curveView: CurveView): Fraction[] {
 	const [low, high] = curveView.xIndexRange;
@@ -422,7 +417,7 @@ function checkedRulerEnds(preset: RulerPreset, x: Fraction, indices: readonly nu
 function validateOwnCopy(setup: Setup, presets: readonly RulerPreset[], ladder: readonly Fraction[], preCheck: readonly number[], fail: Fail): void {
 	const guessValues = setup.guess ? Array.from({ length: setup.guess.maxIndex + 1 }, (_, index) => setupGuessValue(setup, index)) : [];
 	for (const position of [...ladder, ...guessValues, ...presets.flatMap((preset) => reachablePoints(preset.view))]) {
-		if (!terminatesWithin(position, EXACT_DECIMAL_PLACES) && position.denominator > MAX_POSITION_DENOMINATOR) {
+		if (!isPrintablePosition(position)) {
 			fail(`a grid position ${formatFraction(position)} has no exact decimal and a denominator over ${MAX_POSITION_DENOMINATOR}`);
 		}
 	}

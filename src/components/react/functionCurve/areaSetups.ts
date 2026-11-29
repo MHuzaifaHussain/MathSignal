@@ -9,7 +9,7 @@ import { terminatesWithin } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { areaSoFar, stripRows, type StripRule } from './area.ts';
 import { WEEK3_CATALOG, areaBetween, evaluate, slopeAt, type ExactFunction } from './functions.ts';
-import { EXACT_DECIMAL_PLACES, MAX_POSITION_DENOMINATOR, exactNumber, numberLine, positionLine } from './numbers.ts';
+import { EXACT_DECIMAL_PLACES, exactNumber, isPrintablePosition, numberLine, positionLine } from './numbers.ts';
 import type { PlaneView } from './planeModel.ts';
 import { CURVE_VIEWS, MAX_PRESETS } from './setups.ts';
 
@@ -92,8 +92,6 @@ export interface StripsSetup {
 
 export const STRIPS_SETUP: StripsSetup = { id: 'strips-to-area', presets: AREA_PRESETS, guess: STRIPS_GUESS, counts: STRIP_COUNTS, preCheckCounts: PRE_CHECK_STRIPS, opening: STRIPS_OPENING, questionPreset: STRIPS_OPENING.preset };
 
-const isPosition = (value: Fraction): boolean => terminatesWithin(value, EXACT_DECIMAL_PLACES) || value.denominator <= MAX_POSITION_DENOMINATOR;
-
 function validatePreset(setup: StripsSetup, preset: AreaPreset, fail: (why: string) => never): void {
 	const { view } = preset.plane;
 	const width = subtractFractions(view.x[1], view.x[0]);
@@ -103,10 +101,10 @@ function validatePreset(setup: StripsSetup, preset: AreaPreset, fail: (why: stri
 		for (const rule of STRIP_RULES) {
 			const rows = stripRows(preset.curve, preset.from, preset.to, n, rule);
 			for (const edge of [rows[0].from, ...rows.map((row) => row.to)]) {
-				if (!isPosition(edge)) fail(`preset "${preset.id}" has a strip edge ${formatFraction(edge)} that breaks rule 3`);
+				if (!isPrintablePosition(edge)) fail(`preset "${preset.id}" has a strip edge ${formatFraction(edge)} that breaks rule 3`);
 			}
 			const stripWidth = subtractFractions(rows[0].to, rows[0].from);
-			if (!isPosition(stripWidth)) fail(`preset "${preset.id}" has a strip width ${formatFraction(stripWidth)} that breaks rule 3`);
+			if (!isPrintablePosition(stripWidth)) fail(`preset "${preset.id}" has a strip width ${formatFraction(stripWidth)} that breaks rule 3`);
 			for (const row of rows) {
 				if (compareFractions(row.height, view.y[1]) > 0 || compareFractions(row.height, view.y[0]) < 0) {
 					fail(`preset "${preset.id}" has a strip top at ${numberLine(exactNumber(row.height)).visible} that leaves the view`);
@@ -206,7 +204,7 @@ export function validateToSetup(setup: ToSetup = TO_SETUP): void {
 	};
 	const { curve, plane } = setup.preset;
 	for (const stop of setup.stops) {
-		if (!isPosition(stop)) fail(`the To stop ${formatFraction(stop)} breaks rule 3`);
+		if (!isPrintablePosition(stop)) fail(`the To stop ${formatFraction(stop)} breaks rule 3`);
 		if (!insideView(stop, [HILL_ENDS[0], HILL_ENDS[1]]) || !insideView(stop, plane.view.x)) fail(`the To stop ${formatFraction(stop)} is off the hill`);
 		if (!insideView(areaSoFar(curve, stop), setup.panel.view.y)) fail(`the area so far at ${formatFraction(stop)} leaves the lower panel`);
 	}
