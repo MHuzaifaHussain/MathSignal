@@ -13102,7 +13102,7 @@ function oncePerState(make) {
 // Off its domain every float logarithm throws one domain error, from its exact slope too.
 {
 	const F = fraction;
-	const { FLOAT_CATALOG } = await import('../src/components/react/functionCurve/floatCurves.ts');
+	const { FLOAT_CATALOG, validateFloatFunction } = await import('../src/components/react/functionCurve/floatCurves.ts');
 
 	// log2 and log10 have no exact slope anywhere, and no slope at all off x > 0.
 	assert.throws(() => FLOAT_CATALOG.log2.exactSlope(F(0, 1)), (error) => error.message === 'floatCurves: log2 has no value at x = 0');
@@ -13112,6 +13112,17 @@ function oncePerState(make) {
 	// The domain message is spelled once, in domainError; validateFloatFunction throws that error too.
 	const floatSource = readText('src/components/react/functionCurve/floatCurves.ts');
 	assert.equal(floatSource.split('has no value at x = ').length - 1, 1, 'floatCurves spells the domain message once');
+	for (const [id, x] of [['log2', F(0, 1)], ['log10', F(-1, 2)], ['log', F(0, 1)]]) {
+		const messageOf = (throwing) => {
+			try {
+				throwing();
+			} catch (error) {
+				return error.message;
+			}
+			assert.fail(`floatCurves: ${id} at x = ${toNumber(x)} should throw`);
+		};
+		assert.equal(messageOf(() => validateFloatFunction(FLOAT_CATALOG[id], [x])), messageOf(() => FLOAT_CATALOG[id].exactSlope(x)), `${id}: validateFloatFunction and exactSlope throw the same domain error`);
+	}
 }
 
 // The forced-colors hatch draws each line down the middle of its tile, so the tile's edge clips none of its stroke.
