@@ -186,6 +186,9 @@ function DrawnMark({ mark, drawing, layoutSize, hatchId, scale, onMovePoint, con
       return <AreaShape mark={mark} color={color} hatchId={hatchId} />;
     case "reading-line":
       return <Segment from={mark.from} to={mark.to} color={color} weight={mark.weight * scale} lineStyle={mark.lineStyle} />;
+    case "curve":
+      if (mark.lineStyle === "solid") return <MarkShape mark={mark} scale={scale} onMovePoint={onMovePoint} constrain={constrain} />;
+      return <StraightPiece mark={mark} color={color} scale={scale} />;
     case "top-tick": {
       const [from, to] = tickEnds(mark, drawing.plane.view, layoutSize);
       return <Segment from={from} to={to} color={color} weight={mark.weight * scale} lineStyle={mark.lineStyle} />;
@@ -200,6 +203,17 @@ function DrawnMark({ mark, drawing, layoutSize, hatchId, scale, onMovePoint, con
     default:
       return <MarkShape mark={mark} scale={scale} onMovePoint={onMovePoint} constrain={constrain} />;
   }
+}
+
+/**
+ * A dotted or dashed curve piece, such as the layers board's units: Plot.OfX draws only solid lines, so a straight
+ * piece is drawn as a Segment between its ends. Throws on a bent piece, which only Plot.OfX can draw.
+ */
+function StraightPiece({ mark, color, scale }: { mark: Extract<Mark, { kind: "curve" }>; color: string; scale: number }) {
+  if (mark.coefficients.length > 2) throw new Error(`DrawnPlane: a ${mark.lineStyle} curve piece must be straight`);
+  const y = pieceCurve(mark.coefficients);
+  const [from, to] = mark.domain;
+  return <Segment from={[from, y(from)]} to={[to, y(to)]} color={color} weight={mark.weight * scale} lineStyle={mark.lineStyle} />;
 }
 
 /** A dot that isn't the point: an open dot or a target ring on the board's color, or a filled value dot. */

@@ -1,12 +1,13 @@
 ---
 title: FunctionCurve lab
-description: A draft page for trying the FunctionCurve ruler setups during development, from ruler-to-tangent to chain-of-rulers. Never built for the live site.
+description: A draft page for trying the FunctionCurve ruler setups during development, from ruler-to-tangent to stack-layers. Never built for the live site.
 draft: true
 ---
 
 import FunctionCurve from "../../../components/react/FunctionCurve.tsx";
 import FunctionCurveArea from "../../../components/react/FunctionCurveArea.tsx";
 import FunctionCurveChain from "../../../components/react/FunctionCurveChain.tsx";
+import FunctionCurveLayers from "../../../components/react/FunctionCurveLayers.tsx";
 
 Development only. Each board below is one `setup`.
 
@@ -66,4 +67,12 @@ The hill y = ¾x²(2 − x) shaded from 0 to To, opening at 0.5. Before Check, T
 
 <div class="not-content">
   <FunctionCurveArea client:visible setup="area-so-far" />
+</div>
+
+## stack-layers
+
+The network y = a₁ + v a₂ with no activation, opening at v = 1. Before Check, try v = 0, −1 and −2 and read the values at x = 0, 1 and 2; press Check with no dot picked to see the refusal, then pick a dot under Pivot. After Check, switch Activation to ReLU and try v = −2 on Tent, v = −1 on Plateau and v = 1 on Ramp, turn on Show the units, and open the table. Axis numbers that the output line or a target dot covers are left out.
+
+<div class="not-content">
+  <FunctionCurveLayers client:visible setup="stack-layers" />
 </div>

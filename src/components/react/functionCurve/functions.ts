@@ -292,6 +292,17 @@ const RELU_X: SpokenLine = { visible: 'ReLU(x)', spoken: 'relu of x' };
 const RELU_X_MINUS_1: SpokenLine = { visible: 'ReLU(x − 1)', spoken: 'relu of x minus 1' };
 
 /**
+ * ReLU(x) + v ReLU(x − 1) with v's sign: "ReLU(x) − 2 ReLU(x − 1)". The spoken form pauses after "relu of x" ("relu of
+ * x, minus 2 relu of x minus 1"), so it can't be heard as relu of x minus 2, as the catalog's "u minus 3, squared" does.
+ */
+function reluSum(v: Fraction): SpokenLine {
+	const sign = fractionSign(v);
+	if (sign === 0) return RELU_X;
+	const term = scaledTerm(v, RELU_X_MINUS_1, ' ');
+	return { visible: `${RELU_X.visible} ${sign < 0 ? '−' : '+'} ${term.visible}`, spoken: `${RELU_X.spoken}, ${sign < 0 ? 'minus' : 'plus'} ${term.spoken}` };
+}
+
+/**
  * The two-unit network's output for weight v, as an exact curve: with no activation x + v(x − 1), one line through
  * (1, 1) for every v; with ReLU, ReLU(x) + v ReLU(x − 1), with corners at 0 and 1 (only at 0 when v = 0). Named as the
  * layers readouts write it ("y = 2x − 1", "y = ReLU(x) − 2 ReLU(x − 1)"), and validated before it is returned.
@@ -311,7 +322,7 @@ export function layerCurve(activation: Activation, v: Fraction): ExactFunction {
 	}
 	const relu: ExactFunction = {
 		id: 'layer-relu',
-		name: equation(signedSum([{ sign: 1, text: RELU_X }, { sign: fractionSign(v), text: scaledTerm(v, RELU_X_MINUS_1, ' ') }])),
+		name: equation(reluSum(v)),
 		variable: 'x',
 		pieces: [piece(null, ZERO, 0), { from: ZERO, to: ONE, coefficients: [ZERO, ONE] }, { from: ONE, to: null, coefficients: [intercept, slope] }],
 	};

@@ -8747,13 +8747,13 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 		{ visible: 'y = −1.5x + 2.5', spoken: 'y equals minus 1.5 x plus 2.5' },
 	]);
 	assert.deepEqual(names('relu'), [
-		{ visible: 'y = ReLU(x) + ReLU(x − 1)', spoken: 'y equals relu of x plus relu of x minus 1' },
+		{ visible: 'y = ReLU(x) + ReLU(x − 1)', spoken: 'y equals relu of x, plus relu of x minus 1' },
 		{ visible: 'y = ReLU(x)', spoken: 'y equals relu of x' },
-		{ visible: 'y = ReLU(x) − ReLU(x − 1)', spoken: 'y equals relu of x minus relu of x minus 1' },
-		{ visible: 'y = ReLU(x) − 2 ReLU(x − 1)', spoken: 'y equals relu of x minus 2 relu of x minus 1' },
-		{ visible: 'y = ReLU(x) + 0.5 ReLU(x − 1)', spoken: 'y equals relu of x plus 0.5 relu of x minus 1' },
-		{ visible: 'y = ReLU(x) − 3 ReLU(x − 1)', spoken: 'y equals relu of x minus 3 relu of x minus 1' },
-		{ visible: 'y = ReLU(x) − 2.5 ReLU(x − 1)', spoken: 'y equals relu of x minus 2.5 relu of x minus 1' },
+		{ visible: 'y = ReLU(x) − ReLU(x − 1)', spoken: 'y equals relu of x, minus relu of x minus 1' },
+		{ visible: 'y = ReLU(x) − 2 ReLU(x − 1)', spoken: 'y equals relu of x, minus 2 relu of x minus 1' },
+		{ visible: 'y = ReLU(x) + 0.5 ReLU(x − 1)', spoken: 'y equals relu of x, plus 0.5 relu of x minus 1' },
+		{ visible: 'y = ReLU(x) − 3 ReLU(x − 1)', spoken: 'y equals relu of x, minus 3 relu of x minus 1' },
+		{ visible: 'y = ReLU(x) − 2.5 ReLU(x − 1)', spoken: 'y equals relu of x, minus 2.5 relu of x minus 1' },
 	]);
 	// The model on any curve: domains, values, slopes, rulers and misses.
 	assert.deepEqual([fcModel.inDomain(FL.log, F(0, 1)), fcModel.inDomain(FL.log, F(-1, 2)), fcModel.inDomain(FL.log, F(1, 64)), fcModel.inDomain(FL.exp, F(-9, 1)), fcModel.inDomain(CATALOG.cube, F(-9, 1))], [false, false, true, true, true]);
@@ -11640,6 +11640,519 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 			const source = readText(`src/components/react/functionCurve/${file}`);
 			assert.ok(!/toFixed|formatNumber|decimalText/.test(source), `${file} formats a number outside numbers.ts`);
 		}
+	}
+}
+
+// ---- FunctionCurve week 3: stack-layers (decision 0026) ----
+// Activation functions board 1: y = a₁ + v a₂ with no activation, a one-shot question on the dot every line passes,
+// then ReLU between the layers, target presets and "Show the units". Every pinned string, the readouts over every v,
+// activation and preset, the refusal, the table, the spoiler sweep before Check (144 states), one ochre element, the
+// axis numbers at every size and scale, and the accessible names of every new board's controls (R9).
+{
+	const F = fraction;
+	const fcCurves = await import('../src/components/react/functionCurve/functions.ts');
+	const fcSetups = await import('../src/components/react/functionCurve/setups.ts');
+	const layersSetups = await import('../src/components/react/functionCurve/layersSetups.ts');
+	const layersState = await import('../src/components/react/functionCurve/layersState.ts');
+	const layersSay = await import('../src/components/react/functionCurve/layersDescribe.ts');
+	const layersMarks = await import('../src/components/react/functionCurve/layersMarks.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const fcNumbers = await import('../src/components/react/functionCurve/numbers.ts');
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const vis = (entry) => entry.visible;
+	const { V_STOPS, TARGET_PRESETS, PIVOT_OPTIONS } = layersSetups;
+	const { LAYERS_LABELS } = layersSay;
+	const start = layersState.initialLayersState('stack-layers');
+	const run = (...actions) => actions.reduce(layersState.layersReducer, start);
+	const vIndexOf = (v) => V_STOPS.findIndex((stop) => compareFractions(stop, F(v * 2, 2)) === 0);
+	const after = (patch) => ({ ...start, checked: true, choice: '1,1', ...patch });
+	const V_TEXTS = ['−3', '−2.5', '−2', '−1.5', '−1', '−0.5', '0', '0.5', '1'];
+
+	// ---- The setup's records ----
+	assert.deepEqual(V_STOPS, [-3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 1].map((v) => F(v * 2, 2)));
+	assert.equal(layersSetups.V_OPENING_INDEX, 8);
+	assert.deepEqual(start, { setupId: 'stack-layers', checked: false, failedChecks: 0, vIndex: 8, choice: null, activation: 'none', preset: 'tent', unitsOn: false, tableOpen: false, refused: false });
+	assert.throws(() => layersState.initialLayersState('area-so-far'), { message: 'FunctionCurveLayers: no layers setup "area-so-far"' });
+	assert.throws(() => fcSetups.assertSetupFamily('FunctionCurveLayers', 'layers', 'exp-slope'), { message: 'FunctionCurveLayers: setup "exp-slope" belongs to FunctionCurve' });
+	fcSetups.assertSetupFamily('FunctionCurveLayers', 'layers', 'stack-layers');
+	assert.deepEqual(
+		Object.values(TARGET_PRESETS).map((preset) => [preset.id, preset.label, preset.name]),
+		[
+			['tent', pair('Tent: (0, 0), (1, 1), (2, 0)', 'Tent: dots at 0, 0; 1, 1; and 2, 0'), 'Tent'],
+			['plateau', pair('Plateau: (0, 0), (1, 1), (2, 1)', 'Plateau: dots at 0, 0; 1, 1; and 2, 1'), 'Plateau'],
+			['ramp', pair('Ramp: (0, 0), (1, 1), (2, 3)', 'Ramp: dots at 0, 0; 1, 1; and 2, 3'), 'Ramp'],
+		],
+	);
+	assert.deepEqual(Object.values(TARGET_PRESETS).map((preset) => preset.dots.map(([x, y]) => [toNumber(x), toNumber(y)])), [[[0, 0], [1, 1], [2, 0]], [[0, 0], [1, 1], [2, 1]], [[0, 0], [1, 1], [2, 3]]]);
+	assert.deepEqual(PIVOT_OPTIONS.map((option) => [option.value, option.label]), [
+		['0,0', pair('(0, 0)', 'the dot at 0, 0')],
+		['1,1', pair('(1, 1)', 'the dot at 1, 1')],
+		['2,0', pair('(2, 0)', 'the dot at 2, 0')],
+	]);
+	assert.equal(layersSetups.PIVOT_ANSWER, '1,1');
+	const viewRecord = (plane) => [fcModel.viewNumbers(plane.view), plane.xLines, plane.yLines, plane.axisNames, plane.equalScale, plane.yScale.kind];
+	assert.deepEqual(viewRecord(layersSetups.LAYERS_PLANE), [{ x: [-1.5, 3.5], y: [-3.5, 5.5] }, 1, 1, null, false, 'linear']);
+	assert.deepEqual(layersSetups.TABLE_XS, [-1, 0, 1, 2, 3].map((x) => F(x, 1)));
+	// validateLayersSetup names the setup and what fails.
+	{
+		const SETUP = layersSetups.LAYERS_SETUP;
+		layersSetups.validateLayersSetup();
+		const broken = (patch) => () => layersSetups.validateLayersSetup({ ...SETUP, ...patch });
+		const why = (text) => ({ message: `FunctionCurve setup "stack-layers": ${text}` });
+		assert.throws(broken({ stops: [...V_STOPS, F(1, 3)] }), why('the weight v = 1/3 has no exact decimal'));
+		assert.throws(broken({ openingIndex: 9 }), why('the board opens on a weight it does not offer'));
+		assert.throws(broken({ answer: '3,3' }), why('the answer "3,3" is not an option'));
+		assert.throws(broken({ answer: '0,0' }), why('the answer (0, 0) is not on every line with no activation'));
+		assert.throws(broken({ options: [...PIVOT_OPTIONS, { value: '1,1b', label: pair('(1, 1)'), at: [F(1, 1), F(1, 1)] }] }), why('the option (1, 1) is on every line too'));
+		const extra = (id) => ({ ...TARGET_PRESETS.tent, id });
+		assert.throws(broken({ presets: { ...TARGET_PRESETS, a: extra('a'), b: extra('b') } }), why(`it has 5 presets, more than ${fcSetups.MAX_PRESETS}`));
+		assert.throws(broken({ presets: { ...TARGET_PRESETS, high: { ...TARGET_PRESETS.tent, id: 'high', dots: [[F(2, 1), F(6, 1)]] } } }), why('preset "high" has a target dot (2, 6) off the view'));
+		assert.throws(broken({ stops: [...V_STOPS, F(4, 1)] }), why('the output with none at v = 4 is -4 at x = 0, off the view'));
+		assert.throws(broken({ plane: { ...SETUP.plane, view: { ...SETUP.plane.view, y: [F(-1, 2), F(11, 2)] } } }), why('the output with none at v = -3 is -1 at x = 2, off the view'));
+	}
+
+	// ---- Before Check: every pinned string ----
+	const STATUS = pair('Try weights v, then answer the question below and press Check.');
+	assert.deepEqual(layersSay.statusLine(start), STATUS);
+	assert.deepEqual(
+		layersSay.boardLabel(start),
+		pair(
+			"The network's output for v = 1 with no activation, and three target dots. Choose v with the Weight v slider, then answer the question below and press Check.",
+			"The network's output for v equals 1 with no activation, and three target dots. Choose v with the Weight v slider, then answer the question below and press Check.",
+		),
+	);
+	const NONE_READOUTS = {
+		1: pair('No activation: y = 2x − 1. At x = 0, 1 and 2 it gives −1, 1 and 3.', 'No activation: y equals 2 x minus 1. At x equals 0, 1 and 2 it gives minus 1, 1 and 3.'),
+		0: pair('No activation: y = x. At x = 0, 1 and 2 it gives 0, 1 and 2.', 'No activation: y equals x. At x equals 0, 1 and 2 it gives 0, 1 and 2.'),
+		[-1]: pair('No activation: y = 1. At x = 0, 1 and 2 it gives 1, 1 and 1.', 'No activation: y equals 1. At x equals 0, 1 and 2 it gives 1, 1 and 1.'),
+		[-2]: pair('No activation: y = −x + 2. At x = 0, 1 and 2 it gives 2, 1 and 0.', 'No activation: y equals minus x plus 2. At x equals 0, 1 and 2 it gives 2, 1 and 0.'),
+		0.5: pair('No activation: y = 1.5x − 0.5. At x = 0, 1 and 2 it gives −0.5, 1 and 2.5.', 'No activation: y equals 1.5 x minus 0.5. At x equals 0, 1 and 2 it gives minus 0.5, 1 and 2.5.'),
+		[-3]: pair('No activation: y = −2x + 3. At x = 0, 1 and 2 it gives 3, 1 and −1.', 'No activation: y equals minus 2 x plus 3. At x equals 0, 1 and 2 it gives 3, 1 and minus 1.'),
+	};
+	for (const [v, readout] of Object.entries(NONE_READOUTS)) {
+		const state = { ...start, vIndex: vIndexOf(Number(v)) };
+		assert.deepEqual(layersSay.readoutLines(state), [readout], `the readout at v = ${v} before Check`);
+		assert.deepEqual(layersSay.readoutLines({ ...state, checked: true, choice: '0,0' }), [readout], `the same readout after Check, with no activation: v = ${v}`);
+	}
+	assert.deepEqual(LAYERS_LABELS, {
+		v: 'Weight v',
+		pivot: 'Pivot: which dot does every line pass?',
+		activation: 'Activation',
+		activations: { none: pair('None'), relu: pair('ReLU', 'relu') },
+		units: 'Show the units',
+		check: 'Check',
+		showAnswer: 'Show the answer',
+		refusal: 'Pick a dot first.',
+		presets: 'Target presets',
+		presetsCaption: 'Targets',
+	});
+	assert.deepEqual(layersSay.controlsFor(start), ['v', 'pivot', 'check', 'table'], 'no Activation, presets or units switch before Check');
+	assert.deepEqual(layersSay.presetsFor(start), []);
+	assert.deepEqual(['none', 'relu'].map(layersState.activationAllowed(start)), [true, false], 'ReLU waits for Check');
+	// Slider value texts (spec "Slider value texts"): the stop, and "v equals minus 2".
+	assert.deepEqual(V_STOPS.map((_, position) => layersSay.vFormat(position)), V_TEXTS);
+	assert.equal(layersSay.vDescription(2), 'v equals minus 2');
+	assert.deepEqual(V_STOPS.map((_, position) => layersSay.vDescription(position)), V_TEXTS.map((text) => `v equals ${text.replace('−', 'minus ')}`));
+
+	// ---- Readouts over every v, activation and preset: the three values are the output at 0, 1 and 2 ----
+	for (const activation of ['none', 'relu']) {
+		for (const preset of Object.keys(TARGET_PRESETS)) {
+			for (let vIndex = 0; vIndex < V_STOPS.length; vIndex += 1) {
+				const v = V_STOPS[vIndex];
+				const state = after({ vIndex, activation, preset });
+				const curve = fcCurves.layerCurve(activation, v);
+				const values = [0, 1, 2].map((x) => fcCurves.evaluate(curve, F(x, 1)));
+				const where = `${activation} ${preset} v = ${toNumber(v)}`;
+				const [readout] = layersSay.readoutLines(state);
+				assert.equal(layersSay.readoutLines(state).length, 1, where);
+				if (activation === 'none') {
+					assert.ok(readout.visible.endsWith(`At x = 0, 1 and 2 it gives ${fcNumbers.listLine(values.map(fcNumbers.exactNumber)).visible}.`), `${where}: ${readout.visible}`);
+					assert.ok(readout.visible.startsWith(`No activation: ${curve.name.visible}. `), where);
+					continue;
+				}
+				assert.deepEqual(values.slice(0, 2), [F(0, 1), F(1, 1)], `ReLU passes (0, 0) and (1, 1): ${where}`);
+				assert.ok(readout.visible.startsWith(`ReLU: ${curve.name.visible}. `), where);
+				const third = TARGET_PRESETS[preset].dots[2][1];
+				const hit = compareFractions(values[2], third) === 0;
+				const ends = hit ? `It passes (0, 0), (1, 1) and (2, ${fcNumbers.positionLine(third).visible}).` : `It passes (0, 0) and (1, 1); at x = 2 it gives ${fcNumbers.numberLine(fcNumbers.exactNumber(values[2])).visible}.`;
+				assert.ok(readout.visible.endsWith(ends), `${where}: ${readout.visible}`);
+			}
+		}
+	}
+
+	// ---- Refusal: Check with no choice is refused, visibly, and said once per press ----
+	{
+		assert.equal(layersSay.checkRefusal(start), 'Pick a dot first.', 'the RefusalNote shows until a dot is picked');
+		const refused = run({ type: 'check' });
+		assert.deepEqual([refused.checked, refused.refused, refused.failedChecks], [false, true, 0], 'a refused Check is not a miss');
+		assert.equal(layersSay.announcementFor(refused, { type: 'check' }), 'Pick a dot first.');
+		assert.equal(layersState.layersReducer(refused, { type: 'check' }), refused, 'a repeated refused press changes no state, so the press itself says it (pressCheck)');
+		const picked = layersState.layersReducer(refused, { type: 'choice', choice: '2,0' });
+		assert.deepEqual([picked.choice, picked.refused], ['2,0', false]);
+		assert.equal(layersSay.checkRefusal(picked), null);
+		assert.equal(layersSay.announcementFor(picked, { type: 'choice', choice: '2,0' }), null, 'the radio speaks for itself');
+	}
+
+	// ---- Check (once): "Right: (1, 1)." passes (decision 0026); any other dot reads "Not quite" and also answers ----
+	const WHY = pair(
+		'Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both.',
+		'Every v gives y equals 1 plus v, times x, minus v, which is 1 at x equals 1 whatever v is. So with no activation one v can add the dot at 0, 0 or the dot at 2, 0, never both.',
+	);
+	const PASS = pair(`Right: (1, 1). ${WHY.visible}`, `Right: the dot at 1, 1. ${WHY.spoken}`);
+	const NOT_QUITE = pair(`Not quite: it is (1, 1). ${WHY.visible}`, `Not quite: it is the dot at 1, 1. ${WHY.spoken}`);
+	assert.equal(PASS.visible, 'Right: (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both.');
+	assert.equal(NOT_QUITE.visible, 'Not quite: it is (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both.');
+	for (const { value: choice } of PIVOT_OPTIONS) {
+		const checked = run({ type: 'v', index: 2 }, { type: 'choice', choice }, { type: 'check' });
+		assert.deepEqual([checked.checked, checked.vIndex, checked.choice, checked.activation, checked.preset], [true, 2, choice, 'none', 'tent'], `Check answers and moves nothing: ${choice}`);
+		assert.equal(checked.failedChecks, choice === '1,1' ? 0 : 1);
+		assert.deepEqual(layersSay.feedbackLine(checked), choice === '1,1' ? PASS : NOT_QUITE, choice);
+		assert.equal(layersSay.announcementFor(checked, { type: 'check' }), null, 'focus moves to the verdict');
+		assert.equal(layersState.layersReducer(checked, { type: 'choice', choice: '0,0' }), checked, 'the choice is fixed after Check');
+		assert.equal(layersState.layersReducer(checked, { type: 'check' }), checked);
+	}
+	assert.equal(layersSay.feedbackLine(start), null);
+	assert.equal(layersState.layersReducer(start, { type: 'show-answer' }), start, 'a one-shot board has no answer to show');
+
+	// ---- After Check: ReLU readouts, coefficients, board label, controls ----
+	const passed = run({ type: 'choice', choice: '1,1' }, { type: 'check' });
+	assert.equal(layersSay.statusLine(passed), null);
+	assert.deepEqual(layersSay.controlsFor(passed), ['v', 'activation', 'check', 'presets', 'units', 'table']);
+	assert.deepEqual(layersSay.presetsFor(passed), Object.values(TARGET_PRESETS).map((preset) => ({ id: preset.id, label: preset.label })));
+	assert.deepEqual(['none', 'relu'].map(layersState.activationAllowed(passed)), [true, true]);
+	const relu = (v, preset = 'tent') => layersSay.readoutLines(after({ vIndex: vIndexOf(v), activation: 'relu', preset }))[0];
+	assert.deepEqual(
+		relu(-2),
+		pair(
+			'ReLU: y = ReLU(x) − 2 ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, −1. It passes (0, 0), (1, 1) and (2, 0).',
+			'relu: y equals relu of x, minus 2 relu of x minus 1. Corners at x equals 0 and x equals 1; slopes 0, 1, minus 1. It passes the dots at 0, 0; 1, 1; and 2, 0.',
+		),
+	);
+	assert.deepEqual(
+		relu(-1, 'plateau'),
+		pair('ReLU: y = ReLU(x) − ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, 0. It passes (0, 0), (1, 1) and (2, 1).', 'relu: y equals relu of x, minus relu of x minus 1. Corners at x equals 0 and x equals 1; slopes 0, 1, 0. It passes the dots at 0, 0; 1, 1; and 2, 1.'),
+	);
+	assert.deepEqual(
+		relu(1, 'ramp'),
+		pair('ReLU: y = ReLU(x) + ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, 2. It passes (0, 0), (1, 1) and (2, 3).', 'relu: y equals relu of x, plus relu of x minus 1. Corners at x equals 0 and x equals 1; slopes 0, 1, 2. It passes the dots at 0, 0; 1, 1; and 2, 3.'),
+	);
+	assert.deepEqual(
+		relu(0),
+		pair('ReLU: y = ReLU(x). One corner, at x = 0; slopes 0, 1. It passes (0, 0) and (1, 1); at x = 2 it gives 2.', 'relu: y equals relu of x. One corner, at x equals 0; slopes 0, 1. It passes the dots at 0, 0 and 1, 1; at x equals 2 it gives 2.'),
+	);
+	// The generic form when the preset's third dot isn't hit: "at x = 2 it gives {2 + v}".
+	assert.equal(relu(-2, 'ramp').visible, 'ReLU: y = ReLU(x) − 2 ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, −1. It passes (0, 0) and (1, 1); at x = 2 it gives 0.');
+	assert.equal(relu(-1).visible, 'ReLU: y = ReLU(x) − ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, 0. It passes (0, 0) and (1, 1); at x = 2 it gives 1.');
+	// Coefficients: "+ 0.5 ReLU(x − 1)" and "− 2.5 ReLU(x − 1)", and the slopes after the second corner.
+	assert.equal(relu(0.5).visible, 'ReLU: y = ReLU(x) + 0.5 ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, 1.5. It passes (0, 0) and (1, 1); at x = 2 it gives 2.5.');
+	assert.equal(relu(-2.5).visible, 'ReLU: y = ReLU(x) − 2.5 ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, −1.5. It passes (0, 0) and (1, 1); at x = 2 it gives −0.5.');
+	assert.equal(relu(-2.5).spoken, 'relu: y equals relu of x, minus 2.5 relu of x minus 1. Corners at x equals 0 and x equals 1; slopes 0, 1, minus 1.5. It passes the dots at 0, 0 and 1, 1; at x equals 2 it gives minus 0.5.');
+	assert.equal(fcCurves.layerCurve('relu', F(-2, 1)).name.spoken, 'y equals relu of x, minus 2 relu of x minus 1');
+	assert.deepEqual(
+		layersSay.boardLabel(after({ vIndex: 2, activation: 'relu' })),
+		pair(
+			"The network's output for v = −2 with ReLU, and the Tent target dots. Choose v with the Weight v slider and the activation with Activation.",
+			"The network's output for v equals minus 2 with relu, and the Tent target dots. Choose v with the Weight v slider and the activation with Activation.",
+		),
+	);
+	assert.equal(layersSay.boardLabel(after({ preset: 'ramp' })).visible, "The network's output for v = 1 with no activation, and the Ramp target dots. Choose v with the Weight v slider and the activation with Activation.");
+	// Announcements: v and the activation say the readout; a preset its dots, then the readout; the switches speak for
+	// themselves; the table its body; Reset the status.
+	assert.equal(layersSay.announcementFor(after({ vIndex: 2, activation: 'relu' }), { type: 'v', index: 2 }), relu(-2).spoken);
+	assert.equal(layersSay.announcementFor(after({ vIndex: 2, activation: 'relu' }), { type: 'activation', activation: 'relu' }), relu(-2).spoken);
+	assert.equal(layersSay.announcementFor(after({ vIndex: 4, activation: 'relu', preset: 'plateau' }), { type: 'preset', id: 'plateau' }), `Plateau: dots at 0, 0; 1, 1; and 2, 1. ${relu(-1, 'plateau').spoken}`);
+	assert.equal(layersSay.announcementFor(after({ unitsOn: true }), { type: 'units', on: true }), null, 'the switch speaks its own state');
+	assert.equal(layersSay.announcementFor(start, { type: 'reset' }), STATUS.spoken);
+	assert.equal(layersSay.alreadyShowingLine('tent'), 'Tent: dots at 0, 0; 1, 1; and 2, 0 is already showing.');
+
+	// ---- Table view: x | a₁ | a₂ | y at five inputs ----
+	{
+		const cells = (table) => table.rows.map((row) => [row.header.visible, ...row.cells.map((cell) => cell.line.visible)]);
+		const table = layersSay.layersTable(start);
+		assert.deepEqual(table.caption, pair('The network with no activation at five inputs, v = 1', 'The network with no activation at five inputs, v equals 1'));
+		assert.deepEqual(table.columns, [pair('x'), pair('a₁', 'a 1'), pair('a₂', 'a 2'), pair('y')]);
+		assert.deepEqual(cells(table), [['−1', '−1', '−2', '−3'], ['0', '0', '−1', '−1'], ['1', '1', '0', '1'], ['2', '2', '1', '3'], ['3', '3', '2', '5']]);
+		const reluTable = layersSay.layersTable(after({ vIndex: 2, activation: 'relu' }));
+		assert.deepEqual(reluTable.caption, pair('The network with ReLU at five inputs, v = −2', 'The network with relu at five inputs, v equals minus 2'));
+		assert.deepEqual(cells(reluTable), [['−1', '0', '0', '0'], ['0', '0', '0', '0'], ['1', '1', '0', '1'], ['2', '2', '1', '0'], ['3', '3', '2', '−1']]);
+		assert.deepEqual(layersSay.tableFoldBody(start), pair('It lists the two units and the output at 5 inputs.'));
+		assert.equal(layersSay.announcementFor({ ...start, tableOpen: true }, { type: 'table', open: true }), 'Table shown under the switch. It lists the two units and the output at 5 inputs.');
+		assert.equal(tableFold.TABLE_FOLD_LABEL, 'Table view');
+		// Every row's y is the output curve at that x.
+		for (const state of [start, after({ vIndex: 2, activation: 'relu' }), after({ vIndex: 7, activation: 'relu' })]) {
+			const curve = layersState.outputCurveOf(state);
+			assert.deepEqual(layersSay.layersTable(state).rows.map((row) => row.cells[2].line.visible), layersSetups.TABLE_XS.map((x) => fcNumbers.numberLine(fcNumbers.exactNumber(fcCurves.evaluate(curve, x))).visible));
+		}
+	}
+
+	// ---- Accessible names (ruling 11, R9): every SpokenLine label of every new board's presets, options and legends ----
+	{
+		const chainSetups = await import('../src/components/react/functionCurve/chainSetups.ts');
+		const areaSetups = await import('../src/components/react/functionCurve/areaSetups.ts');
+		const areaSay = await import('../src/components/react/functionCurve/areaDescribe.ts');
+		// Every visible token appears in the spoken tokens, in order.
+		const holdsInOrder = ({ visible, spoken }) => {
+			const words = nameTokens(spoken);
+			let from = 0;
+			for (const token of nameTokens(visible)) {
+				const found = words.indexOf(token, from);
+				if (found < 0) return false;
+				from = found + 1;
+			}
+			return true;
+		};
+		assert.equal(holdsInOrder(pair('Tent: (0, 0)', '0, 0 Tent')), false, 'the order check fails on a reordered name');
+		assert.equal(fcSetups.WEEK3_RULER_PRESETS.tanh.label, 'Tanh', '"Tanh" is a plain string, with no spoken override');
+		const labels = [
+			...Object.values(fcSetups.WEEK3_RULER_PRESETS).map((preset) => preset.label),
+			...Object.values(chainSetups.CHAIN_PRESETS).map((preset) => preset.label),
+			...Object.values(areaSetups.AREA_PRESETS).map((preset) => preset.label),
+			...Object.values(areaSay.TO_LABELS.choices),
+			...Object.values(TARGET_PRESETS).map((preset) => preset.label),
+			...PIVOT_OPTIONS.map((option) => option.label),
+			...Object.values(LAYERS_LABELS.activations),
+			LAYERS_LABELS.pivot,
+			LAYERS_LABELS.activation,
+			LAYERS_LABELS.units,
+			LAYERS_LABELS.v,
+		];
+		const spokenPairs = labels.filter((label) => typeof label !== 'string');
+		for (const label of spokenPairs) assert.ok(holdsInOrder(label), `the accessible name "${label.spoken}" holds its label "${label.visible}" in order`);
+		const visibles = spokenPairs.map(vis);
+		for (const pinned of ['Gears: 2 · 3x at 0', 'Loss chain: (2w − 3)² at 0', 'Tent: (0, 0), (1, 1), (2, 0)', 'Plateau: (0, 0), (1, 1), (2, 1)', 'Ramp: (0, 0), (1, 1), (2, 3)', 'Base e: eˣ at 0', '(1, 1)', '(2, 0)']) {
+			assert.ok(visibles.includes(pinned), `the pinned name "${pinned}" is among the labels checked`);
+		}
+		assert.deepEqual(nameTokens('Tent: (0, 0), (1, 1), (2, 0)'), ['tent', '0', '0', '1', '1', '2', '0']);
+		const tray = readText('src/components/react/TrayChoice.tsx');
+		assert.ok(tray.includes('<span>{typeof option.label === "string" ? option.label : <SpokenText line={option.label} />}</span>'), 'a plain option renders as before; a SpokenLine option speaks its spoken form');
+	}
+
+	// ---- Reducer contract: covered actions ignored, Reset restores the opening, no-ops return the same object ----
+	{
+		for (const action of [{ type: 'activation', activation: 'relu' }, { type: 'preset', id: 'ramp' }, { type: 'units', on: true }]) {
+			assert.equal(layersState.layersReducer(start, action), start, `${action.type} waits for Check`);
+		}
+		assert.equal(layersState.layersReducer(start, { type: 'activation', activation: 'none' }), start);
+		assert.equal(layersState.layersReducer(start, { type: 'v', index: 8 }), start);
+		assert.equal(layersState.layersReducer(start, { type: 'v', index: 0 }).vIndex, 0, 'every v before Check');
+		assert.throws(() => layersState.layersReducer(start, { type: 'v', index: 9 }), { message: 'FunctionCurveLayers: v index 9 is outside 0 to 8' });
+		assert.throws(() => layersState.layersReducer(start, { type: 'choice', choice: '3,3' }), { message: 'FunctionCurveLayers: no choice "3,3"' });
+		assert.throws(() => layersState.layersReducer(passed, { type: 'preset', id: 'hill' }), { message: 'FunctionCurveLayers: no preset "hill"' });
+		assert.throws(() => layersState.layersReducer(passed, { type: 'activation', activation: 'gelu' }), { message: 'FunctionCurveLayers: no activation "gelu"' });
+		const moved = layersState.layersReducer(after({ activation: 'relu', preset: 'ramp', unitsOn: true, tableOpen: true }), { type: 'v', index: 3 });
+		assert.deepEqual([moved.vIndex, moved.activation, moved.preset, moved.unitsOn, moved.tableOpen], [3, 'relu', 'ramp', true, true], 'v keeps everything else');
+		const preset = layersState.layersReducer(after({ vIndex: 5 }), { type: 'preset', id: 'plateau' });
+		assert.deepEqual([preset.preset, preset.vIndex], ['plateau', 5], 'a preset moves only the target dots, never v');
+		const sequences = [
+			[{ type: 'v', index: 0 }, { type: 'check' }, { type: 'table', open: true }],
+			[{ type: 'choice', choice: '2,0' }, { type: 'check' }, { type: 'activation', activation: 'relu' }, { type: 'preset', id: 'ramp' }, { type: 'units', on: true }, { type: 'table', open: true }],
+		];
+		for (const actions of sequences) assert.deepEqual(layersState.layersReducer(run(...actions), { type: 'reset' }), start);
+	}
+
+	// ---- Every reachable state after Check: 9 v × 2 activations × 3 presets × units × table × 3 choices ----
+	const afterStates = [];
+	for (let vIndex = 0; vIndex < V_STOPS.length; vIndex += 1) {
+		for (const activation of ['none', 'relu']) {
+			for (const preset of Object.keys(TARGET_PRESETS)) {
+				for (const unitsOn of [false, true]) {
+					for (const tableOpen of [false, true]) {
+						for (const { value: choice } of PIVOT_OPTIONS) afterStates.push(after({ vIndex, activation, preset, unitsOn, tableOpen, choice, failedChecks: choice === '1,1' ? 0 : 1 }));
+					}
+				}
+			}
+		}
+	}
+	assert.equal(afterStates.length, 648);
+	const linesOf = (state) => {
+		const table = layersSay.layersTable(state);
+		return [layersSay.statusLine(state), layersSay.boardLabel(state), ...layersSay.readoutLines(state), layersSay.feedbackLine(state), table.caption, ...table.columns, layersSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])].filter(Boolean);
+	};
+	const actionsOf = (state) => [
+		{ type: 'v', index: state.vIndex },
+		{ type: 'activation', activation: state.activation },
+		{ type: 'preset', id: state.preset },
+		{ type: 'units', on: state.unitsOn },
+		{ type: 'choice', choice: '1,1' },
+		{ type: 'check' },
+		{ type: 'show-answer' },
+		{ type: 'table', open: true },
+		{ type: 'table', open: false },
+		{ type: 'reset' },
+	];
+	const spokenOf = [PASS.spoken, NOT_QUITE.spoken, LAYERS_LABELS.refusal, ...PIVOT_OPTIONS.map((option) => option.label.spoken), ...Object.values(TARGET_PRESETS).map((preset) => preset.label.spoken)];
+	for (const state of afterStates) {
+		spokenOf.push(...linesOf(state).map((entry) => entry.spoken));
+		spokenOf.push(...V_STOPS.map((_, position) => layersSay.vDescription(position)));
+		for (const action of actionsOf(state)) {
+			const said = layersSay.announcementFor(state, action);
+			if (said) spokenOf.push(said);
+		}
+		for (const entry of linesOf(state)) assert.ok(!/\d\.\d{10}/.test(entry.visible) && !entry.visible.includes('≈'), `every layers value is exact: "${entry.visible}"`);
+	}
+	for (const said of spokenOf) {
+		assert.ok(!/[≈÷×·²ˣ₂₁₀¾σ]|\d\/\d/.test(said), `a spoken line holds a symbol: "${said}"`);
+		assert.ok(!said.includes('('), `a spoken line holds a bracket: "${said}"`);
+		week3SpokenLines.push({ setupId: 'stack-layers', line: said });
+	}
+
+	// ---- Spoilers before Check: 144 states ----
+	// 9 v × 4 choice states (none or one of three) × the table folded or open × with or without a refused Check first.
+	// Nothing outside the legend says /passes/, /every/, /always/, /never/, /pivot point is/, /corner/, /ReLU/ or /hinge/,
+	// nothing names ReLU even in speech, and the answer "(1, 1)" appears only as its own option.
+	const beforeStates = [];
+	{
+		const BANS = [/passes/, /every/, /always/, /never/, /pivot point is/, /corner/, /ReLU/, /relu/i, /hinge/];
+		const OPTION_TEXTS = PIVOT_OPTIONS.flatMap((option) => [option.label.visible, option.label.spoken]);
+		for (let vIndex = 0; vIndex < V_STOPS.length; vIndex += 1) {
+			for (const choice of [null, ...PIVOT_OPTIONS.map((option) => option.value)]) {
+				for (const tableOpen of [false, true]) {
+					for (const refusedFirst of [false, true]) {
+						const actions = [...(refusedFirst ? [{ type: 'check' }] : []), { type: 'v', index: vIndex }, ...(choice ? [{ type: 'choice', choice }] : []), { type: 'table', open: tableOpen }];
+						const state = run(...actions);
+						const where = `v=${V_TEXTS[vIndex]} choice=${choice} table=${tableOpen} refusedFirst=${refusedFirst}`;
+						assert.deepEqual([state.checked, state.activation, state.preset, state.unitsOn], [false, 'none', 'tent', false], where);
+						assert.equal(state.refused, refusedFirst && choice === null, where);
+						assert.deepEqual(layersSay.controlsFor(state), ['v', 'pivot', 'check', 'table'], `no Activation, presets or units before Check: ${where}`);
+						assert.deepEqual(layersSay.presetsFor(state), [], where);
+						const texts = linesOf(state).flatMap((entry) => [entry.visible, entry.spoken]);
+						texts.push(LAYERS_LABELS.v, LAYERS_LABELS.check, tableFold.TABLE_FOLD_LABEL);
+						texts.push(...V_STOPS.flatMap((_, position) => [layersSay.vFormat(position), layersSay.vDescription(position)]));
+						texts.push(...layersMarks.layersDrawing(state).marks.flatMap((mark) => (mark.label ? [mark.label.text] : [])));
+						const refusal = layersSay.checkRefusal(state);
+						if (refusal) texts.push(refusal);
+						for (const action of [{ type: 'v', index: vIndex }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }, { type: 'check' }, ...(choice ? [{ type: 'choice', choice }] : [])]) {
+							const said = layersSay.announcementFor(state, action);
+							if (said) texts.push(said);
+						}
+						for (const said of [...texts, ...OPTION_TEXTS]) {
+							for (const ban of BANS) assert.ok(!ban.test(said), `stack-layers before Check says ${ban}: ${where}: "${said}"`);
+						}
+						for (const said of texts) assert.ok(!said.includes('(1, 1)') && !said.includes('dot at 1, 1'), `the answer outside its option before Check: ${where}: "${said}"`);
+						beforeStates.push(state);
+					}
+				}
+			}
+		}
+		assert.equal(beforeStates.length, 144);
+		// The legend is the one place the question's words appear.
+		assert.ok(/every/.test(LAYERS_LABELS.pivot));
+	}
+
+	// ---- One ochre element, the output curve; target dots hollow ink; the units muted and dotted while shown ----
+	const reachable = [...beforeStates, ...afterStates];
+	const stateName = (state) => `v=${V_TEXTS[state.vIndex]} ${state.activation} ${state.preset} units=${state.unitsOn} checked=${state.checked}`;
+	for (const state of reachable) {
+		const where = stateName(state);
+		const drawing = layersMarks.layersDrawing(state);
+		assert.equal(drawing.plane, layersSetups.LAYERS_PLANE, where);
+		const output = layersState.outputCurveOf(state);
+		const ochre = drawing.marks.filter((mark) => mark.color === 'ochre');
+		// The output is one element drawn piece by piece (one piece with no activation, three with ReLU), as the strips are.
+		assert.deepEqual(ochre.map((mark) => [mark.kind, mark.coefficients, mark.lineStyle]), output.pieces.map((piece) => ['curve', piece.coefficients, 'solid']), `the output curve is the one ochre element: ${where}`);
+		const dots = drawing.marks.filter((mark) => mark.kind === 'target-dot');
+		assert.deepEqual(dots.map((mark) => [mark.at, mark.color]), TARGET_PRESETS[state.preset].dots.map(([x, y]) => [[toNumber(x), toNumber(y)], 'ink']), `the target dots are ink rings: ${where}`);
+		const units = drawing.marks.filter((mark) => mark.color === 'muted');
+		assert.equal(units.length > 0, state.unitsOn, `the units are drawn only while shown: ${where}`);
+		assert.ok(units.every((mark) => mark.kind === 'curve' && mark.lineStyle === 'dotted' && mark.coefficients.length <= 2), `the units are dotted straight pieces: ${where}`);
+		assert.ok(drawing.marks.every((mark) => ['curve', 'target-dot'].includes(mark.kind)), where);
+		assert.ok(drawing.marks.every((mark) => mark.color !== 'ink' || mark.kind === 'target-dot'), where);
+		if (state.unitsOn) {
+			const unitAt = (x, shift) => units.filter((mark) => mark.domain[0] <= x && x <= mark.domain[1] && Math.abs(fcCurves.pieceCurve(mark.coefficients)(x) - toNumber(layersSetups.unitValue(state.activation, F(shift, 1), F(x * 4, 4)))) < 1e-12);
+			for (const x of [-1, -0.5, 0.5, 1.5, 3]) for (const shift of [0, 1]) assert.ok(unitAt(x, shift).length >= 1, `a unit a${shift + 1} is drawn at x = ${x}: ${where}`);
+		}
+		assert.equal(drawing.optionalLabel(dots[0]), false);
+	}
+
+	// ---- Labels and axis numbers (rulings 15-18): every reachable state at 270, 325 and 400 px and scales 1, 1.25, 1.5 ----
+	{
+		const SIZES = [270, 325, 400];
+		const SCALES = [1, 1.25, 1.5];
+		const grid = fcLayout.gridNumbers(layersSetups.LAYERS_PLANE);
+		assert.deepEqual(grid, { x: [-1, 1, 2, 3], y: [-3, -2, -1, 1, 2, 3, 4, 5] });
+		const leftOut = (drawing, layoutSize) => {
+			const numbered = fcLayout.numberedValuesFor(drawing, layoutSize);
+			return { x: grid.x.filter((value) => !numbered.x.includes(value)), y: grid.y.filter((value) => !numbered.y.includes(value)) };
+		};
+		for (const state of reachable) {
+			const drawing = layersMarks.layersDrawing(state);
+			for (const size of SIZES) {
+				for (const scale of SCALES) {
+					const layoutSize = layoutPlaneSize(size * scale, scale);
+					assert.deepEqual(fcLayout.layoutLabels(drawing, layoutSize), [], `the plane has no labels: ${stateName(state)} on a ${size}px plane at scale ${scale}`);
+				}
+			}
+		}
+		// The numbers each pinned state (A's page states) leaves out where a target dot or the ochre output covers them
+		// (decision 0020's rule, extended to the output line as ruling 19 extends it to strip outlines). The dot (2, 0)
+		// sits on the x number 2; the line y = x crosses the x number −1 on a 270px plane only.
+		const everywhere = (x, y) => ({ 270: { x, y }, 325: { x, y }, 400: { x, y } });
+		const PINNED = [
+			[start, everywhere([2], [-1])],
+			[{ ...start, vIndex: vIndexOf(0) }, { ...everywhere([2], []), 270: { x: [-1, 2], y: [] } }],
+			[{ ...start, vIndex: vIndexOf(-1) }, everywhere([2], [1])],
+			[{ ...start, vIndex: vIndexOf(-2) }, everywhere([2], [2])],
+			[after({ vIndex: vIndexOf(-2), activation: 'relu' }), everywhere([2], [])],
+			[after({ vIndex: vIndexOf(-1), activation: 'relu', preset: 'plateau' }), everywhere([], [])],
+			[after({ vIndex: vIndexOf(1), activation: 'relu', preset: 'ramp' }), everywhere([], [])],
+		];
+		for (const [state, expected] of PINNED) {
+			const drawing = layersMarks.layersDrawing(state);
+			for (const size of SIZES) {
+				for (const scale of SCALES) assert.deepEqual(leftOut(drawing, layoutPlaneSize(size * scale, scale)), expected[size], `the numbers left out: ${stateName(state)} on a ${size}px plane at scale ${scale}`);
+			}
+		}
+		// In every reachable state, no number is left uncovered under the ochre output: each one it crosses gives way.
+		for (const state of reachable) {
+			const drawing = layersMarks.layersDrawing(state);
+			const ochre = drawing.marks.filter((mark) => mark.color === 'ochre');
+			for (const size of SIZES) {
+				const numbered = fcLayout.numberedValuesFor(drawing, size);
+				for (const { name, box } of fcLayout.axisNumberBoxes(drawing.plane, size, numbered)) {
+					const crossed = ochre.some((mark) => {
+						const y = fcCurves.pieceCurve(mark.coefficients);
+						for (let step = 0; step <= 400; step += 1) {
+							const at = mark.domain[0] + ((mark.domain[1] - mark.domain[0]) * step) / 400;
+							if (at >= box.left && at <= box.right && y(at) >= box.bottom && y(at) <= box.top) return true;
+						}
+						return false;
+					});
+					assert.ok(!crossed, `the output crosses the ${name} it should leave out: ${stateName(state)} on a ${size}px plane`);
+				}
+			}
+		}
+		// Every axis number of the view fits it with the 4px margin.
+		const { plane } = layersMarks.layersDrawing(start);
+		const { x, y } = fcModel.viewNumbers(plane.view);
+		for (const size of SIZES) {
+			const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size;
+			const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size;
+			for (const { name, box } of fcLayout.axisNumberBoxes(plane, size, grid)) {
+				assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `the ${name} fits the stack-layers view on a ${size}px plane`);
+			}
+		}
+	}
+
+	// ---- Registry and file scans ----
+	{
+		const { NOTATION } = await import('../src/data/notation.mjs');
+		assert.ok(NOTATION.some((entry) => entry.key === 'relu'), 'the relu notation key exists');
+		const island = readText('src/components/react/FunctionCurveLayers.tsx');
+		assert.ok(island.includes('assertSetupFamily("FunctionCurveLayers", "layers", setup);'), 'the island checks its family first');
+		assert.ok(island.includes('useGuidedBoard('), 'the island uses the shared hook (ruling 20)');
+		assert.ok(island.includes('controlsFor(state)'), 'the island draws only the controls controlsFor lists');
+		assert.ok(island.includes('onCheck={() => pressCheck({ type: "check" })}'), 'Check goes through the shared refusal handler');
+		assert.ok(island.includes('{checkReason && <RefusalNote id={checkReasonId}>{checkReason}</RefusalNote>}'), 'the refusal is shown visibly');
+		assert.ok(island.includes('role="switch" aria-checked={state.unitsOn}'), '"Show the units" is a switch');
+		assert.ok(!island.includes('spokenLabel'), 'no control name holds "="');
+		for (const file of ['layersSetups.ts', 'layersState.ts', 'layersDescribe.ts', 'layersMarks.ts']) {
+			const source = readText(`src/components/react/functionCurve/${file}`);
+			assert.ok(!/toFixed|formatNumber|decimalText/.test(source), `${file} formats a number outside numbers.ts`);
+			assert.ok(!/σ\(|sigma\(/.test(source), `${file} writes the sigmoid as σ`);
+		}
+		const lab = readText('src/content/docs/lab/function-curve.mdx');
+		assert.ok(lab.includes('## stack-layers') && lab.includes('<FunctionCurveLayers client:visible setup="stack-layers" />'), 'the lab page has the stack-layers section');
 	}
 }
 
