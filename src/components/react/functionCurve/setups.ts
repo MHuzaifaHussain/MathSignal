@@ -8,10 +8,10 @@ import type { SpokenLine } from '../guided/spokenLine.ts';
 import { FLOAT_CATALOG, validateFloatFunction } from './floatCurves.ts';
 import { CATALOG, isFloatCurve, type CurveFunction, type CurveId, type ExactFunction } from './functions.ts';
 import { CURVE_DECIMAL_PLACES, curveValue, inDomain, pointOffView, type View } from './model.ts';
+import { MAX_POSITION_DENOMINATOR, isPrintablePosition } from './numbers.ts';
 
 /** Still exported here for callers that reach it through setups.ts; it lives beside offBoard in model.ts. */
 export { pointOffView } from './model.ts';
-import { MAX_POSITION_DENOMINATOR, isPrintablePosition } from './numbers.ts';
 
 export type SetupId = 'ruler-to-tangent' | 'corner' | 'exp-slope' | 'activation-slopes';
 /** The five islands, one per setup family (decision 0026). */

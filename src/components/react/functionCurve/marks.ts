@@ -407,6 +407,7 @@ function stripEdge(value: number): Fraction {
 export function rulerDrawing(state: CurveState): PlaneDrawing {
 	const curveView = curveViewFor(state);
 	const plane: PlaneView = { view: curveView.view, equalScale: curveView.equalScale, xLines: curveView.xLines, yLines: curveView.yLines, axisNames: curveView.axisNames, yScale: LINEAR };
+	// The wrapper passes the mark alone: optionalLabel's second parameter is onSlide, which layoutLabels must not set.
 	return { plane, marks: planeMarks(state), optionalLabel: (mark) => optionalLabel(mark) };
 }
 
