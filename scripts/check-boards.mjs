@@ -8889,12 +8889,14 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 		// Mafs numbers nothing on a log y axis; the nights stay numbered.
 		assert.deepEqual(fcLayout.numberedValuesFor(jar, size), { x: [2, 4, 6, 8, 10, 12], y: [] });
 	}
-	// With 2ˣ drawn (log₂ 2ˣ = x, through the origin), "1" has no spot on a 270px plane: the view's 1 below the axis is
-	// 19.6px, too little for a label under the axis, and the curve crosses every spot above it. The jar's own task pins
-	// its states and fixes its view; at 325 and 400px every label is clear.
-	const jarWithCurve = drawing(doublingPlane, [jarCurve, ...readingLines, jarPoint, ...gridlineLabels]);
-	for (const size of [325, 400]) assert.deepEqual(fcLayout.layoutLabels(jarWithCurve, size).flatMap((label) => label.collisions), [], `${size}px`);
-	assert.deepEqual(fcLayout.layoutLabels(jarWithCurve, 270)[0].collisions, ['float-curve'], 'a required label is kept with what it touches');
+	// With 2ˣ drawn (log₂ 2ˣ = x, through the origin) the curve crosses every spot above the axis for "1", so the jar's
+	// Doubling log view starts at −1.5, not −1, leaving "1" room below the axis on a 270px plane: every label is clear at
+	// every size (the jar's own block checks every state).
+	const { JAR_PRESETS } = await import('../src/components/react/functionCurveJar/jarSetups.ts');
+	const jarLogPlane = JAR_PRESETS.doubling.logPlane;
+	assert.deepEqual(jarLogPlane.yScale, doublingScale);
+	const jarWithCurve = drawing(jarLogPlane, [jarCurve, ...readingLines, jarPoint, ...fcPlane.gridlineLabelMarks(jarLogPlane)]);
+	for (const size of SIZES) assert.deepEqual(fcLayout.layoutLabels(jarWithCurve, size).flatMap((label) => label.collisions), [], `${size}px`);
 	assert.throws(() => fcLayout.layoutLabels(drawing(hillPlane, gridlineLabels), 325), /gridline label 1 needs a log scale/);
 	assert.throws(() => fcPlane.gridlineLabelMarks(hillPlane), /needs a log scale/);
 	const tenfold = { ...doublingPlane, yScale: { kind: 'log', base: 10, gridlines: [1, 10, 100, 1000], labeled: [1, 10, 100, 1000] } };
@@ -12165,6 +12167,560 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 		}
 		const lab = readText('src/content/docs/lab/function-curve.mdx');
 		assert.ok(lab.includes('## stack-layers') && lab.includes('<FunctionCurveLayers client:visible setup="stack-layers" />'), 'the lab page has the stack-layers section');
+	}
+}
+
+// ---- FunctionCurve week 3: doubling-jar (decision 0026) ----
+// Logarithms board 1: a jar of candies that doubles every night, the first night with at least 1,000, then half
+// nights, Backward, a log scale and the Tenfold and Base e jars. Every pinned string, the spoiler sweep before Check
+// (588 states), Log scale never on Base e, one ochre element (the point), the labels and axis numbers at every size
+// and scale, accessible names, the registry and a file scan of functionCurveJar/.
+{
+	const F = fraction;
+	const jarSetups = await import('../src/components/react/functionCurveJar/jarSetups.ts');
+	const jarState = await import('../src/components/react/functionCurveJar/jarState.ts');
+	const jarSay = await import('../src/components/react/functionCurveJar/jarDescribe.ts');
+	const jarMarks = await import('../src/components/react/functionCurveJar/jarMarks.ts');
+	const fcSetups = await import('../src/components/react/functionCurve/setups.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const fcPlane = await import('../src/components/react/functionCurve/planeModel.ts');
+	const { FLOAT_CATALOG, validateFloatFunction } = await import('../src/components/react/functionCurve/floatCurves.ts');
+	const { readdirSync } = await import('node:fs');
+	const groupWhole = (value) => value.toLocaleString('en-US');
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const { JAR_PRESETS, TARGETS, JAR_GUESS } = jarSetups;
+	const { JAR_LABELS } = jarSay;
+	const start = jarState.initialJarState('doubling-jar');
+	const run = (...actions) => actions.reduce(jarState.jarReducer, start);
+	const PASS_ACTIONS = [{ type: 'guess', index: 3 }, { type: 'check' }];
+	const passed = run(...PASS_ACTIONS);
+	const after = (patch) => ({ ...passed, ...patch });
+	const night = (n) => n * 2;
+
+	// ---- The setup's records ----
+	assert.deepEqual(start, {
+		setupId: 'doubling-jar',
+		checked: false,
+		failedChecks: 0,
+		preset: 'doubling',
+		nightIndex: 0,
+		targetIndex: 5,
+		guessIndex: 0,
+		stage: 'jar',
+		tableOpen: false,
+		missShown: false,
+		answerShown: false,
+		notice: null,
+	});
+	assert.throws(() => jarState.initialJarState('exp-slope'), { message: 'FunctionCurveJar: no jar setup "exp-slope"' });
+	assert.throws(() => fcSetups.assertSetupFamily('FunctionCurveJar', 'jar', 'stack-layers'), { message: 'FunctionCurveJar: setup "stack-layers" belongs to FunctionCurveLayers' });
+	fcSetups.assertSetupFamily('FunctionCurveJar', 'jar', 'doubling-jar');
+	assert.deepEqual(TARGETS, [1, 2, 8, 64, 100, 1000]);
+	assert.equal(TARGETS[jarSetups.TARGET_OPENING_INDEX], 1000);
+	assert.deepEqual(JAR_GUESS, { nights: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], openingIndex: 0, answerIndex: 3, goal: 1000 });
+	assert.deepEqual(jarSetups.PRE_CHECK_NIGHT_INDICES.map((index) => toNumber(jarSetups.nightValue(index))), [0, 1, 2, 3, 4, 5, 6]);
+	assert.deepEqual(
+		Object.values(JAR_PRESETS).map((preset) => [preset.id, preset.label, preset.curve, preset.backCurve, preset.maxNightIndex / 2, preset.pinnedNightIndex / 2, preset.logPlane !== null]),
+		[
+			['doubling', pair('Doubling: 2ˣ', 'Doubling: 2 to the x'), 'pow2', 'log2', 12, 10, true],
+			['tenfold', pair('Tenfold: 10ˣ', 'Tenfold: 10 to the x'), 'pow10', 'log10', 3.5, 3, true],
+			['base-e', pair('Base e: eˣ', 'Base e: e to the x'), 'exp', 'log', 7.5, 7, false],
+		],
+	);
+	assert.deepEqual(JAR_LABELS.stages, { jar: 'Jar', backward: 'Backward', 'log-scale': 'Log scale' });
+	assert.deepEqual(jarSay.STAGE_OPTIONS.map((option) => option.label), ['Jar', 'Backward', 'Log scale']);
+	// The views: the spec's, with edges moved for the axis-number fit and the axis names' room at 270px (rulings 15, 18).
+	const viewRecord = (plane) => [fcModel.viewNumbers(plane.view), plane.xLines, plane.yLines, plane.axisNames, plane.equalScale, plane.yScale.kind];
+	assert.deepEqual(viewRecord(jarSetups.PRE_CHECK_PLANE), [{ x: [-0.5, 7.5], y: [-8.5, 75] }, 1, 10, { x: 'night', y: 'candies' }, false, 'linear']);
+	assert.deepEqual(viewRecord(JAR_PRESETS.doubling.jarPlane), [{ x: [-0.5, 13], y: [-500, 4400] }, 2, 1000, null, false, 'linear']);
+	assert.deepEqual(viewRecord(JAR_PRESETS.tenfold.jarPlane), [{ x: [-0.25, 3.75], y: [-500, 4400] }, 1, 1000, null, false, 'linear']);
+	assert.deepEqual(viewRecord(JAR_PRESETS['base-e'].jarPlane), [{ x: [-0.5, 8], y: [-250, 2200] }, 1, 500, null, false, 'linear']);
+	assert.deepEqual(viewRecord(JAR_PRESETS.doubling.backwardPlane), [{ x: [-60, 1400], y: [-1.5, 12] }, 200, 2, { x: 'candies', y: 'doublings' }, false, 'linear']);
+	assert.deepEqual(viewRecord(JAR_PRESETS.tenfold.backwardPlane), [{ x: [-60, 1400], y: [-0.5, 3.5] }, 200, 1, { x: 'candies', y: 'tenfolds' }, false, 'linear']);
+	assert.deepEqual(viewRecord(JAR_PRESETS['base-e'].backwardPlane), [{ x: [-60, 1400], y: [-1, 8] }, 200, 1, { x: 'candies', y: 'log' }, false, 'linear']);
+	assert.deepEqual(viewRecord(JAR_PRESETS.doubling.logPlane), [{ x: [-0.5, 13], y: [-1.5, 12.75] }, 2, 1, null, false, 'log']);
+	assert.deepEqual(viewRecord(JAR_PRESETS.tenfold.logPlane), [{ x: [-0.25, 3.75], y: [-0.75, 3.75] }, 1, 1, null, false, 'log']);
+	assert.deepEqual(JAR_PRESETS.doubling.logPlane.yScale, { kind: 'log', base: 2, gridlines: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096], labeled: [1, 4, 16, 64, 256, 1024, 4096] });
+	assert.deepEqual(JAR_PRESETS.tenfold.logPlane.yScale, { kind: 'log', base: 10, gridlines: [1, 10, 100, 1000], labeled: [1, 10, 100, 1000] });
+	// validateJarSetup names the setup and what fails.
+	{
+		const SETUP = jarSetups.JAR_SETUP;
+		jarSetups.validateJarSetup();
+		const broken = (patch) => () => jarSetups.validateJarSetup({ ...SETUP, ...patch });
+		const why = (text) => ({ message: `FunctionCurve setup "doubling-jar": ${text}` });
+		assert.throws(broken({ guess: { ...JAR_GUESS, answerIndex: 14 } }), why('the answer is off its guess grid'));
+		assert.throws(broken({ guess: { ...JAR_GUESS, openingIndex: 3 } }), why('the guess opens on the answer'));
+		assert.throws(broken({ guess: { ...JAR_GUESS, answerIndex: 2 } }), why('the answer is night 9, but the jar first reaches 1000 on night 10'));
+		const extra = (id) => ({ ...JAR_PRESETS.doubling, id });
+		assert.throws(broken({ presets: { ...JAR_PRESETS, a: extra('a'), b: extra('b') } }), why(`it has 5 presets, more than ${fcSetups.MAX_PRESETS}`));
+		const lowJar = { ...JAR_PRESETS.doubling, jarPlane: { ...JAR_PRESETS.doubling.jarPlane, view: { x: [F(-1, 2), F(13, 1)], y: [F(-500, 1), F(4000, 1)] } } };
+		assert.throws(broken({ presets: { ...JAR_PRESETS, doubling: lowJar } }), why('night 12 on doubling on Jar is off its view'));
+		const lowLog = { ...JAR_PRESETS.tenfold, logPlane: { ...JAR_PRESETS.tenfold.logPlane, view: { x: [F(-1, 4), F(15, 4)], y: [F(-3, 4), F(3, 1)] } } };
+		assert.throws(broken({ presets: { ...JAR_PRESETS, tenfold: lowLog } }), why('night 3.5 on tenfold on Log scale is off its view'));
+		assert.throws(broken({ preCheckPlane: { ...jarSetups.PRE_CHECK_PLANE, view: { x: [F(-1, 2), F(15, 2)], y: [F(-17, 2), F(60, 1)] } } }), why('night 6 on doubling before Check is off its view'));
+		assert.throws(broken({ targets: [...TARGETS, 2000] }), why('target 2000 on doubling Backward is off its view'));
+		assert.throws(broken({ presets: { ...JAR_PRESETS, doubling: { ...JAR_PRESETS.doubling, pinnedNightIndex: 30 } } }), why('preset "doubling" pins a night it does not offer'));
+		assert.throws(broken({ preCheckNights: [0, 3] }), why('a night before Check is not a whole night'));
+		assert.throws(broken({ preCheckNights: [2, 4] }), why('the board opens on a night it does not offer before Check'));
+		// The slope check runs over the plotted nights only: night 20 would fail its absolute tolerance on a correct slope.
+		assert.throws(() => validateFloatFunction(FLOAT_CATALOG.pow2, [F(20, 1)]), /pow2 at x = 20: slope/);
+	}
+
+	// ---- Before Check: every pinned string ----
+	const STATUS = pair('Find the first night with at least 1,000 candies: watch the jar double, set your guess, then press Check.');
+	const FAR_ABOVE = pair('1,000 candies is far above the top of the board.');
+	assert.deepEqual(jarSay.statusLine(start), STATUS);
+	assert.deepEqual(
+		jarSay.boardLabel(start),
+		pair("The jar's candies on night 0, doubling each night. Choose the night with the Night slider, set First night with at least 1,000 candies, then press Check."),
+	);
+	const PRE_COUNTS = ['1 candy', '2 candies', '4 candies', '8 candies', '16 candies', '32 candies', '64 candies'];
+	PRE_COUNTS.forEach((count, n) => assert.deepEqual(jarSay.readoutLines({ ...start, nightIndex: night(n) }), [pair(`Night ${n}: ${count}.`), FAR_ABOVE], `night ${n} before Check`));
+	assert.equal(jarSay.readoutLines(start)[0].visible, 'Night 0: 1 candy.');
+	assert.equal(jarSay.readoutLines({ ...start, nightIndex: 12 })[0].visible, 'Night 6: 64 candies.');
+	assert.deepEqual(jarSay.controlsFor(start), ['night', 'guess', 'check', 'table'], 'no stages, presets or Target before Check');
+	assert.deepEqual(jarSay.presetsFor(start), []);
+	assert.deepEqual(['jar', 'backward', 'log-scale'].map(jarState.stageAllowed(start)), [true, false, false]);
+	assert.deepEqual(jarState.allowedNights(start), [0, 2, 4, 6, 8, 10, 12], 'whole nights 0 to 6 before Check');
+	assert.deepEqual(JAR_LABELS, {
+		night: 'Night',
+		guess: 'First night with at least 1,000 candies',
+		target: 'Target candies',
+		showAs: 'Show as',
+		stages: { jar: 'Jar', backward: 'Backward', 'log-scale': 'Log scale' },
+		check: 'Check',
+		showAnswer: 'Show the answer',
+		presets: 'Growth presets',
+		presetsCaption: 'Growth',
+	});
+
+	// ---- Check (retry): the pass, the shown answer, and the miss at every wrong night up to 20 ----
+	const EVIDENCE = 'Night 9 holds 512 candies and night 10 holds 1,024, so the jar passes 1,000 during the tenth doubling.';
+	const PASS = pair(`Yes, night 10. ${EVIDENCE}`);
+	const SHOWN = pair(`Here it is: night 10. ${EVIDENCE}`);
+	assert.deepEqual(jarSay.feedbackLine(passed), PASS);
+	assert.equal(PASS.visible, 'Yes, night 10. Night 9 holds 512 candies and night 10 holds 1,024, so the jar passes 1,000 during the tenth doubling.');
+	assert.deepEqual([passed.checked, passed.nightIndex, passed.failedChecks, passed.answerShown], [true, 0, 0, false], 'Check moves nothing');
+	assert.equal(jarSay.announcementFor(passed, { type: 'check' }), null, 'focus moves to the verdict');
+	const COUNTS = { 7: '128', 8: '256', 9: '512', 11: '2,048', 12: '4,096', 13: '8,192', 14: '16,384', 15: '32,768', 16: '65,536', 17: '131,072', 18: '262,144', 19: '524,288', 20: '1,048,576' };
+	for (const [guessNight, count] of Object.entries(COUNTS)) {
+		const index = JAR_GUESS.nights.indexOf(Number(guessNight));
+		const missed = run({ type: 'night', index: 8 }, { type: 'guess', index }, { type: 'check' });
+		const tail = Number(guessNight) < 10 ? ' 1,000 is still above that.' : ' That is already past 1,000; try an earlier night.';
+		const verdict = pair(`Not yet: night ${guessNight} holds ${count} candies.${tail}`);
+		assert.deepEqual(jarSay.feedbackLine(missed), verdict, `the miss at night ${guessNight}`);
+		assert.deepEqual([missed.checked, missed.missShown, missed.failedChecks, missed.nightIndex], [false, true, 1, 8], 'a miss moves nothing');
+		assert.equal(jarSay.announcementFor(missed, { type: 'check' }), verdict.spoken);
+		assert.ok(!/log/i.test(verdict.visible), 'a miss never says log');
+		const twice = jarState.jarReducer(missed, { type: 'check' });
+		assert.deepEqual(jarSay.feedbackLine(twice), pair(`${verdict.visible} You can now show the answer.`), 'the second miss offers the answer');
+		const shown = jarState.jarReducer(twice, { type: 'show-answer' });
+		assert.deepEqual([shown.checked, shown.answerShown, shown.guessIndex, shown.nightIndex], [true, true, 3, 8]);
+		assert.deepEqual(jarSay.feedbackLine(shown), SHOWN);
+	}
+	assert.equal(jarSay.feedbackLine(run({ type: 'guess', index: 13 }, { type: 'check' })).visible, 'Not yet: night 20 holds 1,048,576 candies. That is already past 1,000; try an earlier night.');
+	assert.equal(jarState.jarReducer(run({ type: 'check' }), { type: 'show-answer' }).checked, false, 'one miss is not enough to show the answer');
+	assert.equal(jarSay.feedbackLine(run({ type: 'guess', index: 4 }, { type: 'check' }, { type: 'guess', index: 5 })), null, 'a new guess clears the stale miss');
+
+	// ---- After Check: Jar readouts, board labels, controls ----
+	const jarLine = (preset, n) => jarSay.readoutLines(after({ preset, nightIndex: night(n) }));
+	assert.deepEqual(jarLine('doubling', 10), [pair('Night 10: 1,024 candies.')]);
+	assert.deepEqual(jarLine('doubling', 9.5), [pair('Night 9.5: ≈ 724.0773 candies.', 'Night 9.5: about 724.0773 candies.')]);
+	assert.deepEqual(jarLine('doubling', 12), [pair('Night 12: 4,096 candies.')]);
+	assert.deepEqual(jarLine('tenfold', 3), [pair('Night 3: 1,000 candies.')]);
+	assert.deepEqual(jarLine('tenfold', 2.5), [pair('Night 2.5: ≈ 316.2278 candies.', 'Night 2.5: about 316.2278 candies.')]);
+	assert.deepEqual(jarLine('base-e', 7), [pair('Night 7: ≈ 1,096.6332 candies.', 'Night 7: about 1,096.6332 candies.')]);
+	assert.deepEqual(jarLine('base-e', 0), [pair('Night 0: 1 candy.')]);
+	assert.deepEqual(jarLine('doubling', 0), [pair('Night 0: 1 candy.')]);
+	assert.equal(jarSay.statusLine(passed), null);
+	assert.deepEqual(jarSay.controlsFor(passed), ['night', 'show-as', 'check', 'presets', 'table']);
+	assert.deepEqual(jarSay.controlsFor(after({ stage: 'backward' })), ['target', 'show-as', 'check', 'presets', 'table'], 'the Night slider gives way to Target candies on Backward');
+	assert.deepEqual(jarSay.presetsFor(passed), Object.values(JAR_PRESETS).map((preset) => ({ id: preset.id, label: preset.label })));
+	assert.deepEqual(['jar', 'backward', 'log-scale'].map(jarState.stageAllowed(passed)), [true, true, true]);
+	assert.deepEqual(['jar', 'backward', 'log-scale'].map(jarState.stageAllowed(after({ preset: 'base-e' }))), [true, true, false], 'no Log scale on Base e (ruling 8)');
+	assert.equal(jarState.allowedNights(passed).length, 25, 'half nights 0 to 12 on Doubling');
+	assert.equal(jarState.allowedNights(after({ preset: 'tenfold' })).length, 8, 'half nights 0 to 3.5 on Tenfold');
+	assert.equal(jarState.allowedNights(after({ preset: 'base-e' })).length, 16, 'half nights 0 to 7.5 on Base e');
+	const BOARD_LABELS = [
+		[after({ nightIndex: 20 }), "The jar's candies on night 10, doubling each night. Choose the night with the Night slider."],
+		[after({ preset: 'tenfold', nightIndex: 6 }), "The jar's candies on night 3, growing tenfold each night. Choose the night with the Night slider."],
+		[after({ preset: 'base-e', nightIndex: 15 }), "The jar's candies on night 7.5, growing by e each night. Choose the night with the Night slider."],
+		[after({ stage: 'backward' }), 'Backward: the doublings for 1,000 candies. Choose the target with the Target candies slider.'],
+		[after({ stage: 'backward', preset: 'tenfold', targetIndex: 0 }), 'Backward: the tenfolds for 1 candy. Choose the target with the Target candies slider.'],
+		[after({ stage: 'backward', preset: 'base-e', targetIndex: 4 }), 'Backward: the log for 100 candies. Choose the target with the Target candies slider.'],
+		[after({ stage: 'log-scale', nightIndex: 20 }), 'The jar on a log scale, night 10. Choose the night with the Night slider.'],
+	];
+	for (const [state, visible] of BOARD_LABELS) assert.deepEqual(jarSay.boardLabel(state), pair(visible), visible);
+
+	// ---- Backward: all 18 strings, visible and spoken ----
+	const BACKWARD = {
+		doubling: [
+			pair('1 candy: log₂ 1 = 0 doublings.', '1 candy: log base 2 of 1 equals 0 doublings.'),
+			pair('2 candies: log₂ 2 = 1 doubling exactly.', '2 candies: log base 2 of 2 equals 1 doubling exactly.'),
+			pair('8 candies: log₂ 8 = 3 doublings exactly.', '8 candies: log base 2 of 8 equals 3 doublings exactly.'),
+			pair('64 candies: log₂ 64 = 6 doublings exactly.', '64 candies: log base 2 of 64 equals 6 doublings exactly.'),
+			pair('100 candies: log₂ 100 ≈ 6.6439 doublings.', '100 candies: log base 2 of 100 is about 6.6439 doublings.'),
+			pair('1,000 candies: log₂ 1,000 ≈ 9.9658 doublings.', '1,000 candies: log base 2 of 1,000 is about 9.9658 doublings.'),
+		],
+		tenfold: [
+			pair('1 candy: log₁₀ 1 = 0 tenfolds exactly.', '1 candy: log base 10 of 1 equals 0 tenfolds exactly.'),
+			pair('2 candies: log₁₀ 2 ≈ 0.3010 tenfolds.', '2 candies: log base 10 of 2 is about 0.3010 tenfolds.'),
+			pair('8 candies: log₁₀ 8 ≈ 0.9031 tenfolds.', '8 candies: log base 10 of 8 is about 0.9031 tenfolds.'),
+			pair('64 candies: log₁₀ 64 ≈ 1.8062 tenfolds.', '64 candies: log base 10 of 64 is about 1.8062 tenfolds.'),
+			pair('100 candies: log₁₀ 100 = 2 tenfolds exactly.', '100 candies: log base 10 of 100 equals 2 tenfolds exactly.'),
+			pair('1,000 candies: log₁₀ 1,000 = 3 tenfolds exactly.', '1,000 candies: log base 10 of 1,000 equals 3 tenfolds exactly.'),
+		],
+		'base-e': [
+			pair('1 candy: log 1 = 0 exactly.', '1 candy: log 1 equals 0 exactly.'),
+			pair('2 candies: log 2 ≈ 0.6931.', '2 candies: log 2 is about 0.6931.'),
+			pair('8 candies: log 8 ≈ 2.0794.', '8 candies: log 8 is about 2.0794.'),
+			pair('64 candies: log 64 ≈ 4.1589.', '64 candies: log 64 is about 4.1589.'),
+			pair('100 candies: log 100 ≈ 4.6052.', '100 candies: log 100 is about 4.6052.'),
+			pair('1,000 candies: log 1,000 ≈ 6.9078.', '1,000 candies: log 1,000 is about 6.9078.'),
+		],
+	};
+	for (const [preset, lines] of Object.entries(BACKWARD)) {
+		TARGETS.forEach((_, targetIndex) => assert.deepEqual(jarSay.readoutLines(after({ preset, stage: 'backward', targetIndex })), [lines[targetIndex]], `${preset} Backward at ${TARGETS[targetIndex]}`));
+	}
+
+	// ---- Log scale: one gridline per night, number words one to twelve ----
+	const WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+	const OPENING = 'On a log scale each night climbs one gridline: ';
+	const logLine = (preset, n) => jarSay.readoutLines(after({ preset, stage: 'log-scale', nightIndex: night(n) }));
+	assert.deepEqual(logLine('doubling', 10), [pair(`${OPENING}night 10 is 1,024, ten doublings above 1.`)]);
+	assert.deepEqual(logLine('tenfold', 3), [pair(`${OPENING}night 3 is 1,000, three tenfolds above 1.`)]);
+	assert.deepEqual(logLine('doubling', 0), [pair(`${OPENING}night 0 is 1, the bottom gridline.`)]);
+	assert.deepEqual(logLine('tenfold', 0), [pair(`${OPENING}night 0 is 1, the bottom gridline.`)]);
+	assert.deepEqual(logLine('doubling', 9.5), [pair(`${OPENING}night 9.5 is ≈ 724.0773, halfway between the gridlines for 512 and 1,024.`, `${OPENING}night 9.5 is about 724.0773, halfway between the gridlines for 512 and 1,024.`)]);
+	assert.deepEqual(logLine('tenfold', 2.5), [pair(`${OPENING}night 2.5 is ≈ 316.2278, halfway between the gridlines for 100 and 1,000.`, `${OPENING}night 2.5 is about 316.2278, halfway between the gridlines for 100 and 1,000.`)]);
+	assert.deepEqual(logLine('doubling', 1), [pair(`${OPENING}night 1 is 2, one doubling above 1.`)]);
+	assert.deepEqual(logLine('tenfold', 1), [pair(`${OPENING}night 1 is 10, one tenfold above 1.`)]);
+	for (let n = 1; n <= 12; n += 1) assert.ok(logLine('doubling', n)[0].visible.endsWith(`is ${groupWhole(2 ** n)}, ${WORDS[n - 1]} ${n === 1 ? 'doubling' : 'doublings'} above 1.`), `Log scale night ${n}`);
+	for (let n = 1; n <= 3; n += 1) assert.ok(logLine('tenfold', n)[0].visible.endsWith(`is ${groupWhole(10 ** n)}, ${WORDS[n - 1]} ${n === 1 ? 'tenfold' : 'tenfolds'} above 1.`), `Log scale tenfold night ${n}`);
+	assert.throws(() => jarSay.logScaleLine(after({ preset: 'base-e', stage: 'log-scale' })), { message: 'FunctionCurveJar: Log scale is not drawn on "base-e"' });
+
+	// ---- Base e: Log scale is never shown; leaving it for Base e moves to Jar with a notice said once ----
+	const NOTICE = pair('Showing Jar: the log scale is drawn for Doubling and Tenfold only.');
+	{
+		const onLog = after({ stage: 'log-scale', nightIndex: 15 });
+		const moved = jarState.jarReducer(onLog, { type: 'preset', id: 'base-e' });
+		assert.deepEqual([moved.preset, moved.stage, moved.nightIndex, moved.notice], ['base-e', 'jar', 14, 'log-scale-base-e']);
+		assert.deepEqual(jarSay.noticeLine(moved), NOTICE);
+		assert.equal(jarSay.announcementFor(moved, { type: 'preset', id: 'base-e' }), `${NOTICE.spoken} Night 7: about 1,096.6332 candies.`, 'the notice comes first, then the readout');
+		const next = jarState.jarReducer(moved, { type: 'table', open: true });
+		assert.equal(next.notice, null, 'the next action clears the notice');
+		assert.equal(jarSay.noticeLine(next), null);
+		const ignored = jarState.jarReducer(moved, { type: 'stage', stage: 'log-scale' });
+		assert.deepEqual([ignored.stage, ignored.notice], ['jar', null], 'Log scale is refused on Base e, and the refusal clears the notice too');
+		const baseE = after({ preset: 'base-e' });
+		assert.equal(jarState.jarReducer(baseE, { type: 'stage', stage: 'log-scale' }), baseE, 'a refused stage returns the same object');
+		assert.equal(jarState.jarReducer(after({ stage: 'jar' }), { type: 'preset', id: 'base-e' }).notice, null, 'no notice when Jar was already showing');
+		const toBackward = jarState.jarReducer(after({ stage: 'backward', targetIndex: 2 }), { type: 'preset', id: 'base-e' });
+		assert.deepEqual([toBackward.stage, toBackward.targetIndex, toBackward.notice], ['backward', 2, null], 'a preset keeps the stage and the target');
+	}
+
+	// ---- Slider value texts, the table, announcements ----
+	assert.deepEqual(JAR_GUESS.nights.map((_, index) => jarSay.guessFormat(index)), JAR_GUESS.nights.map(String));
+	assert.equal(jarSay.guessDescription(3), 'night 10');
+	assert.equal(jarSay.nightFormat(start)(6), '6');
+	assert.equal(jarSay.nightDescription(start)(6), 'night 6, 64 candies');
+	assert.equal(jarSay.nightDescription(start)(0), 'night 0, 1 candy');
+	assert.equal(jarSay.nightFormat(passed)(19), '9.5');
+	assert.equal(jarSay.nightDescription(passed)(19), 'night 9.5, about 724.0773 candies');
+	assert.deepEqual(TARGETS.map((_, index) => jarSay.targetFormat(index)), ['1', '2', '8', '64', '100', '1,000']);
+	assert.deepEqual(TARGETS.map((_, index) => jarSay.targetDescription(index)), ['1 candy', '2 candies', '8 candies', '64 candies', '100 candies', '1,000 candies']);
+	assert.equal(jarSay.announcementFor(run({ type: 'guess', index: 3 }), { type: 'guess', index: 3 }), 'First night with at least 1,000 candies: night 10.');
+	assert.equal(jarSay.announcementFor(run({ type: 'night', index: 12 }), { type: 'night', index: 12 }), 'Night 6: 64 candies. 1,000 candies is far above the top of the board.');
+	assert.equal(jarSay.announcementFor(start, { type: 'reset' }), STATUS.spoken);
+	assert.equal(jarSay.alreadyShowingLine('tenfold'), 'Tenfold: 10 to the x is already showing.');
+	{
+		const cells = (table) => table.rows.map((row) => [row.header.visible, ...row.cells.map((cell) => cell.line.visible)]);
+		const opening = jarSay.jarTable(start);
+		assert.deepEqual(opening.caption, pair('Candies on each whole night, doubling'));
+		assert.deepEqual(opening.columns, [pair('Night'), pair('Candies')]);
+		assert.deepEqual(cells(opening), [['0', '1'], ['1', '2'], ['2', '4'], ['3', '8'], ['4', '16'], ['5', '32'], ['6', '64']]);
+		assert.deepEqual(jarSay.tableFoldBody(start), pair('It lists the candies on each of the 7 whole nights.'));
+		assert.equal(jarSay.announcementFor({ ...start, tableOpen: true }, { type: 'table', open: true }), 'Table shown under the switch. It lists the candies on each of the 7 whole nights.');
+		assert.equal(cells(jarSay.jarTable(passed)).at(-1).join(' | '), '12 | 4,096');
+		assert.equal(jarSay.jarTable(after({ preset: 'tenfold' })).caption.visible, 'Candies on each whole night, tenfold');
+		const baseE = jarSay.jarTable(after({ preset: 'base-e' }));
+		assert.equal(baseE.caption.visible, 'Candies on each whole night, base e');
+		assert.deepEqual(cells(baseE).slice(0, 2), [['0', '1'], ['1', '≈ 2.7183']]);
+		assert.deepEqual(jarSay.tableFoldBody(after({ preset: 'base-e' })), pair('It lists the candies on each of the 8 whole nights. Values with ≈ are rounded to 4 decimal places.', 'It lists the candies on each of the 8 whole nights. Values said with about are rounded to 4 decimal places.'));
+		const back = jarSay.jarTable(after({ stage: 'backward' }));
+		assert.deepEqual([back.caption, back.columns], [pair('Doublings to reach each target'), [pair('Candies'), pair('Doublings')]]);
+		assert.deepEqual(cells(back), [['1', '0'], ['2', '1'], ['8', '3'], ['64', '6'], ['100', '≈ 6.6439'], ['1,000', '≈ 9.9658']]);
+		assert.deepEqual(jarSay.tableFoldBody(after({ stage: 'backward' })), pair('It lists the doublings for each of the 6 targets. Values with ≈ are rounded to 4 decimal places.', 'It lists the doublings for each of the 6 targets. Values said with about are rounded to 4 decimal places.'));
+		assert.deepEqual(jarSay.jarTable(after({ stage: 'backward', preset: 'tenfold' })).columns, [pair('Candies'), pair('Tenfolds')]);
+		assert.deepEqual([jarSay.jarTable(after({ stage: 'backward', preset: 'base-e' })).caption, jarSay.tableFoldBody(after({ stage: 'backward', preset: 'base-e' }))], [pair('Log of each target'), pair('It lists the log of each of the 6 targets. Values with ≈ are rounded to 4 decimal places.', 'It lists the log of each of the 6 targets. Values said with about are rounded to 4 decimal places.')]);
+		assert.equal(tableFold.TABLE_FOLD_LABEL, 'Table view');
+	}
+
+	// ---- Reducer contract ----
+	{
+		for (const action of [{ type: 'stage', stage: 'backward' }, { type: 'preset', id: 'tenfold' }, { type: 'target', index: 0 }, { type: 'night', index: 1 }, { type: 'night', index: 14 }]) {
+			assert.equal(jarState.jarReducer(start, action), start, `${action.type} waits for Check`);
+		}
+		assert.equal(jarState.jarReducer(start, { type: 'night', index: 0 }), start, 'a no-op returns the same object');
+		assert.throws(() => jarState.jarReducer(start, { type: 'night', index: 25 }), { message: 'FunctionCurveJar: night index 25 is outside 0 to 24' });
+		assert.throws(() => jarState.jarReducer(start, { type: 'guess', index: 14 }), { message: 'FunctionCurveJar: guess index 14 is outside 0 to 13' });
+		assert.throws(() => jarState.jarReducer(passed, { type: 'target', index: 6 }), { message: 'FunctionCurveJar: target index 6 is outside 0 to 5' });
+		assert.throws(() => jarState.jarReducer(passed, { type: 'preset', id: 'hill' }), { message: 'FunctionCurveJar: no preset "hill"' });
+		const tenfold = after({ preset: 'tenfold' });
+		assert.equal(jarState.jarReducer(tenfold, { type: 'night', index: 8 }), tenfold, 'night 4 is past Tenfold');
+		assert.equal(jarState.jarReducer(passed, { type: 'guess', index: 0 }), passed, 'the guess is fixed after Check');
+		assert.equal(jarState.jarReducer(passed, { type: 'check' }), passed);
+		const preset = jarState.jarReducer(after({ stage: 'log-scale', nightIndex: 3 }), { type: 'preset', id: 'tenfold' });
+		assert.deepEqual([preset.preset, preset.stage, preset.nightIndex], ['tenfold', 'log-scale', 6], 'a preset puts the night on its pinned night');
+		const sequences = [
+			[{ type: 'night', index: 12 }, { type: 'guess', index: 5 }, { type: 'check' }, { type: 'table', open: true }],
+			[...PASS_ACTIONS, { type: 'stage', stage: 'log-scale' }, { type: 'preset', id: 'base-e' }, { type: 'night', index: 3 }, { type: 'table', open: true }],
+		];
+		for (const actions of sequences) assert.deepEqual(jarState.jarReducer(run(...actions), { type: 'reset' }), start);
+	}
+
+	// ---- Every reachable state after Check, found by walking every action from the pass ----
+	const actionsAfter = (state) => [
+		...jarState.allowedNights({ ...state, preset: 'doubling' }).map((index) => ({ type: 'night', index })),
+		...TARGETS.map((_, index) => ({ type: 'target', index })),
+		...['jar', 'backward', 'log-scale'].map((stage) => ({ type: 'stage', stage })),
+		...Object.keys(JAR_PRESETS).map((id) => ({ type: 'preset', id })),
+		{ type: 'table', open: true },
+		{ type: 'table', open: false },
+		{ type: 'check' },
+		{ type: 'show-answer' },
+		{ type: 'guess', index: 0 },
+	];
+	const keyOf = (state) => JSON.stringify(state);
+	const afterStates = [];
+	{
+		const seen = new Set();
+		const queue = [passed, run({ type: 'check' }, { type: 'check' }, { type: 'show-answer' })];
+		while (queue.length > 0) {
+			const state = queue.pop();
+			const key = keyOf(state);
+			if (seen.has(key)) continue;
+			seen.add(key);
+			afterStates.push(state);
+			for (const action of actionsAfter(state)) {
+				const next = jarState.jarReducer(state, action);
+				assert.ok(!(next.preset === 'base-e' && next.stage === 'log-scale'), 'no reachable state shows Log scale on Base e');
+				// The notice fires exactly when Log scale is left for Base e.
+				assert.equal(next.notice !== null, action.type === 'preset' && action.id === 'base-e' && state.stage === 'log-scale', `the notice after ${JSON.stringify(action)}`);
+				queue.push(next);
+			}
+		}
+	}
+	assert.ok(afterStates.length > 1000, `${afterStates.length} states after Check`);
+	assert.ok(afterStates.some((state) => state.notice !== null) && afterStates.some((state) => state.answerShown));
+	const linesOf = (state) => {
+		const table = jarSay.jarTable(state);
+		return [jarSay.statusLine(state), jarSay.boardLabel(state), ...jarSay.readoutLines(state), jarSay.noticeLine(state), jarSay.feedbackLine(state), table.caption, ...table.columns, jarSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])].filter(Boolean);
+	};
+	const sliderTexts = (state) => [
+		...jarState.allowedNights(state).flatMap((_, position) => [jarSay.nightFormat(state)(position), jarSay.nightDescription(state)(position)]),
+		...(jarState.jarCovered(state) ? [] : TARGETS.flatMap((_, position) => [jarSay.targetFormat(position), jarSay.targetDescription(position)])),
+	];
+	const spokenOf = [PASS.spoken, SHOWN.spoken, NOTICE.spoken, ...Object.values(JAR_PRESETS).map((preset) => preset.label.spoken)];
+	for (const state of afterStates) {
+		spokenOf.push(...linesOf(state).map((entry) => entry.spoken));
+		spokenOf.push(...sliderTexts(state).filter((_, index) => index % 2 === 1));
+		for (const action of actionsAfter(state)) {
+			const said = jarSay.announcementFor(state, action);
+			if (said) spokenOf.push(said);
+		}
+	}
+	for (const said of spokenOf) {
+		assert.ok(!/[≈÷×·²ˣ₂₁₀¾σ]|\d\/\d/.test(said), `a spoken line holds a symbol: "${said}"`);
+		assert.ok(!said.includes('('), `a spoken line holds a bracket: "${said}"`);
+		week3SpokenLines.push({ setupId: 'doubling-jar', line: said });
+	}
+
+	// ---- Spoilers before Check: 588 states ----
+	// 7 nights × 14 guesses × the table folded or open × 0, 1 or 2 misses. Nothing says log, doublings, 9.9658, ≈,
+	// Backward, Log scale, 512, 1,024, 10ˣ or eˣ, except the guess slider's own value text and the miss verdicts, which
+	// follow the reader's commit (a miss at night 9 says 512); those never say log.
+	const beforeStates = [];
+	const missStates = [];
+	{
+		const BANS = [/log/i, /doublings/, /9\.9658/, /≈/, /Backward/, /Log scale/, /512/, /1,024/, /10ˣ/, /eˣ/];
+		for (const nightIndex of jarSetups.PRE_CHECK_NIGHT_INDICES) {
+			for (let guessIndex = 0; guessIndex < JAR_GUESS.nights.length; guessIndex += 1) {
+				for (const tableOpen of [false, true]) {
+					for (const misses of [0, 1, 2]) {
+						// The misses guess night 7 then 8, which are wrong, before the reader moves to this guess.
+						const missActions = Array.from({ length: misses }, (_, miss) => [{ type: 'guess', index: miss }, { type: 'check' }]).flat();
+						const state = run(...missActions, { type: 'night', index: nightIndex }, { type: 'guess', index: guessIndex }, { type: 'table', open: tableOpen });
+						const where = `night ${nightIndex / 2} guess ${JAR_GUESS.nights[guessIndex]} table=${tableOpen} misses=${misses}`;
+						assert.deepEqual([state.checked, state.failedChecks, state.stage, state.preset, state.targetIndex], [false, misses, 'jar', 'doubling', 5], where);
+						assert.deepEqual(jarSay.controlsFor(state), ['night', 'guess', 'check', 'table'], `no stages, presets or Target before Check: ${where}`);
+						assert.deepEqual(jarSay.presetsFor(state), [], where);
+						const texts = linesOf(state).flatMap((entry) => [entry.visible, entry.spoken]);
+						texts.push(JAR_LABELS.night, JAR_LABELS.guess, JAR_LABELS.check, tableFold.TABLE_FOLD_LABEL, ...sliderTexts(state));
+						texts.push(...jarMarks.jarDrawing(state).marks.flatMap((mark) => (mark.label ? [mark.label.text] : [])));
+						const actions = [{ type: 'night', index: nightIndex }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }, { type: 'guess', index: guessIndex }];
+						for (const action of actions) {
+							const said = jarSay.announcementFor(state, action);
+							if (said) texts.push(said);
+						}
+						for (const said of texts) for (const ban of BANS) assert.ok(!ban.test(said), `doubling-jar before Check says ${ban}: ${where}: "${said}"`);
+						// The miss verdict after a wrong Check from here is exempt, but never says log.
+						const checked = jarState.jarReducer(state, { type: 'check' });
+						if (!checked.checked) {
+							const verdict = jarSay.feedbackLine(checked);
+							for (const said of [verdict.visible, verdict.spoken, jarSay.announcementFor(checked, { type: 'check' })]) assert.ok(!/log/i.test(said), `a miss says log: ${where}`);
+							missStates.push(checked);
+						}
+						beforeStates.push(state);
+					}
+				}
+			}
+		}
+		assert.equal(beforeStates.length, 588);
+	}
+
+	// ---- One ochre element, the point; reading lines muted and dotted; the curve ink ----
+	const reachable = [...beforeStates, ...missStates, ...afterStates];
+	const stateName = (state) => `${state.checked ? state.preset : 'before Check'} ${state.stage} night ${state.nightIndex / 2} target ${TARGETS[state.targetIndex]}`;
+	for (const state of reachable) {
+		const where = stateName(state);
+		const drawing = jarMarks.jarDrawing(state);
+		const ochre = drawing.marks.filter((mark) => mark.color === 'ochre');
+		assert.deepEqual(ochre.map((mark) => [mark.kind, mark.movable]), [['point', false]], `the point is the one ochre element, a filled dot: ${where}`);
+		const lines = drawing.marks.filter((mark) => mark.kind === 'reading-line');
+		// A reading line with no length is left out: at night 0 on a log scale the point sits where the axes cross.
+		const axisX = fcPlane.yAxisX(drawing.plane.view);
+		assert.equal(lines.length, Number(ochre[0].at[1] !== 0) + Number(ochre[0].at[0] !== axisX), `a reading line to each axis the point is off: ${where}`);
+		assert.ok(lines.every((mark) => mark.color === 'muted' && mark.lineStyle === 'dotted' && (mark.from === ochre[0].at)), `reading lines run from the point, muted and dotted: ${where}`);
+		assert.ok(lines.every((mark) => mark.to[1] === 0 || mark.to[0] === fcPlane.yAxisX(drawing.plane.view)), `reading lines end on an axis: ${where}`);
+		const curves = drawing.marks.filter((mark) => mark.kind === 'float-curve');
+		const backward = state.checked && state.stage === 'backward';
+		const preset = JAR_PRESETS[state.preset];
+		assert.deepEqual(curves.map((mark) => [mark.curve, mark.color]), [[backward ? preset.backCurve : preset.curve, 'ink']], where);
+		assert.equal(drawing.plane, jarMarks.jarPlaneOf(state), where);
+		const point = ochre[0];
+		const labeled = !(backward && jarSetups.UNLABELED_TARGETS.includes(TARGETS[state.targetIndex]));
+		assert.equal(point.label !== undefined, labeled, `Backward's targets 1, 2 and 8 have no point label: ${where}`);
+		const gridlines = drawing.marks.filter((mark) => mark.kind === 'gridline-label');
+		assert.deepEqual(gridlines.map((mark) => mark.y), drawing.plane.yScale.kind === 'log' ? drawing.plane.yScale.labeled : [], where);
+		if (drawing.plane.yScale.kind === 'log') assert.ok(Math.abs(point.at[1] - state.nightIndex / 2) < 1e-12, `on a log scale the night's point sits at its night: ${where}`);
+	}
+
+	// ---- Labels and axis numbers (rulings 15-18, 24): every reachable state at 270, 325 and 400px and scales 1, 1.25, 1.5 ----
+	{
+		const SIZES = [270, 325, 400];
+		const SCALES = [1, 1.25, 1.5];
+		// L's pinned states keep every label at every size.
+		const PINNED = [
+			{ ...start, nightIndex: 12 },
+			after({ nightIndex: 20 }),
+			...Object.keys(JAR_PRESETS).map((preset) => after({ preset, stage: 'backward' })),
+			after({ stage: 'log-scale', nightIndex: 20 }),
+		];
+		const pinnedKeys = new Set(PINNED.map(keyOf));
+		const distinct = new Map();
+		for (const state of reachable) distinct.set(JSON.stringify(jarMarks.jarDrawing(state)), state);
+		for (const state of PINNED) distinct.set(`pinned ${keyOf(state)}`, state);
+		for (const state of distinct.values()) {
+			const drawing = jarMarks.jarDrawing(state);
+			const pinned = pinnedKeys.has(keyOf(state));
+			const labeled = drawing.marks.filter((mark) => mark.label || mark.kind === 'gridline-label');
+			const readouts = jarSay.readoutLines(state).map((entry) => entry.visible).join(' ');
+			const { x, y } = fcModel.viewNumbers(drawing.plane.view);
+			for (const size of SIZES) {
+				const base = fcLayout.layoutLabels(drawing, size);
+				for (const scale of SCALES) {
+					const layoutSize = layoutPlaneSize(size * scale, scale);
+					const placed = fcLayout.layoutLabels(drawing, layoutSize);
+					const where = `${stateName(state)} on a ${size}px plane at scale ${scale}`;
+					assert.deepEqual(placed, base, `labels lie the same at every scale: ${where}`);
+					for (const label of placed) {
+						assert.deepEqual(label.collisions, [], `"${label.text}" is clear: ${where}`);
+						const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size - 1e-9;
+						const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size - 1e-9;
+						assert.ok(label.box.left >= x[0] + marginX && label.box.right <= x[1] - marginX && label.box.bottom >= y[0] + marginY && label.box.top <= y[1] - marginY, `"${label.text}" stays on the plane: ${where}`);
+					}
+					const point = drawing.marks.find((mark) => mark.kind === 'point');
+					const dropped = labeled.length - placed.length;
+					assert.ok(dropped === 0 || (dropped === 1 && point.label && !placed.some((label) => label.text === point.label.text)), `only the point's label may give way: ${where}`);
+					if (dropped > 0) {
+						// Rulings 16-17: the point's label gives way only where the readout states its value, never in a pinned state.
+						assert.ok(!pinned, `a pinned state keeps every label: ${where}`);
+						assert.ok(drawing.optionalLabel(point), where);
+						const value = point.label.text.slice(1, -1).split(', ')[1];
+						assert.ok(readouts.includes(value), `the dropped "${point.label.text}" is in the readout: ${where}`);
+					}
+					assert.deepEqual(fcLayout.numberedValuesFor(drawing, layoutSize), fcLayout.numberedValuesFor(drawing, size), `axis numbers at every scale: ${where}`);
+				}
+				// Ruling 24: no drawn line passes through an axis number still drawn.
+				const numbered = fcLayout.numberedValuesFor(drawing, size);
+				for (const { name, box } of fcLayout.axisNumberBoxes(drawing.plane, size, numbered)) {
+					for (const mark of drawing.marks.filter((entry) => entry.kind === 'reading-line')) {
+						for (let step = 0; step <= 200; step += 1) {
+							const px = mark.from[0] + ((mark.to[0] - mark.from[0]) * step) / 200;
+							const py = mark.from[1] + ((mark.to[1] - mark.from[1]) * step) / 200;
+							assert.ok(!(px >= box.left && px <= box.right && py >= box.bottom && py <= box.top), `a reading line crosses the ${name} still drawn: ${stateName(state)} at ${size}px`);
+						}
+					}
+					for (const [px, py] of fcPlane.floatCurvePoints(drawing.marks.find((mark) => mark.kind === 'float-curve'), drawing.plane)) {
+						assert.ok(!(px >= box.left && px <= box.right && py >= box.bottom && py <= box.top), `the curve crosses the ${name} still drawn: ${stateName(state)} at ${size}px`);
+					}
+				}
+			}
+		}
+		// Every axis number each plane can draw fits it with the 4px margin.
+		const planes = [jarSetups.PRE_CHECK_PLANE, ...Object.values(JAR_PRESETS).flatMap((preset) => [preset.jarPlane, preset.backwardPlane, ...(preset.logPlane ? [preset.logPlane] : [])])];
+		for (const plane of planes) {
+			const grid = fcLayout.gridNumbers(plane);
+			const numbers = plane.yScale.kind === 'log' ? { x: grid.x, y: [] } : grid;
+			const { x, y } = fcModel.viewNumbers(plane.view);
+			for (const size of SIZES) {
+				const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size;
+				const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size;
+				for (const { name, box } of fcLayout.axisNumberBoxes(plane, size, numbers)) {
+					assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `the ${name} fits the view [${x}] × [${y}] on a ${size}px plane`);
+				}
+			}
+		}
+		// Grouped axis numbers: the jar's thousands read as the readouts write them.
+		assert.deepEqual(fcLayout.gridNumbers(JAR_PRESETS.doubling.jarPlane).y.map(fcModel.axisNumber), ['1,000', '2,000', '3,000', '4,000']);
+	}
+
+	// ---- Accessible names (ruling 11, R9) ----
+	for (const preset of Object.values(JAR_PRESETS)) {
+		const words = nameTokens(preset.label.spoken);
+		let from = 0;
+		for (const token of nameTokens(preset.label.visible)) {
+			const found = words.indexOf(token, from);
+			assert.ok(found >= 0, `the accessible name "${preset.label.spoken}" holds "${token}" in order`);
+			from = found + 1;
+		}
+	}
+	assert.ok(!Object.values(JAR_LABELS).some((label) => typeof label === 'string' && label.includes('=')), 'no control name holds "=", so none needs a spokenLabel');
+
+	// ---- Registry, island, lab and file scans ----
+	{
+		const { NOTATION } = await import('../src/data/notation.mjs');
+		for (const key of ['exponential-function', 'log-base', 'euler-number']) assert.ok(NOTATION.some((entry) => entry.key === key), `the ${key} notation key exists`);
+		const island = readText('src/components/react/FunctionCurveJar.tsx');
+		assert.ok(island.includes('assertSetupFamily("FunctionCurveJar", "jar", setup);'), 'the island checks its family first');
+		assert.ok(island.includes('useGuidedBoard('), 'the island uses the shared hook (ruling 20)');
+		assert.ok(island.includes('controlsFor(state)'), 'the island draws only the controls controlsFor lists');
+		assert.ok(island.includes('<CurveTables table={jarTable(state)} />'), 'the table is the one child of the fold');
+		const swept = new RegExp(['pro', 'mpt|swe', 'et'].join(''), 'i');
+		const files = [...readdirSync('src/components/react/functionCurveJar').map((file) => `src/components/react/functionCurveJar/${file}`), 'src/components/react/FunctionCurveJar.tsx'];
+		assert.deepEqual(files.slice(0, -1).map((file) => file.split('/').at(-1)).sort(), ['jarDescribe.ts', 'jarMarks.ts', 'jarSetups.ts', 'jarState.ts']);
+		for (const file of files) {
+			const source = readText(file);
+			for (const token of ['plotColors.mu', 'plotColors.sigma', '--ms-mu', '--ms-sigma', '<LaTeX', 'σ(', 'sigma(', '—', 'Line.Segment', 'Theme.', 'toFixed(', 'formatNumber(', 'decimalText(']) {
+				assert.ok(!source.includes(token), `${file} holds ${token}`);
+			}
+			assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(source), `${file} holds a hex color`);
+			assert.ok(!swept.test(source), `${file} holds a word the week-2 scans ban`);
+		}
+		const lab = readText('src/content/docs/lab/function-curve.mdx');
+		assert.ok(lab.includes('## doubling-jar') && lab.includes('<FunctionCurveJar client:visible setup="doubling-jar" />'), 'the lab page has the doubling-jar section');
 	}
 }
 

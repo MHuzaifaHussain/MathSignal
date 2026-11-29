@@ -1,12 +1,13 @@
 ---
 title: FunctionCurve lab
-description: A draft page for trying the FunctionCurve ruler setups during development, from ruler-to-tangent to stack-layers. Never built for the live site.
+description: A draft page for trying the FunctionCurve ruler setups during development, from ruler-to-tangent to doubling-jar. Never built for the live site.
 draft: true
 ---
 
 import FunctionCurve from "../../../components/react/FunctionCurve.tsx";
 import FunctionCurveArea from "../../../components/react/FunctionCurveArea.tsx";
 import FunctionCurveChain from "../../../components/react/FunctionCurveChain.tsx";
+import FunctionCurveJar from "../../../components/react/FunctionCurveJar.tsx";
 import FunctionCurveLayers from "../../../components/react/FunctionCurveLayers.tsx";
 
 Development only. Each board below is one `setup`.
@@ -75,4 +76,12 @@ The network y = a₁ + v a₂ with no activation, opening at v = 1. Before Check
 
 <div class="not-content">
   <FunctionCurveLayers client:visible setup="stack-layers" />
+</div>
+
+## doubling-jar
+
+A jar of candies that doubles every night, opening on night 0. Before Check, the Night slider stops at night 6 (64 candies), and the guess asks for the first night with at least 1,000; miss twice to see Show the answer. After Check, try night 9.5 on Jar, Backward at 1,000 on all three presets, Log scale at night 10 and night 0, then choose Base e while on Log scale to see the notice. Open the table on Backward.
+
+<div class="not-content">
+  <FunctionCurveJar client:visible setup="doubling-jar" />
 </div>
