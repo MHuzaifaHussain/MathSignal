@@ -26,11 +26,11 @@ import {
 	type AreaPreset,
 	type AreaPresetId,
 } from './areaSetups.ts';
-import { allowedStrips, allowedTo, areaPresetOf, stripCountOf, stripsCovered, toOf, type AreaAction, type AreaStage, type AreaState, type StripsState, type ToState } from './areaState.ts';
+import { allowedStrips, allowedTo, areaCovered, areaPresetOf, stripCountOf, toOf, type AreaAction, type AreaStage, type AreaState, type StripsState, type ToState } from './areaState.ts';
 import type { CurveTable } from './curveTable.ts';
 import { areaBetween, evaluate, type ExactFunction } from './functions.ts';
 import { EXACT_DECIMAL_PLACES, FLOAT_DECIMAL_PLACES, exactNumber, fractionLine, listLine, numberLine, positionLine } from './numbers.ts';
-import { line } from './rulerText.ts';
+import { at, line } from './rulerText.ts';
 
 const num = (value: Fraction): SpokenLine => numberLine(exactNumber(value));
 const TIMES: SpokenLine = { visible: ' × ', spoken: ' times ' };
@@ -74,13 +74,13 @@ function stripsSentence(state: StripsState): SpokenLine {
 // ---- Status, board label ----
 
 function stripsStatusLine(state: StripsState): SpokenLine | null {
-	if (!stripsCovered(state)) return null;
+	if (!areaCovered(state)) return null;
 	const preset = questionPreset();
 	return line(`Find the area under the ${preset.noun} `, fromTo(preset), ': try strips, set your guess, then press Check.');
 }
 
 function stripsBoardLabel(state: StripsState): SpokenLine {
-	if (stripsCovered(state)) return line(stripsSentence(state), ` Choose the strips with the Strips slider and Strip height, set ${AREA_LABELS.guess}, then press Check.`);
+	if (areaCovered(state)) return line(stripsSentence(state), ` Choose the strips with the Strips slider and Strip height, set ${AREA_LABELS.guess}, then press Check.`);
 	if (state.stage === 'area') {
 		const preset = areaPresetOf(state);
 		return line(`The ${preset.noun} `, preset.curve.name, ' with the area ', fromTo(preset), ' shaded.');
@@ -113,7 +113,7 @@ export function totalLine(state: StripsState): SpokenLine {
  * Read in the order that makes it positive; equal ends make the totals equal.
  */
 export function gapLine(state: StripsState): SpokenLine | null {
-	if (stripsCovered(state) || state.rule === 'middle') return null;
+	if (areaCovered(state) || state.rule === 'middle') return null;
 	const preset = areaPresetOf(state);
 	const n = stripCountOf(state);
 	const width = stripWidth(preset, n);
@@ -128,7 +128,7 @@ export function gapLine(state: StripsState): SpokenLine | null {
 
 /** In the Area stage: "Area from 0 to 1: 0.3125, that is 5/16.", the fraction only when it says more than the decimal. */
 export function areaLine(state: StripsState): SpokenLine | null {
-	if (stripsCovered(state) || state.stage !== 'area') return null;
+	if (areaCovered(state) || state.stage !== 'area') return null;
 	const preset = areaPresetOf(state);
 	const exact = areaOf(preset);
 	const fractionToo = terminatesWithin(exact, EXACT_DECIMAL_PLACES) && exact.denominator > 1 ? line(', that is ', fractionLine(exact)) : '';
@@ -171,7 +171,7 @@ function stripsFeedbackLine(state: StripsState): SpokenLine | null {
 // ---- Controls ----
 
 function stripsPresetsFor(state: StripsState): readonly { id: AreaPresetId; label: SpokenLine }[] {
-	if (stripsCovered(state)) return [];
+	if (areaCovered(state)) return [];
 	return Object.values(AREA_PRESETS).map((preset) => ({ id: preset.id, label: preset.label }));
 }
 
@@ -182,7 +182,7 @@ export type AreaControlId = 'guess' | 'strips' | 'rule' | 'to' | 'choice' | 'sho
 
 /** The controls the tray draws now, in tray order: the guess before Check; Show as and the presets after. */
 function stripsControlsFor(state: StripsState): readonly AreaControlId[] {
-	const covered = stripsCovered(state);
+	const covered = areaCovered(state);
 	const drawn: readonly (readonly [AreaControlId, boolean])[] = [
 		['guess', covered],
 		['strips', true],
@@ -196,7 +196,7 @@ function stripsControlsFor(state: StripsState): readonly AreaControlId[] {
 }
 
 /** True while the stage is one the reader may choose: Area waits for Check. */
-const stripsStageAllowed = (state: StripsState) => (stage: AreaStage): boolean => stage === 'strips' || (stage === 'area' && !stripsCovered(state));
+const stripsStageAllowed = (state: StripsState) => (stage: AreaStage): boolean => stage === 'strips' || (stage === 'area' && !areaCovered(state));
 
 // ---- Table view ----
 
@@ -264,7 +264,7 @@ export const TO_LABELS = {
 	choice: 'The area so far grows fastest',
 	choices: {
 		'near-0': { visible: 'Near 0, where the hill starts', spoken: 'Near 0, where the hill starts' },
-		top: { visible: "At the hill's top, x = 4/3", spoken: "At the hill's top, x equals 4 over 3" },
+		top: line("At the hill's top, ", at(TO_PRESET.curve.variable, HILL_TOP)),
 		'near-2': { visible: 'Near 2, where the hill ends', spoken: 'Near 2, where the hill ends' },
 	},
 	showAs: 'Show as',
@@ -287,12 +287,12 @@ const isStop = (value: Fraction): boolean => TO_STOPS.some((stop) => compareFrac
 const shadedSentence = (state: ToState): SpokenLine => line(`The ${TO_PRESET.noun} `, hill().name, ' shaded from ', positionLine(TO_PRESET.from), ' to ', positionLine(toOf(state)), '.');
 
 function toStatusLine(state: ToState): SpokenLine | null {
-	if (!stripsCovered(state)) return null;
+	if (!areaCovered(state)) return null;
 	return line('Slide To and watch the shaded area, then choose where the area so far grows fastest and press Check.');
 }
 
 function toBoardLabel(state: ToState): SpokenLine {
-	if (stripsCovered(state)) return line(shadedSentence(state), ' Move To with the To slider, then answer the question below and press Check.');
+	if (areaCovered(state)) return line(shadedSentence(state), ' Move To with the To slider, then answer the question below and press Check.');
 	return line(shadedSentence(state), ' Move To with the To slider.');
 }
 
@@ -316,7 +316,7 @@ export function heightLine(state: ToState): SpokenLine | null {
 
 /** In the Area-so-far curve stage: how fast the curve climbs at To, which is the hill's height there. */
 export function climbLine(state: ToState): SpokenLine | null {
-	if (stripsCovered(state) || state.stage !== 'area-so-far') return null;
+	if (areaCovered(state) || state.stage !== 'area-so-far') return null;
 	const to = toOf(state);
 	if (isTop(to)) return topLine(to);
 	if (compareFractions(to, HILL_ENDS[0]) === 0) return line('At ', positionLine(to), " the area-so-far curve starts flat: the hill's height there is ", num(heightAt(to)), '.');
@@ -326,7 +326,7 @@ export function climbLine(state: ToState): SpokenLine | null {
 
 /** In the Area-so-far curve stage, at the half stops only: what the last half step added, and its average rate. */
 export function stepLine(state: ToState): SpokenLine | null {
-	if (stripsCovered(state) || state.stage !== 'area-so-far') return null;
+	if (areaCovered(state) || state.stage !== 'area-so-far') return null;
 	const to = toOf(state);
 	const from = subtractFractions(to, TO_STEP);
 	if (!isStop(from)) return null;
@@ -353,7 +353,7 @@ export function checkRefusal(state: AreaState): string | null {
 }
 
 function toControlsFor(state: ToState): readonly AreaControlId[] {
-	const covered = stripsCovered(state);
+	const covered = areaCovered(state);
 	const drawn: readonly (readonly [AreaControlId, boolean])[] = [
 		['to', true],
 		['choice', covered],
@@ -364,7 +364,7 @@ function toControlsFor(state: ToState): readonly AreaControlId[] {
 	return drawn.filter(([, shown]) => shown).map(([id]) => id);
 }
 
-const toStageAllowed = (state: ToState) => (stage: AreaStage): boolean => stage === 'area' || (stage === 'area-so-far' && !stripsCovered(state));
+const toStageAllowed = (state: ToState) => (stage: AreaStage): boolean => stage === 'area' || (stage === 'area-so-far' && !areaCovered(state));
 
 function toTable(state: ToState): CurveTable {
 	const caption = line('Area under ', hill().name, ' from ', positionLine(TO_PRESET.from), ' to each stop');

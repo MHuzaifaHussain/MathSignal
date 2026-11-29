@@ -73,7 +73,7 @@ export type AreaAction =
 
 export type AreaSliderKey = 'guess' | 'strips' | 'to';
 
-export const stripsCovered = (state: AreaState): boolean => !state.checked;
+export const areaCovered = (state: AreaState): boolean => !state.checked;
 export const areaPresetOf = (state: StripsState): AreaPreset => AREA_PRESETS[state.preset];
 export const stripCountOf = (state: StripsState): number => STRIP_COUNTS[state.stripIndex];
 export const toOf = (state: ToState): Fraction => TO_STOPS[state.toIndex];
@@ -109,13 +109,13 @@ const ALL_INDICES: readonly number[] = STRIP_COUNTS.map((_, index) => index);
 const ALL_TO: readonly number[] = TO_STOPS.map((_, index) => index);
 
 /** The strip counts the reader may pick now, as indices on STRIP_COUNTS: 1, 2 and 4 before Check, all 7 after. */
-export const allowedStrips = (state: StripsState): readonly number[] => (stripsCovered(state) ? PRE_CHECK_INDICES : ALL_INDICES);
+export const allowedStrips = (state: StripsState): readonly number[] => (areaCovered(state) ? PRE_CHECK_INDICES : ALL_INDICES);
 /** Where the Strips slider sits: its position among the allowed counts. */
 export const stripsPosition = (state: StripsState): number => allowedStrips(state).indexOf(state.stripIndex);
 /** The strip heights on offer: left and right edges, and middles after Check. */
-export const allowedRules = (state: StripsState): readonly StripRule[] => (stripsCovered(state) ? STRIP_RULES.filter((rule) => rule !== 'middle') : STRIP_RULES);
+export const allowedRules = (state: StripsState): readonly StripRule[] => (areaCovered(state) ? STRIP_RULES.filter((rule) => rule !== 'middle') : STRIP_RULES);
 /** The To stops the reader may pick now, as indices on TO_STOPS: 0, 0.5 and 1 before Check, all 6 after. */
-export const allowedTo = (state: ToState): readonly number[] => (stripsCovered(state) ? PRE_CHECK_TO : ALL_TO);
+export const allowedTo = (state: ToState): readonly number[] => (areaCovered(state) ? PRE_CHECK_TO : ALL_TO);
 /** Where the To slider sits: its position among the allowed stops. */
 export const toPosition = (state: ToState): number => allowedTo(state).indexOf(state.toIndex);
 
@@ -141,9 +141,9 @@ function stripsStep(state: StripsState, action: AreaAction): StripsState {
 			assertIndex('guess index', action.index, 0, STRIPS_GUESS.maxIndex);
 			return { ...state, guessIndex: action.index, missShown: false };
 		case 'stage':
-			return stripsCovered(state) || !isStripsStage(action.stage) ? state : { ...state, stage: action.stage };
+			return areaCovered(state) || !isStripsStage(action.stage) ? state : { ...state, stage: action.stage };
 		case 'preset':
-			if (stripsCovered(state)) return state;
+			if (areaCovered(state)) return state;
 			if (!Object.hasOwn(AREA_PRESETS, action.id)) throw new Error(`FunctionCurveArea: no preset "${action.id}"`);
 			return { ...state, preset: action.id };
 		case 'check': {
@@ -176,7 +176,7 @@ function toStep(state: ToState, action: AreaAction): ToState {
 			if (!FASTEST_CHOICES.includes(action.choice)) throw new Error(`FunctionCurveArea: no choice "${action.choice}"`);
 			return { ...state, choice: action.choice, refused: false };
 		case 'stage':
-			return stripsCovered(state) || !isToStage(action.stage) ? state : { ...state, stage: action.stage };
+			return areaCovered(state) || !isToStage(action.stage) ? state : { ...state, stage: action.stage };
 		case 'check':
 			if (state.checked) return state;
 			if (state.choice === null) return { ...state, refused: true };

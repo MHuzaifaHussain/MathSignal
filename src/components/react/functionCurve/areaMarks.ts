@@ -8,7 +8,7 @@
 import { compareFractions, toNumber, type Fraction } from '../boardMath.ts';
 import { areaSoFar, areaSoFarCurve, stripRows } from './area.ts';
 import { HILL_TOP, PANEL_NUMBERS, PANEL_PLANE, TO_PRESET, type AreaPreset } from './areaSetups.ts';
-import { areaPresetOf, stripCountOf, stripsCovered, toOf, type AreaState, type StripsState, type ToState } from './areaState.ts';
+import { areaCovered, areaPresetOf, stripCountOf, toOf, type AreaState, type StripsState, type ToState } from './areaState.ts';
 import { TO_LABELS } from './areaDescribe.ts';
 import type { ExactFunction } from './functions.ts';
 import { axisNumber } from './model.ts';
@@ -79,7 +79,7 @@ export const panelNameLabel = (): MarkLabel => markLabel(TO_LABELS.panel, [0, to
  * an ink dot at (To, G(To)), its numbers clear of the y-axis and its name. Nothing on it is ochre.
  */
 export function panelDrawing(state: AreaState): PlaneDrawing | null {
-	if (state.setupId !== 'area-so-far' || stripsCovered(state) || state.stage !== 'area-so-far') return null;
+	if (state.setupId !== 'area-so-far' || areaCovered(state) || state.stage !== 'area-so-far') return null;
 	const { curve } = TO_PRESET;
 	const to = toOf(state);
 	const numbers = PANEL_NUMBERS.map(({ value, onLeft }): Mark => ({
