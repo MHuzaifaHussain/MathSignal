@@ -29,7 +29,7 @@ import {
   type LayersControlId,
 } from "./functionCurve/layersDescribe.ts";
 import { layersDrawing } from "./functionCurve/layersMarks.ts";
-import { ACTIVATIONS, PIVOT_OPTIONS, V_STOPS, type PivotChoice, type TargetPresetId } from "./functionCurve/layersSetups.ts";
+import { ACTIVATIONS, PIVOT_OPTIONS, V_STOPS, targetPresetId, type PivotChoice } from "./functionCurve/layersSetups.ts";
 import { initialLayersState, layersReducer, type LayersAction, type LayersSliderKey, type LayersState } from "./functionCurve/layersState.ts";
 import { assertSetupFamily } from "./functionCurve/setups.ts";
 import useSquarePlane from "./vectorBoard/useSquarePlane.ts";
@@ -117,7 +117,10 @@ export default function FunctionCurveLayers({ setup }: FunctionCurveLayersProps)
           caption={LAYERS_LABELS.presetsCaption}
           presets={presetsFor(state)}
           activeId={state.preset}
-          onPick={(id) => pickPreset({ type: "preset", id: id as TargetPresetId }, alreadyShowingLine(id as TargetPresetId))}
+          onPick={(id) => {
+            const preset = targetPresetId(id);
+            pickPreset({ type: "preset", id: preset }, alreadyShowingLine(preset));
+          }}
         />
       )}
       {draws("units") && (

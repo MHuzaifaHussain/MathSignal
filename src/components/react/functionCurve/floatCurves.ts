@@ -191,9 +191,11 @@ export const FLOAT_CATALOG: Readonly<Record<FloatCurveId, FloatFunction>> = {
 /**
  * Throws, naming the curve and the point, unless at every grid point the curve is defined, its declared exact value
  * matches `value`, `slope` matches a centered difference, and its declared exact slope matches `slope`. The setup
- * modules call it at import over every x their setups reach on the curve, as a point and as a ruler end.
+ * modules call it at import over every x their setups reach on the curve, as a point and as a ruler end. A domain edge
+ * must be a whole number, since rulerText.domainEdge writes it as a Fraction over 1.
  */
 export function validateFloatFunction(f: FloatFunction, grid: readonly Fraction[]): void {
+	if (f.domain !== null && !Number.isInteger(f.domain.above)) throw new Error(`floatCurves: ${f.id}'s domain edge ${f.domain.above} is not a whole number`);
 	for (const x of grid) {
 		const at = toNumber(x);
 		if (f.domain !== null && !(at > f.domain.above)) throw new Error(`floatCurves: ${f.id} has no value at x = ${at}`);

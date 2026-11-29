@@ -60,6 +60,12 @@ export const TARGET_PRESETS: Readonly<Record<TargetPresetId, TargetPreset>> = {
 /** Before Check, and after Reset, the dots are the Tent's: the question's three options. */
 export const OPENING_PRESET: TargetPresetId = 'tent';
 
+/** A preset button's id as a TargetPresetId (PresetButtons hands ids back as strings); an unknown id throws. */
+export function targetPresetId(id: string): TargetPresetId {
+	if (!Object.hasOwn(TARGET_PRESETS, id)) throw new Error(`FunctionCurve setup "stack-layers": no preset "${id}"`);
+	return id as TargetPresetId;
+}
+
 /** The inputs the readouts read the output at. */
 export const READ_XS: readonly Fraction[] = [whole(0), whole(1), whole(2)];
 /** The inputs Table view lists. */

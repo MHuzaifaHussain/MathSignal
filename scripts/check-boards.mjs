@@ -12791,4 +12791,61 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	}
 }
 
+// ---- FunctionCurve week 3: shared helpers (decision 0026) ----
+// The helpers the week-3 files share: the printable-position test, pointOffView beside offBoard, one optional-label
+// rule, the numbered values layoutLabels can be handed, the whole-number domain edge, and the checked layers preset id.
+{
+	const F = fraction;
+	const fcNumbers = await import('../src/components/react/functionCurve/numbers.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const fcSetups = await import('../src/components/react/functionCurve/setups.ts');
+	const fcState = await import('../src/components/react/functionCurve/state.ts');
+	const fcMarks = await import('../src/components/react/functionCurve/marks.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const rulerText = await import('../src/components/react/functionCurve/rulerText.ts');
+	const { FLOAT_CATALOG, validateFloatFunction } = await import('../src/components/react/functionCurve/floatCurves.ts');
+	const { targetPresetId } = await import('../src/components/react/functionCurve/layersSetups.ts');
+
+	// A position prints when it terminates within 9 places or its denominator is at most 12; positionLine still
+	// reduces first and keeps its own message.
+	for (const value of [F(1, 8), F(4, 3), F(1, 12), F(-7, 12), F(3, 1)]) assert.ok(fcNumbers.isPrintablePosition(value), formatFraction(value));
+	for (const value of [F(1, 13), F(-5, 14)]) assert.ok(!fcNumbers.isPrintablePosition(value), formatFraction(value));
+	assert.equal(fcNumbers.positionLine(F(8, 6)).visible, '4/3');
+	assert.throws(() => fcNumbers.positionLine(F(2, 26)), (error) => error.message === 'numbers.positionLine: 1/13 is a position with no exact decimal and a denominator over 12');
+
+	// pointOffView lives beside offBoard; setups.ts hands out the same function.
+	assert.equal(fcSetups.pointOffView, fcModel.pointOffView);
+	const view = { x: [F(0, 1), F(2, 1)], y: [F(0, 1), F(1, 1)] };
+	assert.equal(fcModel.pointOffView(view, F(2, 1), fcNumbers.exactNumber(F(1, 1))), false, 'a point on the edge is on the board');
+	assert.equal(fcModel.pointOffView(view, F(1, 1), fcNumbers.floatNumber(1.5)), true);
+	assert.equal(fcModel.pointOffView(view, F(5, 2), fcNumbers.floatNumber(0.5)), true);
+
+	// One optional-label rule: the labels that repeat a readout, and the point's except on the slide.
+	const mark = (kind) => ({ kind, at: [0, 0], color: 'ink', lineStyle: 'solid', weight: 1 });
+	for (const kind of ['tangent', 'rise-leg', 'run-leg', 'corner-line', 'point']) assert.ok(fcMarks.optionalLabel(mark(kind)), kind);
+	assert.equal(fcMarks.optionalLabel(mark('point'), true), false, '"you" on the slide is never left out');
+	for (const kind of ['axis-name', 'ruler-end', 'target-dot', 'gridline-label']) assert.equal(fcMarks.optionalLabel(mark(kind)), false, kind);
+	assert.equal('OPTIONAL_RULER_LABELS' in fcMarks, false, 'the rule has one home');
+
+	// layoutLabels takes the numbered values a caller already has, and places the same labels as working them out.
+	for (const patch of [{}, { preset: 'log', xIndex: 4 }, { checked: true, preset: 'base-3', xIndex: 2, stage: 'tangent' }]) {
+		const drawing = fcMarks.rulerDrawing({ ...fcState.initialState('exp-slope'), ...patch });
+		for (const size of [270, 325, 400]) {
+			assert.deepEqual(fcLayout.layoutLabels(drawing, size, fcLayout.numberedValuesFor(drawing, size)), fcLayout.layoutLabels(drawing, size), `${JSON.stringify(patch)} ${size}px`);
+		}
+	}
+
+	// A float curve's domain edge is a whole number, which domainEdge writes as a Fraction over 1.
+	assert.deepEqual(rulerText.domainEdge({ ...fcState.initialState('exp-slope'), preset: 'log', xIndex: 4 }), F(0, 1));
+	validateFloatFunction(FLOAT_CATALOG.log, [F(1, 1)]);
+	assert.throws(
+		() => validateFloatFunction({ ...FLOAT_CATALOG.log, domain: { above: 0.5 } }, [F(1, 1)]),
+		(error) => error.message === "floatCurves: log's domain edge 0.5 is not a whole number",
+	);
+
+	// A preset button's id comes back checked: a known id as itself, anything else throws.
+	for (const id of ['tent', 'plateau', 'ramp']) assert.equal(targetPresetId(id), id);
+	for (const id of ['cliff', 'toString', '']) assert.throws(() => targetPresetId(id), (error) => error.message === `FunctionCurve setup "stack-layers": no preset "${id}"`);
+}
+
 console.log('Board check passed.');
