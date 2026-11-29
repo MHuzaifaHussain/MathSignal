@@ -17,7 +17,12 @@ export interface GuidedBoardWiring<S extends CheckProgress, A extends { type: st
   sliderHolds: (state: S, key: K, value: number) => boolean;
   /** The island's own bookkeeping for a non-slider action, such as ending a drag. */
   onSend?: () => void;
+  /** Why Check is refused now (a one-shot choice not made yet), or null. */
+  checkRefusal?: (state: S) => string | null;
 }
+
+/** A board whose Check can be refused marks the state once a press was refused. */
+type Refusable = { readonly refused?: boolean };
 
 export interface GuidedBoard<S, A, K extends string> {
   state: S;
@@ -36,6 +41,8 @@ export interface GuidedBoard<S, A, K extends string> {
   commitSlider: (key: K, value: number) => void;
   /** A preset press; when it changes nothing no effect runs, so `alreadyShowing` is said here. */
   pickPreset: (action: A, alreadyShowing: string) => void;
+  /** A Check press: a refused one is said once per press. */
+  pressCheck: (action: A) => void;
 }
 
 /**
@@ -43,7 +50,7 @@ export interface GuidedBoard<S, A, K extends string> {
  * announcer, announcements at interaction end only, and focus on the verdict once Check or "Show the answer" has
  * answered (decision 0019).
  */
-export default function useGuidedBoard<S extends CheckProgress, A extends { type: string }, K extends string, I>(
+export default function useGuidedBoard<S extends CheckProgress & Refusable, A extends { type: string }, K extends string, I>(
   wiringOnFirstRender: GuidedBoardWiring<S, A, K>,
   initialArg: I,
   init: (arg: I) => S,
@@ -116,5 +123,17 @@ export default function useGuidedBoard<S extends CheckProgress, A extends { type
     [announce, send, wiring],
   );
 
-  return { state, stateRef, dispatchSilently, announcement, announce, sliderGuard, feedbackRef, send, moveSlider, commitSlider, pickPreset };
+  const pressCheck = useCallback(
+    (action: A) => {
+      // The first refused press sets `refused`, and the effect speaks the reason. A repeat changes no state, so no effect
+      // runs: the reason is spoken from here, and only then, so each press says it exactly once.
+      const current = stateRef.current;
+      const reason = wiring.checkRefusal?.(current) ?? null;
+      if (reason && current.refused) announce(reason);
+      send(action);
+    },
+    [announce, send, wiring],
+  );
+
+  return { state, stateRef, dispatchSilently, pressCheck, announcement, announce, sliderGuard, feedbackRef, send, moveSlider, commitSlider, pickPreset };
 }

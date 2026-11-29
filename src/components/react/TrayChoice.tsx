@@ -4,7 +4,8 @@ import type { SpokenLine } from "./guided/spokenLine.ts";
 
 interface TrayChoiceOption<T extends string> {
   value: T;
-  label: string;
+  /** Visible text, or a line whose symbols are spoken as words ("x = 4/3", "x equals 4 over 3"). */
+  label: string | SpokenLine;
 }
 
 interface TrayChoiceProps<T extends string> {
@@ -36,7 +37,7 @@ export default function TrayChoice<T extends string>({ legend, options, value, o
               checked={option.value === value}
               onChange={() => onChange(option.value)}
             />
-            <span>{option.label}</span>
+            <span>{typeof option.label === "string" ? option.label : <SpokenText line={option.label} />}</span>
           </label>
         ))}
       </div>

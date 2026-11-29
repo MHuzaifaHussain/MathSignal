@@ -8430,10 +8430,10 @@ const zModel = await import('../src/components/react/normalDistribution/model.ts
 // ---- FunctionCurve week 3: shared helpers for the new setups' blocks ----
 // Every spoken line the week-3 sweeps render, as { setupId, line }, for the board-wide scans that follow them.
 const week3SpokenLines = [];
-// A label's words for the accessible-name check (R9): lowercased, with signs, punctuation and every superscript and
-// subscript character dropped (digits, signs and letters: "2⁻ᵏ", "log₂", "log₁₀", "eˣ"), letters and digits split apart,
-// then split on spaces.
-const NAME_TOKEN_DROPPED = /[−+=×·÷≈(),:;\u00B2\u00B3\u00B9\u02B0-\u02B8\u02E0-\u02E4\u1D2C-\u1D6A\u1D9B-\u1DBF\u2070-\u209C]/gu;
+// A label's words for the accessible-name check (R9): lowercased, with signs ("/" too: "4/3" is spoken "4 over 3"),
+// punctuation and every superscript and subscript character dropped (digits, signs and letters: "2⁻ᵏ", "log₂", "log₁₀",
+// "eˣ"), letters and digits split apart, then split on spaces.
+const NAME_TOKEN_DROPPED = /[−+=×·÷≈(),:;\/\u00B2\u00B3\u00B9\u02B0-\u02B8\u02E0-\u02E4\u1D2C-\u1D6A\u1D9B-\u1DBF\u2070-\u209C]/gu;
 function nameTokens(text) {
 	return text
 		.toLowerCase()
@@ -8445,28 +8445,29 @@ function nameTokens(text) {
 }
 
 /**
- * The week-2 strip checks on a week-3 preset's slope strip (decision 0026): the name "slope" sits inside the strip,
- * misses the y-axis line, the slope curve and every dot the strip draws; every number fits and misses the slope curve
- * and the name. `slopesAt(x)` gives the slope curve's values at x (both sides at a corner, none outside the domain);
- * `stripAt(xIndex)` gives the strip's marks with the point at that half-step index.
+ * The week-2 strip checks on a week-3 panel under a plane (decision 0026): a float preset's slope strip, or the
+ * integrals page's area-so-far panel. The name sits inside the panel, misses the y-axis line, the panel's curve and
+ * every dot the panel draws; every number fits and misses the curve and the name. `where` names the panel in messages;
+ * `name` is its name label; `view` is { x, y } in numbers; `numbers` lists { value, onLeft }; `curveAt(x)` gives the
+ * curve's values at x (both sides at a corner, none outside the domain); `markSets` lists the panel's marks in every
+ * state it is checked in.
  */
-async function checkWeek3SlopeStrip(preset, curveView, slopesAt, stripAt) {
+async function checkWeek3Panel({ where, name, view, numbers, curveAt, markSets }) {
 	const fcMarks = await import('../src/components/react/functionCurve/marks.ts');
 	const fcModel = await import('../src/components/react/functionCurve/model.ts');
 	const STRIP_ROOM = 2;
 	const boxesMeet = (one, two) => one.left < two.right && two.left < one.right && one.bottom < two.top && two.bottom < one.top;
 	const pixelsFromBox = (at, box, scale) => Math.hypot((Math.min(Math.max(at[0], box.left), box.right) - at[0]) / scale.x, (Math.min(Math.max(at[1], box.bottom), box.top) - at[1]) / scale.y);
-	/** The x where the slope curve passes through the box, sampled across it; else null. */
-	const slopeCurveHits = (box) => {
+	/** The x where the panel's curve passes through the box, sampled across it; else null. */
+	const curveHits = (box) => {
 		for (let step = 0; step <= 200; step += 1) {
 			const at = box.left + ((box.right - box.left) * step) / 200;
-			if (slopesAt(at).some((slope) => slope >= box.bottom && slope <= box.top)) return at;
+			if (curveAt(at).some((value) => value >= box.bottom && value <= box.top)) return at;
 		}
 		return null;
 	};
-	const [low, high] = curveView.strip.y;
-	const [left, right] = fcModel.viewNumbers(curveView.view).x;
-	const name = fcMarks.stripNameLabel(curveView);
+	const [low, high] = view.y;
+	const [left, right] = view.x;
 	for (const size of [270, 325, 400]) {
 		const stripHeight = Math.round(size * 0.25);
 		const pixelsPerUnit = stripHeight / (high - low);
@@ -8474,35 +8475,49 @@ async function checkWeek3SlopeStrip(preset, curveView, slopesAt, stripAt) {
 		const scale = fcModel.scaleOf([left, right], [low, high], size, stripHeight);
 		const drawnName = fcModel.textBox(scale, fcModel.labelTextPoint(scale, name.at, name.attach, fcModel.LABEL_DISTANCE), name.attach, name.text);
 		const nameBox = { left: drawnName.left - STRIP_ROOM * scale.x, right: drawnName.right + STRIP_ROOM * scale.x, bottom: drawnName.bottom - STRIP_ROOM * scale.y, top: drawnName.top + STRIP_ROOM * scale.y };
-		assert.ok(nameBox.left >= left && nameBox.right <= right && nameBox.top <= high, `"slope" sits inside a ${size}px ${preset} strip`);
-		assert.ok(nameBox.right < 0 || nameBox.left > 0, `"slope" misses the y-axis line on a ${size}px ${preset} strip`);
-		const nameHit = slopeCurveHits({ ...nameBox, bottom: nameBox.bottom - (fcMarks.WEIGHTS.curve / 2) * scale.y, top: nameBox.top + (fcMarks.WEIGHTS.curve / 2) * scale.y });
-		assert.equal(nameHit, null, `"slope" misses the ${preset} slope curve on a ${size}px strip (x = ${nameHit})`);
-		for (let xIndex = curveView.xIndexRange[0]; xIndex <= curveView.xIndexRange[1]; xIndex += 1) {
-			const marks = stripAt(xIndex);
+		assert.ok(nameBox.left >= left && nameBox.right <= right && nameBox.top <= high, `"${name.text}" sits inside a ${size}px ${where} panel`);
+		assert.ok(nameBox.right < 0 || nameBox.left > 0, `"${name.text}" misses the y-axis line on a ${size}px ${where} panel`);
+		const nameHit = curveHits({ ...nameBox, bottom: nameBox.bottom - (fcMarks.WEIGHTS.curve / 2) * scale.y, top: nameBox.top + (fcMarks.WEIGHTS.curve / 2) * scale.y });
+		assert.equal(nameHit, null, `"${name.text}" misses the ${where} curve on a ${size}px panel (x = ${nameHit})`);
+		for (const marks of markSets) {
 			assert.ok(marks.filter((mark) => mark.kind === 'value-dot').length <= 1);
 			for (const dot of marks.filter((mark) => mark.kind === 'value-dot' || mark.kind === 'open-dot')) {
 				const radius = 6 + (dot.kind === 'open-dot' ? fcMarks.WEIGHTS.openDot / 2 : 0);
-				assert.ok(dot.at[1] >= low && dot.at[1] <= high, `the ${dot.kind} at x = ${dot.at[0]} is on the ${preset} strip`);
-				assert.ok(pixelsFromBox(dot.at, drawnName, scale) >= radius + STRIP_ROOM, `"slope" misses the ${dot.kind} at (${dot.at}) on a ${size}px ${preset} strip`);
+				assert.ok(dot.at[1] >= low && dot.at[1] <= high, `the ${dot.kind} at x = ${dot.at[0]} is on the ${where} panel`);
+				assert.ok(pixelsFromBox(dot.at, drawnName, scale) >= radius + STRIP_ROOM, `"${name.text}" misses the ${dot.kind} at (${dot.at}) on a ${size}px ${where} panel`);
 			}
 		}
-		for (const value of curveView.strip.labels.filter((entry) => entry !== 0)) {
-			assert.ok((value - low) * pixelsPerUnit >= 5.6 && (high - value) * pixelsPerUnit >= 8.4, `the strip number ${value} fits a ${size}px ${preset} strip`);
+		for (const { value, onLeft } of numbers) {
+			assert.ok((value - low) * pixelsPerUnit >= 5.6 && (high - value) * pixelsPerUnit >= 8.4, `the panel number ${value} fits a ${size}px ${where} panel`);
 			const width = fcModel.axisNumber(value).length * 11.5;
 			const fromAxis = fcMarks.STRIP_NUMBER_OFFSET - STRIP_ROOM;
-			const onLeft = curveView.strip.leftNumbers.includes(value);
 			const box = {
 				left: (onLeft ? -(fromAxis + width + 2 * STRIP_ROOM) : fromAxis) * unitsAcross,
 				right: (onLeft ? -fromAxis : fromAxis + width + 2 * STRIP_ROOM) * unitsAcross,
 				bottom: value - (7.1 + STRIP_ROOM) / pixelsPerUnit,
 				top: value + (9.9 + STRIP_ROOM) / pixelsPerUnit,
 			};
-			const hit = slopeCurveHits(box);
-			assert.equal(hit, null, `the strip number ${value} misses the ${preset} slope curve on a ${size}px strip (x = ${hit})`);
-			assert.ok(!boxesMeet(box, nameBox), `the strip number ${value} misses "slope" on a ${size}px ${preset} strip`);
+			const hit = curveHits(box);
+			assert.equal(hit, null, `the panel number ${value} misses the ${where} curve on a ${size}px panel (x = ${hit})`);
+			assert.ok(!boxesMeet(box, nameBox), `the panel number ${value} misses "${name.text}" on a ${size}px ${where} panel`);
 		}
 	}
+}
+
+/** The checks above on a week-3 preset's slope strip: `stripAt(xIndex)` gives its marks with the point at that half-step index. */
+async function checkWeek3SlopeStrip(preset, curveView, slopesAt, stripAt) {
+	const fcMarks = await import('../src/components/react/functionCurve/marks.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const markSets = [];
+	for (let xIndex = curveView.xIndexRange[0]; xIndex <= curveView.xIndexRange[1]; xIndex += 1) markSets.push(stripAt(xIndex));
+	await checkWeek3Panel({
+		where: `${preset} slope`,
+		name: fcMarks.stripNameLabel(curveView),
+		view: { x: fcModel.viewNumbers(curveView.view).x, y: curveView.strip.y },
+		numbers: curveView.strip.labels.filter((entry) => entry !== 0).map((value) => ({ value, onLeft: curveView.strip.leftNumbers.includes(value) })),
+		curveAt: slopesAt,
+		markSets,
+	});
 }
 
 /**
@@ -10758,7 +10773,7 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 		missShown: false,
 		answerShown: false,
 	});
-	assert.throws(() => areaState.initialAreaState('area-so-far'), { message: 'FunctionCurveArea: setup "area-so-far" is not built yet' });
+	assert.equal(areaState.initialAreaState('area-so-far').setupId, 'area-so-far', 'area-so-far is built (Task 13)');
 	// validateAreaSetups names the setup and what fails.
 	{
 		const SETUP = areaSetups.STRIPS_SETUP;
@@ -11206,6 +11221,425 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 		fcSetups.assertSetupFamily('FunctionCurveArea', 'area', 'strips-to-area');
 		const binWidth = NOTATION.find((entry) => entry.key === 'bin-width');
 		assert.ok(binWidth && binWidth.meaning.includes('one strip under a curve'), 'the bin-width key covers a strip under a curve');
+	}
+}
+
+// ---- FunctionCurve week 3: area-so-far (decision 0026) ----
+// Integrals board 2: the hill shaded from 0 to To, the one-shot question "where does the area so far grow fastest",
+// then the area-so-far curve in a panel under the plane. Values, every pinned string, the refusal, the table, the
+// spoiler sweep before Check (48 states), one ochre element, the "top" label and the panel at every size and scale.
+{
+	const F = fraction;
+	const area = await import('../src/components/react/functionCurve/area.ts');
+	const areaSetups = await import('../src/components/react/functionCurve/areaSetups.ts');
+	const areaState = await import('../src/components/react/functionCurve/areaState.ts');
+	const areaSay = await import('../src/components/react/functionCurve/areaDescribe.ts');
+	const areaMarks = await import('../src/components/react/functionCurve/areaMarks.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const fcCurves = await import('../src/components/react/functionCurve/functions.ts');
+	const fcPlane = await import('../src/components/react/functionCurve/planeModel.ts');
+	const fcMarks = await import('../src/components/react/functionCurve/marks.ts');
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const vis = (entry) => entry.visible;
+	const HILL = fcCurves.WEEK3_CATALOG['beta-hill'];
+	const { TO_STOPS, PRE_CHECK_TO, TO_LABELS } = { ...areaSetups, ...areaSay };
+	const start = areaState.initialAreaState('area-so-far');
+	const run = (...actions) => actions.reduce(areaState.areaReducer, start);
+	const after = (patch) => ({ ...start, checked: true, choice: 'top', ...patch });
+	const HILL_NAME = pair('y = ¾x²(2 − x)', 'y equals three quarters x squared times 2 minus x');
+	const STOP_TEXTS = ['0', '0.5', '1', '4/3', '1.5', '2'];
+	const STOP_SPOKEN = ['0', '0.5', '1', '4 over 3', '1.5', '2'];
+
+	// ---- Values (I's Code plan) ----
+	assert.deepEqual(area.areaSoFar(HILL, F(4, 3)), F(16, 27));
+	assert.deepEqual(fcCurves.evaluate(HILL, F(4, 3)), F(8, 9));
+	assert.deepEqual(fcCurves.slopeAt(HILL, F(4, 3)), { kind: 'exact', value: F(0, 1) }, "the hill's top is flat");
+	assert.deepEqual([F(1, 2), F(3, 2)].map((to) => area.areaSoFar(HILL, to)), [F(13, 256), F(189, 256)]);
+	assert.deepEqual(subtractFractions(area.areaSoFar(HILL, F(3, 2)), area.areaSoFar(HILL, F(1, 1))), F(109, 256));
+	assert.deepEqual(subtractFractions(area.areaSoFar(HILL, F(2, 1)), area.areaSoFar(HILL, F(3, 2))), F(67, 256));
+	assert.deepEqual([F(1, 2), F(1, 1), F(3, 2)].map((x) => fcCurves.evaluate(HILL, x)), [F(9, 32), F(3, 4), F(27, 32)]);
+	// The hill rises on [0, 4/3] and falls on [4/3, 2], on a fine Fraction grid of its slope.
+	for (let k = 1; k < 96; k += 1) {
+		const x = F(k, 48);
+		const slope = fcCurves.slopeAt(HILL, x).value;
+		assert.equal(Math.sign(slope.numerator), compareFractions(x, F(4, 3)) < 0 ? 1 : compareFractions(x, F(4, 3)) > 0 ? -1 : 0, `the hill's slope at ${k}/48`);
+	}
+
+	// ---- The setup's records ----
+	assert.deepEqual(TO_STOPS, [F(0, 1), F(1, 2), F(1, 1), F(4, 3), F(3, 2), F(2, 1)]);
+	assert.deepEqual(PRE_CHECK_TO, [0, 1, 2]);
+	assert.deepEqual(areaSetups.FASTEST_CHOICES, ['near-0', 'top', 'near-2']);
+	assert.equal(areaSetups.FASTEST_ANSWER, 'top');
+	assert.deepEqual(start, { setupId: 'area-so-far', checked: false, failedChecks: 0, toIndex: 1, choice: null, stage: 'area', tableOpen: false, refused: false });
+	assert.throws(() => areaState.initialAreaState('stack-layers'), { message: 'FunctionCurveArea: no area setup "stack-layers"' });
+	// Its own view: the hill view with the right edge at 2.15 (rulings 15 and 18), and the panel on the same x.
+	const viewRecord = (plane) => [fcModel.viewNumbers(plane.view), plane.xLines, plane.yLines, plane.axisNames, plane.equalScale, plane.yScale.kind];
+	assert.deepEqual(viewRecord(areaSetups.TO_PRESET.plane), [{ x: [-0.25, 2.15], y: [-0.15, 1.1] }, 0.5, 0.25, null, false, 'linear']);
+	assert.deepEqual(viewRecord(areaSetups.PANEL_PLANE), [{ x: [-0.25, 2.15], y: [-0.25, 1.25] }, 0.5, 0.5, null, false, 'linear']);
+	assert.equal(areaSetups.TO_PRESET.curve, HILL);
+	// validateToSetup names the setup and what fails.
+	{
+		const SETUP = areaSetups.TO_SETUP;
+		areaSetups.validateToSetup();
+		const broken = (patch) => () => areaSetups.validateToSetup({ ...SETUP, ...patch });
+		const why = (text) => ({ message: `FunctionCurve setup "area-so-far": ${text}` });
+		assert.throws(broken({ stops: [...TO_STOPS, F(25, 13)] }), why('the To stop 25/13 breaks rule 3'));
+		assert.throws(broken({ stops: [...TO_STOPS, F(5, 2)] }), why('the To stop 5/2 is off the hill'));
+		assert.throws(broken({ stops: [F(1, 2), F(0, 1), ...TO_STOPS.slice(2)] }), why('the To stops do not rise'));
+		assert.throws(broken({ preCheck: [0, 1, 6] }), why('a To stop before Check is not a stop'));
+		assert.throws(broken({ openingIndex: 3 }), why('the board opens on a To stop it does not offer before Check'));
+		assert.throws(broken({ top: F(5, 4) }), why('the top is not a To stop'));
+		assert.throws(broken({ top: F(3, 2) }), why('the hill is not flat at its top 3/2'));
+		const flatTop = { ...SETUP.preset, curve: fcCurves.WEEK3_CATALOG['bowl-area'] };
+		assert.throws(broken({ preset: flatTop, top: F(0, 1), stops: [F(0, 1), F(1, 1)], preCheck: [0], openingIndex: 0, panel: { ...SETUP.panel, view: { ...SETUP.panel.view, y: [F(-1, 4), F(5, 1)] } } }), why('a To stop is taller than the top'));
+		assert.throws(broken({ panel: { ...SETUP.panel, view: { ...SETUP.panel.view, y: [F(-1, 4), F(3, 4)] } } }), why('the area so far at 2 leaves the lower panel'));
+	}
+
+	// ---- Before Check: every pinned string ----
+	const STATUS = pair('Slide To and watch the shaded area, then choose where the area so far grows fastest and press Check.');
+	assert.deepEqual(areaSay.statusLine(start), STATUS);
+	const label = (to, spoken, tail) => pair(`The hill ${HILL_NAME.visible} shaded from 0 to ${to}. ${tail}`, `The hill ${HILL_NAME.spoken} shaded from 0 to ${spoken}. ${tail}`);
+	const BEFORE_TAIL = 'Move To with the To slider, then answer the question below and press Check.';
+	assert.deepEqual(areaSay.boardLabel(start), label('0.5', '0.5', BEFORE_TAIL));
+	const PRE_READOUTS = [[pair('Area from 0 to 0: 0.')], [pair('Area from 0 to 0.5: 0.05078125.'), pair('The hill is 0.28125 tall at 0.5.')], [pair('Area from 0 to 1: 0.3125.'), pair('The hill is 0.75 tall at 1.')]];
+	for (const toIndex of PRE_CHECK_TO) assert.deepEqual(areaSay.readoutLines({ ...start, toIndex }), PRE_READOUTS[toIndex], `the readouts at To = ${STOP_TEXTS[toIndex]} before Check`);
+	assert.equal(areaSay.readoutLines({ ...start, toIndex: 1 }).map(vis).join(' '), 'Area from 0 to 0.5: 0.05078125. The hill is 0.28125 tall at 0.5.');
+	assert.deepEqual(TO_LABELS, {
+		to: 'To',
+		choice: 'The area so far grows fastest',
+		choices: {
+			'near-0': pair('Near 0, where the hill starts'),
+			top: pair("At the hill's top, x = 4/3", "At the hill's top, x equals 4 over 3"),
+			'near-2': pair('Near 2, where the hill ends'),
+		},
+		showAs: 'Show as',
+		stages: { area: 'Area', 'area-so-far': 'Area-so-far curve' },
+		check: 'Check',
+		showAnswer: 'Show the answer',
+		refusal: 'Pick where the area so far grows fastest first.',
+		panel: 'area so far',
+		top: 'top',
+	});
+	assert.deepEqual(areaSay.controlsFor(start), ['to', 'choice', 'check', 'table'], 'no Show as before Check');
+	assert.deepEqual(areaSay.presetsFor(start), []);
+	assert.deepEqual(areaState.allowedTo(start), [0, 1, 2]);
+	assert.deepEqual([0, 1, 2].map(areaSay.toFormat(start)), ['0', '0.5', '1']);
+	assert.deepEqual([0, 1, 2].map(areaSay.toDescription(start)), ['to 0', 'to 0.5', 'to 1']);
+	assert.deepEqual(['area', 'area-so-far'].map(areaSay.stageAllowed(start)), [true, false], 'the Area-so-far curve waits for Check');
+
+	// ---- Refusal: Check with no choice is refused, visibly, and said once per press ----
+	{
+		assert.equal(areaSay.checkRefusal(start), TO_LABELS.refusal, 'the RefusalNote shows until a choice is made');
+		const refused = run({ type: 'check' });
+		assert.deepEqual([refused.checked, refused.refused, refused.failedChecks], [false, true, 0], 'a refused Check is not a miss');
+		assert.equal(areaSay.announcementFor(refused, { type: 'check' }), TO_LABELS.refusal, 'the first refused press is said by the effect');
+		assert.equal(areaState.areaReducer(refused, { type: 'check' }), refused, 'a repeated refused press changes no state, so the press itself says it (pressCheck)');
+		const picked = areaState.areaReducer(refused, { type: 'choice', choice: 'near-0' });
+		assert.deepEqual([picked.choice, picked.refused], ['near-0', false]);
+		assert.equal(areaSay.checkRefusal(picked), null);
+		assert.equal(areaSay.announcementFor(picked, { type: 'choice', choice: 'near-0' }), null, 'the radio speaks for itself');
+		const hook = readText('src/components/react/guided/useGuidedBoard.ts');
+		assert.ok(hook.includes('if (reason && current.refused) announce(reason);'), 'the shared hook speaks a repeated refusal from the press only');
+		assert.equal(areaSay.checkRefusal(passedStrips()), null, 'strips-to-area has no refusal');
+	}
+	function passedStrips() {
+		return { ...areaState.initialAreaState('strips-to-area'), checked: true };
+	}
+
+	// ---- Check (once): "Yes." passes (decision 0026), any other choice reads "Not quite." and also answers ----
+	const WHY_VISIBLE = "A small step to the right adds a thin strip whose area is about the hill's height there times the step, so the area so far grows fastest where the hill is tallest, at 4/3";
+	const WHY_SPOKEN = WHY_VISIBLE.replace('at 4/3', 'at 4 over 3');
+	const PASS = pair(`Yes. ${WHY_VISIBLE}, and more slowly after it, but it never falls.`, `Yes. ${WHY_SPOKEN}, and more slowly after it, but it never falls.`);
+	const NOT_QUITE = pair(`Not quite. ${WHY_VISIBLE}. It never falls.`, `Not quite. ${WHY_SPOKEN}. It never falls.`);
+	assert.equal(PASS.visible, "Yes. A small step to the right adds a thin strip whose area is about the hill's height there times the step, so the area so far grows fastest where the hill is tallest, at 4/3, and more slowly after it, but it never falls.");
+	for (const choice of areaSetups.FASTEST_CHOICES) {
+		const checked = run({ type: 'to', index: 2 }, { type: 'choice', choice }, { type: 'check' });
+		assert.deepEqual([checked.checked, checked.toIndex, checked.choice, checked.stage], [true, 2, choice, 'area'], `Check answers and moves nothing: ${choice}`);
+		assert.deepEqual(areaSay.feedbackLine(checked), choice === 'top' ? PASS : NOT_QUITE, choice);
+		assert.equal(areaSay.announcementFor(checked, { type: 'check' }), null, 'focus moves to the verdict');
+		assert.equal(areaState.areaReducer(checked, { type: 'choice', choice: 'near-2' }), checked, 'the choice is fixed after Check');
+		assert.equal(areaState.areaReducer(checked, { type: 'check' }), checked);
+	}
+	assert.equal(areaSay.feedbackLine(start), null);
+	assert.equal(areaState.areaReducer(start, { type: 'show-answer' }), start, 'a one-shot board has no answer to show');
+
+	// ---- After Check ----
+	const passed = run({ type: 'choice', choice: 'top' }, { type: 'check' });
+	assert.equal(areaSay.statusLine(passed), null);
+	assert.deepEqual(areaSay.boardLabel(passed), label('0.5', '0.5', 'Move To with the To slider.'));
+	assert.deepEqual(areaSay.boardLabel(after({ toIndex: 3 })), label('4/3', '4 over 3', 'Move To with the To slider.'));
+	assert.deepEqual(areaSay.controlsFor(passed), ['to', 'show-as', 'check', 'table']);
+	assert.deepEqual(areaState.allowedTo(passed), [0, 1, 2, 3, 4, 5]);
+	assert.deepEqual([0, 1, 2, 3, 4, 5].map(areaSay.toFormat(passed)), STOP_TEXTS);
+	assert.deepEqual([0, 1, 2, 3, 4, 5].map(areaSay.toDescription(passed)), STOP_SPOKEN.map((text) => `to ${text}`));
+	assert.equal(areaSay.toDescription(passed)(3), 'to 4 over 3');
+	assert.deepEqual(['area', 'area-so-far', 'strips'].map(areaSay.stageAllowed(passed)), [true, true, false]);
+	// The readouts at every stop, in both stages. Area: line A, then the hill's height (the top sentence at 4/3, none
+	// where the hill is 0). Area-so-far curve: line A, the climb line (the top sentence at 4/3) and, at the half stops
+	// only, the step line.
+	const TOP = pair('The hill is 8/9 ≈ 0.8889 tall at 4/3, its top: the area-so-far curve climbs fastest here.', 'The hill is 8 over 9, about 0.8889 tall at 4 over 3, its top: the area-so-far curve climbs fastest here.');
+	const LINE_A = [
+		pair('Area from 0 to 0: 0.'),
+		pair('Area from 0 to 0.5: 0.05078125.'),
+		pair('Area from 0 to 1: 0.3125.'),
+		pair('Area from 0 to 4/3: 16/27 ≈ 0.5926.', 'Area from 0 to 4 over 3: 16 over 27, about 0.5926.'),
+		pair('Area from 0 to 1.5: 0.73828125.'),
+		pair('Area from 0 to 2: 1.'),
+	];
+	const AREA_STAGE = [[], [pair('The hill is 0.28125 tall at 0.5.')], [pair('The hill is 0.75 tall at 1.')], [TOP], [pair('The hill is 0.84375 tall at 1.5.')], []];
+	const CURVE_STAGE = [
+		[pair("At 0 the area-so-far curve starts flat: the hill's height there is 0.")],
+		[pair("At 0.5 the area-so-far curve climbs 0.28125 per unit: the hill's height there."), pair('The step from 0 to 0.5 adds 0.05078125: on average 0.1015625 per unit.')],
+		[pair("At 1 the area-so-far curve climbs 0.75 per unit: the hill's height there."), pair('The step from 0.5 to 1 adds 0.26171875: on average 0.5234375 per unit.')],
+		[TOP],
+		[pair("At 1.5 the area-so-far curve climbs 0.84375 per unit: the hill's height there."), pair('The step from 1 to 1.5 adds 0.42578125: on average 0.8515625 per unit.')],
+		[pair('At 2 the hill ends: the area-so-far curve levels off at 1.'), pair('The step from 1.5 to 2 adds 0.26171875: on average 0.5234375 per unit.')],
+	];
+	for (let toIndex = 0; toIndex < 6; toIndex += 1) {
+		assert.deepEqual(areaSay.readoutLines(after({ toIndex })), [LINE_A[toIndex], ...AREA_STAGE[toIndex]], `Area at To = ${STOP_TEXTS[toIndex]}`);
+		assert.deepEqual(areaSay.readoutLines(after({ toIndex, stage: 'area-so-far' })), [LINE_A[toIndex], ...CURVE_STAGE[toIndex]], `Area-so-far curve at To = ${STOP_TEXTS[toIndex]}`);
+	}
+	assert.equal([LINE_A[3], TOP].map(vis).join(' '), 'Area from 0 to 4/3: 16/27 ≈ 0.5926. The hill is 8/9 ≈ 0.8889 tall at 4/3, its top: the area-so-far curve climbs fastest here.');
+	// The step lines appear at the half stops only: none at 0 or 4/3.
+	assert.deepEqual([0, 1, 2, 3, 4, 5].map((toIndex) => areaSay.stepLine(after({ toIndex, stage: 'area-so-far' })) !== null), [false, true, true, false, true, true]);
+	// Announcements: To and a stage say every readout line; the table its body; Reset the status.
+	assert.equal(areaSay.announcementFor(after({ toIndex: 4, stage: 'area-so-far' }), { type: 'to', index: 4 }), 'Area from 0 to 1.5: 0.73828125. At 1.5 the area-so-far curve climbs 0.84375 per unit: the hill\'s height there. The step from 1 to 1.5 adds 0.42578125: on average 0.8515625 per unit.');
+	assert.equal(areaSay.announcementFor(after({ toIndex: 3 }), { type: 'stage', stage: 'area' }), `${LINE_A[3].spoken} ${TOP.spoken}`);
+	assert.equal(areaSay.announcementFor(start, { type: 'reset' }), STATUS.spoken);
+	assert.throws(() => areaSay.announcementFor(start, { type: 'guess', index: 1 }), /area-so-far has no "guess" action/);
+	assert.throws(() => areaState.areaReducer(start, { type: 'strips', index: 1 }), /area-so-far has no "strips" action/);
+	assert.throws(() => areaState.areaReducer(passedStrips(), { type: 'to', index: 1 }), /strips-to-area has no "to" action/);
+
+	// ---- Table view: To | Area so far | Height over the allowed stops ----
+	{
+		const cells = (table) => table.rows.map((row) => [row.header.visible, ...row.cells.map((cell) => cell.line.visible)]);
+		const table = areaSay.areaTable(start);
+		assert.deepEqual(table.caption, pair(`Area under ${HILL_NAME.visible} from 0 to each stop`, `Area under ${HILL_NAME.spoken} from 0 to each stop`));
+		assert.deepEqual(table.columns, [pair('To'), pair('Area so far'), pair('Height')]);
+		assert.deepEqual(cells(table), [['0', '0', '0'], ['0.5', '0.05078125', '0.28125'], ['1', '0.3125', '0.75']]);
+		assert.deepEqual(areaSay.tableFoldBody(start), pair("It lists the area so far and the hill's height at each of the 3 stops."));
+		assert.equal(areaSay.announcementFor({ ...start, tableOpen: true }, { type: 'table', open: true }), "Table shown under the switch. It lists the area so far and the hill's height at each of the 3 stops.");
+		const full = areaSay.areaTable(passed);
+		assert.deepEqual(cells(full), [['0', '0', '0'], ['0.5', '0.05078125', '0.28125'], ['1', '0.3125', '0.75'], ['4/3', '16/27 ≈ 0.5926', '8/9 ≈ 0.8889'], ['1.5', '0.73828125', '0.84375'], ['2', '1', '0']]);
+		assert.equal(full.rows[3].header.spoken, '4 over 3');
+		assert.deepEqual(full.rows[3].cells.map((cell) => cell.wraps === true), [true, true], 'a "p/q ≈ d" cell may wrap');
+		assert.ok(!full.rows[1].cells[0].wraps);
+		assert.deepEqual(areaSay.tableFoldBody(passed), pair("It lists the area so far and the hill's height at each of the 6 stops."));
+	}
+
+	// ---- Accessible names (ruling 11, R9) ----
+	{
+		assert.deepEqual(nameTokens("At the hill's top, x = 4/3"), ['at', 'the', "hill's", 'top', 'x', '4', '3']);
+		const names = [TO_LABELS.to, TO_LABELS.choice, TO_LABELS.showAs, ...Object.values(TO_LABELS.stages)].map((entry) => pair(entry)).concat(Object.values(TO_LABELS.choices));
+		for (const { visible, spoken } of names) {
+			const words = nameTokens(spoken);
+			assert.ok(nameTokens(visible).every((token) => words.includes(token)), `the accessible name "${spoken}" holds its label "${visible}"`);
+		}
+		const tray = readText('src/components/react/TrayChoice.tsx');
+		assert.ok(tray.includes('<span>{typeof option.label === "string" ? option.label : <SpokenText line={option.label} />}</span>'), 'a plain option renders as before; a SpokenLine option speaks its spoken form');
+	}
+
+	// ---- Reducer contract: covered actions ignored, Reset restores the opening, no-ops return the same object ----
+	{
+		assert.equal(areaState.areaReducer(start, { type: 'to', index: 3 }), start, 'To past 1 waits for Check');
+		assert.equal(areaState.areaReducer(start, { type: 'stage', stage: 'area-so-far' }), start, 'the Area-so-far curve waits for Check');
+		assert.equal(areaState.areaReducer(passed, { type: 'stage', stage: 'strips' }), passed, 'no Strips stage on area-so-far');
+		assert.equal(areaState.areaReducer(start, { type: 'to', index: 1 }), start);
+		assert.equal(areaState.areaReducer(passed, { type: 'to', index: 4 }).toIndex, 4);
+		assert.throws(() => areaState.areaReducer(passed, { type: 'to', index: 6 }), /To index 6 is outside 0 to 5/);
+		assert.throws(() => areaState.areaReducer(start, { type: 'choice', choice: 'middle' }), /no choice "middle"/);
+		const sequences = [
+			[{ type: 'to', index: 0 }, { type: 'check' }, { type: 'table', open: true }],
+			[{ type: 'choice', choice: 'near-2' }, { type: 'check' }, { type: 'to', index: 5 }, { type: 'stage', stage: 'area-so-far' }, { type: 'table', open: true }],
+		];
+		for (const actions of sequences) assert.deepEqual(areaState.areaReducer(run(...actions), { type: 'reset' }), start);
+		const moved = areaState.areaReducer(after({ toIndex: 5, stage: 'area-so-far', tableOpen: true }), { type: 'to', index: 3 });
+		assert.deepEqual([moved.toIndex, moved.stage, moved.tableOpen], [3, 'area-so-far', true], 'To keeps the stage and the table');
+	}
+
+	// ---- Every reachable state: 6 stops × 2 stages × 3 choices × table after Check; spoken lines scanned ----
+	const afterStates = [];
+	for (let toIndex = 0; toIndex < 6; toIndex += 1) for (const stage of ['area', 'area-so-far']) for (const choice of areaSetups.FASTEST_CHOICES) for (const tableOpen of [false, true]) afterStates.push(after({ toIndex, stage, choice, tableOpen }));
+	const linesOf = (state) => {
+		const table = areaSay.areaTable(state);
+		return [areaSay.statusLine(state), areaSay.boardLabel(state), ...areaSay.readoutLines(state), areaSay.feedbackLine(state), table.caption, ...table.columns, areaSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])].filter(Boolean);
+	};
+	const actionsOf = (state) => [{ type: 'to', index: state.toIndex }, { type: 'stage', stage: state.stage }, { type: 'choice', choice: 'top' }, { type: 'check' }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }];
+	const spokenOf = [PASS.spoken, NOT_QUITE.spoken, TO_LABELS.refusal, TO_LABELS.choices.top.spoken];
+	for (const state of afterStates) {
+		spokenOf.push(...linesOf(state).map((entry) => entry.spoken));
+		spokenOf.push(...areaState.allowedTo(state).map((_, position) => areaSay.toDescription(state)(position)));
+		for (const action of actionsOf(state)) {
+			const said = areaSay.announcementFor(state, action);
+			if (said) spokenOf.push(said);
+		}
+		for (const entry of linesOf(state)) assert.ok(!/\d\.\d{10}/.test(entry.visible), `no exact decimal past 9 places: "${entry.visible}"`);
+	}
+	for (const said of spokenOf) {
+		assert.ok(!/[≈÷×·²ˣ₂₁₀¾σ]|\d\/\d/.test(said), `a spoken line holds a symbol: "${said}"`);
+		assert.ok(!said.includes('('), `a spoken line holds a bracket: "${said}"`);
+		week3SpokenLines.push({ setupId: 'area-so-far', line: said });
+	}
+
+	// ---- Spoilers before Check: 48 states ----
+	// 3 To stops × 4 choice states (none or one of three) × the table folded or open × with or without a refused
+	// Check first. A refused Check followed by a choice lands on the same state as the choice alone; the sweep keeps
+	// both paths. "fastest" may appear only in the question: the legend, the status and the refusal, which repeats it.
+	const beforeStates = [];
+	{
+		const BANS = [/never falls/, /per unit/, /climbs/, /slope/i, /levels off/];
+		const QUESTION = [TO_LABELS.choice, STATUS.visible, TO_LABELS.refusal];
+		for (const toIndex of PRE_CHECK_TO) {
+			for (const choice of [null, ...areaSetups.FASTEST_CHOICES]) {
+				for (const tableOpen of [false, true]) {
+					for (const refusedFirst of [false, true]) {
+						const actions = [...(refusedFirst ? [{ type: 'check' }] : []), { type: 'to', index: toIndex }, ...(choice ? [{ type: 'choice', choice }] : []), { type: 'table', open: tableOpen }];
+						const state = run(...actions);
+						const where = `To=${STOP_TEXTS[toIndex]} choice=${choice} table=${tableOpen} refusedFirst=${refusedFirst}`;
+						assert.equal(state.checked, false, where);
+						assert.equal(state.refused, refusedFirst && choice === null, where);
+						assert.deepEqual(areaSay.controlsFor(state), ['to', 'choice', 'check', 'table'], `no Show as before Check: ${where}`);
+						assert.ok(areaState.allowedTo(state).every((index) => index <= 2), `To stops at 1 before Check: ${where}`);
+						assert.equal(areaMarks.panelDrawing(state), null, `no lower panel before Check: ${where}`);
+						const texts = linesOf(state).flatMap((entry) => [entry.visible, entry.spoken]);
+						texts.push(TO_LABELS.to, TO_LABELS.check, tableFold.TABLE_FOLD_LABEL, ...Object.values(TO_LABELS.choices).flatMap((entry) => [entry.visible, entry.spoken]));
+						texts.push(...areaState.allowedTo(state).flatMap((_, position) => [areaSay.toFormat(state)(position), areaSay.toDescription(state)(position)]));
+						texts.push(...areaMarks.areaDrawing(state).marks.flatMap((mark) => (mark.label ? [mark.label.text] : [])));
+						const refusal = areaSay.checkRefusal(state);
+						if (refusal) texts.push(refusal);
+						for (const action of [{ type: 'to', index: toIndex }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }, { type: 'check' }, ...(choice ? [{ type: 'choice', choice }] : [])]) {
+							const said = areaSay.announcementFor(state, action);
+							if (said) texts.push(said);
+						}
+						for (const said of texts) {
+							for (const ban of BANS) assert.ok(!ban.test(said), `area-so-far before Check says ${ban}: ${where}: "${said}"`);
+							if (/fastest/.test(said)) assert.ok(QUESTION.includes(said), `"fastest" outside the question before Check: ${where}: "${said}"`);
+						}
+						beforeStates.push(state);
+					}
+				}
+			}
+		}
+		assert.equal(beforeStates.length, 48);
+	}
+
+	// ---- One ochre element: the shaded area from 0 to To (none at To = 0, where it has no width) ----
+	const reachable = [...beforeStates, ...afterStates];
+	for (const state of reachable) {
+		const where = `To=${STOP_TEXTS[state.toIndex]} ${state.stage} checked=${state.checked}`;
+		const { marks, plane } = areaMarks.areaDrawing(state);
+		assert.equal(plane, areaSetups.TO_PRESET.plane, where);
+		const ochre = marks.filter((mark) => mark.color === 'ochre');
+		if (state.toIndex === 0) {
+			// Ruling owed: at To = 0 the area has no width, so the plane has no ochre element at all.
+			assert.deepEqual(ochre, [], `nothing is ochre at To = 0: ${where}`);
+		} else {
+			assert.deepEqual(ochre.map((mark) => mark.kind), ['area'], `the shaded area is the one ochre element: ${where}`);
+			assert.deepEqual([ochre[0].pieces[0].domain[0], ochre[0].pieces.at(-1).domain[1]], [0, toNumber(TO_STOPS[state.toIndex])], where);
+		}
+		const curves = marks.filter((mark) => mark.kind === 'curve');
+		assert.ok(curves.length === HILL.pieces.length && curves.every((mark) => mark.color === 'ink' && mark.lineStyle === 'solid'), `the hill is ink: ${where}`);
+		const ticks = marks.filter((mark) => mark.kind === 'top-tick');
+		assert.deepEqual(ticks.map((mark) => [mark.at, mark.color, mark.label.text, mark.label.color]), [[[4 / 3, 0], 'ink', 'top', 'ink']], `the ink "top" tick: ${where}`);
+		assert.equal(areaMarks.areaDrawing(state).optionalLabel(ticks[0]), false, '"top" is required');
+		const panel = areaMarks.panelDrawing(state);
+		assert.equal(panel !== null, state.checked && state.stage === 'area-so-far', `the lower panel is drawn in the Area-so-far curve stage only: ${where}`);
+		if (panel) {
+			assert.deepEqual(panel.marks.filter((mark) => mark.color === 'ochre'), [], `the lower panel has no ochre: ${where}`);
+			const dots = panel.marks.filter((mark) => mark.kind === 'value-dot');
+			assert.deepEqual(dots.map((mark) => [mark.at, mark.color]), [[[toNumber(TO_STOPS[state.toIndex]), toNumber(area.areaSoFar(HILL, TO_STOPS[state.toIndex]))], 'ink']], where);
+			assert.deepEqual(panel.marks.filter((mark) => mark.kind === 'axis-name').map((mark) => mark.label.text), ['area so far']);
+			assert.deepEqual(panel.marks.filter((mark) => mark.kind === 'curve').map((mark) => mark.coefficients), area.areaSoFarCurve(HILL).pieces.map((piece) => piece.coefficients));
+			assert.equal(panel.plane, areaSetups.PANEL_PLANE);
+			assert.ok(panel.marks.every((mark) => ['curve', 'value-dot', 'axis-number', 'axis-name'].includes(mark.kind)), 'DrawnStrip draws every kind the panel uses');
+		}
+	}
+
+	// ---- Labels and axis numbers (rulings 15-18): every reachable state at 270, 325 and 400 px and scales 1, 1.25, 1.5 ----
+	{
+		const SIZES = [270, 325, 400];
+		const SCALES = [1, 1.25, 1.5];
+		const segmentMeets = (from, to, box) => {
+			const steps = 50;
+			for (let index = 0; index <= steps; index += 1) {
+				const x = from[0] + ((to[0] - from[0]) * index) / steps;
+				const y = from[1] + ((to[1] - from[1]) * index) / steps;
+				if (x >= box.left && x <= box.right && y >= box.bottom && y <= box.top) return true;
+			}
+			return false;
+		};
+		for (const state of reachable) {
+			const drawing = areaMarks.areaDrawing(state);
+			const tick = drawing.marks.find((mark) => mark.kind === 'top-tick');
+			for (const size of SIZES) {
+				for (const scale of SCALES) {
+					const layoutSize = layoutPlaneSize(size * scale, scale);
+					const where = `To=${STOP_TEXTS[state.toIndex]} ${state.stage} checked=${state.checked} on a ${size}px plane at scale ${scale}`;
+					const labels = fcLayout.layoutLabels(drawing, layoutSize);
+					assert.deepEqual(labels.map((placed) => [placed.text, placed.collisions]), [['top', []]], `"top" is kept on a clear spot: ${where}`);
+					const numbered = fcLayout.numberedValuesFor(drawing, layoutSize);
+					assert.deepEqual(numbered, fcLayout.gridNumbers(drawing.plane), `no axis number gives way: ${where}`);
+					const xBoxes = fcLayout.axisNumberBoxes(drawing.plane, layoutSize, { x: numbered.x, y: [] });
+					const { x, y } = fcModel.viewNumbers(drawing.plane.view);
+					const halfTick = (fcMarks.WEIGHTS.tick / 2) * ((x[1] - x[0]) / layoutSize);
+					const [low, high] = fcPlane.tickEnds(tick, drawing.plane.view, layoutSize);
+					for (const { name, box } of xBoxes) {
+						assert.ok(!labelsMeet(labels[0].box, box), `"top" clears the ${name}: ${where}`);
+						const grown = { ...box, left: box.left - halfTick, right: box.right + halfTick };
+						assert.ok(!segmentMeets(low, high, grown), `the top tick clears the ${name}: ${where}`);
+					}
+					assert.ok(labels[0].box.bottom > 0, `"top" sits above the axis: ${where}`);
+					assert.ok(y[1] > labels[0].box.top, where);
+				}
+			}
+		}
+		function labelsMeet(one, two) {
+			return one.left < two.right && two.left < one.right && one.bottom < two.top && two.bottom < one.top;
+		}
+		// Every axis number of the view fits it with the 4px margin (the right edge moved from 2.25 to 2.15 for the tick).
+		const { plane } = areaSetups.TO_PRESET;
+		const { x, y } = fcModel.viewNumbers(plane.view);
+		for (const size of SIZES) {
+			const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size;
+			const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size;
+			for (const { name, box } of fcLayout.axisNumberBoxes(plane, size, fcLayout.gridNumbers(plane))) {
+				assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `the ${name} fits the area-so-far view on a ${size}px plane`);
+			}
+		}
+		assert.deepEqual(fcLayout.gridNumbers(plane), { x: [0.5, 1, 1.5, 2], y: [0.25, 0.5, 0.75, 1] });
+		// The pinned state: To = 4/3 with the lower panel.
+		assert.ok(reachable.some((state) => state.toIndex === 3 && state.stage === 'area-so-far' && state.checked));
+	}
+
+	// ---- The lower panel: its name, its number and the value dot at every To (the week-2 strip checks) ----
+	{
+		const G = area.areaSoFarCurve(HILL);
+		const curveAt = (at) => [fcCurves.pieceCurve(G.pieces.find((piece) => (piece.from === null || toNumber(piece.from) <= at) && (piece.to === null || at <= toNumber(piece.to))).coefficients)(at)];
+		const markSets = TO_STOPS.map((_, toIndex) => areaMarks.panelDrawing(after({ toIndex, stage: 'area-so-far' })).marks);
+		await checkWeek3Panel({
+			where: 'area-so-far',
+			name: areaMarks.panelNameLabel(),
+			view: fcModel.viewNumbers(areaSetups.PANEL_PLANE.view),
+			numbers: areaSetups.PANEL_NUMBERS,
+			curveAt,
+			markSets,
+		});
+		const numbers = markSets[0].filter((mark) => mark.kind === 'axis-number');
+		assert.deepEqual(numbers.map((mark) => [mark.label.text, mark.label.attach, mark.color]), [['1', 'w', 'axis']]);
+	}
+
+	// ---- File scans: the island and the shared hook ----
+	{
+		const island = readText('src/components/react/FunctionCurveArea.tsx');
+		assert.ok(island.includes('onCheck={() => pressCheck({ type: "check" })}'), 'Check goes through the shared refusal handler');
+		assert.ok(island.includes('{checkReason && <RefusalNote id={checkReasonId}>{checkReason}</RefusalNote>}'), 'the refusal is shown visibly');
+		assert.ok(island.includes('<DrawnStrip drawing={panel} width={planeSize} />'), 'the lower panel is a DrawnStrip');
+		assert.ok(!island.includes('spokenLabel'), 'no control name holds "="');
+		for (const file of ['areaSetups.ts', 'areaState.ts', 'areaDescribe.ts', 'areaMarks.ts']) {
+			const source = readText(`src/components/react/functionCurve/${file}`);
+			assert.ok(!/toFixed|formatNumber|decimalText/.test(source), `${file} formats a number outside numbers.ts`);
+		}
 	}
 }
 

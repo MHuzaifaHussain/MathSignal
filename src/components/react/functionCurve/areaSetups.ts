@@ -1,13 +1,14 @@
-// The area family's setup strips-to-area: four presets of a curve and an interval, each with its own view, the strip
-// counts before and after Check, the guess grid and the opening. Every grid value is a Fraction, and
-// validateAreaSetups proves at import that the answer is the hill's area, every strip edge and width prints as a grid
-// position (rule 3) and every strip top stays on its view. Design and reasoning: decision 0026 (spec "Setup
-// strips-to-area").
+// The area family's setups. strips-to-area: four presets of a curve and an interval, each with its own view, the
+// strip counts before and after Check, the guess grid and the opening. area-so-far: the hill shaded from 0 to a To
+// stop, the one-shot choice and the lower panel's view. Every grid value is a Fraction, and validateAreaSetups and
+// validateToSetup prove at import that the answers are right, every edge and stop prints as a grid position (rule 3)
+// and everything drawn stays on its view. Design and reasoning: decision 0026 (spec "Setup strips-to-area", "Setup
+// area-so-far").
 import { compareFractions, formatFraction, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import { terminatesWithin } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { stripRows, type StripRule } from './area.ts';
-import { WEEK3_CATALOG, areaBetween, type ExactFunction } from './functions.ts';
+import { areaSoFar, stripRows, type StripRule } from './area.ts';
+import { WEEK3_CATALOG, areaBetween, evaluate, slopeAt, type ExactFunction } from './functions.ts';
 import { EXACT_DECIMAL_PLACES, MAX_POSITION_DENOMINATOR, exactNumber, numberLine, positionLine } from './numbers.ts';
 import type { PlaneView } from './planeModel.ts';
 import { CURVE_VIEWS, MAX_PRESETS } from './setups.ts';
@@ -145,3 +146,78 @@ export function validateAreaSetups(setups: readonly StripsSetup[] = [STRIPS_SETU
 }
 
 validateAreaSetups();
+
+// ---- area-so-far ----
+
+/** Every To stop after Check; before Check only 0, 0.5 and 1 (indices on TO_STOPS). 4/3 is the hill's top. */
+export const TO_STOPS: readonly Fraction[] = [f(0, 1), f(1, 2), f(1, 1), f(4, 3), f(3, 2), f(2, 1)];
+export const PRE_CHECK_TO: readonly number[] = [0, 1, 2];
+/** The board opens shaded from 0 to 0.5, as the spec's board label shows. */
+export const TO_OPENING_INDEX = 1;
+/** The step line looks back this far, so it appears at the half stops only. */
+export const TO_STEP = f(1, 2);
+
+export type FastestChoice = 'near-0' | 'top' | 'near-2';
+export const FASTEST_CHOICES: readonly FastestChoice[] = ['near-0', 'top', 'near-2'];
+export const FASTEST_ANSWER: FastestChoice = 'top';
+
+/**
+ * The hill view with its right edge moved from 2.25 to 2.15 (rulings 15 and 18): at 2.25 the tick at the hill's top,
+ * 4/3, reaches 0.25px into the box of the x number 1.5 on a 270px plane; at 2.15 it clears it by 0.5px, and the number
+ * 2 still fits with the 4px margin. The hill is flat past 2, so nothing reads differently.
+ */
+const TO_PLANE: PlaneView = { ...HILL_PLANE, view: { x: [HILL_PLANE.view.x[0], f(43, 20)], y: HILL_PLANE.view.y } };
+
+/** The hill area-so-far shades from 0, on its own view; its top is where the slope is 0 inside. */
+export const TO_PRESET: AreaPreset = { ...AREA_PRESETS.hill, plane: TO_PLANE };
+export const HILL_TOP: Fraction = f(4, 3);
+/** The hill's own ends, where it starts and stops: the Whole hill preset's interval. */
+export const HILL_ENDS: readonly [Fraction, Fraction] = [AREA_PRESETS['whole-hill'].from, AREA_PRESETS['whole-hill'].to];
+
+/**
+ * The lower panel's view: the plane's x range, and the area so far's 0 to 1 with room for the value dot. Its one
+ * number, 1, sits left of the y-axis, so the name "area so far" can hang right of the axis from the top edge.
+ */
+export const PANEL_PLANE: PlaneView = { view: { x: TO_PLANE.view.x, y: [f(-1, 4), f(5, 4)] }, equalScale: false, xLines: 0.5, yLines: 0.5, axisNames: null, yScale: LINEAR };
+export const PANEL_NUMBERS: readonly { value: number; onLeft: boolean }[] = [{ value: 1, onLeft: true }];
+
+export interface ToSetup {
+	id: 'area-so-far';
+	preset: AreaPreset;
+	stops: readonly Fraction[];
+	preCheck: readonly number[];
+	openingIndex: number;
+	top: Fraction;
+	panel: PlaneView;
+}
+
+export const TO_SETUP: ToSetup = { id: 'area-so-far', preset: TO_PRESET, stops: TO_STOPS, preCheck: PRE_CHECK_TO, openingIndex: TO_OPENING_INDEX, top: HILL_TOP, panel: PANEL_PLANE };
+
+const insideView = (value: Fraction, [low, high]: readonly [Fraction, Fraction]): boolean => compareFractions(value, low) >= 0 && compareFractions(value, high) <= 0;
+
+/**
+ * Throws `FunctionCurve setup "area-so-far": <why>` when a stop breaks rule 3, the stops don't rise inside the hill's
+ * ends, the pre-Check stops or the opening aren't stops, the top isn't a stop with slope 0 and the tallest height,
+ * or the area so far leaves the lower panel.
+ */
+export function validateToSetup(setup: ToSetup = TO_SETUP): void {
+	const fail = (why: string): never => {
+		throw new Error(`FunctionCurve setup "${setup.id}": ${why}`);
+	};
+	const { curve, plane } = setup.preset;
+	for (const stop of setup.stops) {
+		if (!isPosition(stop)) fail(`the To stop ${formatFraction(stop)} breaks rule 3`);
+		if (!insideView(stop, [HILL_ENDS[0], HILL_ENDS[1]]) || !insideView(stop, plane.view.x)) fail(`the To stop ${formatFraction(stop)} is off the hill`);
+		if (!insideView(areaSoFar(curve, stop), setup.panel.view.y)) fail(`the area so far at ${formatFraction(stop)} leaves the lower panel`);
+	}
+	if (!setup.stops.every((stop, index) => index === 0 || compareFractions(setup.stops[index - 1], stop) < 0)) fail('the To stops do not rise');
+	if (!setup.preCheck.every((index) => Number.isInteger(index) && index >= 0 && index < setup.stops.length)) fail('a To stop before Check is not a stop');
+	if (!setup.preCheck.includes(setup.openingIndex)) fail('the board opens on a To stop it does not offer before Check');
+	if (!setup.stops.some((stop) => compareFractions(stop, setup.top) === 0)) fail('the top is not a To stop');
+	const slope = slopeAt(curve, setup.top);
+	if (slope.kind !== 'exact' || slope.value.numerator !== 0) fail(`the hill is not flat at its top ${formatFraction(setup.top)}`);
+	const tallest = evaluate(curve, setup.top);
+	if (setup.stops.some((stop) => compareFractions(evaluate(curve, stop), tallest) > 0)) fail('a To stop is taller than the top');
+}
+
+validateToSetup();
