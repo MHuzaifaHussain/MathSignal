@@ -2,10 +2,11 @@
 // setups that declare their own copy). It imports neither, so the two copies share one wording without importing
 // each other. Every number goes through numbers.ts. Design and reasoning: decisions 0020 and 0026.
 import { absoluteFraction, compareFractions, fraction, type Fraction } from '../boardMath.ts';
+import { capitalize } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { isFloatCurve, type CurveFunction } from './functions.ts';
 import { curveRuler, curveSlope, type BoardMiss, type BoardRuler } from './model.ts';
-import { numberLine, positionLine, sizeLine, type BoardNumber } from './numbers.ts';
+import { exactNumber, numberLine, positionLine, sizeLine, type BoardNumber } from './numbers.ts';
 import { H_LADDER, PRE_CHECK_H_INDICES, pointValue, rulerPresetOf } from './setups.ts';
 import { covered, curveFor, curveNameFor, pointOf, setupOf, type CurveState } from './state.ts';
 
@@ -90,6 +91,27 @@ export function domainEdge(state: CurveState): Fraction {
 	const f = curveFor(state);
 	if (!isFloatCurve(f) || f.domain === null) throw new Error(`FunctionCurve: ${f.id} has no domain edge, so no ruler is left out`);
 	return fraction(f.domain.above, 1);
+}
+
+export const capitalized = (part: SpokenLine): SpokenLine => ({ visible: capitalize(part.visible), spoken: capitalize(part.spoken) });
+
+/** A slope on either side of a corner, always exact. */
+export const cornerSide = (value: Fraction): SpokenLine => numberLine(exactNumber(value));
+
+/** "rulers to the right give 1, rulers to the left give 0" */
+const twoSides = (right: Fraction, left: Fraction) => line('rulers to the right give ', cornerSide(right), ', rulers to the left give ', cornerSide(left));
+
+/** Line C at a corner (0020): "No tangent at x = 0: …" in Tangent, "Slope curve: ReLU has no slope at x = 0. …" after. */
+export function cornerReadout(state: CurveState, corner: { left: Fraction; right: Fraction }): SpokenLine {
+	const where = at(curveFor(state).variable, pointOf(state));
+	const sides = twoSides(corner.right, corner.left);
+	if (state.stage === 'slope-curve') return line('Slope curve: ', curveNameFor(state), ' has no slope at ', where, '. ', capitalized(sides), '.');
+	return line('No tangent at ', where, ': ', sides, '.');
+}
+
+/** True when the table lists the curve and its slope at fixed points: Slope curve, on a setup that gives the points. */
+export function showsValueTable(state: CurveState): boolean {
+	return !covered(state) && state.stage === 'slope-curve' && setupOf(state).tableValueRows !== undefined;
 }
 
 /** True when the table compares each ruler with the tangent: Tangent or Slope curve, at a point that has one. */

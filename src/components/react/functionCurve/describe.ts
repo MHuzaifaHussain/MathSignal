@@ -2,15 +2,14 @@
 // a screen reader hears "x equals minus 0.5" and "y equals x squared". Pure, so scripts/check-boards.mjs pins every
 // string. Board strings are plain Unicode, never KaTeX (decision 0007). Design and reasoning: decision 0020.
 import { absoluteFraction, addFractions, type Fraction } from '../boardMath.ts';
-import { capitalize } from '../boardText.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
 import { evaluate, type CurveFunction } from './functions.ts';
 import * as floatCopy from './floatRulerCopy.ts';
 import { asFloat, cornerLine, curveMiss, curveRuler, curveSlope, curveValue, numberText, ruler, spokenNumber, type BoardMiss } from './model.ts';
-import { equalsLine, exactNumber, listLine, numberLine, positionLine, sizeLine, type BoardNumber } from './numbers.ts';
-import { at, comparison, domainEdge, EQUALS, rulerBoardLabel, guessStatusLine, hNoteOpening, line, pointLabel, preCheckSlopes, questionPoint, rulerFrom, showsRise, tableShowsMiss } from './rulerText.ts';
+import { equalsLine, listLine, numberLine, positionLine, sizeLine, type BoardNumber } from './numbers.ts';
+import { at, capitalized, comparison, cornerReadout, cornerSide, domainEdge, EQUALS, rulerBoardLabel, guessStatusLine, hNoteOpening, line, pointLabel, preCheckSlopes, questionPoint, rulerFrom, showsRise, showsValueTable, tableShowsMiss } from './rulerText.ts';
 import { H_LADDER, SLIDE_X_INDICES, curveOf, guessValue, pointOffView, pointValue, rulerPresetOf, setupGuessValue, type Choice, type RulerPresetId, type Stage } from './setups.ts';
 import {
 	allowedHIndices,
@@ -60,8 +59,6 @@ const variableOf = (state: CurveState) => curveFor(state).variable;
 /** A value: "y = 1" or "y ≈ 1.6487", never "y = ≈ 1.6487". */
 const valueAt = (variable: string, value: BoardNumber): SpokenLine => line(variable, ' ', equalsLine(value));
 const pointAt = (state: CurveState) => at(variableOf(state), pointOf(state));
-/** A slope on either side of a corner, always exact. */
-const cornerSide = (value: Fraction): SpokenLine => numberLine(exactNumber(value));
 
 /** The guess slider's label, "Your slope at x = 1". */
 export function guessLabel(state: CurveState): string {
@@ -146,9 +143,6 @@ export function edgeLine(state: CurveState): SpokenLine | null {
 	};
 }
 
-/** "rulers to the right give 1, rulers to the left give 0" */
-const twoSides = (right: Fraction, left: Fraction) => line('rulers to the right give ', cornerSide(right), ', rulers to the left give ', cornerSide(left));
-
 function lossDirection(slope: BoardNumber): SpokenLine {
 	const sign = Math.sign(asFloat(slope));
 	if (sign === 0) return line('Slope 0: the loss is flat here.');
@@ -164,20 +158,13 @@ export function tangentLine(state: CurveState): SpokenLine | null {
 	const a = pointOf(state);
 	const slope = curveSlope(f, a);
 	const where = pointAt(state);
-	if (state.stage === 'slope-curve') {
-		if (slope.kind === 'corner') {
-			return line('Slope curve: ', name, ' has no slope at ', where, '. ', capitalized(twoSides(slope.right, slope.left)), '.');
-		}
-		return line('Slope curve: at ', where, ' the slope of ', name, ' is ', numberLine(slope.value), '.');
-	}
-	if (slope.kind === 'corner') return line('No tangent at ', where, ': ', twoSides(slope.right, slope.left), '.');
+	if (slope.kind === 'corner') return cornerReadout(state, slope);
+	if (state.stage === 'slope-curve') return line('Slope curve: at ', where, ' the slope of ', name, ' is ', numberLine(slope.value), '.');
 	const result = curveMiss(f, a, hOf(state));
 	if (!result) throw new Error(`FunctionCurve: ${f.id} has a tangent at ${numberText(a)} but no miss`);
 	const opening = f.id === 'loss' ? lossDirection(slope.value) : line('Tangent at ', where, ': slope ', numberLine(slope.value), '.');
 	return line(opening, comparison(curveRuler(f, a, hOf(state)).slope, result));
 }
-
-const capitalized = (part: SpokenLine): SpokenLine => ({ visible: capitalize(part.visible), spoken: capitalize(part.spoken) });
 
 /** The readout of "Lines under the corner", while it is on. */
 export function cornerLineReadout(state: CurveState): SpokenLine | null {
@@ -327,8 +314,9 @@ export interface CurveTable {
 	rows: readonly { key: string; header: SpokenLine; cells: readonly { line: SpokenLine; wraps?: boolean }[] }[];
 }
 
-/** The ruler family's table: the frozen headers and rows as a CurveTable. */
+/** The ruler family's table: the frozen headers and rows as a CurveTable, or in Slope curve the setup's value table. */
 export function rulerTable(state: CurveState): CurveTable {
+	if (showsValueTable(state)) return floatCopy.valueTable(state);
 	const headers = tableHeaders(state);
 	return {
 		caption: headers.caption,
@@ -390,7 +378,8 @@ export function announcementFor(state: CurveState, action: Action): string | nul
 	switch (action.type) {
 		case 'guess': {
 			const { f, a } = questionPoint(state);
-			return line('Your slope at ', at(f.variable, a), ': ', num(setupGuessValue(setupOf(state), state.guessIndex)), '.').spoken;
+			const setup = setupOf(state);
+			return line(setup.guessLabel ?? line('Your slope at ', at(f.variable, a)), ': ', num(setupGuessValue(setup, state.guessIndex)), '.').spoken;
 		}
 		case 'h':
 			return spokenAll(readoutLines(state).slice(1));

@@ -10,11 +10,11 @@ import { CATALOG, isFloatCurve, type CurveFunction, type CurveId, type ExactFunc
 import { CURVE_DECIMAL_PLACES, asFloat, curveValue, inDomain, offBoard, type View } from './model.ts';
 import { EXACT_DECIMAL_PLACES, type BoardNumber } from './numbers.ts';
 
-export type SetupId = 'ruler-to-tangent' | 'corner' | 'exp-slope';
+export type SetupId = 'ruler-to-tangent' | 'corner' | 'exp-slope' | 'activation-slopes';
 /** The five islands, one per setup family (decision 0026). */
 export type Family = 'rulers' | 'chain' | 'area' | 'layers' | 'jar';
 /** Every setup id of every family; SetupId is the ruler family's, and grows as each setup lands. */
-export type AnySetupId = SetupId | 'activation-slopes' | 'chain-of-rulers' | 'strips-to-area' | 'area-so-far' | 'stack-layers' | 'doubling-jar';
+export type AnySetupId = SetupId | 'chain-of-rulers' | 'strips-to-area' | 'area-so-far' | 'stack-layers' | 'doubling-jar';
 
 export const SETUP_FAMILIES: Readonly<Record<AnySetupId, Family>> = {
 	'ruler-to-tangent': 'rulers',
@@ -145,7 +145,7 @@ export const PRESETS: Readonly<Record<PresetId, CurvePreset>> = {
 };
 
 /** The week-3 ruler presets' ids, filled in as their setups land. */
-export type WeekThreePresetId = 'base-e' | 'base-2' | 'base-3' | 'log';
+export type WeekThreePresetId = 'base-e' | 'base-2' | 'base-3' | 'log' | 'sigmoid' | 'tanh' | 'gelu' | 'relu-activation';
 export type RulerPresetId = PresetId | WeekThreePresetId;
 
 /** Everything the ruler family reads from a preset: its button, its curve, where it puts the point, and its own view. */
@@ -185,13 +185,41 @@ const LOG_VIEW: CurveView = {
 	strip: { y: [-2.5, 2.5], labels: [-1, 0, 1], leftNumbers: [], nameSpot: 'top-right' },
 };
 
-const floatPreset = (id: WeekThreePresetId, label: SpokenLine, curve: CurveFunction, xIndex: number, view: CurveView): RulerPreset => ({ id, label, curve, xIndex, view, name: curve.name });
+const week3Preset = (id: WeekThreePresetId, label: string | SpokenLine, curve: CurveFunction, xIndex: number, view: CurveView, name: SpokenLine = curve.name): RulerPreset => ({
+	id,
+	label,
+	curve,
+	xIndex,
+	view,
+	name,
+});
+
+// activation-slopes (decision 0026, spec "Views"). x runs to ±5.25, so a ruler from x = ±4 of length 1 ends on the board
+// and no edge sentence exists. Each slope strip is numbered where its slope curve never runs.
+const ACTIVATION_X = range(f(-21, 4), f(21, 4));
+const activationView = (y: View['y'], yLines: number, strip: StripView): CurveView => ({ view: { x: ACTIVATION_X, y }, equalScale: false, xLines: 2, yLines, axisNames: null, xIndexRange: [-8, 8], strip });
+/** sigmoid's slope peaks at 0.25, under the strip's one number, 0.5. */
+const SIGMOID_STRIP: StripView = { y: [-0.25, 0.75], labels: [0, 0.5], leftNumbers: [], nameSpot: 'top-left' };
+/**
+ * tanh's slope peaks at 1 at x = 0, where any number near 1 meets it; its slope is never negative, so the strip is
+ * numbered at −0.5 only and its gridline at 1 is drawn unnumbered (as Loss's strip numbers −2 only).
+ */
+const TANH_STRIP: StripView = { y: [-0.75, 1.25], labels: [-0.5, 0], leftNumbers: [], nameSpot: 'top-left' };
+/** GELU's and ReLU's slopes reach 1 on the right; left of the y-axis they stay near 0, so the 1 goes there. */
+const UNIT_SLOPE_STRIP: StripView = { y: [-0.5, 1.5], labels: [0, 1], leftNumbers: [1], nameSpot: 'top-left' };
+const RAMP_Y = range(f(-1, 1), f(11, 2));
 
 export const WEEK3_RULER_PRESETS: Readonly<Record<WeekThreePresetId, RulerPreset>> = {
-	'base-e': floatPreset('base-e', { visible: 'Base e: eˣ at 0', spoken: 'Base e: e to the x at 0' }, FLOAT_CATALOG.exp, 0, powerView()),
-	'base-2': floatPreset('base-2', { visible: 'Base 2: 2ˣ at 0', spoken: 'Base 2: 2 to the x at 0' }, FLOAT_CATALOG.pow2, 0, powerView()),
-	'base-3': floatPreset('base-3', { visible: 'Base 3: 3ˣ at 0', spoken: 'Base 3: 3 to the x at 0' }, FLOAT_CATALOG.pow3, 0, powerView()),
-	log: floatPreset('log', { visible: 'Log: log x at 2', spoken: 'Log: log x at 2' }, FLOAT_CATALOG.log, 4, LOG_VIEW),
+	'base-e': week3Preset('base-e', { visible: 'Base e: eˣ at 0', spoken: 'Base e: e to the x at 0' }, FLOAT_CATALOG.exp, 0, powerView()),
+	'base-2': week3Preset('base-2', { visible: 'Base 2: 2ˣ at 0', spoken: 'Base 2: 2 to the x at 0' }, FLOAT_CATALOG.pow2, 0, powerView()),
+	'base-3': week3Preset('base-3', { visible: 'Base 3: 3ˣ at 0', spoken: 'Base 3: 3 to the x at 0' }, FLOAT_CATALOG.pow3, 0, powerView()),
+	log: week3Preset('log', { visible: 'Log: log x at 2', spoken: 'Log: log x at 2' }, FLOAT_CATALOG.log, 4, LOG_VIEW),
+	sigmoid: week3Preset('sigmoid', 'Sigmoid', FLOAT_CATALOG.sigmoid, 0, activationView(range(f(-1, 4), f(5, 4)), 0.5, SIGMOID_STRIP)),
+	// A plain label: a spoken "tanch" would be an accessible name without the visible "Tanh" (ruling 11, WCAG 2.5.3).
+	tanh: week3Preset('tanh', 'Tanh', FLOAT_CATALOG.tanh, 0, activationView(range(f(-5, 4), f(5, 4)), 0.5, TANH_STRIP)),
+	gelu: week3Preset('gelu', { visible: 'GELU', spoken: 'gelu' }, FLOAT_CATALOG.gelu, 0, activationView(RAMP_Y, 1, UNIT_SLOPE_STRIP)),
+	// The week-2 curve, named as this board's other activations are; the derivatives board keeps "ReLU".
+	'relu-activation': week3Preset('relu-activation', { visible: 'ReLU', spoken: 'relu' }, CATALOG.relu, 0, activationView(RAMP_Y, 1, UNIT_SLOPE_STRIP), { visible: 'ReLU(x)', spoken: 'relu of x' }),
 };
 
 /** The week-2 presets as records: the frozen PRESETS fields, with the same CATALOG and CURVE_VIEWS objects. */
@@ -291,6 +319,22 @@ export const SETUPS: Readonly<Record<SetupId, Setup>> = {
 		guessStep: f(1, 4),
 		guessLabel: { visible: 'Your slope at x = 0', spoken: 'Your slope at x equals 0' },
 		copy: 'exp-slope',
+	},
+	'activation-slopes': {
+		id: 'activation-slopes',
+		presets: ['sigmoid', 'tanh', 'gelu', 'relu-activation'],
+		openingPreset: 'sigmoid',
+		checkMode: 'retry',
+		guess: { maxIndex: 20, openingIndex: 0, answerIndex: 5 },
+		choices: null,
+		answerChoice: null,
+		stages: ['ruler', 'tangent', 'slope-curve'],
+		waitsForCheck: ['tangent', 'slope-curve'],
+		openingStage: 'ruler',
+		guessStep: f(1, 20),
+		guessLabel: { visible: 'Your slope for sigmoid at x = 0', spoken: 'Your slope for sigmoid at x equals 0' },
+		tableValueRows: [-8, -4, -2, 0, 2, 4, 8],
+		copy: 'activation-slopes',
 	},
 };
 

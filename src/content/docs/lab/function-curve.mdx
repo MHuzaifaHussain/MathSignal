@@ -1,6 +1,6 @@
 ---
 title: FunctionCurve lab
-description: A draft page for trying the FunctionCurve ruler setups, ruler-to-tangent, corner and exp-slope, during development. Drafts are never built for the live site.
+description: A draft page for trying the FunctionCurve ruler setups during development, from ruler-to-tangent to activation-slopes. Never built for the live site.
 draft: true
 ---
 
@@ -32,4 +32,12 @@ Rulers on y = eˣ at x = 0, then 2ˣ, 3ˣ and log x after Check. After Check, Lo
 
 <div class="not-content">
   <FunctionCurve client:visible setup="exp-slope" />
+</div>
+
+## activation-slopes
+
+Rulers on sigmoid(x) at x = 0, then tanh(x), GELU(x) and ReLU(x) after Check. After Check, Slope curve at x = 4 on all four presets, then ReLU at x = 0 in Tangent, and open the table in Slope curve.
+
+<div class="not-content">
+  <FunctionCurve client:visible setup="activation-slopes" />
 </div>

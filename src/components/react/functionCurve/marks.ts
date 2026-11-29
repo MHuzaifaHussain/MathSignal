@@ -169,7 +169,9 @@ function rulerMarks(state: CurveState, ochre: OchreElement): Mark[] {
 	const end = asVec(r.end);
 	const corner: Vec = [end[0], start[1]];
 	const labeled = Math.abs(toNumber(r.run)) >= LABELED_RUN;
-	const words = legLabels(state, r.rise);
+	// Only labeled legs format their numbers: a short float ruler's rise can round to 0 (tanh at 4, h = 0.01), which the
+	// formatter refuses, and such a rise is never printed (spec rule 5).
+	const words = labeled ? legLabels(state, r.rise) : null;
 	const runMiddle: Vec = [(start[0] + corner[0]) / 2, start[1]];
 	const riseMiddle: Vec = [corner[0], (corner[1] + end[1]) / 2];
 	// The run label sits on the side of the run leg away from the rise; the rise label outside the triangle.
@@ -177,7 +179,7 @@ function rulerMarks(state: CurveState, ochre: OchreElement): Mark[] {
 	const runAttach: Attach = riseSign > 0 ? 's' : 'n';
 	const riseAttach: Attach = r.run.numerator > 0 ? 'e' : 'w';
 	return [
-		{ kind: 'run-leg', from: start, to: corner, color: 'muted', lineStyle: 'dotted', weight: WEIGHTS.leg, label: labeled ? label(words.run, runMiddle, runAttach, along(start, corner, LEG_FRACTIONS)) : undefined },
+		{ kind: 'run-leg', from: start, to: corner, color: 'muted', lineStyle: 'dotted', weight: WEIGHTS.leg, label: words ? label(words.run, runMiddle, runAttach, along(start, corner, LEG_FRACTIONS)) : undefined },
 		{
 			kind: 'rise-leg',
 			from: corner,
@@ -185,7 +187,7 @@ function rulerMarks(state: CurveState, ochre: OchreElement): Mark[] {
 			color: 'muted',
 			lineStyle: 'dotted',
 			weight: WEIGHTS.leg,
-			label: labeled && riseSign !== 0 ? label(words.rise, riseMiddle, riseAttach, along(corner, end, LEG_FRACTIONS)) : undefined,
+			label: words && riseSign !== 0 ? label(words.rise, riseMiddle, riseAttach, along(corner, end, LEG_FRACTIONS)) : undefined,
 		},
 		{ kind: 'ruler', from: start, to: end, color: ochre === 'ruler' ? 'ochre' : 'ink', lineStyle: 'dashed', weight: WEIGHTS.ruler },
 		{ kind: 'ruler-end', at: end, movable: false, color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot },
