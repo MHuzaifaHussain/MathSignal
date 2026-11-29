@@ -10624,4 +10624,535 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	assert.ok(notationKeys.has('composition') && notationKeys.has('inner-value'), 'the registry has composition and inner-value');
 }
 
+// ---- FunctionCurve week 3: strips-to-area (decision 0026) ----
+// Integrals board 1: left-edge, right-edge and (after Check) middle strips under the hill from 0 to 1, then the area
+// itself. The model against closed forms, every pinned string, the table, the spoiler sweep before Check (468 states),
+// one ochre element (the strips as one group, or the area), the views and axis numbers, the island guard and the registry.
+{
+	const F = fraction;
+	const area = await import('../src/components/react/functionCurve/area.ts');
+	const areaSetups = await import('../src/components/react/functionCurve/areaSetups.ts');
+	const areaState = await import('../src/components/react/functionCurve/areaState.ts');
+	const areaSay = await import('../src/components/react/functionCurve/areaDescribe.ts');
+	const areaMarks = await import('../src/components/react/functionCurve/areaMarks.ts');
+	const fcSetups = await import('../src/components/react/functionCurve/setups.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const fcCurves = await import('../src/components/react/functionCurve/functions.ts');
+	const { NOTATION } = await import('../src/data/notation.mjs');
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const vis = (entry) => entry.visible;
+	const W = fcCurves.WEEK3_CATALOG;
+	const HILL = W['beta-hill'];
+	const BOWL = W['bowl-area'];
+	const RULES = ['left', 'right', 'middle'];
+	const PRESET_IDS = ['hill', 'whole-hill', 'right-half', 'bowl'];
+	const { STRIP_COUNTS, PRE_CHECK_STRIPS, STRIPS_GUESS, AREA_PRESETS } = areaSetups;
+	const stripIndexOf = (n) => STRIP_COUNTS.indexOf(n);
+	const start = areaState.initialAreaState('strips-to-area');
+	const run = (...actions) => actions.reduce(areaState.areaReducer, start);
+	/** A state after Check with these fields; every combination used here is one the reducer can reach. */
+	const after = (patch) => ({ ...start, checked: true, ...patch });
+	const at = (n, rule, patch = {}) => after({ stripIndex: stripIndexOf(n), rule, ...patch });
+	const PASS = [{ type: 'guess', index: 5 }, { type: 'check' }];
+	const passed = run(...PASS);
+
+	// ---- The model (area.ts), against closed forms ----
+	{
+		const total = (f, a, b, n, where) => area.stripTotal(f, F(a, 1), F(b, 1), n, where);
+		// The hill from 0 to 1, as I's Code plan gives it.
+		assert.deepEqual([1, 2, 4, 8].map((n) => total(HILL, 0, 1, n, 'left')), [F(0, 1), F(9, 64), F(57, 256), F(273, 1024)]);
+		assert.deepEqual([1, 2, 4, 8].map((n) => total(HILL, 0, 1, n, 'right')), [F(3, 4), F(33, 64), F(105, 256), F(369, 1024)]);
+		assert.deepEqual([1, 2, 4].map((n) => total(HILL, 0, 1, n, 'middle')), [F(9, 32), F(39, 128), F(159, 512)]);
+		// The presets' intervals and the curves' first slopes at their ends, for the closed forms below.
+		const INTERVALS = { hill: [HILL, 0, 1, F(5, 16)], 'whole-hill': [HILL, 0, 2, F(1, 1)], 'right-half': [HILL, 1, 2, F(11, 16)], bowl: [BOWL, 0, 2, F(8, 3)] };
+		/** f′ at x from the one piece that covers all of [a, b]: the hill's middle piece, even at its corner at 2. */
+		const endSlope = (f, a, b, x) => {
+			const inside = f.pieces.find((piece) => (piece.from === null || compareFractions(piece.from, F(a, 1)) <= 0) && (piece.to === null || compareFractions(piece.to, F(b, 1)) >= 0));
+			return fcCurves.derivativeCoefficients(inside.coefficients).reduceRight((sum, c) => addFractions(multiplyFractions(sum, F(x, 1)), c), F(0, 1));
+		};
+		for (const id of PRESET_IDS) {
+			const [f, a, b, exact] = INTERVALS[id];
+			assert.deepEqual(fcCurves.areaBetween(f, F(a, 1), F(b, 1)), exact, `the ${id} area`);
+			const rise = subtractFractions(fcCurves.evaluate(f, F(b, 1)), fcCurves.evaluate(f, F(a, 1)));
+			const slopeChange = subtractFractions(endSlope(f, a, b, b), endSlope(f, a, b, a));
+			for (const n of STRIP_COUNTS) {
+				const width = F(b - a, n);
+				const [left, right, middle] = RULES.map((where) => total(f, a, b, n, where));
+				// Telescoping: every inner height is in both sums, so right − left = (f(b) − f(a)) × width.
+				assert.deepEqual(subtractFractions(right, left), multiplyFractions(rise, width), `${id} n=${n}: right − left`);
+				// A cubic piece's middle sum misses by exactly (width²/24)(f′(b) − f′(a)).
+				assert.deepEqual(subtractFractions(exact, middle), multiplyFractions(divideFractions(multiplyFractions(width, width), F(24, 1)), slopeChange), `${id} n=${n}: area − middle`);
+				// The left sum, added up here strip by strip.
+				let byHand = F(0, 1);
+				for (let index = 0; index < n; index += 1) byHand = addFractions(byHand, multiplyFractions(fcCurves.evaluate(f, addFractions(F(a, 1), multiplyFractions(F(index, 1), width))), width));
+				assert.deepEqual(left, byHand, `${id} n=${n}: the left sum`);
+			}
+		}
+		for (const n of STRIP_COUNTS) {
+			assert.deepEqual(subtractFractions(total(HILL, 0, 1, n, 'right'), total(HILL, 0, 1, n, 'left')), F(3, 4 * n), `hill: right − left = (3/4)/${n}`);
+			assert.deepEqual(subtractFractions(F(5, 16), total(HILL, 0, 1, n, 'middle')), F(1, 32 * n * n), `hill: 5/16 − middle = 1/(32 · ${n}²)`);
+			assert.ok(compareFractions(total(HILL, 0, 1, n, 'left'), F(5, 16)) < 0 && compareFractions(F(5, 16), total(HILL, 0, 1, n, 'right')) < 0, `left < 5/16 < right at n=${n}`);
+		}
+		// The other presets, as I's Code plan gives them.
+		assert.deepEqual([1, 2, 4, 8].map((n) => total(HILL, 0, 2, n, 'left')), [F(0, 1), F(3, 4), F(15, 16), F(63, 64)]);
+		assert.deepEqual([1, 2, 4, 8].map((n) => total(HILL, 0, 2, n, 'right')), [F(0, 1), F(3, 4), F(15, 16), F(63, 64)]);
+		assert.deepEqual([total(HILL, 1, 2, 4, 'left'), total(HILL, 1, 2, 4, 'right')], [F(195, 256), F(147, 256)]);
+		for (const n of [1, 2, 4, 8]) assert.ok(compareFractions(total(HILL, 1, 2, n, 'left'), F(11, 16)) > 0 && compareFractions(F(11, 16), total(HILL, 1, 2, n, 'right')) > 0, `Right half: left > 11/16 > right at n=${n}`);
+		assert.deepEqual(RULES.map((where) => total(BOWL, 0, 2, 4, where)), [F(7, 4), F(15, 4), F(21, 8)]);
+		// The rows: edges, the point each height is read at, and the height.
+		assert.deepEqual(area.stripRows(HILL, F(0, 1), F(1, 1), 4, 'left'), [
+			{ from: F(0, 1), to: F(1, 4), at: F(0, 1), height: F(0, 1) },
+			{ from: F(1, 4), to: F(1, 2), at: F(1, 4), height: F(21, 256) },
+			{ from: F(1, 2), to: F(3, 4), at: F(1, 2), height: F(9, 32) },
+			{ from: F(3, 4), to: F(1, 1), at: F(3, 4), height: F(135, 256) },
+		]);
+		assert.deepEqual(area.stripRows(BOWL, F(0, 1), F(2, 1), 4, 'middle').map((row) => row.height), [F(1, 16), F(9, 16), F(25, 16), F(49, 16)]);
+		assert.deepEqual(area.stripRows(HILL, F(0, 1), F(1, 1), 2, 'right').map((row) => row.at), [F(1, 2), F(1, 1)]);
+		assert.throws(() => area.stripTotal(HILL, F(0, 1), F(1, 1), 0, 'left'), { message: 'area: 0 strips from 0 to 1 is not a strip sum' });
+		assert.throws(() => area.stripTotal(HILL, F(1, 1), F(1, 1), 4, 'left'), { message: 'area: 4 strips from 1 to 1 is not a strip sum' });
+		assert.throws(() => area.stripRows(HILL, F(2, 1), F(1, 1), 4, 'right'), { message: 'area: 4 strips from 2 to 1 is not a strip sum' });
+		assert.throws(() => area.stripRows(HILL, F(0, 1), F(1, 1), 1.5, 'left'), /1\.5 strips from 0 to 1 is not a strip sum/);
+		// The area so far, from 0, and its curve G = (8x³ − 3x⁴)/16 on the hill: continuous, piece by piece.
+		assert.deepEqual([F(0, 1), F(1, 2), F(1, 1), F(4, 3), F(3, 2), F(2, 1), F(3, 1)].map((to) => area.areaSoFar(HILL, to)), [F(0, 1), F(13, 256), F(5, 16), F(16, 27), F(189, 256), F(1, 1), F(1, 1)]);
+		assert.deepEqual(area.areaSoFar(BOWL, F(-1, 1)), F(-1, 3), 'left of 0 the area so far counts back');
+		const G = area.areaSoFarCurve(HILL);
+		fcCurves.validateFunction(G, []);
+		assert.deepEqual(G.pieces[1].coefficients, [F(0, 1), F(0, 1), F(0, 1), F(1, 2), F(-3, 16)]);
+		assert.deepEqual(fcCurves.derivativeCoefficients(G.pieces[1].coefficients), HILL.pieces[1].coefficients, "G's slope is the hill");
+		for (let k = -2; k <= 12; k += 1) assert.deepEqual(fcCurves.evaluate(G, F(k, 4)), area.areaSoFar(HILL, F(k, 4)), `G(${k}/4)`);
+		assert.deepEqual(fcCurves.evaluate(area.areaSoFarCurve(BOWL), F(2, 1)), F(8, 3));
+	}
+
+	// ---- The setup's records (areaSetups.ts) ----
+	assert.deepEqual(STRIP_COUNTS, [1, 2, 4, 8, 16, 32, 64]);
+	assert.deepEqual(PRE_CHECK_STRIPS, [1, 2, 4]);
+	assert.deepEqual(STRIPS_GUESS, { step: F(1, 16), maxIndex: 12, openingIndex: 0, answerIndex: 5 });
+	assert.deepEqual(areaSetups.stripsGuessValue(STRIPS_GUESS.answerIndex), fcCurves.areaBetween(HILL, F(0, 1), F(1, 1)), 'the answer is the area under the hill from 0 to 1');
+	assert.deepEqual(Object.keys(AREA_PRESETS), PRESET_IDS);
+	assert.deepEqual(
+		PRESET_IDS.map((id) => [AREA_PRESETS[id].label, AREA_PRESETS[id].curve, AREA_PRESETS[id].from, AREA_PRESETS[id].to]),
+		[
+			[pair('Hill: 0 to 1'), HILL, F(0, 1), F(1, 1)],
+			[pair('Whole hill: 0 to 2'), HILL, F(0, 1), F(2, 1)],
+			[pair('Right half: 1 to 2'), HILL, F(1, 1), F(2, 1)],
+			[pair('Bowl: x² from 0 to 2', 'Bowl: x squared from 0 to 2'), BOWL, F(0, 1), F(2, 1)],
+		],
+	);
+	// The hill view on the three hill presets, and the derivatives board's own square view object on Bowl.
+	const viewRecord = (plane) => [fcModel.viewNumbers(plane.view), plane.xLines, plane.yLines, plane.axisNames, plane.equalScale, plane.yScale.kind];
+	for (const id of ['hill', 'whole-hill', 'right-half']) assert.deepEqual(viewRecord(AREA_PRESETS[id].plane), [{ x: [-0.25, 2.25], y: [-0.15, 1.1] }, 0.5, 0.25, null, false, 'linear'], `the ${id} view`);
+	assert.equal(AREA_PRESETS.bowl.plane.view, fcSetups.CURVE_VIEWS.square.view, "Bowl uses the square view's own object");
+	assert.deepEqual(viewRecord(AREA_PRESETS.bowl.plane), [{ x: [-2.5, 2.5], y: [-0.5, 4.5] }, 1, 1, null, true, 'linear']);
+	assert.deepEqual(areaSetups.STRIPS_OPENING, { preset: 'hill', stripIndex: 2, rule: 'left' });
+	assert.deepEqual(start, {
+		setupId: 'strips-to-area',
+		checked: false,
+		failedChecks: 0,
+		preset: 'hill',
+		stripIndex: 2,
+		rule: 'left',
+		guessIndex: 0,
+		stage: 'strips',
+		tableOpen: false,
+		missShown: false,
+		answerShown: false,
+	});
+	assert.throws(() => areaState.initialAreaState('area-so-far'), { message: 'FunctionCurveArea: setup "area-so-far" is not built yet' });
+	// validateAreaSetups names the setup and what fails.
+	{
+		const SETUP = areaSetups.STRIPS_SETUP;
+		areaSetups.validateAreaSetups();
+		const broken = (patch) => () => areaSetups.validateAreaSetups([{ ...SETUP, ...patch }]);
+		const why = (text) => ({ message: `FunctionCurve setup "strips-to-area": ${text}` });
+		assert.throws(broken({ guess: { ...STRIPS_GUESS, answerIndex: 13 } }), why('the answer is off its guess grid'));
+		assert.throws(broken({ guess: { ...STRIPS_GUESS, answerIndex: 4 } }), why('the answer 0.25 is not the area 0.3125'));
+		assert.throws(broken({ guess: { ...STRIPS_GUESS, openingIndex: 5 } }), why('the guess opens on the answer'));
+		assert.throws(broken({ presets: { ...AREA_PRESETS, extra: { ...AREA_PRESETS.hill, id: 'extra' } } }), why('it has 5 presets, more than 4'));
+		const notSquare = { ...AREA_PRESETS.bowl, plane: { ...AREA_PRESETS.bowl.plane, view: { x: [F(-5, 2), F(5, 2)], y: [F(-1, 2), F(4, 1)] } } };
+		assert.throws(broken({ presets: { ...AREA_PRESETS, bowl: notSquare } }), why('preset "bowl" has an equal-scale view that isn\'t square'));
+		assert.throws(broken({ counts: [1, 2, 4, 13] }), why('preset "hill" has a strip edge 1/13 that breaks rule 3'));
+		const low = { ...AREA_PRESETS.bowl, plane: { ...AREA_PRESETS.bowl.plane, equalScale: false, view: { x: [F(-5, 2), F(5, 2)], y: [F(-1, 2), F(7, 2)] } } };
+		assert.throws(broken({ presets: { ...AREA_PRESETS, bowl: low } }), why('preset "bowl" has a strip top at 4 that leaves the view'));
+	}
+
+	// ---- Before Check: every pinned string ----
+	const HILL_NAME = pair('y = ¾x²(2 − x)', 'y equals three quarters x squared times 2 minus x');
+	assert.deepEqual(areaSay.statusLine(start), pair('Find the area under the hill from 0 to 1: try strips, set your guess, then press Check.'));
+	assert.equal(areaSay.statusLine(passed), null);
+	assert.deepEqual(
+		areaSay.boardLabel(start),
+		pair(
+			`The hill ${HILL_NAME.visible} from 0 to 1 under 4 strips with heights at left edges. Choose the strips with the Strips slider and Strip height, set Your area from 0 to 1, then press Check.`,
+			`The hill ${HILL_NAME.spoken} from 0 to 1 under 4 strips with heights at left edges. Choose the strips with the Strips slider and Strip height, set Your area from 0 to 1, then press Check.`,
+		),
+	);
+	assert.equal(areaSay.boardLabel({ ...start, stripIndex: 0, rule: 'right' }).visible.split('. ')[0], `The hill ${HILL_NAME.visible} from 0 to 1 under 1 strip with heights at right edges`);
+	const PRE_CHECK_READOUTS = [
+		[1, 'left', '1 strip, 1 wide, heights at left edges: total 0.'],
+		[1, 'right', '1 strip, 1 wide, heights at right edges: total 0.75.'],
+		[2, 'left', '2 strips, 0.5 wide, heights at left edges: total 0.140625.'],
+		[2, 'right', '2 strips, 0.5 wide, heights at right edges: total 0.515625.'],
+		[4, 'left', '4 strips, 0.25 wide, heights at left edges: total 0.22265625.'],
+		[4, 'right', '4 strips, 0.25 wide, heights at right edges: total 0.41015625.'],
+	];
+	for (const [n, rule, text] of PRE_CHECK_READOUTS) assert.deepEqual(areaSay.readoutLines({ ...start, stripIndex: stripIndexOf(n), rule }), [pair(text)], `${n} ${rule} before Check`);
+	assert.deepEqual(areaSay.AREA_LABELS, {
+		strips: 'Strips',
+		rule: 'Strip height',
+		rules: { left: 'Left edge', right: 'Right edge', middle: 'Middle' },
+		showAs: 'Show as',
+		stages: { strips: 'Strips', area: 'Area' },
+		guess: 'Your area from 0 to 1',
+		check: 'Check',
+		showAnswer: 'Show the answer',
+		presets: 'Area presets',
+		presetsCaption: 'Areas',
+	});
+	// The guess has no spokenLabel: its name holds no "=" (critic round 2). It states only its own value.
+	const guessTexts = Array.from({ length: 13 }, (_, index) => areaSay.guessFormat(index));
+	assert.deepEqual(guessTexts, ['0', '0.0625', '0.125', '0.1875', '0.25', '0.3125', '0.375', '0.4375', '0.5', '0.5625', '0.625', '0.6875', '0.75']);
+	assert.deepEqual(Array.from({ length: 13 }, (_, index) => areaSay.guessDescription(index)), guessTexts.map((value) => `your area ${value}`));
+	assert.equal(areaSay.announcementFor(run({ type: 'guess', index: 3 }), { type: 'guess', index: 3 }), 'Your area from 0 to 1: 0.1875.');
+	// The Strips slider: "4", spoken "4 strips".
+	assert.deepEqual(areaState.allowedStrips(start), [0, 1, 2]);
+	assert.deepEqual(areaState.allowedStrips(passed), [0, 1, 2, 3, 4, 5, 6]);
+	assert.deepEqual([0, 1, 2].map(areaSay.stripsFormat(start)), ['1', '2', '4']);
+	assert.deepEqual([0, 1, 2].map(areaSay.stripsDescription(start)), ['1 strip', '2 strips', '4 strips']);
+	assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(areaSay.stripsDescription(passed)), ['1 strip', '2 strips', '4 strips', '8 strips', '16 strips', '32 strips', '64 strips']);
+	assert.deepEqual(areaSay.controlsFor(start), ['guess', 'strips', 'rule', 'check', 'table'], 'no Show as and no presets before Check');
+	assert.deepEqual(areaState.allowedRules(start), ['left', 'right'], 'no Middle before Check');
+	assert.deepEqual(areaState.allowedRules(passed), ['left', 'right', 'middle']);
+	assert.deepEqual(areaSay.presetsFor(start), []);
+
+	// ---- Accessible names (ruling 11, WCAG 2.5.3): every control's name holds its visible label ----
+	{
+		const L = areaSay.AREA_LABELS;
+		const names = [L.guess, L.strips, L.rule, ...Object.values(L.rules), L.showAs, ...Object.values(L.stages), ...areaSay.presetsFor(passed).map((entry) => [entry.label.spoken, entry.label.visible])].map((entry) => (Array.isArray(entry) ? entry : [entry, entry]));
+		for (const [name, visible] of names) {
+			const words = nameTokens(name);
+			assert.ok(nameTokens(visible).every((token) => words.includes(token)), `the accessible name "${name}" holds its label "${visible}"`);
+		}
+		assert.equal(areaSay.alreadyShowingLine('bowl'), 'Bowl: x squared from 0 to 2 is already showing.');
+	}
+
+	// ---- Check (retry; the answer sets 0.3125) ----
+	const evidence = 'Left-edge strips gave 0, 0.140625 and 0.22265625; right-edge strips gave 0.75, 0.515625 and 0.41015625. Both close in on 0.3125.';
+	assert.deepEqual(areaSay.feedbackLine(passed), pair(`Yes, 0.3125. ${evidence}`));
+	const twoMisses = [{ type: 'guess', index: 4 }, { type: 'check' }, { type: 'guess', index: 6 }, { type: 'check' }];
+	const shown = run(...twoMisses, { type: 'show-answer' });
+	assert.deepEqual([shown.guessIndex, shown.checked, shown.answerShown, shown.stripIndex, shown.rule], [5, true, true, 2, 'left']);
+	assert.deepEqual(areaSay.feedbackLine(shown), pair(`Here it is: 0.3125. ${evidence}`));
+	const missOf = (g) => `Not yet: ${g} is not the area. It lies between the left-edge and right-edge totals for the same strips; with 4 strips, between 0.22265625 and 0.41015625.`;
+	const NUDGE = ' You can now show the answer.';
+	const missLines = [];
+	for (let guessIndex = 0; guessIndex <= 12; guessIndex += 1) {
+		if (guessIndex === 5) continue;
+		const once = areaSay.feedbackLine(run({ type: 'guess', index: guessIndex }, { type: 'check' }));
+		const twice = areaSay.feedbackLine(run({ type: 'guess', index: guessIndex === 0 ? 1 : 0 }, { type: 'check' }, { type: 'guess', index: guessIndex }, { type: 'check' }));
+		assert.deepEqual(once, pair(missOf(guessTexts[guessIndex])));
+		assert.deepEqual(twice, pair(`${missOf(guessTexts[guessIndex])}${NUDGE}`));
+		missLines.push(once, twice);
+	}
+	// Check never moves the strips, the rule or the guess.
+	{
+		const before = run({ type: 'strips', index: 0 }, { type: 'rule', rule: 'right' }, { type: 'guess', index: 3 });
+		const checked = areaState.areaReducer(before, { type: 'check' });
+		assert.deepEqual([checked.stripIndex, checked.rule, checked.guessIndex, checked.missShown, checked.failedChecks], [0, 'right', 3, true, 1]);
+		assert.equal(areaState.areaReducer(checked, { type: 'guess', index: 4 }).missShown, false, 'a new guess clears a stale miss');
+		assert.equal(areaState.areaReducer(checked, { type: 'strips', index: 1 }).missShown, false, 'new strips clear a stale miss');
+		assert.equal(areaState.areaReducer(checked, { type: 'rule', rule: 'left' }).missShown, false, 'a new rule clears a stale miss');
+		assert.equal(areaSay.announcementFor(checked, { type: 'check' }), missOf('0.1875'));
+	}
+
+	// ---- After Check ----
+	assert.deepEqual(areaSay.controlsFor(passed), ['strips', 'rule', 'show-as', 'check', 'presets', 'table']);
+	assert.deepEqual(areaSay.presetsFor(passed).map((entry) => entry.id), PRESET_IDS);
+	assert.deepEqual(
+		areaSay.boardLabel(passed),
+		pair(`The hill ${HILL_NAME.visible} from 0 to 1 under 4 strips with heights at left edges. Choose the strips with the Strips slider and Strip height.`, `The hill ${HILL_NAME.spoken} from 0 to 1 under 4 strips with heights at left edges. Choose the strips with the Strips slider and Strip height.`),
+	);
+	assert.equal(areaSay.boardLabel(at(8, 'middle', { preset: 'bowl' })).visible, 'The bowl y = x² from 0 to 2 under 8 strips with heights at middles. Choose the strips with the Strips slider and Strip height.');
+	assert.deepEqual(areaSay.boardLabel(after({ stage: 'area' })), pair(`The hill ${HILL_NAME.visible} with the area from 0 to 1 shaded.`, `The hill ${HILL_NAME.spoken} with the area from 0 to 1 shaded.`));
+	assert.equal(areaSay.boardLabel(after({ stage: 'area', preset: 'right-half' })).visible, `The hill ${HILL_NAME.visible} with the area from 1 to 2 shaded.`);
+	// Totals beyond 9 places: "p/q ≈ d.dddd", spoken "p over q, about d.dddd".
+	assert.deepEqual(areaSay.totalLine(at(8, 'left')), pair('8 strips, 0.125 wide, heights at left edges: total 273/1024 ≈ 0.2666.', '8 strips, 0.125 wide, heights at left edges: total 273 over 1024, about 0.2666.'));
+	assert.equal(areaSay.totalLine(at(64, 'right')).visible, '64 strips, 0.015625 wide, heights at right edges: total 20865/65536 ≈ 0.3184.');
+	assert.equal(areaSay.totalLine(at(1, 'right', { preset: 'whole-hill' })).visible, '1 strip, 2 wide, heights at right edges: total 0.');
+	// The gap line, Left or Right: the factor is |f(b) − f(a)|.
+	const GAP_4 = pair('Right-edge total minus left-edge total: 0.1875, that is 0.75 × 0.25.', 'Right-edge total minus left-edge total: 0.1875, that is 0.75 times 0.25.');
+	assert.deepEqual(areaSay.readoutLines(at(4, 'left')), [pair('4 strips, 0.25 wide, heights at left edges: total 0.22265625.'), GAP_4]);
+	assert.deepEqual(areaSay.readoutLines(at(4, 'right'))[1], GAP_4);
+	assert.equal(areaSay.gapLine(at(64, 'right')).visible, 'Right-edge total minus left-edge total: 0.01171875, that is 0.75 × 0.015625.');
+	assert.equal(areaSay.gapLine(at(4, 'left', { preset: 'right-half' })).visible, 'Left-edge total minus right-edge total: 0.1875, that is 0.75 × 0.25.');
+	assert.equal(areaSay.gapLine(at(4, 'right', { preset: 'bowl' })).visible, 'Right-edge total minus left-edge total: 2, that is 4 × 0.5.');
+	assert.equal(areaSay.gapLine(at(4, 'left', { preset: 'whole-hill' })).visible, 'The two totals are equal: the curve is 0 at both ends.');
+	assert.equal(areaSay.gapLine(at(4, 'middle')), null, 'no gap line on middles');
+	assert.equal(areaSay.gapLine({ ...start }), null, 'no gap line before Check');
+	// The middle line: "p/q ≈ d" for a long gap, "just p/q" when it rounds under 0.0001.
+	const MIDDLES = [
+		[1, '1 strip, heights at middles: total 0.28125, 0.03125 below the area.'],
+		[2, '2 strips, heights at middles: total 0.3046875, 0.0078125 below the area.'],
+		[4, '4 strips, heights at middles: total 0.310546875, 0.001953125 below the area.'],
+		[8, '8 strips, heights at middles: total 639/2048 ≈ 0.3120, 1/2048 ≈ 0.0005 below the area.'],
+		[16, '16 strips, heights at middles: total 2559/8192 ≈ 0.3124, 1/8192 ≈ 0.0001 below the area.'],
+		[32, '32 strips, heights at middles: total 10239/32768 ≈ 0.3125, just 1/32768 below the area.'],
+		[64, '64 strips, heights at middles: total 40959/131072 ≈ 0.3125, just 1/131072 below the area.'],
+	];
+	for (const [n, text] of MIDDLES) {
+		assert.equal(areaSay.totalLine(at(n, 'middle')).visible, text);
+		assert.deepEqual(areaSay.readoutLines(at(n, 'middle')), [areaSay.totalLine(at(n, 'middle'))], `only the middle line at n=${n}`);
+	}
+	assert.equal(areaSay.totalLine(at(8, 'middle')).spoken, '8 strips, heights at middles: total 639 over 2048, about 0.3120, 1 over 2048, about 0.0005 below the area.');
+	assert.equal(areaSay.totalLine(at(32, 'middle')).spoken, '32 strips, heights at middles: total 10239 over 32768, about 0.3125, just 1 over 32768 below the area.');
+	assert.equal(areaSay.totalLine(at(4, 'middle', { preset: 'bowl' })).visible, '4 strips, heights at middles: total 2.625, 1/24 ≈ 0.0417 below the area.');
+	assert.equal(areaSay.totalLine(at(4, 'middle', { preset: 'whole-hill' })).visible, '4 strips, heights at middles: total 1.03125, 0.03125 above the area.');
+	assert.equal(areaSay.totalLine(at(64, 'middle', { preset: 'right-half' })).visible, '64 strips, heights at middles: total 90117/131072 ≈ 0.6875, just 5/131072 above the area.');
+	// Bowl strips at n = 4: left 1.75, right 3.75, middle 2.625.
+	assert.deepEqual(RULES.map((rule) => areaSay.totalLine(at(4, rule, { preset: 'bowl' })).visible.split('total ')[1]), ['1.75.', '3.75.', '2.625, 1/24 ≈ 0.0417 below the area.']);
+	// The Area stage: the strip lines, then the area.
+	const AREAS = { hill: pair('Area from 0 to 1: 0.3125, that is 5/16.', 'Area from 0 to 1: 0.3125, that is 5 over 16.'), 'whole-hill': pair('Area from 0 to 2: 1.'), 'right-half': pair('Area from 1 to 2: 0.6875, that is 11/16.', 'Area from 1 to 2: 0.6875, that is 11 over 16.'), bowl: pair('Area from 0 to 2: 8/3 ≈ 2.6667.', 'Area from 0 to 2: 8 over 3, about 2.6667.') };
+	for (const id of PRESET_IDS) {
+		const state = after({ stage: 'area', preset: id });
+		assert.deepEqual(areaSay.areaLine(state), AREAS[id], `the ${id} area line`);
+		assert.deepEqual(areaSay.readoutLines(state), [...areaSay.readoutLines({ ...state, stage: 'strips' }), AREAS[id]]);
+	}
+	assert.equal(areaSay.areaLine(passed), null, 'no area line in Strips');
+	// Presets and stages keep the strips, the rule and the table.
+	{
+		const moved = areaState.areaReducer(at(16, 'middle', { tableOpen: true }), { type: 'preset', id: 'bowl' });
+		assert.deepEqual([moved.preset, moved.stripIndex, moved.rule, moved.tableOpen, moved.stage], ['bowl', 4, 'middle', true, 'strips']);
+		assert.equal(areaState.areaReducer(moved, { type: 'stage', stage: 'area' }).stage, 'area');
+		assert.equal(areaState.areaReducer(moved, { type: 'preset', id: 'bowl' }), moved, 'the preset in view changes nothing');
+	}
+	// Announcements: strips, the rule, a stage or a preset say every readout line.
+	assert.equal(areaSay.announcementFor(at(4, 'left'), { type: 'strips', index: 2 }), `4 strips, 0.25 wide, heights at left edges: total 0.22265625. ${GAP_4.spoken}`);
+	assert.equal(areaSay.announcementFor(after({ stage: 'area' }), { type: 'stage', stage: 'area' }).split(' Area from')[1], ' 0 to 1: 0.3125, that is 5 over 16.');
+	assert.equal(areaSay.announcementFor(start, { type: 'rule', rule: 'left' }), '4 strips, 0.25 wide, heights at left edges: total 0.22265625.');
+	assert.equal(areaSay.announcementFor(passed, { type: 'check' }), null, 'focus moves to the verdict');
+	assert.equal(areaSay.announcementFor(start, { type: 'reset' }), areaSay.statusLine(start).spoken);
+
+	// ---- Table view: Strip | Height, rows up to 8 strips, then a Total row ----
+	{
+		const cells = (table) => table.rows.map((row) => [row.header.visible, ...row.cells.map((cell) => cell.line.visible)]);
+		const table = areaSay.areaTable(start);
+		assert.deepEqual(table.caption, pair(`4 strips under ${HILL_NAME.visible} from 0 to 1, each 0.25 wide, heights at left edges`, `4 strips under ${HILL_NAME.spoken} from 0 to 1, each 0.25 wide, heights at left edges`));
+		assert.deepEqual(table.columns, [pair('Strip'), pair('Height')]);
+		assert.deepEqual(cells(table), [
+			['0 to 0.25', '0'],
+			['0.25 to 0.5', '0.08203125'],
+			['0.5 to 0.75', '0.28125'],
+			['0.75 to 1', '0.52734375'],
+			['Total', '0.22265625'],
+		]);
+		assert.deepEqual(areaSay.tableFoldBody(start), pair('It lists the 4 strips with their heights, then the total.'));
+		assert.equal(areaSay.announcementFor({ ...start, tableOpen: true }, { type: 'table', open: true }), 'Table shown under the switch. It lists the 4 strips with their heights, then the total.');
+		const one = { ...start, stripIndex: 0, rule: 'right' };
+		assert.equal(areaSay.areaTable(one).caption.visible, `1 strip under ${HILL_NAME.visible} from 0 to 1, 1 wide, heights at right edges`);
+		assert.deepEqual(cells(areaSay.areaTable(one)), [['0 to 1', '0.75'], ['Total', '0.75']]);
+		assert.deepEqual(areaSay.tableFoldBody(one), pair('It lists the 1 strip with its height, then the total.'));
+		const eight = areaSay.areaTable(at(8, 'middle'));
+		assert.equal(eight.rows.length, 9);
+		assert.deepEqual(cells(eight)[0], ['0 to 0.125', '93/16384 ≈ 0.0057']);
+		assert.ok(eight.rows[0].cells[0].wraps, 'a "p/q ≈ d" cell may wrap');
+		assert.ok(!areaSay.areaTable(start).rows[1].cells[0].wraps, 'an exact decimal stays on one line');
+		assert.deepEqual(cells(eight).at(-1), ['Total', '639/2048 ≈ 0.3120']);
+		for (const n of [16, 32, 64]) {
+			assert.deepEqual(cells(areaSay.areaTable(at(n, 'left'))), [['Total', areaSay.totalLine(at(n, 'left')).visible.split('total ')[1].slice(0, -1)]], `the total only at n=${n}`);
+			assert.deepEqual(areaSay.tableFoldBody(at(n, 'left')), pair('It gives the total only: strips are listed one by one up to 8.'));
+		}
+		assert.equal(areaSay.areaTable(at(16, 'right', { preset: 'bowl' })).caption.visible, '16 strips under y = x² from 0 to 2, each 0.125 wide, heights at right edges');
+	}
+
+	// ---- Every state after Check: 4 presets × 7 strip counts × 3 rules × 2 stages ----
+	const afterStates = [];
+	for (const preset of PRESET_IDS) for (let stripIndex = 0; stripIndex < STRIP_COUNTS.length; stripIndex += 1) for (const rule of RULES) for (const stage of ['strips', 'area']) afterStates.push(after({ preset, stripIndex, rule, stage }));
+	assert.equal(afterStates.length, 168);
+	const spokenOf = [];
+	let largestDenominator = 0;
+	const linesOf = (state) => {
+		const table = areaSay.areaTable(state);
+		return [areaSay.statusLine(state), areaSay.boardLabel(state), ...areaSay.readoutLines(state), areaSay.feedbackLine(state), table.caption, ...table.columns, areaSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])].filter(Boolean);
+	};
+	for (const state of afterStates) {
+		const lines = linesOf(state);
+		for (const entry of lines) {
+			for (const [, , denominator] of entry.visible.matchAll(/(\d+)\/(\d+)/g)) largestDenominator = Math.max(largestDenominator, Number(denominator));
+			assert.ok(!/\d\.\d{10}/.test(entry.visible), `no exact decimal past 9 places: "${entry.visible}"`);
+		}
+		spokenOf.push(...lines.map((entry) => entry.spoken));
+		spokenOf.push(...areaState.allowedStrips(state).map((_, position) => areaSay.stripsDescription(state)(position)));
+		for (const action of [{ type: 'strips', index: state.stripIndex }, { type: 'rule', rule: state.rule }, { type: 'stage', stage: state.stage }, { type: 'preset', id: state.preset }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }, { type: 'check' }, { type: 'show-answer' }]) {
+			const said = areaSay.announcementFor(state, action);
+			if (said) spokenOf.push(said);
+		}
+	}
+	// No printed fraction has a denominator over 131,072 (the 64 middle strips' gap).
+	assert.equal(largestDenominator, 131072);
+	for (const said of [...spokenOf, ...missLines.map((entry) => entry.spoken), evidence]) {
+		assert.ok(!/[≈÷×·²ˣ₂₁₀¾σ]|\d\/\d/.test(said), `a spoken line holds a symbol: "${said}"`);
+		assert.ok(!said.includes('('), `a spoken line holds a bracket: "${said}"`);
+		week3SpokenLines.push({ setupId: 'strips-to-area', line: said });
+	}
+
+	// ---- Reset after any action sequence returns the opening; a no-op returns the same object ----
+	{
+		const sequences = [
+			[{ type: 'strips', index: 0 }, { type: 'rule', rule: 'right' }, { type: 'table', open: true }],
+			[...twoMisses, { type: 'show-answer' }, { type: 'preset', id: 'bowl' }, { type: 'strips', index: 6 }, { type: 'rule', rule: 'middle' }, { type: 'stage', stage: 'area' }],
+		];
+		for (const actions of sequences) assert.deepEqual(areaState.areaReducer(run(...actions), { type: 'reset' }), start);
+		assert.equal(areaState.areaReducer(start, { type: 'rule', rule: 'left' }), start);
+		assert.equal(areaState.areaReducer(start, { type: 'strips', index: 3 }), start, '8 strips wait for Check');
+		assert.equal(areaState.areaReducer(start, { type: 'rule', rule: 'middle' }), start, 'Middle waits for Check');
+		assert.equal(areaState.areaReducer(start, { type: 'stage', stage: 'area' }), start, 'the Area stage waits for Check');
+		assert.equal(areaState.areaReducer(start, { type: 'preset', id: 'bowl' }), start, 'presets wait for Check');
+		assert.equal(areaState.areaReducer(start, { type: 'show-answer' }), start, 'no answer before two misses');
+		assert.equal(areaState.areaReducer(passed, { type: 'check' }), passed);
+		assert.equal(areaState.areaReducer(passed, { type: 'guess', index: 3 }), passed, 'the guess is fixed after Check');
+		assert.throws(() => areaState.areaReducer(passed, { type: 'strips', index: 7 }), /strip index 7 is outside 0 to 6/);
+		assert.throws(() => areaState.areaReducer(start, { type: 'guess', index: 13 }), /guess index 13 is outside 0 to 12/);
+		assert.throws(() => areaState.areaReducer(passed, { type: 'preset', id: 'dome' }), /no preset "dome"/);
+	}
+
+	// ---- Spoilers before Check: 468 states ----
+	{
+		const BANS = [/integral/i, /exactly/, /close in/, /5\/16/, /0\.3125/, /area is/, /Middle/, /Area from/];
+		const TOTAL_BAN = F(5, 16);
+		let covered = 0;
+		for (const misses of [0, 1, 2]) {
+			const missActions = Array.from({ length: misses }, (_, index) => [{ type: 'guess', index: [4, 6][index] }, { type: 'check' }]).flat();
+			for (const stripIndex of [0, 1, 2]) {
+				for (const rule of ['left', 'right']) {
+					for (let guessIndex = 0; guessIndex <= 12; guessIndex += 1) {
+						for (const open of [false, true]) {
+							const state = run(...missActions, { type: 'strips', index: stripIndex }, { type: 'rule', rule }, { type: 'table', open }, { type: 'guess', index: guessIndex });
+							const where = `misses=${misses} n=${STRIP_COUNTS[stripIndex]} ${rule} guess#${guessIndex} table=${open}`;
+							assert.equal(state.checked, false);
+							assert.deepEqual(areaSay.controlsFor(state), ['guess', 'strips', 'rule', 'check', 'table'], `no Show as or presets before Check: ${where}`);
+							assert.deepEqual(areaState.allowedRules(state), ['left', 'right'], `no Middle before Check: ${where}`);
+							assert.deepEqual(areaSay.presetsFor(state), []);
+							const texts = linesOf(state).flatMap((entry) => [entry.visible, entry.spoken]);
+							const L = areaSay.AREA_LABELS;
+							texts.push(L.guess, L.strips, L.rule, L.rules.left, L.rules.right, L.check, L.showAnswer, tableFold.TABLE_FOLD_LABEL);
+							texts.push(...areaState.allowedStrips(state).flatMap((_, position) => [areaSay.stripsFormat(state)(position), areaSay.stripsDescription(state)(position)]));
+							texts.push(...areaMarks.areaDrawing(state).marks.flatMap((mark) => (mark.label ? [mark.label.text] : [])));
+							for (const action of [{ type: 'strips', index: stripIndex }, { type: 'rule', rule }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }]) {
+								const said = areaSay.announcementFor(state, action);
+								if (said) texts.push(said);
+							}
+							// The verdict after one more Check, and Check's announcement: a miss holds none of the bans.
+							const checked = areaState.areaReducer(state, { type: 'check' });
+							const verdict = areaSay.feedbackLine(checked);
+							if (!checked.checked) texts.push(verdict.visible, verdict.spoken, areaSay.announcementFor(checked, { type: 'check' }));
+							for (const said of texts) for (const ban of BANS) assert.ok(!ban.test(said), `strips-to-area before Check says ${ban}: ${where}: "${said}"`);
+							// The guess's own value text, description and announcement may say 0.3125; nothing else in them is banned.
+							const guessOwn = [areaSay.guessFormat(guessIndex), areaSay.guessDescription(guessIndex), areaSay.announcementFor(state, { type: 'guess', index: guessIndex })];
+							for (const said of guessOwn) for (const ban of BANS.filter((entry) => entry.source !== '0\\.3125')) assert.ok(!ban.test(said), `the guess says ${ban}: ${where}: "${said}"`);
+							// No total field equals 0.3125: the total, and the table's heights and Total cell.
+							const preset = AREA_PRESETS[state.preset];
+							assert.notEqual(compareFractions(area.stripTotal(preset.curve, preset.from, preset.to, STRIP_COUNTS[stripIndex], rule), TOTAL_BAN), 0, where);
+							for (const row of areaSay.areaTable(state).rows) for (const cell of row.cells) assert.notEqual(cell.line.visible, '0.3125', where);
+							covered += 1;
+						}
+					}
+				}
+			}
+		}
+		assert.equal(covered, 468);
+	}
+
+	// ---- One ochre element per state: the strips as one group in Strips, the area in Area ----
+	const reachable = [...afterStates];
+	for (const stripIndex of [0, 1, 2]) for (const rule of ['left', 'right']) reachable.push({ ...start, stripIndex, rule });
+	for (const state of reachable) {
+		const where = `${state.preset} n=${STRIP_COUNTS[state.stripIndex]} ${state.rule} ${state.stage} checked=${state.checked}`;
+		const { marks } = areaMarks.areaDrawing(state);
+		const ochre = marks.filter((mark) => mark.color === 'ochre');
+		const groups = new Set(ochre.map((mark) => mark.kind));
+		assert.equal(groups.size, 1, `exactly one ochre element: ${where}`);
+		const preset = AREA_PRESETS[state.preset];
+		if (state.stage === 'strips') {
+			assert.deepEqual([...groups], ['strip'], where);
+			const rows = area.stripRows(preset.curve, preset.from, preset.to, STRIP_COUNTS[state.stripIndex], state.rule);
+			assert.deepEqual(
+				ochre.map((mark) => [mark.from, mark.to]),
+				rows.map((row) => [[toNumber(row.from), 0], [toNumber(row.to), toNumber(row.height)]]),
+				`one strip mark per strip, flat ones too: ${where}`,
+			);
+			assert.ok(ochre.every((mark) => mark.lineStyle === 'dashed'), where);
+			assert.ok(!marks.some((mark) => mark.kind === 'area'), where);
+		} else {
+			assert.deepEqual(ochre.map((mark) => mark.kind), ['area'], where);
+			assert.ok(!marks.some((mark) => mark.kind === 'strip'), where);
+			const [{ domain }] = ochre[0].pieces;
+			assert.deepEqual([domain[0], ochre[0].pieces.at(-1).domain[1]], [toNumber(preset.from), toNumber(preset.to)], where);
+		}
+		const curves = marks.filter((mark) => mark.kind === 'curve');
+		assert.ok(curves.length > 0 && curves.every((mark) => mark.color === 'ink' && mark.lineStyle === 'solid'), `the curve is ink: ${where}`);
+		assert.equal(marks.at(-1).kind, 'curve', `the curve is drawn over the strips and the area: ${where}`);
+		assert.ok(!marks.some((mark) => mark.kind === 'point'), where);
+		assert.deepEqual(areaMarks.areaDrawing(state).plane, preset.plane, where);
+	}
+
+	// ---- Labels and axis numbers (rulings 15-18): I's pinned states at 270, 325 and 400 px and scales 1, 1.25, 1.5 ----
+	{
+		const SIZES = [270, 325, 400];
+		const SCALES = [1, 1.25, 1.5];
+		const pinned = [];
+		for (const stripIndex of [0, 1, 2]) for (const rule of ['left', 'right']) pinned.push({ ...start, stripIndex, rule });
+		for (const n of [4, 16, 32, 64]) for (const rule of RULES) pinned.push(at(n, rule));
+		for (const preset of PRESET_IDS) pinned.push(after({ preset, stage: 'area' }));
+		const keyOf = (state) => JSON.stringify(state);
+		const reachableKeys = new Set(reachable.map(keyOf));
+		for (const state of pinned) assert.ok(reachableKeys.has(keyOf(state)), `the pinned state is reachable: ${keyOf(state)}`);
+		// The plane carries no text of its own (strips and the area are read out, not labeled), so every label is kept
+		// trivially; what could give way is an axis number, and none does in any reachable state, at any size or scale.
+		for (const state of reachable) {
+			const drawing = areaMarks.areaDrawing(state);
+			assert.deepEqual(drawing.marks.filter((mark) => mark.label), [], 'the plane draws no labels');
+			for (const size of SIZES) {
+				for (const scale of SCALES) {
+					const layoutSize = layoutPlaneSize(size * scale, scale);
+					assert.deepEqual(fcLayout.layoutLabels(drawing, layoutSize), []);
+					assert.deepEqual(fcLayout.numberedValuesFor(drawing, layoutSize), fcLayout.gridNumbers(drawing.plane), `no axis number gives way: ${state.preset} n=${STRIP_COUNTS[state.stripIndex]} ${state.rule} ${state.stage} on a ${size}px plane at scale ${scale}`);
+				}
+			}
+		}
+		// Every axis number of each view fits it with the 4px margin (the hill view's top moved from 1.05 to 1.1 for the 1).
+		for (const id of PRESET_IDS) {
+			const { plane } = AREA_PRESETS[id];
+			const { x, y } = fcModel.viewNumbers(plane.view);
+			for (const size of SIZES) {
+				const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size;
+				const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size;
+				for (const { name, box } of fcLayout.axisNumberBoxes(plane, size, fcLayout.gridNumbers(plane))) {
+					assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `the ${name} fits the ${id} view on a ${size}px plane`);
+				}
+			}
+		}
+		assert.deepEqual(fcLayout.gridNumbers(AREA_PRESETS.hill.plane), { x: [0.5, 1, 1.5, 2], y: [0.25, 0.5, 0.75, 1] });
+	}
+
+	// ---- File scans, the island guard and the registry ----
+	{
+		const island = readText('src/components/react/FunctionCurveArea.tsx');
+		for (const token of ['plotColors', 'var(--', '—', 'σ(', 'handleLabels', 'strokeDasharray', 'toFixed', 'formatNumber']) assert.ok(!island.includes(token), `FunctionCurveArea.tsx contains "${token}"`);
+		assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(island) && !/attach="|strokeWidth: \d|weight=\{\d/.test(island), 'FunctionCurveArea.tsx picks no color, side or weight itself');
+		assert.ok(island.includes('assertSetupFamily("FunctionCurveArea", "area", setup)'), 'the island checks its family');
+		assert.ok(/const send = useCallback\(\s*\(action: AreaAction\) => \{\s*sliderGuard\.interrupt\(\);/.test(island), 'every non-slider action interrupts the slider guard first');
+		assert.ok(!island.includes('spokenLabel'), 'the guess has no spokenLabel');
+		for (const file of ['area.ts', 'areaSetups.ts', 'areaState.ts', 'areaDescribe.ts', 'areaMarks.ts']) {
+			const source = readText(`src/components/react/functionCurve/${file}`);
+			assert.ok(!/toFixed|formatNumber|decimalText/.test(source), `${file} formats a number outside numbers.ts`);
+			for (const token of ['—', 'σ(', 'sigma(']) assert.ok(!source.includes(token), `${file} contains "${token}"`);
+		}
+		assert.throws(() => fcSetups.assertSetupFamily('FunctionCurveArea', 'area', 'exp-slope'), { message: 'FunctionCurveArea: setup "exp-slope" belongs to FunctionCurve' });
+		assert.throws(() => fcSetups.assertSetupFamily('FunctionCurveArea', 'area', 'chain-of-rulers'), { message: 'FunctionCurveArea: setup "chain-of-rulers" belongs to FunctionCurveChain' });
+		fcSetups.assertSetupFamily('FunctionCurveArea', 'area', 'strips-to-area');
+		const binWidth = NOTATION.find((entry) => entry.key === 'bin-width');
+		assert.ok(binWidth && binWidth.meaning.includes('one strip under a curve'), 'the bin-width key covers a strip under a curve');
+	}
+}
+
 console.log('Board check passed.');

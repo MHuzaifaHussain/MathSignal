@@ -5,6 +5,7 @@ draft: true
 ---
 
 import FunctionCurve from "../../../components/react/FunctionCurve.tsx";
+import FunctionCurveArea from "../../../components/react/FunctionCurveArea.tsx";
 import FunctionCurveChain from "../../../components/react/FunctionCurveChain.tsx";
 
 Development only. Each board below is one `setup`.
@@ -49,4 +50,12 @@ One ruler through u = x² + 1, y = u² and the whole chain (x² + 1)², at x = 1
 
 <div class="not-content">
   <FunctionCurveChain client:visible setup="chain-of-rulers" />
+</div>
+
+## strips-to-area
+
+Strips under the hill y = ¾x²(2 − x) from 0 to 1, opening on 4 strips with heights at left edges. Before Check, try 1, 2 and 4 strips with both edges. After Check, try Middle at 32 and 64 strips, the gap line at 64, Show as Area on all four presets, and open the table at 8 strips on Middle (the "p/q ≈ d" cells) and at 16 (the total only). In forced colors the area shows its hatch.
+
+<div class="not-content">
+  <FunctionCurveArea client:visible setup="strips-to-area" />
 </div>

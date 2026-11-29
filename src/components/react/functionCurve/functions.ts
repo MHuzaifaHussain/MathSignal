@@ -21,8 +21,10 @@ export type Week3CurveId =
 	| 'loss-whole'
 	| 'beta-hill'
 	| 'bowl-area';
-/** The catalogs' curves, the one-input slices of slice mode's hill (hill.ts), and the layer curves built per weight. */
-export type FunctionId = CurveId | Week3CurveId | 'hill-east' | 'hill-north' | 'layer-none' | 'layer-relu';
+/** The catalogs' curves, the one-input slices of slice mode's hill (hill.ts), the layer curves built per weight, and the
+ * area so far built from a curve (area.ts).
+ */
+export type FunctionId = CurveId | Week3CurveId | 'hill-east' | 'hill-north' | 'layer-none' | 'layer-relu' | 'area-so-far';
 export type Variable = 'x' | 'w' | 'y' | 'u';
 
 /** One polynomial piece on [from, to]; null is an open end. coefficients[i] multiplies the variable to the power i. */

@@ -126,7 +126,7 @@ export function onLineIn(view: View, point: Vec, slope: number, offsets: readonl
 const onLine = (state: CurveState, point: Vec, slope: number, offsets: readonly number[]): Vec[] => onLineIn(curveViewFor(state).view, point, slope, offsets);
 
 /** The stretch of x a piece covers on the board: an open end runs to the view's edge. */
-const pieceDomain = (piece: Piece, left: number, right: number): Vec => [
+export const pieceDomain = (piece: Piece, left: number, right: number): Vec => [
 	piece.from === null ? left : toNumber(piece.from),
 	piece.to === null ? right : toNumber(piece.to),
 ];
