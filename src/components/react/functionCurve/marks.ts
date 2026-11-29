@@ -108,18 +108,17 @@ export function ochreElement(state: CurveState): OchreElement {
 const asVec = (point: { x: Fraction; y: BoardNumber }): Vec => [toNumber(point.x), asFloat(point.y)];
 /** An ink label for a mark: its text, anchor and first side, and the other anchors it may move to. */
 export const markLabel = (text: string, at: Vec, attach: Attach, alsoAt: readonly Vec[] = []): MarkLabel => ({ text, at, attach, color: 'ink', alsoAt });
-const label = markLabel;
 
 /** Points along a segment, as fractions of the way from `from` to `to`. */
-export const along = (from: Vec, to: Vec, fractions: readonly number[]): Vec[] => fractions.map((t) => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
+const along = (from: Vec, to: Vec, fractions: readonly number[]): Vec[] => fractions.map((t) => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
 /** Where else a leg's label may sit: a third and two thirds of the way along it. */
-export const LEG_FRACTIONS = [1 / 3, 2 / 3] as const;
+const LEG_FRACTIONS = [1 / 3, 2 / 3] as const;
 
 /** True when the value lies in the range, ends included. */
 export const insideRange = (value: number, [low, high]: readonly [Fraction, Fraction]): boolean => value >= toNumber(low) && value <= toNumber(high);
 
 /** Points on the line through `point` with this slope at these x offsets from it, keeping those inside the view. */
-export function onLineIn(view: View, point: Vec, slope: number, offsets: readonly number[]): Vec[] {
+function onLineIn(view: View, point: Vec, slope: number, offsets: readonly number[]): Vec[] {
 	return offsets.map((offset): Vec => [point[0] + offset, point[1] + slope * offset]).filter((at) => insideRange(at[0], view.x) && insideRange(at[1], view.y));
 }
 
@@ -189,7 +188,7 @@ export function rulerShapeMarks({ start, end, riseSign, runPositive, words, ochr
 	const riseAttach: Attach = runPositive ? 'e' : 'w';
 	const riseWords = words?.rise ?? null;
 	return [
-		{ kind: 'run-leg', from: start, to: corner, color: 'muted', lineStyle: 'dotted', weight: WEIGHTS.leg, label: words ? label(words.run, runMiddle, runAttach, along(start, corner, LEG_FRACTIONS)) : undefined },
+		{ kind: 'run-leg', from: start, to: corner, color: 'muted', lineStyle: 'dotted', weight: WEIGHTS.leg, label: words ? markLabel(words.run, runMiddle, runAttach, along(start, corner, LEG_FRACTIONS)) : undefined },
 		{
 			kind: 'rise-leg',
 			from: corner,
@@ -197,7 +196,7 @@ export function rulerShapeMarks({ start, end, riseSign, runPositive, words, ochr
 			color: 'muted',
 			lineStyle: 'dotted',
 			weight: WEIGHTS.leg,
-			label: riseWords !== null && riseSign !== 0 ? label(riseWords, riseMiddle, riseAttach, along(corner, end, LEG_FRACTIONS)) : undefined,
+			label: riseWords !== null && riseSign !== 0 ? markLabel(riseWords, riseMiddle, riseAttach, along(corner, end, LEG_FRACTIONS)) : undefined,
 		},
 		{ kind: 'ruler', from: start, to: end, color: ochre ? 'ochre' : 'ink', lineStyle: 'dashed', weight: WEIGHTS.ruler },
 		{ kind: 'ruler-end', at: end, movable: false, color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot },
@@ -229,7 +228,7 @@ export function tangentShape(at: Vec, slope: number, view: View): Mark {
 		lineStyle: 'solid',
 		weight: WEIGHTS.tangent,
 		// Above-left or below-right of a rising line, above-right of a falling or flat one, so the word clears the line.
-		label: label('tangent', labelAt, slope > 0 ? (toLeft ? 'nw' : 'se') : 'ne', onLineIn(view, at, slope, [0.5, 1.5, -0.5, -1, -1.5].map((offset) => side * offset))),
+		label: markLabel('tangent', labelAt, slope > 0 ? (toLeft ? 'nw' : 'se') : 'ne', onLineIn(view, at, slope, [0.5, 1.5, -0.5, -1, -1.5].map((offset) => side * offset))),
 	};
 }
 
@@ -251,7 +250,7 @@ function cornerLineMark(state: CurveState): Mark {
 		color: 'ochre',
 		lineStyle: 'solid',
 		weight: WEIGHTS.cornerLine,
-		label: label(
+		label: markLabel(
 			`slope ${numberText(s)} line`,
 			[labelX, labelX * value],
 			value >= 0 ? 'se' : 'sw',
@@ -264,7 +263,7 @@ function pointMark(state: CurveState): Mark {
 	const point = pointOnCurve(state);
 	const start = asVec(point);
 	const text = state.stage === 'slide' ? 'you' : `(${positionLine(point.x).visible}, ${numberLine(point.y).visible})`;
-	return { kind: 'point', at: start, movable: !covered(state), color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: label(text, start, 'w') };
+	return { kind: 'point', at: start, movable: !covered(state), color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(text, start, 'w') };
 }
 
 function axisNameMarks(state: CurveState): Mark[] {
@@ -273,8 +272,8 @@ function axisNameMarks(state: CurveState): Mark[] {
 	const right = toNumber(curveView.view.x[1]);
 	const top = toNumber(curveView.view.y[1]);
 	return [
-		{ kind: 'axis-name', at: [right, 0], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: label(curveView.axisNames.x, [right, 0], 'n') },
-		{ kind: 'axis-name', at: [0, top], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: label(curveView.axisNames.y, [0, top], 'e') },
+		{ kind: 'axis-name', at: [right, 0], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(curveView.axisNames.x, [right, 0], 'n') },
+		{ kind: 'axis-name', at: [0, top], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(curveView.axisNames.y, [0, top], 'e') },
 	];
 }
 
@@ -368,13 +367,13 @@ export function stripNameLabel(curveView: CurveView): MarkLabel {
 	const top = curveView.strip.y[1];
 	switch (curveView.strip.nameSpot) {
 		case 'top-left':
-			return label('slope', [toNumber(curveView.view.x[0]), top], 'se');
+			return markLabel('slope', [toNumber(curveView.view.x[0]), top], 'se');
 		case 'top-left-of-axis':
-			return label('slope', [0, top], 'sw');
+			return markLabel('slope', [0, top], 'sw');
 		case 'top-right-of-axis':
-			return label('slope', [0, top], 'se');
+			return markLabel('slope', [0, top], 'se');
 		case 'top-right':
-			return label('slope', [toNumber(curveView.view.x[1]), top], 'sw');
+			return markLabel('slope', [toNumber(curveView.view.x[1]), top], 'sw');
 	}
 }
 

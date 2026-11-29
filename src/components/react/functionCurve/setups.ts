@@ -7,7 +7,7 @@ import type { CheckMode } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { FLOAT_CATALOG, validateFloatFunction } from './floatCurves.ts';
 import { CATALOG, isFloatCurve, type CurveFunction, type CurveId, type ExactFunction } from './functions.ts';
-import { CURVE_DECIMAL_PLACES, asFloat, curveValue, inDomain, pointOffView, type View } from './model.ts';
+import { CURVE_DECIMAL_PLACES, curveValue, inDomain, pointOffView, type View } from './model.ts';
 
 /** Still exported here for callers that reach it through setups.ts; it lives beside offBoard in model.ts. */
 export { pointOffView } from './model.ts';
@@ -394,15 +394,13 @@ function validatePreset(setup: Setup, preset: RulerPreset, fail: Fail): void {
 }
 
 /**
- * The rulers a point offers once those leaving the curve's domain are left out (as state.allowedHIndices does): each
- * has a value at its other end, and at least one is left on each side, where a moved h lands. Returns their other ends.
+ * The rulers a point offers once those leaving the curve's domain are left out (as state.allowedHIndices does): at least
+ * one is left on each side, where a moved h lands. Returns their other ends, which validateOwnCopy hands to
+ * validateFloatFunction with the points.
  */
 function checkedRulerEnds(preset: RulerPreset, x: Fraction, indices: readonly number[], ladder: readonly Fraction[], fail: Fail): Fraction[] {
 	const allowed = rulersInDomain(preset.curve, x, indices, ladder);
 	const ends = allowed.map((index) => addFractions(x, ladder[index]));
-	for (const end of ends) {
-		if (!Number.isFinite(asFloat(curveValue(preset.curve, end)))) fail(`preset "${preset.id}" can put a ruler end outside its curve's domain, at ${toNumber(end)}`);
-	}
 	for (const [side, sign] of [['left', -1], ['right', 1]] as const) {
 		if (!allowed.some((index) => Math.sign(ladder[index].numerator) === sign)) fail(`preset "${preset.id}" leaves no ruler on the ${side} at ${toNumber(x)}`);
 	}
