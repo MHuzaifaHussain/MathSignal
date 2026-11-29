@@ -102,5 +102,7 @@ export default defineConfig({
 		ssr: {
 			noExternal: ['katex'],
 		},
+		// Minified chunks keep legal comments (/*! … */, @license): fdlibm's terms require its notice to ship with erf.
+		build: { rolldownOptions: { output: { comments: { legal: true } } } },
 	},
 });
