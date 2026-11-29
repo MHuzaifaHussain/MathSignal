@@ -9151,6 +9151,53 @@ function floatStillSaid(state, mark) {
 	}
 }
 
+/**
+ * Ruling 17 over every reachable state at every size and scale: a left-out label is optional and still said, and every
+ * placed label stays on the plane. Returns the collisions found and the number of layouts run.
+ */
+function checkLeftOutLabels(reachable, { sizes, scales, labeledOf, viewOf, placedOf, optionalOf, stillSaid, describe, collisionKey }) {
+	const { model } = week3Ruler;
+	const collisions = new Set();
+	let layouts = 0;
+	for (const state of reachable) {
+		const labeled = labeledOf(state);
+		const { x, y } = model.viewNumbers(viewOf(state));
+		for (const size of sizes) {
+			for (const scale of scales) {
+				const where = `${describe(state)} on a ${size}px plane at scale ${scale}`;
+				const placed = placedOf(state, size, scale);
+				const kept = new Set(placed.map((label) => label.text));
+				for (const mark of labeled.filter((entry) => !kept.has(entry.label.text))) {
+					assert.ok(optionalOf(state, mark), `a required label gives way: "${mark.label.text}": ${where}`);
+					assert.ok(stillSaid(state, mark), `"${mark.label.text}" gives way but isn't said in a readout: ${where}`);
+				}
+				const marginX = (model.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size - 1e-9;
+				const marginY = (model.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size - 1e-9;
+				for (const label of placed) {
+					if (label.collisions.length > 0) collisions.add(`${collisionKey(state)} ${size}px "${label.text}" touches ${label.collisions.join(', ')}`);
+					const { box } = label;
+					assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `"${label.text}" stays on the plane: ${where}`);
+				}
+				layouts += 1;
+			}
+		}
+	}
+	return { collisions: [...collisions], layouts };
+}
+
+/** A ruler setup's state in a collision key ("log x=2 h#9 slide"), and with Check's side in an assert message. */
+const rulerStateKey = (state) => `${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage}`;
+const rulerStateWhere = (state) => `${state.checked ? 'after' : 'before'} ${rulerStateKey(state)}`;
+
+/** One call of `make` per state object: checkLeftOutLabels asks for a state's drawing many times. */
+function oncePerState(make) {
+	const made = new Map();
+	return (state) => {
+		if (!made.has(state)) made.set(state, make(state));
+		return made.get(state);
+	};
+}
+
 // ---- FunctionCurve week 3: exp-slope ----
 // Logarithms board 2: rulers on eˣ, 2ˣ, 3ˣ and log x. Every pinned string, the templates over the whole grid, the Log
 // preset's trimmed ladder (R10), the spoiler scan before Check (Review Focus 4), one ochre mark, and the labels of the
@@ -9617,34 +9664,20 @@ function floatStillSaid(state, mark) {
 		// Ruling 17: in every reachable state, at every size and scale, a label gives way only when it is optional and what
 		// it says is still on screen; required labels never do. Every placed label stays on the plane and touches nothing.
 		{
-			const collisions = new Set();
-			let layouts = 0;
-			for (const state of reachable) {
-				const drawing = fcMarks.rulerDrawing(state);
-				const labeled = drawing.marks.filter((mark) => mark.label);
-				const { x, y } = fcModel.viewNumbers(drawing.plane.view);
-				for (const size of SIZES) {
-					for (const scale of SCALES) {
-						const where = `${state.checked ? 'after' : 'before'} ${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage} on a ${size}px plane at scale ${scale}`;
-						const placed = fcLayout.layoutLabels(drawing, layoutPlaneSize(size * scale, scale));
-						const kept = new Set(placed.map((label) => label.text));
-						for (const mark of labeled.filter((entry) => !kept.has(entry.label.text))) {
-							assert.ok(drawing.optionalLabel(mark), `a required label gives way: "${mark.label.text}": ${where}`);
-							assert.ok(floatStillSaid(state, mark), `"${mark.label.text}" gives way but isn't said in a readout: ${where}`);
-						}
-						for (const label of placed) {
-							if (label.collisions.length > 0) collisions.add(`${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage} ${size}px "${label.text}" touches ${label.collisions.join(', ')}`);
-							const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size - 1e-9;
-							const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size - 1e-9;
-							const { box } = label;
-							assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `"${label.text}" stays on the plane: ${where}`);
-						}
-						layouts += 1;
-					}
-				}
-			}
+			const drawingOf = oncePerState(fcMarks.rulerDrawing);
+			const { collisions, layouts } = checkLeftOutLabels(reachable, {
+				sizes: SIZES,
+				scales: SCALES,
+				labeledOf: (state) => drawingOf(state).marks.filter((mark) => mark.label),
+				viewOf: (state) => drawingOf(state).plane.view,
+				placedOf: (state, size, scale) => fcLayout.layoutLabels(drawingOf(state), layoutPlaneSize(size * scale, scale)),
+				optionalOf: (state, mark) => drawingOf(state).optionalLabel(mark),
+				stillSaid: floatStillSaid,
+				describe: rulerStateWhere,
+				collisionKey: rulerStateKey,
+			});
 			assert.equal(layouts, reachable.length * 9);
-			assert.deepEqual([...collisions], []);
+			assert.deepEqual(collisions, []);
 		}
 		// The bases' view runs y from −1.25 to 10.75 (the spec's [−1, 10.5] doesn't fit its numbers at 270px); the same
 		// ruler ends are off the board, so the same states have an edge sentence.
@@ -10152,33 +10185,19 @@ function floatStillSaid(state, mark) {
 		}
 		// Ruling 17 over every reachable state, at every size and scale, as on exp-slope.
 		{
-			const collisions = new Set();
-			let layouts = 0;
-			for (const state of reachable) {
-				const labeled = fcMarks.planeMarks(state).filter((mark) => mark.label);
-				const { x, y } = fcModel.viewNumbers(fcState.curveViewFor(state).view);
-				for (const size of SIZES) {
-					for (const scale of SCALES) {
-						const where = `${state.checked ? 'after' : 'before'} ${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage} on a ${size}px plane at scale ${scale}`;
-						const placed = placedLabels(state, size, scale);
-						const kept = new Set(placed.map((label) => label.text));
-						for (const mark of labeled.filter((entry) => !kept.has(entry.label.text))) {
-							assert.ok(optionalOn(state, mark), `a required label gives way: "${mark.label.text}": ${where}`);
-							assert.ok(floatStillSaid(state, mark), `"${mark.label.text}" gives way but isn't said in a readout: ${where}`);
-						}
-						for (const label of placed) {
-							if (label.collisions.length > 0) collisions.add(`${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage} ${size}px "${label.text}" touches ${label.collisions.join(', ')}`);
-							const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size - 1e-9;
-							const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size - 1e-9;
-							const { box } = label;
-							assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `"${label.text}" stays on the plane: ${where}`);
-						}
-						layouts += 1;
-					}
-				}
-			}
+			const { collisions, layouts } = checkLeftOutLabels(reachable, {
+				sizes: SIZES,
+				scales: SCALES,
+				labeledOf: (state) => fcMarks.planeMarks(state).filter((mark) => mark.label),
+				viewOf: (state) => fcState.curveViewFor(state).view,
+				placedOf: placedLabels,
+				optionalOf: optionalOn,
+				stillSaid: floatStillSaid,
+				describe: rulerStateWhere,
+				collisionKey: rulerStateKey,
+			});
 			assert.equal(layouts, reachable.length * 9);
-			assert.deepEqual([...collisions], []);
+			assert.deepEqual(collisions, []);
 		}
 		assert.deepEqual(fcLayout.gridNumbers(fcSetups.rulerPresetOf('sigmoid').view), { x: [-4, -2, 2, 4], y: [0.5, 1] });
 		assert.deepEqual(fcLayout.gridNumbers(fcSetups.rulerPresetOf('gelu').view), { x: [-4, -2, 2, 4], y: [1, 2, 3, 4, 5] });
@@ -10799,34 +10818,20 @@ function floatStillSaid(state, mark) {
 		{
 			const reachable = [...afterStates];
 			for (const hIndex of CHAIN_PRE_CHECK) for (const link of LINKS) reachable.push({ ...start, hIndex, link });
-			const collisions = new Set();
-			let layouts = 0;
-			for (const state of reachable) {
-				const drawing = chainMarks.chainDrawing(state);
-				const labeled = drawing.marks.filter((mark) => mark.label);
-				const { x, y } = fcModel.viewNumbers(drawing.plane.view);
-				for (const size of SIZES) {
-					for (const scale of SCALES) {
-						const where = `${state.checked ? 'after' : 'before'} ${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.link} tangent=${state.tangentOn} on a ${size}px plane at scale ${scale}`;
-						const placed = fcLayout.layoutLabels(drawing, layoutPlaneSize(size * scale, scale));
-						const kept = new Set(placed.map((label) => label.text));
-						for (const mark of labeled.filter((entry) => !kept.has(entry.label.text))) {
-							assert.ok(OPTIONAL.includes(mark.kind) && drawing.optionalLabel(mark), `a required label gives way: "${mark.label.text}": ${where}`);
-							assert.ok(stillSaid(state, mark), `"${mark.label.text}" gives way but isn't said in a readout: ${where}`);
-						}
-						for (const label of placed) {
-							if (label.collisions.length > 0) collisions.add(`${state.preset} ${state.link} x=${state.xIndex / 2} h#${state.hIndex} ${size}px "${label.text}" touches ${label.collisions.join(', ')}`);
-							const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size - 1e-9;
-							const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size - 1e-9;
-							const { box } = label;
-							assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `"${label.text}" stays on the plane: ${where}`);
-						}
-						layouts += 1;
-					}
-				}
-			}
+			const drawingOf = oncePerState(chainMarks.chainDrawing);
+			const { collisions, layouts } = checkLeftOutLabels(reachable, {
+				sizes: SIZES,
+				scales: SCALES,
+				labeledOf: (state) => drawingOf(state).marks.filter((mark) => mark.label),
+				viewOf: (state) => drawingOf(state).plane.view,
+				placedOf: (state, size, scale) => fcLayout.layoutLabels(drawingOf(state), layoutPlaneSize(size * scale, scale)),
+				optionalOf: (state, mark) => OPTIONAL.includes(mark.kind) && drawingOf(state).optionalLabel(mark),
+				stillSaid,
+				describe: (state) => `${state.checked ? 'after' : 'before'} ${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.link} tangent=${state.tangentOn}`,
+				collisionKey: (state) => `${state.preset} ${state.link} x=${state.xIndex / 2} h#${state.hIndex}`,
+			});
 			assert.equal(layouts, (1260 + 18) * 9);
-			assert.deepEqual([...collisions], KNOWN_COLLISIONS);
+			assert.deepEqual(collisions, KNOWN_COLLISIONS);
 		}
 
 		// The views changed only where the axis numbers need room: against the spec's views, the ruler ends off the
