@@ -1,0 +1,583 @@
+---
+title: "The chain rule: how rates of change multiply"
+description: "Follow one small change through two linked functions, see their slopes multiply, and use the chain rule to find a gradient in a tiny network."
+sidebar:
+  order: 3
+draft: true
+topic: calculus/chain-rule
+type: B
+objectives:
+  - Compute the slope of a composition by multiplying the outer slope, read at the inner value, by the inner slope.
+  - Explain why one ruler's three slopes multiply exactly, and why the rule still holds when the inner value doesn't move.
+  - Split a function into links, such as (2x + 1)⁴ into 2x + 1 and u⁴, and differentiate chains of two or three links.
+  - Trace a loss back through a tiny network, one link at a time, to the gradient of each weight, and check it with a ruler.
+takeaways:
+  - The chain rule says the slope of y = f(g(x)) is f′(g(x)) × g′(x), the outer slope read where the inner link has put you, times the inner slope. For (x² + 1)² at x = 1 that is 4 × 2 = 8, not 4 + 2.
+  - For any ruler, the whole chain's slope equals the outer ruler's slope times the inner ruler's slope exactly, because the inner rise cancels. On (x² + 1)² at x = 1 with h = 0.5, 5.25 × 2.5 = 13.125. Shrink the ruler and the two factors close in on 4 and 2.
+  - Read the outer slope at u = g(x), not at x. Reading it at x is the most common chain-rule mistake.
+  - Longer chains multiply more slopes. Squaring three times turns w = 2 into 256, and the slope 2·16 × 2·4 × 2·2 = 1,024 matches the power rule for w⁸.
+  - Backpropagation is the chain rule run from the loss back toward the weights, reusing each value from the forward pass. In a two-weight network it gives the gradients −9 and −3, and a ruler confirms them.
+references:
+  - deisenroth2020
+  - goodfellow2016
+  - baydin2018
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-11-29
+aiAssisted: true
+primaryQuery: chain rule
+searchIntent: learn
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import SideNote from "../../../components/SideNote.astro";
+import Simpler from "../../../components/Simpler.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import FunctionCurveChain from "../../../components/react/FunctionCurveChain.tsx";
+
+<ConceptHeader
+  oneLiner="The chain rule gives the slope of one function fed into another: the outer function's slope, read at the inner function's output, times the inner function's slope."
+  difficulty="beginner"
+/>
+
+## In everyday terms
+
+<Analogy breaks="Gear ratios never change, but a curve's steepness does, so each rate has to be read where you are. And the product describes small changes only: over a long step, each link's rate drifts.">
+
+A crank turns gear A, gear A turns gear B, and gear B turns gear C. Every turn of A turns B 3 times, and every turn of B turns C twice. How many times does C turn for one turn of the crank? B turns 3 times, and each of those turns gives 2 turns of C, so C turns 6 times. The ratios multiply. They don't add, because the second pair of gears works on what the first pair produced: C never feels the crank, only gear B.
+
+Gears have a blind spot: their ratios never change. Rates on a mountain hike do. Suppose the air gets 0.006 °C colder for every meter you climb, and you climb 300 meters an hour. Then it gets 300 × 0.006 = 1.8 °C colder each hour. On a real trail, though, the climb rate depends on where you are: gentle at the start, steep near the top. To know how fast it is cooling right now, you have to read each rate where you actually are.
+
+</Analogy>
+
+<WhyThisMatters>
+A neural network is a chain. Each layer feeds its output to the next, and the loss sits at the end. Training needs the slope of the loss with respect to every weight, including weights deep inside the chain, and the chain rule is how each of those slopes is found: multiply the slopes of the links between the weight and the loss. Goodfellow, Bengio and Courville describe back-propagation as an algorithm that computes the chain rule in an order of operations that is highly efficient (§6.5.2, p. 201) <Cite id="goodfellow2016" />. Every gradient a deep learning library returns for a network is built this way.
+</WhyThisMatters>
+
+## Follow a ruler through two links
+
+Before you touch anything: the inner link u = x² + 1 has slope 2 at x = 1. The outer link y = u² has slope 2u wherever it is fed u. How steep is the whole chain y = (x² + 1)² at x = 1? Going further: one ruler has three slopes, on the inner link, on the outer link and on the whole chain. Is there an exact relation between them for every ruler, even a long one, or only in the limit?
+
+Show as picks the view. Inner link draws u = x² + 1, Outer link draws y = u², and Whole chain draws y = (x² + 1)². The same ruler appears in all three, and its run on the outer link is the inner link's rise. Pick its length with the Ruler length h slider, which also takes the arrow keys. The last line under the plane lists the ruler's three slopes in every view. The board opens on the whole chain with a ruler of length 1, whose far end is off the top of the plane; the readout names that point. Until you press Check, x stays at 1 and only rulers of length 0.25 or more are offered.
+
+Your task: set Your slope for the whole chain at x = 1, then press Check. Look at one ruler in all three views before you commit.
+
+<div class="not-content">
+  <FunctionCurveChain client:visible setup="chain-of-rulers" />
+</div>
+
+**The prediction.** 8. The outer slope is read where the inner link lands, at u = 2, so it is 2 × 2 = 4, and the inner slope 2 times that is 8. Reading the outer slope at x = 1 instead gives 2, and 2 × 2 = 4. Adding the slopes gives 6. The whole rulers squeeze 8 from both sides: 6.234375 at h = −0.25 and 10.265625 at h = 0.25. A guess of 8 passes: "Yes, 8. Every ruler's whole slope is its inner slope times its outer slope, and those close in on 2 and 4: 2 × 4 = 8." After two wrong tries, Show the answer appears.
+
+**Every ruler, not only short ones.** At h = 0.5 the board says "This ruler's slopes: inner 2.5, outer 5.25, whole 13.125." and 2.5 × 5.25 = 13.125. The same holds at h = 0.25, where 2.25 × 4.5625 = 10.265625, and at h = −0.25, where 1.75 × 3.5625 = 6.234375. On the Outer link view, look at where the ruler starts and how long it is: the outer run is the inner rise. After Check the line spells the product out, "Inner 2.5 × outer 5.25 = whole 13.125.", and shorter rulers appear. At h = 0.01 the slopes are 2.01, 4.0201 and 8.080401; at h = −0.01 they are 1.99, 3.9801 and 7.920399. The two factors close in on 2 and 4, so their product closes in on 8. With h = 0.01 on Whole chain, turn on the Tangent switch: "Tangent of the whole chain at x = 1: slope 8, which is 2 × 4. This ruler's slope, 8.080401, is 0.080401 above it." Table view lists every ruler from x = 1 with its three slopes.
+
+After Check, the Chains presets load two more chains. Gears is the crank from above, two straight links, and every ruler gives "Inner 3 × outer 2 = whole 6. Straight links: every ruler gives the same slopes." Loss chain feeds a weight into a loss; the machine learning section below uses it.
+
+## Why the slopes multiply
+
+The slopes multiply because the outer link never sees x: it sees only how far the inner link moved, and it scales that movement by its own slope.
+
+### One small step through two links
+
+Take a step of h in x. The inner link turns it into a step of about its slope times h in u. The outer link turns that into a step of about its own slope times the step in u. At x = 1 with h = 0.01, u moves from 2 to 2.0201, a step of 0.0201, about 2 × 0.01. Then y moves from 4 to 4.08080401, a step of about 4 × 0.0201. So y moves about 4 × 2 × 0.01 = 8 × 0.01. From here on, the step in u is called Δu ("delta u") and the step in y is Δy.
+
+### The rulers multiply exactly
+
+For one ruler, the whole slope is Δy/h, and that equals (Δy/Δu) × (Δu/h): the outer ruler's slope times the inner ruler's slope. Δu cancels. This holds for every ruler, however long, as long as Δu is not 0. Here are rulers from x = 1:
+
+| h | Δu | Inner | Outer | Whole |
+| --- | --- | --- | --- | --- |
+| 1 | 3 | 3 | 7 | 21 |
+| 0.5 | 1.25 | 2.5 | 5.25 | 13.125 |
+| 0.25 | 0.5625 | 2.25 | 4.5625 | 10.265625 |
+| 0.1 | 0.21 | 2.1 | 4.21 | 8.841 |
+| 0.01 | 0.0201 | 2.01 | 4.0201 | 8.080401 |
+
+Reading down, the inner slope closes in on 2, the outer on 4 and the whole on 8. As h shrinks, Δu shrinks too, because the inner link has a slope and so cannot jump. The inner factor closes in on the inner slope at x = 1, which is 2. The outer factor closes in on the outer slope at u = 2, which is 4. Their product closes in on 8.
+
+<Simpler label="the same idea with gears">
+
+On the Gears preset every ruler gives 3, 2 and 6, long or short. A straight link has one slope everywhere, so "a step of about its slope times h" is exact for gears: every turn of the crank turns gear B exactly 3 times. On curves the "about" is needed, and it disappears as the ruler shrinks.
+
+</Simpler>
+
+<GoDeeper label="the whole ruler's exact slope" id="whole-ruler-formula">
+
+The ruler from $x = 1$ to $1 + h$ starts at $u = 2$ and ends at $(1 + h)^2 + 1 = 2 + 2h + h^2$. On the whole chain, the end is $(2 + 2h + h^2)^2 = 4 + 8h + 8h^2 + 4h^3 + h^4$, so the rise is $8h + 8h^2 + 4h^3 + h^4$ and the whole ruler's slope is
+
+$$
+8 + 8h + 4h^2 + h^3,
+$$
+
+which is 13.125 at $h = 0.5$ and 8.080401 at $h = 0.01$. Every term but the 8 shrinks to 0 with $h$. This is the same argument as [why the ruler misses by exactly h](/calculus/derivatives/#ruler-misses-by-h) on the derivatives page, on a longer curve.
+
+</GoDeeper>
+
+### Read the outer slope where the inner link lands
+
+The outer slope belongs at u = g(x), the value the inner link hands over: here u = 2, where the outer slope 2u is 4. Reading it at x = 1 gives 2 and the wrong answer 2 × 2 = 4. On the board's Outer link view the point sits at u = 2, not at 1, and the first line says so in every view: "Point: x = 1, u = 2, y = 4." The inner link moves you before the outer link measures you. Gears hide this mistake, because a gear ratio is the same everywhere.
+
+<CheckYourself level="standard" question="Someone finds the slope of (x² + 1)² at x = 1 as f′(1) × g′(1) = 2 × 2 = 4. What went wrong?">
+The outer slope must be read at $u = g(1) = 2$, where $f'(2) = 4$, not at 1. So the slope is $4 \times 2 = 8$. The whole rulers confirm it: 6.234375 at $h = -0.25$ and 10.265625 at $h = 0.25$ bracket 8, not 4.
+</CheckYourself>
+
+### When the inner link stands still
+
+If a ruler on the inner link is flat, Δu is 0 and there is no outer ruler to measure, so the cancelling argument has nothing to divide by. The whole ruler is flat too, slope 0. To see one, after Check press Chain, set Point x to 0.5 and Ruler length h to −1. The ruler on the inner link runs from 0.5 to −0.5, across the bottom of the curve: "Ruler to x = −0.5: u is 1.25 at both ends, rise 0 over run −1, slope 0." On the Outer link view the board says "The inner link didn't move, so the outer ruler has no length and no slope.", and the slopes line reads "Inner 0: the whole ruler is flat, slope 0." This is one unlucky ruler. Shorter rulers from x = 0.5 do move u, the rule works for them, and the slope at x = 0.5 is the outer slope at u = 1.25 times the inner slope: 2.5 × 1 = 2.5.
+
+<GoDeeper label="why the proof needs care here" id="flat-inner-link">
+
+The cancelling argument divides by $\Delta u$. One ruler with $\Delta u = 0$ does no harm, since the limit only looks at short rulers. The real trouble is an inner function that comes back to its starting value on rulers of every small length, such as a constant inner function, or one that wiggles across $g(x)$ infinitely often as it nears $x$. Then the cancelling proof never gets started, though the rule is still true. The Formal definition's second derivation repairs the proof with an outer ruler function that has a value at $\Delta u = 0$. The derivatives page's note on $\frac{df}{dx}$ makes the same point: $\frac{dy}{du}$ is not a fraction you can cancel.
+
+</GoDeeper>
+
+### Three links and more
+
+A chain of any length multiplies the slope of every link, each read at the value that link receives. Square three times: x = w², y = x², z = y². Starting from w = 2, the values are 4, 16 and 256. The first square has slope 2 × 2 = 4 at w = 2, the second 2 × 4 = 8 at x = 4, the third 2 × 16 = 32 at y = 16. So the slope of z with respect to w is 32 × 8 × 4 = 1,024. Check: z = w⁸, and the power rule gives 8 × 2⁷ = 1,024. Goodfellow and coauthors use this chain, x = f(w), y = f(x), z = f(y), to show the product (equations (6.49)–(6.51), Figure 6.9, p. 205) <Cite id="goodfellow2016" />.
+
+<SideNote>
+In Leibniz notation the product is $\frac{dz}{dw} = \frac{dz}{dy}\,\frac{dy}{dx}\,\frac{dx}{dw}$, Goodfellow et al.'s equation (6.44) extended by one link (p. 203).
+</SideNote>
+
+## Notation
+
+<NotationKey symbols={["function", "composition", "inner-value", "inner-change", "run", "derivative", "leibniz", "chain-rule-leibniz", "weight", "loss", "learning-rate", "pre-activation", "relu"]} />
+
+<PreciseStatement>
+
+Let $g$ be defined on an open interval around $x$ and differentiable at $x$, and let $f$ be defined on an open interval around $u = g(x)$ and differentiable at $u$. Then the composition $f(g(x))$ is differentiable at $x$, and
+
+$$
+\big(f(g(x))\big)' = f'(g(x))\,g'(x).
+$$
+
+In Leibniz notation, with $u = g(x)$ and $y = f(u)$, this is $\frac{dy}{dx} = \frac{dy}{du}\,\frac{du}{dx}$, where $\frac{dy}{du}$ is evaluated at $u = g(x)$.
+
+Conventions: $g$ is the inner function and $f$ the outer one; $h \ne 0$ is the run in $x$, and $\Delta u = g(x + h) - g(x)$ may be 0. Boundary cases: if $g'(x) = 0$, the chain's slope is 0 whatever $f'(u)$ is. If $f$ has no derivative at $g(x)$, the rule says nothing, though the composition may still have one: $|x^2| = x^2$ has slope 0 at 0, while $|u|$ has a corner at $u = 0$. Scope: one input and one output. With several inputs the chain rule sums over paths and becomes a product of Jacobian matrices (Goodfellow et al. (6.45)–(6.46), p. 203), which belongs to later pages on partial derivatives and Jacobians.
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="One ruler's slopes multiply exactly" rigor="full">
+
+1. Fix $h \ne 0$ and let $\Delta u = g(x + h) - g(x)$, so $g(x + h) = u + \Delta u$.
+2. If $\Delta u \ne 0$, multiply and divide by it: $\frac{f(g(x+h)) - f(g(x))}{h} = \frac{f(u + \Delta u) - f(u)}{\Delta u} \times \frac{\Delta u}{h}$.
+3. The left side is the whole ruler's slope, the first factor the outer ruler's and the second the inner ruler's. At $x = 1$: $13.125 = 5.25 \times 2.5$, $10.265625 = 4.5625 \times 2.25$ and $6.234375 = 3.5625 \times 1.75$.
+
+</StepThrough>
+
+<StepThrough title="The chain rule, including Δu = 0" rigor="full">
+
+1. Define the outer ruler function $Q(k) = \frac{f(u + k) - f(u)}{k}$ for $k \ne 0$, and $Q(0) = f'(u)$. Because $f$ is differentiable at $u$, $Q(k) \to f'(u) = Q(0)$ as $k \to 0$: $Q$ is continuous at 0.
+2. Then $f(u + k) - f(u) = Q(k)\,k$ for every $k$, including $k = 0$, where both sides are 0.
+3. Put $k = \Delta u$ and divide by $h \ne 0$: the whole ruler's slope is $Q(\Delta u) \times \frac{\Delta u}{h}$ for every ruler, with no division by $\Delta u$.
+4. As $h \to 0$, $\Delta u \to 0$, because $g$ is differentiable at $x$ and so has no jump there ([the derivatives page's fourth derivation](/calculus/derivatives/#formal-definition)). So $Q(\Delta u) \to f'(u)$ and $\frac{\Delta u}{h} \to g'(x)$, and the whole slope closes in on $f'(g(x))\,g'(x)$.
+
+</StepThrough>
+
+<StepThrough title="Longer chains" rigor="sketch">
+
+1. Write $f(g(k(x)))$ as $f$ applied to $g(k(x))$, and use the rule once: $f'(g(k(x)))$ times the slope of $g(k(x))$.
+2. Use it again on $g(k(x))$: $g'(k(x))\,k'(x)$. So the slope is $f'(g(k(x)))\,g'(k(x))\,k'(x)$, each factor read at its own input.
+3. For three squarings from $w = 2$: $32 \times 8 \times 4 = 1024$.
+
+</StepThrough>
+
+| Rule | Statement | Example on this page |
+| --- | --- | --- |
+| Chain | $(f(g(x)))' = f'(g(x))\,g'(x)$ | $(x^2 + 1)^2$ at 1: $4 \times 2 = 8$. Deisenroth et al. (5.32), p. 145, write it as $(g(f(x)))'$ with the letters swapped |
+| Leibniz form | $\frac{dy}{dx} = \frac{dy}{du}\,\frac{du}{dx}$ | Goodfellow et al. (6.44), p. 203 |
+| Power of an inner function | $(g(x)^n)' = n\,g(x)^{n-1}\,g'(x)$ | $(2x + 1)^4 \to 8(2x + 1)^3$; Deisenroth et al. Example 5.5, pp. 145–146 |
+| Straight inner link | $(f(ax + b))' = a\,f'(ax + b)$ | Gears; $(2w - 3)^2 \to 4(2w - 3)$ |
+| Three links | Product of three slopes | $w^8$ by three squarings: 1,024. Goodfellow et al. (6.49)–(6.51), p. 205 |
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="Cooling on a climb">
+
+You climb 300 meters per hour, and the air cools by 0.006 °C per meter. So it cools by $300 \times 0.006 = 1.8$ °C per hour. The units multiply too: (°C per meter) × (meters per hour) = °C per hour. Now let the climb speed up: after $t$ hours your height is $H(t) = 300t + 50t^2$ meters. The power and sum rules give a climb rate of $300 + 100t$ meters per hour, so at $t = 2$ you climb 500 meters per hour, and the air cools by $500 \times 0.006 = 3$ °C per hour. The cooling rate was read at your rate at $t = 2$, not at the start.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="Deisenroth's (2x + 1)⁴">
+
+Deisenroth, Faisal and Ong differentiate $(2x + 1)^4$ as their Example 5.5 (pp. 145–146) <Cite id="deisenroth2020" />. Split it into links: the inner $u = 2x + 1$ has slope 2, and the outer $u^4$ has slope $4u^3$. So the derivative is $4(2x + 1)^3 \times 2 = 8(2x + 1)^3$. At $x = 1$, $u = 3$ and the slope is $8 \times 27 = 216$. Rulers from $x = 1$ of length 0.1, 0.01 and 0.001 have slopes 238.576, 218.169616 and 216.216096016, closing in on 216. The common slip is to forget the inner slope 2, which gives 108.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="Two weights, one loss" faded>
+
+A tiny network takes the input $x = 2$ and should output the target 3. Its hidden value is $z = w_1 x$, then $a = \operatorname{ReLU}(z)$, the prediction is $\hat y = w_2 a$, and the loss is $L = (\hat y - 3)^2$. With $w_1 = 1.5$ and $w_2 = 0.5$: $z = 3$, $a = 3$, $\hat y = 1.5$ and $L = 2.25$. Go backward from the loss. The loss's slope with respect to the prediction is $2(\hat y - 3) = -3$. The prediction is $w_2 a$, so $\frac{dL}{dw_2} = -3 \times a = -9$ and $\frac{dL}{da} = -3 \times w_2 = -1.5$. Since $z > 0$, ReLU's slope there is 1, so $\frac{dL}{dz} = -1.5$. Find $\frac{dL}{dw_1}$, and check it with a ruler.
+
+<div slot="solution">
+
+$\frac{dL}{dw_1} = \frac{dL}{dz} \times \frac{dz}{dw_1} = -1.5 \times 2 = -3$, since $z = 2w_1$. Check: with $w_2$ fixed at 0.5 and $w_1 > 0$, the prediction is $w_1$ and $L = (w_1 - 3)^2$, the [derivatives page's loss curve](/calculus/derivatives/#which-way-to-move-a-weight), whose slope at 1.5 is $2(1.5 - 3) = -3$. A ruler of length 0.001 on $w_1$ gives −2.999, and one on $w_2$ gives −8.991. One step with learning rate 0.1 moves $w_1$ to 1.8 and $w_2$ to 1.4. That step is too big: the prediction jumps to 5.04, past the target, and the loss grows to 4.1616, the [overshoot](/calculus/derivatives/#how-big-a-step-the-slope-allows) the derivatives page warns about. With learning rate 0.05 the weights move to 1.65 and 0.95, the prediction to 3.135 and the loss to 0.018225. At $z = 0$ ReLU has no slope, so the chain breaks there, and [libraries pick a value](/calculus/derivatives/#what-libraries-do-at-relus-corner).
+
+</div>
+
+</WorkedExample>
+
+## The chain rule in machine learning
+
+Training a network uses the chain rule to turn one loss into a slope for every weight.
+
+### A loss is a chain
+
+A loss depends on a weight through the prediction, so it is a chain of at least two links. The board's Loss chain preset has one weight w and the input 2: the prediction is u = 2w and the loss is (u − 3)². At w = 0, u = 0 and the loss is 9. The outer slope is 2(0 − 3) = −6 and the inner slope is 2, so the loss's slope with respect to w is −12. On the board after Check, press Loss chain and set Ruler length h to 0.5: "Inner 2 × outer −5 = whole −10." Turn on the Tangent switch: "Tangent of the whole chain at w = 0: slope −12, which is 2 × (−6). A step to the right lowers the loss." One step of [gradient descent](/calculus/derivatives/#which-way-to-move-a-weight) with learning rate 0.1 moves w from 0 to 0 − 0.1 × (−12) = 1.2, and the prediction 2.4 gets closer to the target 3.
+
+### Backpropagation reuses the forward pass
+
+Backpropagation computes every value once going forward, keeps it, and then multiplies slopes going backward from the loss. In the squaring chain, the backward pass uses the stored 2, 4 and 16 to make the slopes 4, 8 and 32. Goodfellow and coauthors show why storing matters: in Figure 6.9 their equation (6.51) computes f(w) once, while (6.52) computes it again inside every slope, and in complicated graphs that kind of recomputation can waste an exponential amount of work (§6.5.3, pp. 204–205). Back-propagation's cost grows with the number of edges in the graph, the same order as the forward pass (p. 206) <Cite id="goodfellow2016" />. The same authors stress that back-propagation is only the method for computing the gradient; another algorithm, such as stochastic gradient descent, does the learning (§6.5, p. 200) <Cite id="goodfellow2016" />. Deisenroth and coauthors write a whole deep network as a chain of K functions, equation (5.111) (§5.6.1, p. 159) <Cite id="deisenroth2020" />.
+
+### Long chains multiply many slopes
+
+Ten links of slope 0.5 multiply to 0.5¹⁰ = 0.0009765625, while ten links of slope 2 multiply to 1,024. That is why gradients in deep networks can shrink or grow layer by layer, a problem known as vanishing and exploding gradients, which later pages take up.
+
+### Forward or backward through the chain
+
+The product of slopes can be multiplied from either end. Deisenroth and coauthors call the order from the output back reverse mode, which is backpropagation, and the order from the input forward forward mode (equations (5.119)–(5.121), p. 161); for many inputs and one loss, reverse mode is much cheaper (p. 162) <Cite id="deisenroth2020" />. Baydin and coauthors make it concrete: for a function with n inputs and one output, one reverse pass gives the whole gradient, where forward mode needs n passes (§3.2, pp. 11–12) <Cite id="baydin2018" />. The code below gets the same 1,024 both ways.
+
+## Check the chain in code
+
+This program runs in your browser with exact fractions and stops with an error if any number on this page is off. It uses only the Python standard library.
+
+<PyRunner
+  title="chain_rule.py"
+  code={`
+from fractions import Fraction as F
+
+
+def ruler(f, x, h):
+    """Rise over run from x to x + h: the slope of a ruler. h = 0 has no slope."""
+    if h == 0:
+        raise ValueError("a ruler of length 0 has no slope: rise 0 over run 0")
+    return (f(x + h) - f(x)) / h
+
+
+def chain_slopes(outer, inner, x, h):
+    """One ruler's inner, outer and whole slopes. The outer slope is None when the inner link doesn't move."""
+    u = inner(x)
+    du = inner(x + h) - u
+    inner_slope = ruler(inner, x, h)
+    whole_slope = ruler(lambda t: outer(inner(t)), x, h)
+    outer_slope = None if du == 0 else ruler(outer, u, du)
+    return inner_slope, outer_slope, whole_slope
+
+
+def g(x):
+    return x * x + 1  # the inner link, u = x^2 + 1
+
+
+def f(u):
+    return u * u  # the outer link, y = u^2
+
+
+ladder = [F(1), F(1, 2), F(1, 4), F(1, 10), F(1, 100), F(1, 1000)]
+ladder = ladder + [-h for h in ladder]
+
+# The board's chain at x = 1: whole = outer x inner for every ruler, however long.
+for h in ladder:
+    inner, outer, whole = chain_slopes(f, g, 1, h)
+    du = g(1 + h) - g(1)
+    assert du == 2 * h + h * h
+    assert inner == 2 + h
+    assert outer == 4 + du
+    assert whole == outer * inner
+    assert whole == 8 + 8 * h + 4 * h ** 2 + h ** 3
+
+spots = {
+    F(1): (3, 7, 21),
+    F(1, 2): (F(5, 2), F(21, 4), F(105, 8)),
+    F(1, 4): (F(9, 4), F(73, 16), F(657, 64)),
+    F(-1, 4): (F(7, 4), F(57, 16), F(399, 64)),
+    F(-1, 2): (F(3, 2), F(13, 4), F(39, 8)),
+    F(-1): (1, 3, 3),
+    F(1, 10): (F(21, 10), F(421, 100), F(8841, 1000)),
+    F(1, 100): (F(201, 100), F(40201, 10000), F(8080401, 1000000)),
+    F(-1, 100): (F(199, 100), F(39801, 10000), F(7920399, 1000000)),
+}
+for h, slopes in spots.items():
+    assert chain_slopes(f, g, 1, h) == slopes
+assert [float(chain_slopes(f, g, 1, h)[2]) for h in spots] == [21, 13.125, 10.265625, 6.234375, 4.875, 3, 8.841, 8.080401, 7.920399]
+assert [g(1 + h) - g(1) for h in (F(1), F(1, 2), F(1, 4), F(1, 10), F(1, 100))] == [3, F(5, 4), F(9, 16), F(21, 100), F(201, 10000)]
+print("whole slopes at x = 1:", [str(float(chain_slopes(f, g, 1, h)[2])) for h in spots])
+
+# The board's ruler at h = 0.5 in each view: rises and other ends.
+assert g(F(3, 2)) == F(13, 4) and f(F(13, 4)) - f(2) == F(105, 16) and f(g(F(3, 2))) == F(169, 16)
+assert float(F(105, 16)) == 6.5625 and float(F(169, 16)) == 10.5625 and g(2) == 5 and f(5) == 25
+assert F(21, 4) * F(5, 2) == F(105, 8)  # 5.25 x 2.5 = 13.125
+
+# One small step through two links, h = 0.01.
+h = F(1, 100)
+assert g(1) == 2 and g(1 + h) == F(20201, 10000) and f(g(1)) == 4 and f(g(1 + h)) == F(408080401, 100000000)
+assert float(f(g(1 + h))) == 4.08080401
+
+
+# The rule: the outer slope 2u read at u = g(1) = 2, times the inner slope 2x at 1.
+def g_slope(x):
+    return 2 * x
+
+
+def f_slope(u):
+    return 2 * u
+
+
+right = f_slope(g(1)) * g_slope(1)
+wrong_point = f_slope(1) * g_slope(1)
+added = f_slope(g(1)) + g_slope(1)
+assert (right, wrong_point, added) == (8, 4, 6) and right != wrong_point and right != added
+# The board's tangent line at h = 0.01: the ruler misses 8 by 0.080401, and by 0.079601 below at h = -0.01.
+assert chain_slopes(f, g, 1, F(1, 100))[2] - 8 == F(80401, 1000000)
+assert 8 - chain_slopes(f, g, 1, F(-1, 100))[2] == F(79601, 1000000)
+
+# The inner link stands still: x = 1/2, h = -1 (and x = -1/2, h = 1).
+assert g(F(-1, 2)) == g(F(1, 2)) == F(5, 4) and f(F(5, 4)) == F(25, 16) and float(F(25, 16)) == 1.5625
+assert chain_slopes(f, g, F(1, 2), -1) == (0, None, 0)
+assert chain_slopes(f, g, F(-1, 2), 1) == (0, None, 0)
+assert f_slope(F(5, 4)) == F(5, 2) and g_slope(F(1, 2)) == 1  # the slope at x = 0.5 is 2.5 x 1
+assert abs(ruler(lambda x: f(g(x)), F(1, 2), F(1, 1000)) - F(5, 2)) < F(1, 100)
+
+
+def q(k, u):
+    """The outer ruler from u of length k, with Q(0) = f'(u): it handles a still inner link too."""
+    return f_slope(u) if k == 0 else ruler(f, u, k)
+
+
+# Whole slope = Q(du) x du/h for every ruler, including du = 0, on the board's points and rulers.
+flat = []
+for x in [F(n, 2) for n in range(-3, 4)]:
+    for h in ladder:
+        inner, outer, whole = chain_slopes(f, g, x, h)
+        du = g(x + h) - g(x)
+        assert whole == q(du, g(x)) * du / h
+        if outer is None:
+            flat.append((x, h))
+            assert inner == 0 and whole == 0
+        else:
+            assert whole == outer * inner
+assert flat == [(F(-1, 2), 1), (F(1, 2), -1)]  # the product check skips only these two rulers
+
+# Gears: straight links, so every ruler gives 3, 2 and 6.
+for h in ladder:
+    assert chain_slopes(lambda u: 2 * u, lambda x: 3 * x, 0, h) == (3, 2, 6)
+
+
+# Loss chain: u = 2w, loss (u - 3)^2, at w = 0.
+def loss_inner(w):
+    return 2 * w
+
+
+def loss_outer(u):
+    return (u - 3) ** 2
+
+
+assert loss_outer(loss_inner(0)) == 9 and 2 * (loss_inner(0) - 3) * 2 == -12
+assert chain_slopes(loss_outer, loss_inner, 0, F(1, 2)) == (2, -5, -10)
+assert chain_slopes(loss_outer, loss_inner, 0, F(1, 4)) == (2, F(-11, 2), -11)
+assert loss_outer(loss_inner(F(1, 2))) == 4
+for h in ladder:
+    assert ruler(lambda w: (2 * w - 3) ** 2, 0, h) == -12 + 4 * h  # (2w - 3)^2 has slope 4(2w - 3)
+w = 0 - F(1, 10) * (-12)
+assert w == F(6, 5) and loss_inner(w) == F(12, 5)
+
+# Worked example 1: cooling on a climb.
+assert 300 * F(6, 1000) == F(9, 5)
+
+
+def height(t):
+    return 300 * t + 50 * t * t  # H(t) meters after t hours
+
+
+assert 300 + 100 * 2 == 500 and 500 * F(6, 1000) == 3
+for h in ladder:
+    assert ruler(height, 2, h) == 500 + 50 * h
+
+
+# Worked example 2: (2x + 1)^4, inner 2x + 1 and outer u^4.
+def power4(x):
+    return (2 * x + 1) ** 4
+
+
+assert 4 * 3 ** 3 * 2 == 216 and 8 * (2 * 1 + 1) ** 3 == 216 and 4 * 3 ** 3 == 108
+rulers = [ruler(power4, 1, h) for h in (F(1, 10), F(1, 100), F(1, 1000))]
+assert rulers == [F(29822, 125), F(13635601, 62500), F(13513506001, 62500000)]
+assert [float(r) for r in rulers] == [238.576, 218.169616, 216.216096016]
+
+
+# Worked example 3: two weights, one loss. Input 2, target 3.
+def relu(z):
+    return max(z, 0 * z)
+
+
+def network_loss(w1, w2, x=2, t=3):
+    z = w1 * x
+    a = relu(z)
+    prediction = w2 * a
+    return z, a, prediction, (prediction - t) ** 2
+
+
+w1, w2 = F(3, 2), F(1, 2)
+z, a, prediction, loss = network_loss(w1, w2)
+assert (z, a, prediction, loss) == (3, 3, F(3, 2), F(9, 4))
+d_prediction = 2 * (prediction - 3)
+d_w2 = d_prediction * a
+d_a = d_prediction * w2
+d_z = d_a * (1 if z > 0 else 0)
+d_w1 = d_z * 2
+assert (d_prediction, d_w2, d_a, d_z, d_w1) == (-3, -9, F(-3, 2), F(-3, 2), -3)
+h = F(1, 1000)
+ruler_w1 = (network_loss(w1 + h, w2)[3] - loss) / h
+ruler_w2 = (network_loss(w1, w2 + h)[3] - loss) / h
+assert ruler_w1 == -3 + h and ruler_w2 == -9 + 9 * h
+assert float(ruler_w1) == -2.999 and float(ruler_w2) == -8.991
+for v in (F(1, 2), 1, F(3, 2), 2):
+    assert network_loss(v, F(1, 2))[3] == (v - 3) ** 2  # the derivatives page's loss curve
+    assert network_loss(F(3, 2), v)[3] == (3 * v - 3) ** 2
+# One step with learning rate 0.1 overshoots: the prediction jumps past 3 and the loss grows.
+step1, step2 = w1 - F(1, 10) * d_w1, w2 - F(1, 10) * d_w2
+assert (step1, step2) == (F(9, 5), F(7, 5))
+assert network_loss(step1, step2)[2:] == (F(126, 25), F(2601, 625))
+assert float(F(126, 25)) == 5.04 and float(F(2601, 625)) == 4.1616
+# With learning rate 0.05 the prediction lands near the target.
+small1, small2 = w1 - F(1, 20) * d_w1, w2 - F(1, 20) * d_w2
+assert (small1, small2) == (F(33, 20), F(19, 20))
+assert network_loss(small1, small2)[2:] == (F(627, 200), F(729, 40000))
+assert float(F(627, 200)) == 3.135 and float(F(729, 40000)) == 0.018225
+print("gradients:", d_w1, d_w2, " rulers:", float(ruler_w1), float(ruler_w2))
+
+# Three links: square three times from w = 2.
+values = [2]
+for _ in range(3):
+    values.append(values[-1] ** 2)
+assert values == [2, 4, 16, 256] and 2 ** 8 == 256
+local = [2 * v for v in values[:3]]  # each square's slope, read at the value it receives
+assert local == [4, 8, 32]
+assert 4 * 8 * 32 == 1024 == 8 * 2 ** 7
+assert (32 * 8) * 4 == 32 * (8 * 4) == 1024  # backward from the end, or forward from the start
+
+
+class Dual:
+    """Forward mode: a value and its slope, carried through every operation."""
+
+    def __init__(self, value, slope):
+        self.value, self.slope = value, slope
+
+    def __mul__(self, other):
+        return Dual(self.value * other.value, self.slope * other.value + self.value * other.slope)
+
+
+d = Dual(F(2), F(1))
+for _ in range(3):
+    d = d * d
+assert (d.value, d.slope) == (256, 1024)
+
+
+def reverse_square_chain(w, links):
+    """Reverse mode: store every value going forward, then multiply slopes going backward."""
+    stored = [w]
+    for _ in range(links):
+        stored.append(stored[-1] ** 2)
+    gradient = 1
+    for value in reversed(stored[:-1]):
+        gradient = gradient * 2 * value  # each slope reuses a stored value
+    return stored, gradient
+
+
+stored, gradient = reverse_square_chain(F(2), 3)
+assert stored == [2, 4, 16, 256] and gradient == 1024
+print("three squarings:", [str(v) for v in stored], " slope:", gradient)
+
+# Long chains: ten links of slope 0.5 or of slope 2.
+assert F(1, 2) ** 10 == F(1, 1024) and float(F(1, 1024)) == 0.0009765625 and 2 ** 10 == 1024
+
+# |x^2| has slope 0 at 0, though |u| has a corner at 0.
+for h in ladder:
+    assert ruler(lambda x: abs(x * x), 0, h) == h
+
+# Check yourself.
+assert 4 * F(1, 2) == 2
+assert 2 * (3 * 1 - 1) * 3 == 12 == 18 * 1 - 6
+for h in ladder:
+    assert ruler(lambda x: (3 * x - 1) ** 2, 1, h) == 12 + 9 * h
+
+try:
+    ruler(f, 1, 0)
+    raise AssertionError("a ruler of length 0 should fail")
+except ValueError as error:
+    print("h = 0:", error)
+`}
+/>
+
+With fractions, "whole = outer × inner" is an exact equality, not a near match: 105/8 is 21/4 × 5/2 to the last digit, so the code can test it with `==` on every ruler. Floats would round each slope and force a tolerance, which would hide the difference between a rule that is exact and one that is only close.
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-11-28">
+
+Libraries apply this rule mechanically: automatic differentiation runs the chain rule over every elementary operation of a program, and its reverse mode, backpropagation, returns the gradient of one loss with respect to all n weights in a single backward pass instead of n forward ones <Cite id="baydin2018" />. The backpropagation page (coming soon) starts there, and the derivatives page's [research frontier](/calculus/derivatives/#research-frontier) shows what happens when a link, like ReLU at 0, has no slope.
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="intuition" question="Gear A turns gear B 4 times per turn, and gear B turns gear C half a turn per turn. How many turns does C make per turn of A?">
+2, because $4 \times 0.5 = 2$. The ratios multiply: C responds to B's turns, not A's, and B makes 4 turns for every turn of A.
+</CheckYourself>
+
+<CheckYourself level="standard" question="Find the slope of (3x − 1)² at x = 1 with the chain rule, then check by multiplying it out.">
+12. The inner link $u = 3x - 1$ has slope 3 and gives $u = 2$ at $x = 1$; the outer slope $2u$ is 4 there, and $4 \times 3 = 12$. Multiplied out, $(3x - 1)^2 = 9x^2 - 6x + 1$, with slope $18x - 6 = 12$ at $x = 1$.
+</CheckYourself>
+
+<CheckYourself level="proof" question="Show that whenever g(x + h) ≠ g(x), the whole ruler's slope equals the outer ruler's slope times the inner ruler's slope.">
+Let $\Delta u = g(x + h) - g(x) \ne 0$ and $u = g(x)$. Multiply and divide the whole ruler's slope by $\Delta u$: $\frac{f(g(x+h)) - f(g(x))}{h} = \frac{f(u + \Delta u) - f(u)}{\Delta u} \times \frac{\Delta u}{h}$. The first factor is the outer ruler's slope, from $u$ to $u + \Delta u$, and the second is the inner ruler's slope. The $\Delta u$ cancels, so the equality is exact.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="Read the outer slope at x.">
+    Read it at $u = g(x)$, where the inner link has put you. For $(x^2 + 1)^2$ at 1 that is $f'(2) = 4$, not $f'(1) = 2$.
+  </Mistake>
+  <Mistake wrong="The slopes of the links add.">
+    They multiply: $4 + 2 = 6$ misses, and $4 \times 2 = 8$ is right. A step through two links is scaled twice.
+  </Mistake>
+  <Mistake wrong="The derivative of (2x + 1)⁴ is 4(2x + 1)³.">
+    That forgets the inner slope 2. The derivative is $8(2x + 1)^3$, which is 216 at $x = 1$.
+  </Mistake>
+  <Mistake wrong="dy/du times du/dx is a fraction that cancels, and that is the proof.">
+    For a finite ruler the $\Delta u$ does cancel, but only when $\Delta u \ne 0$. The proof has to handle $\Delta u = 0$ separately; see [why the proof needs care here](#flat-inner-link).
+  </Mistake>
+  <Mistake wrong="This is the same chain rule as in probability.">
+    The [chain rule of probability](/probability/conditional-probability/#formal-definition) splits a joint probability into conditional ones. Goodfellow and coauthors warn against confusing the two (§6.5.2, p. 201).
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
