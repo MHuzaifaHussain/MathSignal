@@ -342,6 +342,8 @@ export const SETUPS: Readonly<Record<SetupId, Setup>> = {
 };
 
 export const MAX_PRESETS = 4;
+/** The most rows a value table may have: its caption counts them in words, which floatRulerCopy.ts has up to twelve. */
+export const MAX_TABLE_ROWS = 12;
 const QUARTER = f(1, 4);
 
 /** The shared grids validateSetup checks a setup against; check-boards passes broken ones to see it throw. */
@@ -442,9 +444,31 @@ function validateOwnCopy(setup: Setup, presets: readonly RulerPreset[], ladder: 
 }
 
 /**
+ * A value table's rows: at least one and at most MAX_TABLE_ROWS, each a whole half-index, strictly increasing (a row's
+ * position text is its key), and each a point every preset reaches on its curve, since the table follows the preset.
+ */
+function validateValueRows(rows: readonly number[], presets: readonly RulerPreset[], fail: Fail): void {
+	if (rows.length === 0) fail('the value table has no rows');
+	if (rows.length > MAX_TABLE_ROWS) fail(`the value table has ${rows.length} rows, more than ${MAX_TABLE_ROWS}`);
+	rows.forEach((row, index) => {
+		if (!Number.isInteger(row)) fail(`the value table row ${row} is not a whole half-index`);
+		if (index > 0 && row <= rows[index - 1]) fail(`the value table rows are not strictly increasing at x = ${toNumber(pointValue(row))}`);
+	});
+	for (const preset of presets) {
+		const [low, high] = preset.view.xIndexRange;
+		for (const row of rows) {
+			const x = pointValue(row);
+			if (row < low || row > high) fail(`the value table row x = ${toNumber(x)} is outside preset "${preset.id}"'s range`);
+			if (!inDomain(preset.curve, x)) fail(`the value table row x = ${toNumber(x)} is outside preset "${preset.id}"'s curve's domain`);
+		}
+	}
+}
+
+/**
  * Throws, naming the setup, when a ladder holds 0 or a value that doesn't print exactly, a pre-Check ruler is shorter
  * than 0.25, an equal-scale view isn't square, a preset's point is outside its range or can leave the board, the opening
- * guess is the answer, or there are more than MAX_PRESETS presets. A setup with its own copy is held to validateOwnCopy too.
+ * guess is the answer, there are more than MAX_PRESETS presets, or a value table breaks validateValueRows. A setup with its
+ * own copy is held to validateOwnCopy too.
  */
 export function validateSetup(setup: Setup, grids: SetupGrids = {}): void {
 	const { ladder = H_LADDER, preCheck = PRE_CHECK_H_INDICES, views = CURVE_VIEWS } = grids;
@@ -467,6 +491,8 @@ export function validateSetup(setup: Setup, grids: SetupGrids = {}): void {
 	const presetFor = (id: RulerPresetId): RulerPreset =>
 		grids.presets?.[id] ?? (isWeekTwoPreset(id) ? { ...rulerPresetOf(id), view: views[PRESETS[id].curve] } : rulerPresetOf(id));
 	const presets = setup.presets.map(presetFor);
+	// Before validatePreset: it fails on any reachable point off the curve's domain, so a row there would never be named.
+	if (setup.tableValueRows !== undefined) validateValueRows(setup.tableValueRows, presets, fail);
 	for (const preset of presets) validatePreset(setup, preset, fail);
 	if (setup.copy) validateOwnCopy(setup, presets, ladder, preCheck, fail);
 }

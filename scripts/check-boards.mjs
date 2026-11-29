@@ -12870,4 +12870,29 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	assert.ok(curvePlane.includes('<line x1={spacing / 2} y1={0} x2={spacing / 2} y2={spacing} className="ms-fncurve-hatch-line" />'), 'the hatch line is centered in its tile');
 }
 
+// validateSetup checks a value table's rows: some, on the half-index grid, strictly increasing, at most twelve (the
+// caption's count words), and each one a point every preset can reach on its curve. The domain check runs before the
+// presets' own, which would otherwise report the reachable point first.
+{
+	const fcSetups = await import('../src/components/react/functionCurve/setups.ts');
+	const { SETUPS, validateSetup, rulerPresetOf } = fcSetups;
+	assert.equal(fcSetups.MAX_TABLE_ROWS, 12);
+	validateSetup(SETUPS['activation-slopes']);
+	const withRows = (id, tableValueRows, grids) => () => validateSetup({ ...SETUPS[id], tableValueRows }, grids);
+	const why = (id, text) => (error) => error.message === `FunctionCurve setup "${id}": ${text}`;
+	assert.throws(withRows('activation-slopes', []), why('activation-slopes', 'the value table has no rows'));
+	assert.throws(withRows('activation-slopes', [0, 1.5]), why('activation-slopes', 'the value table row 1.5 is not a whole half-index'));
+	assert.throws(withRows('activation-slopes', [0, 2, 2]), why('activation-slopes', 'the value table rows are not strictly increasing at x = 1'));
+	assert.throws(withRows('activation-slopes', [4, 2]), why('activation-slopes', 'the value table rows are not strictly increasing at x = 1'));
+	assert.throws(withRows('activation-slopes', [-8, 10]), why('activation-slopes', `the value table row x = 5 is outside preset "sigmoid"'s range`));
+	assert.throws(withRows('activation-slopes', Array.from({ length: 13 }, (_, index) => index - 6)), why('activation-slopes', 'the value table has 13 rows, more than 12'));
+	validateSetup({ ...SETUPS['activation-slopes'], tableValueRows: Array.from({ length: 12 }, (_, index) => index - 6) });
+	// The Log preset's range widened to x = 0, so only the domain stops the row there.
+	const log = rulerPresetOf('log');
+	const widened = { presets: { log: { ...log, view: { ...log.view, xIndexRange: [0, log.view.xIndexRange[1]] } } } };
+	assert.throws(withRows('exp-slope', [0, 2], widened), why('exp-slope', `the value table row x = 0 is outside preset "log"'s curve's domain`));
+	assert.throws(withRows('exp-slope', [0, 2]), why('exp-slope', `the value table row x = 0 is outside preset "log"'s range`));
+	validateSetup({ ...SETUPS['exp-slope'], tableValueRows: [2, 4] });
+}
+
 console.log('Board check passed.');
