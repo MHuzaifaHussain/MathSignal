@@ -9135,6 +9135,9 @@ function floatStillSaid(state, mark) {
 	const lineB = say.rulerLine(state).visible;
 	const { text } = mark.label;
 	switch (mark.kind) {
+		// The tangent's name says no number, so `mark` has nothing to match: what must be on screen is a stage that draws
+		// the tangent and line C with its slope. Slope curve counts as well as Tangent, as ruling 17's "selected stage"
+		// reads; if the owner limits it to Tangent (ruling 16), Slope curve's left-out names need a layout fix instead.
 		case 'tangent':
 			return state.checked && week3RulerMarks.drawsTangent(state) && say.tangentLine(state) !== null;
 		case 'run-leg':
