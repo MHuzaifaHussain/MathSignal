@@ -85,19 +85,18 @@ function logEquals(value: BoardNumber): SpokenLine {
 
 /**
  * Backward: "1,000 candies: log₂ 1,000 ≈ 9.9658 doublings.", "8 candies: log₂ 8 = 3 doublings exactly.",
- * "2 candies: log₁₀ 2 ≈ 0.3010 tenfolds.", "64 candies: log 64 ≈ 4.1589." An exact value says "exactly", except
- * Doubling's "1 candy: log₂ 1 = 0 doublings.", which the logarithms page quotes without it.
+ * "2 candies: log₁₀ 2 ≈ 0.3010 tenfolds.", "64 candies: log 64 ≈ 4.1589." An exact value says "exactly".
  */
 export function backwardLineFor(preset: JarPreset, target: number): SpokenLine {
 	const value = curveValue(backCurveOf(preset), fraction(target, 1));
 	const unit = preset.step === null ? '' : ` ${isExactly(value, 1) ? preset.step.one : preset.step.many}`;
-	const exactly = value.kind === 'exact' && !(preset.id === 'doubling' && isExactly(value, 0)) ? ' exactly' : '';
+	const exactly = value.kind === 'exact' ? ' exactly' : '';
 	return line(candiesOf(target), ': ', preset.logName, ' ', whole(target), ' ', logEquals(value), `${unit}${exactly}.`);
 }
 
 /**
- * Log scale: one gridline per night. "night 10 is 1,024, ten doublings above 1."; night 0 "is 1, the bottom
- * gridline."; a half night "is ≈ 724.0773, halfway between the gridlines for 512 and 1,024."
+ * Log scale: one gridline per night. "night 10 is 1,024, ten doublings above 1."; night 0 "is 1, on the night
+ * axis." (log 1 = 0); a half night "is ≈ 724.0773, halfway between the gridlines for 512 and 1,024."
  */
 export function logScaleLine(state: JarState): SpokenLine {
 	const preset = jarPresetOf(state);
@@ -111,7 +110,7 @@ export function logScaleLine(state: JarState): SpokenLine {
 		return line(opening, ', halfway between the gridlines for ', gridlines[0], ' and ', gridlines[1], '.');
 	}
 	const n = night.numerator;
-	if (n === 0) return line(opening, ', the bottom gridline.');
+	if (n === 0) return line(opening, ', on the night axis.');
 	return line(opening, `, ${NUMBER_WORDS[n]} ${n === 1 ? preset.step.one : preset.step.many} above 1.`);
 }
 
@@ -134,29 +133,41 @@ export function noticeLine(state: JarState): SpokenLine | null {
 
 // ---- Check ----
 
+/** "tenth" for 10: the doubling during which the jar passes the goal is the answer night's own. */
+const ORDINAL_WORDS: Readonly<Record<number, string>> = { 7: 'seventh', 8: 'eighth', 9: 'ninth', 10: 'tenth', 11: 'eleventh', 12: 'twelfth' };
+function ordinal(n: number): string {
+	const word = ORDINAL_WORDS[n];
+	if (word === undefined) throw new Error(`FunctionCurveJar: no ordinal word for ${n}`);
+	return word;
+}
+
 /** "Night 9 holds 512 candies and night 10 holds 1,024, so the jar passes 1,000 during the tenth doubling." */
 function verdictEvidence(): SpokenLine {
 	return line(
-		`Night ${ANSWER_NIGHT - 1} holds `,
+		'Night ',
+		whole(ANSWER_NIGHT - 1),
+		' holds ',
 		num(doublingCount(ANSWER_NIGHT - 1)),
-		` candies and night ${ANSWER_NIGHT} holds `,
+		' candies and night ',
+		whole(ANSWER_NIGHT),
+		' holds ',
 		num(doublingCount(ANSWER_NIGHT)),
 		', so the jar passes ',
 		whole(GOAL),
-		' during the tenth doubling.',
+		` during the ${ordinal(ANSWER_NIGHT)} doubling.`,
 	);
 }
 
 /** Check's verdict, or null while there is none. A miss names the guessed night's count, never a log. */
 export function feedbackLine(state: JarState): SpokenLine | null {
-	if (state.answerShown) return line(`Here it is: night ${ANSWER_NIGHT}. `, verdictEvidence());
-	if (state.checked) return line(`Yes, night ${ANSWER_NIGHT}. `, verdictEvidence());
+	if (state.answerShown) return line('Here it is: night ', whole(ANSWER_NIGHT), '. ', verdictEvidence());
+	if (state.checked) return line('Yes, night ', whole(ANSWER_NIGHT), '. ', verdictEvidence());
 	if (!state.missShown) return null;
 	const guess = guessNightOf(state);
 	const count = doublingCount(guess);
 	const where = guess < ANSWER_NIGHT ? line(' ', whole(GOAL), ' is still above that.') : line(' That is already past ', whole(GOAL), '; try an earlier night.');
 	const nudge = canShowAnswer(state) ? ' You can now show the answer.' : '';
-	return line(`Not yet: night ${guess} holds `, num(count), ' candies.', where, nudge);
+	return line('Not yet: night ', whole(guess), ' holds ', num(count), ' candies.', where, nudge);
 }
 
 // ---- Controls ----
@@ -219,17 +230,18 @@ export function tableFoldBody(state: JarState): SpokenLine {
 	const rounded = hasRounded(table) ? ROUNDED_NOTE : '';
 	if (!jarCovered(state) && state.stage === 'backward') {
 		const preset = jarPresetOf(state);
-		const opening = preset.step === null ? `It lists the log of each of the ${TARGETS.length} targets.` : `It lists the ${preset.backNoun} for each of the ${TARGETS.length} targets.`;
+		const targets = whole(TARGETS.length);
+		const opening = preset.step === null ? line('It lists the log of each of the ', targets, ' targets.') : line(`It lists the ${preset.backNoun} for each of the `, targets, ' targets.');
 		return line(opening, rounded);
 	}
-	return line(`It lists the candies on each of the ${table.rows.length} whole nights.`, rounded);
+	return line('It lists the candies on each of the ', whole(table.rows.length), ' whole nights.', rounded);
 }
 
 // ---- Slider value texts ----
 
 /** The guess states only its own value ("night 10"), so the spoiler scans may exempt it. */
-export const guessFormat = (index: number): string => String(JAR_GUESS.nights[index]);
-export const guessDescription = (index: number): string => `night ${JAR_GUESS.nights[index]}`;
+export const guessFormat = (index: number): string => whole(JAR_GUESS.nights[index]).visible;
+export const guessDescription = (index: number): string => `night ${whole(JAR_GUESS.nights[index]).spoken}`;
 
 /** The Night slider: "9.5"; spoken with the night's own readout, "night 9.5, about 724.0773 candies". */
 export const nightFormat = (state: JarState) => (position: number): string => positionLine(nightValue(allowedNights(state)[position])).visible;

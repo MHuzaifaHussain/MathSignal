@@ -230,12 +230,16 @@ const TEXT_EXTENT = { baseline: [-4.5, 12.5], hanging: [-16.5, 0.5], middle: [-8
 export const LABEL_EDGE_MARGIN = 4;
 
 /**
- * An axis number with a real minus sign, on the plane and the strip; a whole number from 1,000 on is grouped ("1,000"),
- * as every board number is. Week-2 views number nothing that large, so their text is unchanged.
+ * An axis number with a real minus sign, on the plane and the strip; from 1,000 on its whole part is grouped ("1,000",
+ * "1,200.5"), as every board number is. Week-2 views number nothing that large, so their text is unchanged.
  */
 export function axisNumber(value: number): string {
-	if (Number.isInteger(value) && Math.abs(value) >= 1000) return groupThousands(value);
-	return value < 0 ? `−${Math.abs(value)}` : String(value);
+	const sign = value < 0 ? '−' : '';
+	const magnitude = Math.abs(value);
+	if (magnitude < 1000) return `${sign}${magnitude}`;
+	const [whole, decimals] = String(magnitude).split('.');
+	if (!/^\d+$/.test(whole)) throw new Error(`model.axisNumber: ${value} has no plain decimal form`);
+	return `${sign}${groupThousands(Number(whole))}${decimals === undefined ? '' : `.${decimals}`}`;
 }
 
 /** A label's box in grid units. */

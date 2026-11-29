@@ -177,14 +177,15 @@ export const JAR_SETUP: JarSetup = { id: 'doubling-jar', presets: JAR_PRESETS, g
 
 const inside = (value: number, [low, high]: readonly [Fraction, Fraction]): boolean => value >= toNumber(low) && value <= toNumber(high);
 
-/** The whole first night whose count reaches the goal on the opening curve, from its exact values. */
-function firstNightReaching(curve: FloatFunction, goal: number): number {
+/** The whole first night, up to `lastNight`, whose count reaches the goal on the curve, from its exact values. */
+function firstNightReaching(curve: FloatFunction, goal: number, lastNight: number): number {
 	const goalFraction = f(goal, 1);
-	for (let night = 0; ; night += 1) {
+	for (let night = 0; night <= lastNight; night += 1) {
 		const value = curve.exactValue(f(night, 1));
 		if (value === null) throw new Error(`jarSetups: ${curve.id} has no exact value at night ${night}`);
 		if (compareFractions(value, goalFraction) >= 0) return night;
 	}
+	throw new Error(`jarSetups: ${curve.id} does not reach ${goal} by night ${lastNight}`);
 }
 
 /**
@@ -200,7 +201,7 @@ export function validateJarSetup(setup: JarSetup = JAR_SETUP): void {
 	if (!Number.isInteger(guess.answerIndex) || guess.answerIndex < 0 || guess.answerIndex >= guess.nights.length) fail('the answer is off its guess grid');
 	if (guess.openingIndex === guess.answerIndex) fail('the guess opens on the answer');
 	const opening = setup.presets[JAR_OPENING_PRESET];
-	const answer = firstNightReaching(jarCurveOf(opening), guess.goal);
+	const answer = firstNightReaching(jarCurveOf(opening), guess.goal, guess.nights[guess.nights.length - 1]);
 	if (guess.nights[guess.answerIndex] !== answer) fail(`the answer is night ${guess.nights[guess.answerIndex]}, but the jar first reaches ${guess.goal} on night ${answer}`);
 	const presets = Object.values(setup.presets);
 	if (presets.length > MAX_PRESETS) fail(`it has ${presets.length} presets, more than ${MAX_PRESETS}`);

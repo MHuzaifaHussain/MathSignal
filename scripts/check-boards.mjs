@@ -8924,17 +8924,16 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	assert.notEqual(offTarget.attach, 'n', 'a target dot is an obstacle');
 	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, []), 325), { x: [0.5, 1, 1.5, 2], y: [0.25, 0.5, 0.75, 1] });
 	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [{ ...target, at: [0.5, 0] }]), 325).x, [1, 1.5, 2], 'a target dot on the axis hides its number');
-	// Every drawn line strikes the axis numbers it passes through (ruling 24): a reading line across the y number 0.5,
-	// and a sampled float curve (sigmoid, about 0.5 just right of the y-axis) through the same number's box.
+	// The plotted curve and a reading line never strike an axis number (ruling 25): the curve is the subject, and a
+	// reading line points at its number on purpose. Here a reading line runs across the y number 0.5 and sigmoid passes
+	// through the same number's box, and every number stays.
 	const acrossHalf = { kind: 'reading-line', from: [1, 0.5], to: [0, 0.5], ...style('muted', 'dotted', fcMarks.WEIGHTS.readingLine) };
-	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [acrossHalf]), 325), { x: [0.5, 1, 1.5, 2], y: [0.25, 0.75, 1] }, 'a reading line strikes the number it crosses');
-	const downFromHalf = { ...acrossHalf, to: [1, 0] };
-	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [downFromHalf]), 325), { x: [0.5, 1, 1.5, 2], y: [0.25, 0.5, 0.75, 1] }, 'a reading line that ends on the axis leaves its x number');
 	const sigmoidCurve = { kind: 'float-curve', curve: 'sigmoid', of: 'value', domain: [-0.25, 2.25], ...style('ink', 'solid', fcMarks.WEIGHTS.curve) };
-	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [sigmoidCurve]), 325).y, [0.25, 0.75, 1], 'a float curve strikes the number it crosses');
+	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [acrossHalf, sigmoidCurve]), 325), { x: [0.5, 1, 1.5, 2], y: [0.25, 0.5, 0.75, 1] }, 'a reading line and the curve leave the number they cross');
 	// Axis numbers from 1,000 on are grouped, as every board number is; smaller ones read as before.
 	const { axisNumber } = await import('../src/components/react/functionCurve/model.ts');
-	assert.deepEqual([1000, 4000, 1200, -2000, 999, 12, -3, 0.25, -0.5].map(axisNumber), ['1,000', '4,000', '1,200', '−2,000', '999', '12', '−3', '0.25', '−0.5']);
+	assert.deepEqual([1000, 4000, 1200, -2000, 999, 12, -3, 0.25, -0.5, 1200.5, -1000.25].map(axisNumber), ['1,000', '4,000', '1,200', '−2,000', '999', '12', '−3', '0.25', '−0.5', '1,200.5', '−1,000.25']);
+	assert.throws(() => axisNumber(1e21), /1e\+21 has no plain decimal form/);
 	// A labeled tick on the x-axis: its label starts past the tick's end, and the tick is drawn from the layout's size.
 	const tick = { kind: 'top-tick', at: [4 / 3, 0], ...style('ink', 'solid', fcMarks.WEIGHTS.tick), label: tag('To', [4 / 3, 0], 'n') };
 	const [tickLabel] = fcLayout.layoutLabels(drawing(hillPlane, [tick]), 325);
@@ -9492,6 +9491,24 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 			[after({ preset: 'log', xIndex: 4, hIndex: hAt(1, 1) }), ['rise ≈ 0.4055']],
 			[after({ preset: 'log', xIndex: 1, hIndex: hAt(-1, 4) }), []],
 		];
+		const everySize = (x, y) => ({ 270: { x, y }, 325: { x, y }, 400: { x, y } });
+		// In pinned order: the openings, eˣ, 2ˣ and 3ˣ at Tangent (2ˣ's tangent crosses the x number −1), Log at 2, and Log at
+		// 0.5, whose point covers the y number −1 except on a 400px plane.
+		const NUMBER_PINS = [{}, {}, {}, everySize([-1], []), {}, {}, { 270: { x: [], y: [-1] }, 325: { x: [], y: [-1] } }];
+		// The axis numbers each pinned state leaves out where a dot or the ochre line covers them, at 270, 325 and 400px and
+		// every scale (rulings 24-25: the curve itself strikes none).
+		const leftOutOf = (state, planeSize) => {
+			const grid = fcLayout.gridNumbers(fcState.curveViewFor(state));
+			const numbered = fcState.curveFor(state).kind === 'float' ? fcLayout.numberedValuesFor(fcMarks.rulerDrawing(state), planeSize) : fcLayout.numberedValues(state, planeSize);
+			return { x: grid.x.filter((value) => !numbered.x.includes(value)), y: grid.y.filter((value) => !numbered.y.includes(value)) };
+		};
+		const none = { x: [], y: [] };
+		NUMBER_PINS.forEach((expected, index) => {
+			const [state] = pinned[index];
+			for (const size of SIZES) {
+				for (const scale of SCALES) assert.deepEqual(leftOutOf(state, layoutPlaneSize(size * scale, scale)), expected[size] ?? none, `the numbers left out: ${JSON.stringify(state)} on a ${size}px plane at scale ${scale}`);
+			}
+		});
 		for (const [state, phoneDrops] of pinned) {
 			const drawing = fcMarks.rulerDrawing(state);
 			const { x, y } = fcModel.viewNumbers(drawing.plane.view);
@@ -9909,25 +9926,60 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 			return fcState.curveFor(state).kind === 'float' ? fcLayout.layoutLabels(fcMarks.rulerDrawing(state), planeSize) : fcLayout.planeLabels(state, planeSize);
 		};
 		// Each pinned state, with the one optional label that gives way on a 270px plane (none elsewhere): the opening's
-		// rise label meets the run label, and on tanh at x = −4 and GELU the point's label "(4, ≈ 3.9999)" finds no clear
-		// spot beside the flat curve, the tangent and the plane's edge. Each value stays in lines A, B or C. The y numbers
-		// the curve strikes give way (ruling 24), which frees the spots tanh's point labels at 2 and 4 and GELU's tangent at
-		// −4 use. The Tangent and Slope curve states use h = 0.01, as the derivatives page's pinned Tangent state does.
+		// rise label meets the run label, and on tanh and GELU the point's label "(4, ≈ 3.9999)" finds no clear spot beside
+		// the flat curve, the tangent and the plane's edge. Each value stays in lines A, B or C. The Tangent and Slope curve
+		// states use h = 0.01, as the derivatives page's pinned Tangent state does.
 		const pinned = [
 			[start, ['rise ≈ 0.2311']],
 			...PRESET_IDS.map((preset) => [after({ preset, xIndex: 0, hIndex: SHORT, stage: 'tangent' }), []]),
 			[after({ preset: 'sigmoid', xIndex: 8, hIndex: SHORT, stage: 'slope-curve' }), []],
 			[after({ preset: 'sigmoid', xIndex: -8, hIndex: SHORT, stage: 'slope-curve' }), []],
 			[after({ preset: 'sigmoid', xIndex: 4, hIndex: SHORT, stage: 'slope-curve' }), []],
-			[after({ preset: 'tanh', xIndex: 8, hIndex: SHORT, stage: 'slope-curve' }), []],
+			[after({ preset: 'tanh', xIndex: 8, hIndex: SHORT, stage: 'slope-curve' }), ['(4, ≈ 0.9993)']],
 			[after({ preset: 'tanh', xIndex: -8, hIndex: SHORT, stage: 'slope-curve' }), ['(−4, ≈ −0.9993)']],
-			[after({ preset: 'tanh', xIndex: 4, hIndex: SHORT, stage: 'slope-curve' }), []],
+			[after({ preset: 'tanh', xIndex: 4, hIndex: SHORT, stage: 'slope-curve' }), ['(2, ≈ 0.9640)']],
 			[after({ preset: 'gelu', xIndex: 8, hIndex: SHORT, stage: 'slope-curve' }), ['(4, ≈ 3.9999)']],
-			[after({ preset: 'gelu', xIndex: -8, hIndex: SHORT, stage: 'slope-curve' }), []],
+			[after({ preset: 'gelu', xIndex: -8, hIndex: SHORT, stage: 'slope-curve' }), ['tangent']],
 			[after({ preset: 'gelu', xIndex: 4, hIndex: SHORT, stage: 'slope-curve' }), ['(2, ≈ 1.9545)']],
 			[after({ preset: 'relu-activation', xIndex: 8, hIndex: SHORT, stage: 'slope-curve' }), []],
 			[after({ preset: 'relu-activation', xIndex: -8, hIndex: SHORT, stage: 'slope-curve' }), []],
 		];
+		const everySize = (x, y) => ({ 270: { x, y }, 325: { x, y }, 400: { x, y } });
+		// In pinned order. The point's handle covers sigmoid's and tanh's y number 0.5 at x = 0 (the opening and Tangent), and
+		// sigmoid's tangent crosses x −2; at x = ±4 the point covers x −4 (sigmoid, GELU, ReLU) or tanh's y ±1. The curve
+		// itself strikes nothing (ruling 25).
+		const NUMBER_PINS = [
+			everySize([], [0.5]),
+			everySize([-2], [0.5]),
+			everySize([], [0.5]),
+			{},
+			{},
+			{},
+			everySize([-4], []),
+			{},
+			everySize([], [1]),
+			everySize([], [-1]),
+			{},
+			{},
+			everySize([-4], []),
+			{},
+			{},
+			everySize([-4], []),
+		];
+		// The axis numbers each pinned state leaves out where a dot or the ochre line covers them, at 270, 325 and 400px and
+		// every scale (rulings 24-25: the curve itself strikes none).
+		const leftOutOf = (state, planeSize) => {
+			const grid = fcLayout.gridNumbers(fcState.curveViewFor(state));
+			const numbered = fcState.curveFor(state).kind === 'float' ? fcLayout.numberedValuesFor(fcMarks.rulerDrawing(state), planeSize) : fcLayout.numberedValues(state, planeSize);
+			return { x: grid.x.filter((value) => !numbered.x.includes(value)), y: grid.y.filter((value) => !numbered.y.includes(value)) };
+		};
+		const none = { x: [], y: [] };
+		NUMBER_PINS.forEach((expected, index) => {
+			const [state] = pinned[index];
+			for (const size of SIZES) {
+				for (const scale of SCALES) assert.deepEqual(leftOutOf(state, layoutPlaneSize(size * scale, scale)), expected[size] ?? none, `the numbers left out: ${JSON.stringify(state)} on a ${size}px plane at scale ${scale}`);
+			}
+		});
 		for (const [state, phoneDrops] of pinned) {
 			const marks = fcMarks.planeMarks(state);
 			const optional = new Set(marks.filter((mark) => mark.label && ['tangent', 'rise-leg', 'run-leg', 'point'].includes(mark.kind)).map((mark) => mark.label.text));
@@ -12356,7 +12408,7 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	// ---- Backward: all 18 strings, visible and spoken ----
 	const BACKWARD = {
 		doubling: [
-			pair('1 candy: log₂ 1 = 0 doublings.', '1 candy: log base 2 of 1 equals 0 doublings.'),
+			pair('1 candy: log₂ 1 = 0 doublings exactly.', '1 candy: log base 2 of 1 equals 0 doublings exactly.'),
 			pair('2 candies: log₂ 2 = 1 doubling exactly.', '2 candies: log base 2 of 2 equals 1 doubling exactly.'),
 			pair('8 candies: log₂ 8 = 3 doublings exactly.', '8 candies: log base 2 of 8 equals 3 doublings exactly.'),
 			pair('64 candies: log₂ 64 = 6 doublings exactly.', '64 candies: log base 2 of 64 equals 6 doublings exactly.'),
@@ -12390,8 +12442,8 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	const logLine = (preset, n) => jarSay.readoutLines(after({ preset, stage: 'log-scale', nightIndex: night(n) }));
 	assert.deepEqual(logLine('doubling', 10), [pair(`${OPENING}night 10 is 1,024, ten doublings above 1.`)]);
 	assert.deepEqual(logLine('tenfold', 3), [pair(`${OPENING}night 3 is 1,000, three tenfolds above 1.`)]);
-	assert.deepEqual(logLine('doubling', 0), [pair(`${OPENING}night 0 is 1, the bottom gridline.`)]);
-	assert.deepEqual(logLine('tenfold', 0), [pair(`${OPENING}night 0 is 1, the bottom gridline.`)]);
+	assert.deepEqual(logLine('doubling', 0), [pair(`${OPENING}night 0 is 1, on the night axis.`)]);
+	assert.deepEqual(logLine('tenfold', 0), [pair(`${OPENING}night 0 is 1, on the night axis.`)]);
 	assert.deepEqual(logLine('doubling', 9.5), [pair(`${OPENING}night 9.5 is ≈ 724.0773, halfway between the gridlines for 512 and 1,024.`, `${OPENING}night 9.5 is about 724.0773, halfway between the gridlines for 512 and 1,024.`)]);
 	assert.deepEqual(logLine('tenfold', 2.5), [pair(`${OPENING}night 2.5 is ≈ 316.2278, halfway between the gridlines for 100 and 1,000.`, `${OPENING}night 2.5 is about 316.2278, halfway between the gridlines for 100 and 1,000.`)]);
 	assert.deepEqual(logLine('doubling', 1), [pair(`${OPENING}night 1 is 2, one doubling above 1.`)]);
@@ -12512,7 +12564,9 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 			}
 		}
 	}
-	assert.ok(afterStates.length > 1000, `${afterStates.length} states after Check`);
+	// Stage × night × target (the target and night are kept across stages): Doubling 3 × 25 × 6, Tenfold 3 × 8 × 6, Base e
+	// 2 × 16 × 6 = 786; × table × passed or shown = 3,144; plus Base e's notice state (night 7, any target) × 2 × 2 = 24.
+	assert.equal(afterStates.length, (3 * 25 * 6 + 3 * 8 * 6 + 2 * 16 * 6) * 2 * 2 + 6 * 2 * 2, 'every state after Check');
 	assert.ok(afterStates.some((state) => state.notice !== null) && afterStates.some((state) => state.answerShown));
 	const linesOf = (state) => {
 		const table = jarSay.jarTable(state);
@@ -12607,7 +12661,7 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 		if (drawing.plane.yScale.kind === 'log') assert.ok(Math.abs(point.at[1] - state.nightIndex / 2) < 1e-12, `on a log scale the night's point sits at its night: ${where}`);
 	}
 
-	// ---- Labels and axis numbers (rulings 15-18, 24): every reachable state at 270, 325 and 400px and scales 1, 1.25, 1.5 ----
+	// ---- Labels and axis numbers (rulings 15-18, 25): every reachable state at 270, 325 and 400px and scales 1, 1.25, 1.5 ----
 	{
 		const SIZES = [270, 325, 400];
 		const SCALES = [1, 1.25, 1.5];
@@ -12648,27 +12702,36 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 						// Rulings 16-17: the point's label gives way only where the readout states its value, never in a pinned state.
 						assert.ok(!pinned, `a pinned state keeps every label: ${where}`);
 						assert.ok(drawing.optionalLabel(point), where);
-						const value = point.label.text.slice(1, -1).split(', ')[1];
-						assert.ok(readouts.includes(value), `the dropped "${point.label.text}" is in the readout: ${where}`);
+						// Both coordinates: the night or target, and the count or log.
+						const [across, up] = point.label.text.slice(1, -1).split(', ');
+						assert.ok(readouts.includes(` ${across}`) && readouts.includes(up), `the dropped "${point.label.text}" is in the readout: ${where}`);
 					}
 					assert.deepEqual(fcLayout.numberedValuesFor(drawing, layoutSize), fcLayout.numberedValuesFor(drawing, size), `axis numbers at every scale: ${where}`);
 				}
-				// Ruling 24: no drawn line passes through an axis number still drawn.
-				const numbered = fcLayout.numberedValuesFor(drawing, size);
-				for (const { name, box } of fcLayout.axisNumberBoxes(drawing.plane, size, numbered)) {
-					for (const mark of drawing.marks.filter((entry) => entry.kind === 'reading-line')) {
-						for (let step = 0; step <= 200; step += 1) {
-							const px = mark.from[0] + ((mark.to[0] - mark.from[0]) * step) / 200;
-							const py = mark.from[1] + ((mark.to[1] - mark.from[1]) * step) / 200;
-							assert.ok(!(px >= box.left && px <= box.right && py >= box.bottom && py <= box.top), `a reading line crosses the ${name} still drawn: ${stateName(state)} at ${size}px`);
-						}
-					}
-					for (const [px, py] of fcPlane.floatCurvePoints(drawing.marks.find((mark) => mark.kind === 'float-curve'), drawing.plane)) {
-						assert.ok(!(px >= box.left && px <= box.right && py >= box.bottom && py <= box.top), `the curve crosses the ${name} still drawn: ${stateName(state)} at ${size}px`);
-					}
+				// Ruling 25: the curve and the reading lines strike no axis number; only the point's dot may cover one.
+				const dotOnly = { ...drawing, marks: drawing.marks.filter((mark) => mark.kind !== 'reading-line' && mark.kind !== 'float-curve') };
+				assert.deepEqual(fcLayout.numberedValuesFor(drawing, size), fcLayout.numberedValuesFor(dotOnly, size), `the curve and reading lines leave every number: ${stateName(state)} at ${size}px`);
+			}
+		}
+		// The numbers each pinned state leaves out, at every size and scale: none. The goal 1,000 stays numbered on Jar
+		// (y) and on Backward (x), and the answer night 10 on Jar and Log scale.
+		for (const state of PINNED) {
+			const drawing = jarMarks.jarDrawing(state);
+			const grid = fcLayout.gridNumbers(drawing.plane);
+			const numbers = drawing.plane.yScale.kind === 'log' ? { x: grid.x, y: [] } : grid;
+			for (const size of SIZES) {
+				for (const scale of SCALES) {
+					const numbered = fcLayout.numberedValuesFor(drawing, layoutPlaneSize(size * scale, scale));
+					const where = `${stateName(state)} on a ${size}px plane at scale ${scale}`;
+					assert.deepEqual({ x: numbers.x.filter((value) => !numbered.x.includes(value)), y: numbers.y.filter((value) => !numbered.y.includes(value)) }, { x: [], y: [] }, `the numbers left out: ${where}`);
 				}
 			}
 		}
+		/** True when the state's plane numbers this value on this axis at every size. */
+		const keeps = (state, axis, value) => SIZES.every((size) => fcLayout.numberedValuesFor(jarMarks.jarDrawing(state), size)[axis].includes(value));
+		assert.ok(keeps(after({ nightIndex: 20 }), 'y', 1000) && keeps(after({ nightIndex: 20 }), 'x', 10), 'Jar at night 10 numbers the goal 1,000 and the answer 10');
+		for (const preset of Object.keys(JAR_PRESETS)) assert.ok(keeps(after({ preset, stage: 'backward' }), 'x', 1000), `Backward at 1,000 numbers 1,000: ${preset}`);
+		assert.ok(keeps(after({ stage: 'log-scale', nightIndex: 20 }), 'x', 10), 'Log scale at night 10 numbers the answer 10');
 		// Every axis number each plane can draw fits it with the 4px margin.
 		const planes = [jarSetups.PRE_CHECK_PLANE, ...Object.values(JAR_PRESETS).flatMap((preset) => [preset.jarPlane, preset.backwardPlane, ...(preset.logPlane ? [preset.logPlane] : [])])];
 		for (const plane of planes) {
