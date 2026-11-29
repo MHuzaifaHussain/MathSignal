@@ -15,8 +15,8 @@ takeaways:
   - Without an activation, layers collapse. 2x + 1 fed into 3y − 4 is the single line 6x − 1, and no number of straight layers can bend.
   - An activation function is a fixed nonlinear function applied to each unit's weighted sum. ReLU, max(0, x), is straight on each side of 0, but the corner between is enough.
   - Hinges add up. ReLU(x) − 2 ReLU(x − 1) goes up from (0, 0) to (1, 1) and back down to (2, 0), which no straight line can do. One layer of n ReLU units on one input makes at most n + 1 straight pieces.
-  - Sigmoid and tanh flatten out on both sides. Sigmoid's slope is 0.25 at 0 and about 0.0177 at x = 4, and tanh is 4 times steeper at 0. Flat stretches pass little slope back to training, which is why ReLU replaced them in hidden layers.
-  - GELU, x Φ(x), is a smooth ReLU, with slope 0.5 at 0 and a small dip to about −0.170 near x = −0.752. With ReLU, it is the activation typically used in transformer feed-forward blocks.
+  - Sigmoid and tanh flatten out on both sides. Sigmoid's slope is 0.25 at 0 and about 0.0177 at x = 4, and tanh is 4 times steeper at 0. Flat stretches pass little slope back to training, and across layers those slopes multiply, which is why ReLU replaced them in hidden layers.
+  - GELU, x Φ(x), is a smooth relative of ReLU, with slope 0.5 at 0 and a small dip to about −0.170 near x = −0.752. ReLU was the original transformer feed-forward activation; GELU, Swish and gated variants such as SwiGLU are common replacements.
 references:
   - goodfellow2016
   - glorot2011
@@ -67,11 +67,11 @@ import FunctionCurveLayers from "../../../components/react/FunctionCurveLayers.t
 
 <Analogy breaks="A real network's rulers have many inputs, so its straight pieces are flat sheets, not lines, and each hinge sits where a weighted sum crosses 0. And the hinge is not learned: training moves the rulers, while the shape of the hinge stays fixed.">
 
-Tape two straight rulers end to end. The tape only holds if the two line up, so you get one long straight ruler, and a third or a fourth changes nothing. Stacked layers with no activation behave the same way: a straight-line rule applied to a straight-line rule is one straight-line rule. Doubling a recipe and then tripling it is a single rule, times 6.
+Double a recipe, then triple it, and you have done one thing: times 6. Stacked layers with no activation work the same way. Each is a straight-line rule, and a straight-line rule applied to a straight-line rule is one straight-line rule. Rulers taped end to end in a line behave the same: add a third or a fourth and it is still one straight edge.
 
 Now put a hinge between them, like a folding carpenter's ruler. The second ruler can point a new way, so the chain makes a corner, and a few hinges trace a roof, a step or a zigzag. An activation function is the hinge. ReLU is a ruler lying flat on the floor up to 0, then tilting up.
 
-Not every activation has a sharp hinge. A playground slide starts flat, curves down and flattens out again at the bottom: it bends without a corner, as sigmoid and tanh do. On the flat parts a marble barely moves, which is the trouble with those curves.
+Not every activation has a sharp hinge. A playground slide starts flat, curves, and flattens out again: it bends without a corner, as sigmoid and tanh do. On the flat parts a marble barely moves, which is the trouble with those curves.
 
 </Analogy>
 
@@ -81,9 +81,9 @@ Every layer of a neural network computes weighted sums of its inputs plus a bias
 
 ## Can stacked layers bend?
 
-Here is a tiny network with one input x, two hidden units and one output. The first computes a₁ = x, the second a₂ = x − 1, and the output is y = a₁ + v a₂, where v is a weight you choose. There is no activation yet: every step is a straight-line rule. The plane draws the output y and three target dots. It doesn't label the two units; open Table view to see a₁, a₂ and y at five inputs.
+A unit (often called a neuron) takes a weighted sum of its inputs plus a bias, w x + b, and passes it through its activation, if it has one. A layer is a row of units side by side, and a hidden layer sits between the input and the output. Here is a tiny network with one input x, a hidden layer of two units and one output. The first unit computes a₁ = x, the second a₂ = x − 1, and the output is y = a₁ + v a₂, where v is a weight you choose. There is no activation yet: every step is a straight-line rule. The plane draws the output y and three target dots. It doesn't label the two units; open Table view to see a₁, a₂ and y at five inputs.
 
-Before you touch anything: with no activation, every weight v gives a line that turns about one fixed point as v changes. Which of the three dots, (0, 0), (1, 1) or (2, 0), is it? Going further: once a ReLU sits between the layers, which v passes all three dots, and how many corners does the output need between x = 0 and x = 2?
+Before you touch anything: with no activation, every weight v gives a line that turns about one fixed point as v changes. Which of the three dots, (0, 0), (1, 1) or (2, 0), is it? Going further: once ReLU is applied to each hidden unit's output, which v passes all three dots, and how many corners does the output need between x = 0 and x = 2?
 
 The Weight v slider runs from −3 to 1 in steps of 0.5 and takes the arrow keys. At the opening v = 1 the readout says "No activation: y = 2x − 1. At x = 0, 1 and 2 it gives −1, 1 and 3."
 
@@ -95,11 +95,11 @@ Your task: try weights with the Weight v slider, then under Pivot choose one of 
 
 **The prediction.** (1, 1). Every v gives y = x + v(x − 1) = (1 + v)x − v, which is 1 at x = 1, so v only tilts the line about (1, 1). The readouts show it, as at v = −2: "No activation: y = −x + 2. At x = 0, 1 and 2 it gives 2, 1 and 0." The line through (0, 0) needs v = 0, the line through (2, 0) needs v = −2, and one v can't be both. Check opens with "Right: (1, 1)." and gives the same argument.
 
-**The hinge.** After Check an Activation choice appears with None and ReLU. With ReLU between the layers, a₁ = ReLU(x) and a₂ = ReLU(x − 1), and v = −2 gives "ReLU: y = ReLU(x) − 2 ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, −1. It passes (0, 0), (1, 1) and (2, 0)." That is the deeper answer: one corner between 0 and 2 is enough, at x = 1, where the slope has to change from 1 to −1. The corner at 0 only matters for negative inputs. Show the units draws a₁ and a₂ dotted under the output, each a ruler with one hinge.
+**The hinge.** After Check an Activation choice appears with None and ReLU. With ReLU between the layers, a₁ = ReLU(x) and a₂ = ReLU(x − 1), and v = −2 gives "ReLU: y = ReLU(x) − 2 ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, −1. It passes (0, 0), (1, 1) and (2, 0)." That is the deeper answer: one corner between 0 and 2 is enough, at x = 1, where the slope has to change from 1 to −1. The corner at 0 only matters for negative inputs. Show the units draws a₁ and a₂ dotted under the output.
 
 The Target presets move the dots, never v, so you find v yourself. On Plateau, v = −1 flattens the output after x = 1, and the readout ends "It passes (0, 0), (1, 1) and (2, 1)." On Ramp, v = 1 steepens it to slope 2, through (2, 3).
 
-Two straight-line layers with no activation between them always make one straight line. A ReLU between them adds a corner, and corners let the output go up and come back down. The tent's dots are XOR's four points seen along one line (worked example 3).
+Two straight-line layers with no activation between them always make one straight line. A ReLU between them adds a corner, and corners let the output go up and come back down.
 
 ## Straight layers collapse into one
 
@@ -107,7 +107,7 @@ A layer without an activation is a straight-line rule, and a straight-line rule 
 
 ### Two layers, one line
 
-With one input, a layer computes w x + b. Feed its output y into a second layer v y + c and you get v(w x + b) + c = (v w) x + (v b + c): one weight, v w, and one bias, v b + c. With numbers, 2x + 1 fed into 3y − 4 is 3(2x + 1) − 4 = 6x − 1. At x = 1 the first layer gives 3 and the second 3 × 3 − 4 = 5, the same as 6 − 1. A hundred layers still give one weight and one bias, and a line has [one slope everywhere](/calculus/derivatives/#rise-over-run-between-two-points).
+With one input, a layer computes w x + b. Feed its output y into a second layer v y + c and you get v(w x + b) + c = (v w) x + (v b + c): one weight, v w, and one bias, v b + c. With numbers, 2x + 1 fed into 3y − 4 is 3(2x + 1) − 4 = 6x − 1. A hundred layers still give one weight and one bias, and a line has [one slope everywhere](/calculus/derivatives/#rise-over-run-between-two-points).
 
 Goodfellow and coauthors make the same point: a network whose layers are all linear stays a linear function of its input, so it needs a nonlinear function (§6.1, p. 168; §6.3.3, p. 192) <Cite id="goodfellow2016" />.
 
@@ -129,19 +129,19 @@ Goodfellow and coauthors describe one use (§6.3.3, pp. 192–193). Replace a la
 
 ## Hinges make corners
 
-ReLU is straight on each side of 0, so a network of ReLUs is made of straight pieces. Each unit adds at most one corner, where its weighted sum crosses 0.
+ReLU is straight on each side of 0, so a network of ReLUs is made of straight pieces. In the first hidden layer on one input, each unit adds at most one corner, where its weighted sum crosses 0; deeper layers can add more.
 
 ### ReLU: a ruler with one hinge
 
-ReLU(x) = max(0, x) is 0 for negative x and x itself for positive x. It has one corner, at 0, where the [rulers split](/calculus/derivatives/#corners-where-the-slope-splits): slope 0 on the left, 1 on the right. Shifted and scaled, v ReLU(x − c) is flat up to x = c and then rises with slope v. Adding hinges adds their slopes piece by piece. In ReLU(x) − 2 ReLU(x − 1) the slope is 0 left of 0, 1 between 0 and 1, and 1 − 2 = −1 after 1. That is the board's tent. Goodfellow and coauthors call ReLU the default recommendation for modern networks and note that it is nearly linear, which keeps optimization easy (§6.1, Figure 6.3, p. 170) <Cite id="goodfellow2016" />.
+ReLU(x) = max(0, x) is 0 for negative x and x itself for positive x. It has one corner, at 0, where the [rulers split](/calculus/derivatives/#corners-where-the-slope-splits): slope 0 on the left, 1 on the right. Shifted and scaled, v ReLU(x − c) is flat up to x = c and then goes on with slope v. Adding hinges adds their slopes piece by piece. In ReLU(x) − 2 ReLU(x − 1) the slope is 0 left of 0, 1 between 0 and 1, and 1 − 2 = −1 after 1. That is the board's tent. Goodfellow and coauthors call ReLU the default recommendation for modern networks and note that it is nearly linear, which keeps optimization easy (§6.1, Figure 6.3, p. 170) <Cite id="goodfellow2016" />.
 
 ### Counting straight pieces
 
-One hidden layer of n ReLU units on one input has at most n corners, one per unit, each where wᵢ x + bᵢ = 0. So its output has at most n + 1 straight pieces. The tent needs 2 pieces on [0, 2], so one unit with its corner inside is enough. Glorot, Bordes and Bengio describe the same picture for any number of inputs: once you know which units are active, the network is linear, so the whole function is linear piece by piece (§3.1, p. 318) <Cite id="glorot2011" />. With enough units, one hidden layer of ReLUs can approximate any continuous function on a closed and bounded region (Goodfellow et al. §6.4.1, pp. 194–195).
+One hidden layer of n ReLU units on one input has at most n corners, one per unit, each where wᵢ x + bᵢ = 0. So its output has at most n + 1 straight pieces. The tent has 2 pieces on [0, 2], so it needs one corner there; the board's other unit has its corner at 0, outside that range, and supplies the rising piece. Glorot, Bordes and Bengio describe the same picture for any number of inputs: once you know which units are active, the network is linear, so the whole function is linear piece by piece (§3.1, p. 318) <Cite id="glorot2011" />. With enough units, one hidden layer of ReLUs can approximate any continuous function on a closed and bounded region (Goodfellow et al. §6.4.1, pp. 194–195).
 
 <GoDeeper label="depth folds the line: pieces that double" id="folding-doubles-pieces">
 
-The tent $t(x) = 2\operatorname{ReLU}(x) - 4\operatorname{ReLU}(x - 0.5)$ uses 2 units and maps $[0, 1]$ up to 1 at $x = 0.5$ and back down to 0. Feed it into itself: $t(t(x))$ passes 0, 1, 0, 1, 0 at $x = 0, 0.25, 0.5, 0.75, 1$, which is 4 pieces from 4 units in two layers. Three layers, 6 units, make 8 pieces, while one layer would need 7 units for 8 pieces. Each layer folds the line in half; Goodfellow and coauthors draw the folding with absolute value units in Figure 6.5 (p. 196). Montúfar and coauthors prove the general version: a ReLU network with $n_0$ inputs and $L$ hidden layers of width $n \ge n_0$ can have, up to a constant, at least $(n/n_0)^{(L-1)n_0}\, n^{n_0}$ linear regions, a number exponential in the depth (Corollary 5, p. 7) <Cite id="montufar2014" />. Whether trained networks use that many is the research frontier's first question.
+The tent $t(x) = 2\operatorname{ReLU}(x) - 4\operatorname{ReLU}(x - 0.5)$ uses 2 units and maps $[0, 1]$ up to 1 at $x = 0.5$ and back down to 0. Feed it into itself: $t(t(x))$ passes 0, 1, 0, 1, 0 at $x = 0, 0.25, 0.5, 0.75, 1$, which is 4 pieces on $[0, 1]$ from 4 units in two layers. In general $L$ layers of 2 units give $2^L$ pieces on $[0, 1]$, while one layer needs $2^L - 1$ units for that many: 8 pieces take 6 units in three layers or 7 in one, and 1,024 pieces take 20 units in ten layers or 1,023 in one. Each layer folds the line in half; Goodfellow and coauthors draw the folding with absolute value units in Figure 6.5 (p. 196). Montúfar and coauthors prove the general version: a ReLU network with $n_0$ inputs and $L$ hidden layers of width $n \ge n_0$ can have at least on the order of $(n/n_0)^{(L-1)n_0}\, n^{n_0}$ linear regions, which grows exponentially with depth once $n$ is at least $2n_0$ (Corollary 5, p. 7) <Cite id="montufar2014" />. Whether trained networks use that many is the research frontier's first question.
 
 </GoDeeper>
 
@@ -157,7 +157,7 @@ Before you touch anything: sigmoid is steepest at x = 0. How steep is it there: 
 
 The point sits at x = 0 on sigmoid. Pick the ruler with the Ruler length h slider; until Check, only lengths 1, 0.5 and 0.25 on either side are offered. The board opens on "Ruler to x = 1: rise ≈ 0.2311 over run 1, slope ≈ 0.2311." Numbers marked ≈ are rounded to 4 decimal places.
 
-Your task: try rulers on both sides of x = 0, set Your slope for sigmoid at x = 0, and press Check.
+Your task: try rulers on both sides of x = 0, set Your slope for sigmoid at x = 0 (it moves in steps of 0.05), and press Check.
 
 <div class="not-content">
   <FunctionCurve client:visible setup="activation-slopes" />
@@ -177,19 +177,19 @@ Because $\tanh(h) - \tanh(0) = 2\big(\operatorname{sigmoid}(2h) - \operatorname{
 
 ## The shapes of common activations
 
-Most networks today use ReLU or a smooth version of it in their hidden layers; sigmoid and tanh survive mostly where an output must stay between fixed limits.
+Most networks today use ReLU or a smooth version of it in their hidden layers; sigmoid and tanh survive mostly where an output or a gate must stay between fixed limits, as in an LSTM.
 
 ### Sigmoid and tanh flatten out
 
-Both curves flatten far from 0. Sigmoid's slope falls from 0.25 at 0 to about 0.1050 at x = 2 and 0.0177 at x = 4. Tanh's falls from 1 to about 0.0707 and 0.0013. Goodfellow and coauthors say these units saturate over most of their inputs, which can make gradient-based learning very difficult, so they now discourage them as hidden units. If one must be used, tanh usually trains better, because tanh(0) = 0 makes it act like the identity near 0 (§6.3.2, p. 191) <Cite id="goodfellow2016" />. A small slope means a small step, since a gradient step is [the learning rate times the slope](/calculus/derivatives/#which-way-to-move-a-weight).
+Both curves flatten far from 0. Sigmoid's slope falls from 0.25 at 0 to about 0.1050 at x = 2 and 0.0177 at x = 4. Tanh's falls from 1 to about 0.0707 and 0.0013. Goodfellow and coauthors say these units saturate over most of their inputs, which can make gradient-based learning very difficult, so they now discourage them as hidden units. If one must be used, tanh usually trains better, because tanh(0) = 0 makes it act like the identity near 0 (§6.3.2, p. 191) <Cite id="goodfellow2016" />. A small slope means a small step, since a gradient step is [the learning rate times the slope](/calculus/derivatives/#which-way-to-move-a-weight). Across layers the slopes multiply, so ten sigmoid layers can shrink a step by up to 0.25¹⁰, about one millionth.
 
 ### ReLU and the cost of its flat half
 
-ReLU's slope is 1 wherever the unit is active, so it never flattens on the right (Goodfellow et al. §6.3.1, p. 189) <Cite id="goodfellow2016" />. The price is the left half: a unit whose weighted sum is negative for every example gets no slope and learns nothing from them. Two fixes are starting the biases at a small positive value such as 0.1 (p. 189) and leaky ReLU, which keeps a slope of 0.01 on the left (Maas and coauthors, as cited on p. 190). Glorot, Bordes and Bengio found the hard zeros helpful rather than harmful: about half the units output exactly 0 after a uniform start, and rectifier networks matched or beat tanh networks (abstract; §3.1, p. 318) <Cite id="glorot2011" />.
+ReLU's slope is 1 wherever the unit is active, so it never flattens on the right (Goodfellow et al. §6.3.1, p. 189) <Cite id="goodfellow2016" />. The price is the left half: a unit whose weighted sum is negative for every example gets no slope and learns nothing from them. Two fixes are starting the biases at a small positive value such as 0.1 (p. 189) and leaky ReLU, which keeps a slope of 0.01 on the left (Maas and coauthors, as cited on p. 190). Glorot, Bordes and Bengio found the hard zeros helpful rather than harmful: about half the units output exactly 0 once the weights start at random, and rectifier networks matched or beat tanh networks (abstract; §3.1, p. 318) <Cite id="glorot2011" />.
 
-### GELU and SiLU: smooth ReLUs
+### GELU and SiLU: ReLU without the corner
 
-GELU(x) = x Φ(x): the input times the share of the standard normal distribution below it, the [Φ of the z-scores page](/statistics/z-scores-worked-example/#from-z-to-a-share-the-normal-model). Hendrycks and Gimpel describe it as weighting inputs by their value instead of gating them by their sign, as ReLU does (abstract; §2, p. 2) <Cite id="hendrycks2016" />. GELU(1) ≈ 0.8413 and GELU(−1) ≈ −0.1587, its slope at 0 is 0.5, and its lowest value is about −0.170, near x = −0.752. SiLU, x · sigmoid(x), is the same idea with sigmoid in place of Φ (§2, p. 2). Ramachandran, Zoph and Le found it by automatic search as Swish, x · sigmoid(βx) with β = 1. Swapping ReLUs for Swish raised ImageNet top-1 accuracy by 0.9% on Mobile NASNet-A and 0.6% on Inception-ResNet-v2 (abstract; §4, p. 5) <Cite id="ramachandran2017" />.
+GELU(x) = x Φ(x): the input times the share of the standard normal distribution below it, the [Φ of the z-scores page](/statistics/z-scores-worked-example/#from-z-to-a-share-the-normal-model). Hendrycks and Gimpel describe it as weighting inputs by their value instead of gating them by their sign, as ReLU does (abstract; §2, p. 2) <Cite id="hendrycks2016" />. Its slope at 0 is 0.5, and its lowest value is about −0.170, near x = −0.752. SiLU, x · sigmoid(x), is the same idea with sigmoid in place of Φ (§2, p. 2). Ramachandran, Zoph and Le found x · sigmoid(βx) by automatic search and named it Swish; with β = 1 it is SiLU (§4) <Cite id="ramachandran2017" />.
 
 <Simpler label="all four curves in one table">
 
@@ -217,7 +217,7 @@ On the right, GELU is almost ReLU; on the left it dips slightly below 0 before r
 
 A unit with weight $w$ and bias $b$ computes the pre-activation $z = wx + b$ and outputs $a = g(z)$, where $g$, the activation function, is fixed before training. With many inputs, a layer computes $\mathbf{a} = g(\mathbf{W}\mathbf{x} + \mathbf{b})$, with $g$ applied to each entry. A function of $x$ is affine if it equals $mx + c$ (with vectors, $\mathbf{M}\mathbf{x} + \mathbf{c}$). Compositions of affine maps are affine, so if every $g$ is affine, including "no activation", $g(z) = z$, the whole network is one affine map. If $g = \operatorname{ReLU}$, each unit's output is continuous and piecewise linear, and so is any network of them; with one input and one hidden layer of $n$ units the output has at most $n + 1$ linear pieces.
 
-Boundary cases: a single linear layer among nonlinear ones is allowed and only restricts that layer to low rank (Goodfellow et al., p. 192). A polynomial $g$ of degree $d$ keeps a one-hidden-layer network a polynomial of degree at most $d$, so it can't, for example, be 0 for every negative input and $x$ for every positive one (the proof question below). Goodfellow and coauthors report that a broad family of non-polynomial activations, ReLU among them, gives universal approximation (p. 196); that is a sufficient condition, and the failure of polynomials is this page's own degree argument. Conventions: this page writes sigmoid by name, never with the Greek sigma, which means a standard deviation here. In machine learning "linear" often means affine, so the prose says "straight-line".
+Boundary cases: a single linear layer among nonlinear ones is allowed: it merges with the next layer into one, of rank at most its own width (Goodfellow et al., p. 192). A polynomial $g$ of degree $d$ keeps a one-hidden-layer network a polynomial of degree at most $d$, so it can't, for example, be 0 for every negative input and $x$ for every positive one (the proof question below). Goodfellow and coauthors cite Leshno and coauthors for universal approximation with a broad class of activations, ReLU among them (p. 195). For continuous activations that theorem holds exactly when the activation is not a polynomial; the degree argument shows the polynomial half. Conventions: this page writes sigmoid by name, never with the Greek sigma, which means a standard deviation here. In machine learning "linear" often means affine, so the prose says "straight-line".
 
 </PreciseStatement>
 
@@ -277,11 +277,11 @@ Take $y = \operatorname{ReLU}(x + 1) - \operatorname{ReLU}(x - 1) - 1$. The corn
 
 <WorkedExample number={3} title="XOR with two ReLU units" faded>
 
-Goodfellow and coauthors' XOR example (§6.1, pp. 168–172, equations (6.3)–(6.11)) has inputs $(0, 0), (0, 1), (1, 0), (1, 1)$ and targets 0, 1, 1, 0. First, the best straight-line model, by least squares on all four points, has weights $(0, 0)$ and bias 0.5: it outputs 0.5 everywhere (p. 168). Now a hidden layer with weights $\mathbf{W}$ whose two columns are both $(1, 1)$ and bias $\mathbf{c} = (0, -1)$ gives the pre-activations $(0, -1), (1, 0), (1, 0), (2, 1)$. All four lie on one line of slope 1 (p. 172), and the first entry is $s = x_1 + x_2 = 0, 1, 1, 2$, the board's x. Apply ReLU to each pre-activation, then multiply by the output weights $\mathbf{w} = (1, -2)$ with bias 0. What does the network output for the four inputs?
+Goodfellow and coauthors' XOR example (§6.1, pp. 168–172, equations (6.3)–(6.11)) has inputs $(x_1, x_2) = (0, 0), (0, 1), (1, 0), (1, 1)$ and targets 0, 1, 1, 0. First, the best straight-line model, by least squares on all four points, has weights $(0, 0)$ and bias 0.5: it outputs 0.5 everywhere (p. 168). Now a hidden layer whose two units both compute $x_1 + x_2$, with biases 0 and −1, gives the pre-activations $(0, -1), (1, 0), (1, 0), (2, 1)$. All four lie on one line (p. 172); the first entry is $s = x_1 + x_2 = 0, 1, 1, 2$, the board's x. Apply ReLU to each pre-activation, then multiply by the output weights $\mathbf{w} = (1, -2)$ with bias 0. What does the network output for the four inputs?
 
 <div slot="solution">
 
-ReLU turns the pre-activations into $(0, 0), (1, 0), (1, 0), (2, 1)$, and $1 \times a_1 - 2 \times a_2$ gives 0, 1, 1, 0: the targets exactly. The output is $\operatorname{ReLU}(s) - 2\operatorname{ReLU}(s - 1)$ with $s = x_1 + x_2$, the board's tent at $s = 0, 1, 2$. Without the ReLU, the same weights give $s - 2(s - 1) = 2 - s$, a straight line through 2, 1, 1, 0. Goodfellow and coauthors add that gradient descent would rarely find such clean integers (p. 172).
+ReLU turns the pre-activations into $(0, 0), (1, 0), (1, 0), (2, 1)$, and $1 \times a_1 - 2 \times a_2$ gives 0, 1, 1, 0: the targets exactly. In Goodfellow and coauthors' notation the hidden layer is $\mathbf{W}^\top\mathbf{x} + \mathbf{c}$, with both columns of $\mathbf{W}$ equal to $(1, 1)$ and $\mathbf{c} = (0, -1)$, a [matrix-vector product](/linear-algebra/linear-combinations-and-span/#a-layers-outputs-live-in-the-span-of-its-columns). The output is $\operatorname{ReLU}(s) - 2\operatorname{ReLU}(s - 1)$ with $s = x_1 + x_2$, the board's tent at $s = 0, 1, 2$. Without the ReLU, the same weights give $s - 2(s - 1) = 2 - s$, a straight line through 2, 1, 1, 0.
 
 </div>
 
@@ -289,19 +289,19 @@ ReLU turns the pre-activations into $(0, 0), (1, 0), (1, 0), (2, 1)$, and $1 \ti
 
 ## Activation functions in machine learning
 
-The activation sits between a layer's weighted sums and the next layer, and where it sits decides what it may be.
+Where an activation sits in the network decides what it may be.
 
 ### Where the activation sits in a layer
 
-A hidden layer computes **a** = g(**W x** + **b**), with g applied to each entry separately (Goodfellow et al. equation (6.36), p. 189, written there with h and a transposed weight matrix). The next layer sees only **a**. In Glorot, Bordes and Bengio's picture, the active units pick out one linear model for each input, and the network shares its weights among a huge number of them (§3.1, p. 318) <Cite id="glorot2011" />.
+A hidden layer computes **a** = g(**W x** + **b**), with g applied to each entry separately (Goodfellow et al., p. 189). The next layer sees only **a**. In Glorot, Bordes and Bengio's picture, the active units pick out one linear model for each input, and the network shares its weights among an exponential number of them (§3.1, p. 318) <Cite id="glorot2011" />.
 
 ### ReLU, GELU and gated units in transformers
 
-A transformer's feed-forward block is two layers with an activation between, max(0, x**W₁** + **b₁**)**W₂** + **b₂** in the original form, with x a row vector (Shazeer, equation (1)) <Cite id="shazeer2020" />. Shazeer names ReLU and GELU as the usual activations there and tested gated variants such as GEGLU and SwiGLU, where the activation of one projection multiplies a second, linear one (equations (5)–(6)); these gave the best perplexities (§3.2, Table 1). PyTorch's `nn.GELU` computes the exact x Φ(x) by default, and with `approximate='tanh'` it uses 0.5x(1 + tanh(√(2/π)(x + 0.044715x³))) <Cite id="pytorch-gelu" />, the approximation Hendrycks and Gimpel give (§2, p. 2). On −6 ≤ x ≤ 6 the two differ by less than 0.0005.
+A transformer's feed-forward block is two layers with an activation between. The original used ReLU: max(0, x**W₁** + **b₁**)**W₂** + **b₂** (Shazeer, equation (1)) <Cite id="shazeer2020" />. Shazeer notes that later work proposed GELU or Swish instead, and he tested gated variants such as GEGLU and SwiGLU, where the activation of one projection multiplies a second, linear one (equations (5)–(6)). These predicted text best in his tests (§3.2, Table 1), and gated variants like SwiGLU are now common. PyTorch's `nn.GELU` computes the exact x Φ(x) by default, and with `approximate='tanh'` it uses 0.5x(1 + tanh(√(2/π)(x + 0.044715x³))) <Cite id="pytorch-gelu" />. On −6 ≤ x ≤ 6 the two differ by less than 0.0005.
 
 ### Output layers are a separate choice
 
-The last layer's activation is chosen to fit what is predicted, not to bend: a sigmoid for a yes-or-no probability, softmax for classes, none for a number. An output sigmoid is fine when the loss undoes its flat ends (Goodfellow et al. §6.3.2, p. 191).
+The last layer's activation is chosen to fit what is predicted, not to bend: a sigmoid for a yes-or-no probability, softmax for several classes, none for a number.
 
 ## Compute activations in code
 
@@ -486,6 +486,21 @@ assert pieces(lambda x: t(t(x)), F(0), F(1), 16) == 4
 assert pieces(lambda x: t(t(t(x))), F(0), F(1), 32) == 8
 assert 3 * 2 == 6 and 7 + 1 == 8  # three layers use 6 units; one layer needs 7 units for 8 pieces
 
+
+def folded(layers):
+    def f(x):
+        for _ in range(layers):
+            x = t(x)
+        return x
+    return f
+
+
+for layers in range(1, 5):
+    assert pieces(folded(layers), F(0), F(1), 2 ** (layers + 2)) == 2 ** layers  # L layers of 2 units: 2^L pieces
+assert (2 * 10, 2 ** 10, 2 ** 10 - 1) == (20, 1024, 1023)
+# Across layers the slopes multiply: ten sigmoid slopes of at most 0.25 give about one millionth.
+assert 0.25 ** 10 == 1 / 1048576 and 9e-7 < 0.25 ** 10 < 1e-6
+
 # Worked example 2: a clamp from two hinges, the hard tanh.
 clamp = lambda x: relu(x + 1) - relu(x - 1) - 1
 assert [clamp(F(x)) for x in (-2, F(-1, 2), F(1, 2), 3)] == [-1, F(-1, 2), F(1, 2), 1]
@@ -664,11 +679,11 @@ print(nn.SiLU()(x))                     # -0.2689, 0, 0.7311
 
 <ResearchFrontier reviewed="2026-11-28">
 
-**How many pieces do trained networks use?** Montúfar and coauthors show that the number of linear pieces a ReLU network can have grows exponentially with depth (Corollary 5, p. 7) <Cite id="montufar2014" />. Hanin and Rolnick find that this maximum is far from what typically happens. At initialization, the average number of activation patterns is bounded by the total number of neurons raised to the input dimension, whatever the depth, and the bound stayed close during training, even on memorization tasks (abstract) <Cite id="hanin2019" />. They suggest that depth may help more through optimization than through the number of pieces (§5, p. 9). Their bound is an average under stated conditions, not a cap on every network.
+**How many pieces do trained networks use?** Montúfar and coauthors show that the number of linear pieces a ReLU network can have grows exponentially with depth (Corollary 5, p. 7) <Cite id="montufar2014" />. Hanin and Rolnick find that this maximum is far from what typically happens. At initialization, the average number of activation patterns (which units are on) is bounded by the total number of units raised to the input dimension, whatever the depth, and the bound stayed close during training, even on memorization tasks (abstract) <Cite id="hanin2019" />. They suggest that depth may help more through optimization than through the number of pieces (§5, p. 9). Their bound is an average under stated conditions, not a cap on every network.
 
-**How the activation shapes training.** Hayou, Doucet and Rousseau analyze very wide random networks and show that the activation and the starting weights together decide whether signals survive many layers. A class of smooth activations carries information deeper than ReLU, which they offer as an explanation for why smooth ReLU variants such as SiLU and ELU do better in deep networks (§1) <Cite id="hayou2019" />.
+**How the activation shapes training.** Hayou, Doucet and Rousseau analyze infinitely wide random networks and show that the activation and the starting weights together decide whether signals survive many layers. Initialized on the edge of chaos, a class of smooth activations carries information deeper than ReLU, which they suggest helps explain why smooth ReLU variants such as SiLU and ELU do better in deep networks (§1) <Cite id="hayou2019" />.
 
-**What is open.** A benchmark of 18 activations by Dubey, Singh and Chaudhuri found that most ReLU variants fail to beat ReLU consistently, and ReLU stays a common default (§10, p. 14) <Cite id="dubey2021" />. The gated activations in today's transformer blocks came from experiments, and Shazeer offers no explanation of why they work (§4) <Cite id="shazeer2020" />. Goodfellow and coauthors call hidden unit design an active area of research (p. 193).
+**What is open.** A benchmark of 18 activations by Dubey, Singh and Chaudhuri found that most ReLU variants do not beat ReLU, and ReLU stays a common default (§10, p. 14) <Cite id="dubey2021" />. The gated activations in today's transformer blocks came from experiments, and Shazeer offers no explanation of why they work (§4) <Cite id="shazeer2020" />. Goodfellow and coauthors call hidden unit design an active area of research (p. 193).
 
 </ResearchFrontier>
 
@@ -695,14 +710,14 @@ Each unit gives $v_i(w_i x + b_i)^2$, so the output, plus its bias, is a polynom
   <Mistake wrong="ReLU is linear, so it can't add anything.">
     It is straight on each side of 0, not overall. Its corner lets $\operatorname{ReLU}(x) - 2\operatorname{ReLU}(x - 1)$ go up and back down, and depth [folds corners](#folding-doubles-pieces) into many more.
   </Mistake>
-  <Mistake wrong="Each neuron learns its own activation function.">
+  <Mistake wrong="Each unit learns its own activation function.">
     It is fixed before training; training changes weights and biases. Parametric ReLU, which learns its left slope, is the exception (Goodfellow et al., p. 190).
   </Mistake>
   <Mistake wrong="Sigmoid is a good hidden activation because it is smooth.">
     It flattens out: its slope is at most 0.25 and about 0.0177 at $x = 4$. Goodfellow and coauthors discourage it for hidden units (p. 191).
   </Mistake>
-  <Mistake wrong="GELU is just ReLU with rounded corners.">
-    It dips to about −0.170 near $x = -0.752$, so it is not monotonic, and it has slope 0.5 at 0, not a corner.
+  <Mistake wrong="GELU is ReLU with the corner rounded off, so it is never negative.">
+    It dips to about −0.170 near $x = -0.752$: unlike ReLU it goes down before it goes up, and it has slope 0.5 at 0, with no corner.
   </Mistake>
 </CommonMistakes>
 
