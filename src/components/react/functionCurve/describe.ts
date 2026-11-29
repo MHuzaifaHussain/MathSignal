@@ -5,6 +5,7 @@ import { absoluteFraction, addFractions, type Fraction } from '../boardMath.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
+import type { CurveTable } from './curveTable.ts';
 import { evaluate, type CurveFunction } from './functions.ts';
 import * as floatCopy from './floatRulerCopy.ts';
 import { asFloat, cornerLine, curveMiss, curveRuler, curveSlope, curveValue, numberText, pointOffView, ruler, spokenNumber, type BoardMiss } from './model.ts';
@@ -62,7 +63,7 @@ const pointAt = (state: CurveState) => at(variableOf(state), pointOf(state));
 
 /** The guess slider's label, "Your slope at x = 1". */
 export function guessLabel(state: CurveState): string {
-	if (hasOwnCopy(state)) return (floatCopy.guessLabel(state) as SpokenLine).visible;
+	if (hasOwnCopy(state)) return floatCopy.guessLabel(state).visible;
 	const { f, a } = questionPoint(state);
 	return `Your slope at ${f.variable} = ${numberText(a)}`;
 }
@@ -85,14 +86,14 @@ export function statusLine(state: CurveState): SpokenLine | null {
 }
 
 export function boardLabel(state: CurveState): SpokenLine {
-	if (hasOwnCopy(state)) return floatCopy.boardLabel(state) as SpokenLine;
+	if (hasOwnCopy(state)) return floatCopy.boardLabel(state);
 	if (!covered(state) || setupOf(state).guess) return rulerBoardLabel(state, line('Your slope at ', pointAt(state)));
 	return line('The ', curveNameFor(state), ' curve', rulerFrom(state), ' Try ruler lengths on both sides with the Ruler length h slider, choose One slope or Two different slopes, then press Check.');
 }
 
 /** The note under the h slider. */
 export function hNote(state: CurveState): SpokenLine {
-	if (hasOwnCopy(state)) return floatCopy.ladderNote(state) as SpokenLine;
+	if (hasOwnCopy(state)) return floatCopy.ladderNote(state);
 	return hNoteOpening(state);
 }
 
@@ -304,16 +305,6 @@ export function tableRows(state: CurveState): readonly TableRow[] {
 	});
 }
 
-/**
- * A table any family's board shows inside its Table view (CurveTables.tsx): a caption, spoken column headers, and
- * rows of a spoken header and cells. A cell with `wraps` may break across lines; every other cell keeps to one.
- */
-export interface CurveTable {
-	caption: SpokenLine;
-	columns: readonly SpokenLine[];
-	rows: readonly { key: string; header: SpokenLine; cells: readonly { line: SpokenLine; wraps?: boolean }[] }[];
-}
-
 /** The ruler family's table: the frozen headers and rows as a CurveTable, or in Slope curve the setup's value table. */
 export function rulerTable(state: CurveState): CurveTable {
 	if (showsValueTable(state)) return floatCopy.valueTable(state);
@@ -327,7 +318,7 @@ export function rulerTable(state: CurveState): CurveTable {
 
 /** The body of the Table view announcement, after the shared opening. */
 export function tableFoldBody(state: CurveState): SpokenLine {
-	if (hasOwnCopy(state)) return floatCopy.tableFoldBody(state) as SpokenLine;
+	if (hasOwnCopy(state)) return floatCopy.tableFoldBody(state);
 	const count = allowedHIndices(state).length;
 	const holds = tableShowsMiss(state) ? "their slope and how far each misses the tangent's slope" : 'their rise and slope';
 	return line(`It lists the ${count} rulers from `, pointAt(state), `, with ${holds}.`);

@@ -6,7 +6,7 @@
 import { compareFractions, fraction, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
-import type { CurveTable } from './describe.ts';
+import type { CurveTable } from './curveTable.ts';
 import { derivativeCoefficients, evaluate, slopeAt, type Activation, type ExactFunction } from './functions.ts';
 import { PIVOT_ANSWER, PIVOT_OPTIONS, READ_XS, TABLE_XS, TARGET_PRESETS, UNIT_SHIFTS, V_STOPS, unitValue, type Dot, type TargetPresetId } from './layersSetups.ts';
 import { layersCovered, outputCurveOf, targetPresetOf, vOf, type LayersAction, type LayersState } from './layersState.ts';

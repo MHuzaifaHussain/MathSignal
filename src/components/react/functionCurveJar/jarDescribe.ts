@@ -7,7 +7,7 @@ import { compareFractions, fraction, type Fraction } from '../boardMath.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
-import type { CurveTable } from '../functionCurve/describe.ts';
+import type { CurveTable } from '../functionCurve/curveTable.ts';
 import { curveValue } from '../functionCurve/model.ts';
 import { exactNumber, numberLine, positionLine, type BoardNumber } from '../functionCurve/numbers.ts';
 import { line } from '../functionCurve/rulerText.ts';

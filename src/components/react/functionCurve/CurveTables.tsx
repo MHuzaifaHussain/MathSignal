@@ -1,5 +1,5 @@
 import SpokenText from "../guided/SpokenText.tsx";
-import type { CurveTable } from "./describe.ts";
+import type { CurveTable } from "./curveTable.ts";
 
 /**
  * A family's table as one native, read-only table: the ruler family's is h | Rise | Slope, or h | Slope | Miss once

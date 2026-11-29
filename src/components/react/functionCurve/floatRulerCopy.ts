@@ -7,7 +7,7 @@ import { toNumber, type Fraction } from '../boardMath.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import type { FloatCurveId } from './floatCurves.ts';
-import type { CurveTable } from './describe.ts';
+import type { CurveTable } from './curveTable.ts';
 import type { CurveFunction } from './functions.ts';
 import { asFloat, curveMiss, curveRuler, curveSlope, curveValue } from './model.ts';
 import { floatNumber, listLine, numberLine, positionLine, type BoardNumber } from './numbers.ts';
@@ -23,7 +23,7 @@ const COUNT_WORDS: readonly string[] = ['zero', 'one', 'two', 'three', 'four', '
 /** How the h note names a curve whose domain trims the ladder. */
 const DOMAIN_CURVE_NAMES: Partial<Readonly<Record<FloatCurveId, string>>> = { log: 'log' };
 
-export function guessLabel(state: CurveState): SpokenLine | null {
+export function guessLabel(state: CurveState): SpokenLine {
 	const label = setupOf(state).guessLabel;
 	if (!label) throw new Error(`floatRulerCopy: setup "${state.setupId}" has no guess label`);
 	return label;
@@ -33,8 +33,8 @@ export function statusLine(state: CurveState): SpokenLine | null {
 	return covered(state) ? guessStatusLine(state) : null;
 }
 
-export function boardLabel(state: CurveState): SpokenLine | null {
-	return rulerBoardLabel(state, guessLabel(state) as SpokenLine);
+export function boardLabel(state: CurveState): SpokenLine {
+	return rulerBoardLabel(state, guessLabel(state));
 }
 
 /** The setup's answer, a Fraction on its guess grid. */
@@ -168,7 +168,7 @@ export function valueTable(state: CurveState): CurveTable {
 }
 
 /** The body of the Table view announcement, after the shared opening. */
-export function tableFoldBody(state: CurveState): SpokenLine | null {
+export function tableFoldBody(state: CurveState): SpokenLine {
 	if (showsValueTable(state)) return line('It lists ', curveNameFor(state), ` and its slope at ${valueRows(state).length} points.`, ROUNDED);
 	const f = curveFor(state);
 	const a = pointOf(state);
@@ -180,7 +180,7 @@ export function tableFoldBody(state: CurveState): SpokenLine | null {
 }
 
 /** The note under the h slider: 0020's, and on a curve with a domain, which rulers are left out at this point. */
-export function ladderNote(state: CurveState): SpokenLine | null {
+export function ladderNote(state: CurveState): SpokenLine {
 	const offered = covered(state) ? PRE_CHECK_H_INDICES : ALL_H_INDICES;
 	const opening = hNoteOpening(state);
 	if (allowedHIndices(state).length === offered.length) return opening;

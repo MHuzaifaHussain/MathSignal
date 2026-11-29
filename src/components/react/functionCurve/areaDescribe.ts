@@ -27,7 +27,7 @@ import {
 	type AreaPresetId,
 } from './areaSetups.ts';
 import { allowedStrips, allowedTo, areaPresetOf, stripCountOf, stripsCovered, toOf, type AreaAction, type AreaStage, type AreaState, type StripsState, type ToState } from './areaState.ts';
-import type { CurveTable } from './describe.ts';
+import type { CurveTable } from './curveTable.ts';
 import { areaBetween, evaluate, type ExactFunction } from './functions.ts';
 import { EXACT_DECIMAL_PLACES, FLOAT_DECIMAL_PLACES, exactNumber, fractionLine, listLine, numberLine, positionLine } from './numbers.ts';
 import { line } from './rulerText.ts';

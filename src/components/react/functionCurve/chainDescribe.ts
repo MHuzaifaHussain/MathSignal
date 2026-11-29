@@ -17,7 +17,7 @@ import {
 	type ChainAction,
 	type ChainState,
 } from './chainState.ts';
-import type { CurveTable } from './describe.ts';
+import type { CurveTable } from './curveTable.ts';
 import { offBoard, type BoardMiss, type Ruler } from './model.ts';
 import { exactNumber, numberLine, positionLine, sizeLine } from './numbers.ts';
 import { at, comparison, EQUALS, hNoteLine, line, movePointSentence, type Part } from './rulerText.ts';
