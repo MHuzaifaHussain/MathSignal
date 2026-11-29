@@ -6,7 +6,7 @@
 import { toNumber, type Fraction } from '../boardMath.ts';
 import { linkPoint, linkSlope, type ChainLink } from './chainSetups.ts';
 import { chainCovered, chainPointOf, chainPresetOf, chainRulersOf, drawsChainTangent, type ChainState } from './chainState.ts';
-import { LABELED_RUN, OPTIONAL_RULER_LABELS, WEIGHTS, insideRange, markLabel, rulerShapeMarks, tangentShape, type Mark, type Vec } from './marks.ts';
+import { LABELED_RUN, WEIGHTS, insideRange, markLabel, optionalLabel, rulerShapeMarks, tangentShape, type Mark, type Vec } from './marks.ts';
 import type { Ruler, View } from './model.ts';
 import { exactNumber, numberLine, positionLine } from './numbers.ts';
 import { yAxisX, type PlaneDrawing } from './planeModel.ts';
@@ -71,5 +71,5 @@ export function chainDrawing(state: ChainState): PlaneDrawing {
 		weight: WEIGHTS.dot,
 		label: markLabel(`(${across.visible}, ${numberLine(exactNumber(point.y)).visible})`, at, 'w'),
 	});
-	return { plane, marks, optionalLabel: (mark) => OPTIONAL_RULER_LABELS.has(mark.kind) };
+	return { plane, marks, optionalLabel: (mark) => optionalLabel(mark) };
 }

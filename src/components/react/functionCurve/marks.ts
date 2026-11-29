@@ -386,8 +386,15 @@ export function stripLineStep(strip: StripView): number {
 // ---- Float presets (decision 0026): the plane and the strip as week-3 drawings ----
 
 const LINEAR = { kind: 'linear' } as const;
-/** The labels a week-3 ruler plane may leave out when no spot is clear: each repeats a readout (as labelLayout.ts). */
-export const OPTIONAL_RULER_LABELS: ReadonlySet<Mark['kind']> = new Set(['tangent', 'rise-leg', 'run-leg', 'point']);
+/** The marks whose labels repeat a readout (the rise and run, the tangent's slope, the line's slope s). */
+const OPTIONAL_LABEL_KINDS: ReadonlySet<Mark['kind']> = new Set(['tangent', 'rise-leg', 'run-leg', 'corner-line']);
+
+/**
+ * True for a label left out when no spot is clear: each repeats a readout (the point, the rise and run, the tangent's
+ * slope, the line's slope s), so a crowded small plane drops it rather than draw it over something. The axis names
+ * and "you" on the slide, which the page refers to, are never left out.
+ */
+export const optionalLabel = (mark: Mark, onSlide = false): boolean => OPTIONAL_LABEL_KINDS.has(mark.kind) || (mark.kind === 'point' && !onSlide);
 /** Strip edges are written in quarters; a value off that grid is a mistake in setups.ts. */
 const STRIP_EDGE_DENOMINATOR = 4;
 
@@ -401,7 +408,7 @@ function stripEdge(value: number): Fraction {
 export function rulerDrawing(state: CurveState): PlaneDrawing {
 	const curveView = curveViewFor(state);
 	const plane: PlaneView = { view: curveView.view, equalScale: curveView.equalScale, xLines: curveView.xLines, yLines: curveView.yLines, axisNames: curveView.axisNames, yScale: LINEAR };
-	return { plane, marks: planeMarks(state), optionalLabel: (mark) => OPTIONAL_RULER_LABELS.has(mark.kind) };
+	return { plane, marks: planeMarks(state), optionalLabel: (mark) => optionalLabel(mark) };
 }
 
 /** A float preset's slope strip as a week-3 drawing, which DrawnStrip takes: the plane's x range, the strip's own y. */

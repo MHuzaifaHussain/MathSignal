@@ -8,9 +8,9 @@
 import { fraction } from '../boardMath.ts';
 import { pieceCurve } from './functions.ts';
 import { LABEL_DISTANCE, axisNumber, fitLabel, planeScale, textBox, viewNumbers, type Attach, type LabelBox, type Scale, type View } from './model.ts';
-import { WEIGHTS, planeMarks, type Mark, type MarkColor, type MarkLabel, type Vec } from './marks.ts';
+import { WEIGHTS, optionalLabel, planeMarks, type Mark, type MarkColor, type MarkLabel, type Vec } from './marks.ts';
 import { exactNumber, numberLine } from './numbers.ts';
-import { PIECE_SAMPLES, TICK_HALF_LENGTH, areaTopEdge, floatCurvePoints, gridlineY, stripOutline, tickEnds, yAxisX, type PlaneDrawing, type PlaneView } from './planeModel.ts';
+import { TICK_HALF_LENGTH, areaTopEdge, floatCurvePoints, gridlineY, stripOutline, tickEnds, yAxisX, type PlaneDrawing, type PlaneView } from './planeModel.ts';
 import type { CurveView } from './setups.ts';
 import { curveViewFor, type CurveState } from './state.ts';
 
@@ -45,7 +45,7 @@ const LINE_LABELS: ReadonlySet<Mark['kind']> = new Set(['tangent', 'corner-line'
 /** Room a label's box (its halo included) keeps from lines, numbers and other labels, in pixels. */
 const LABEL_CLEARANCE = 2;
 /** Samples per curve piece when testing a label against it. */
-const CURVE_SAMPLES = PIECE_SAMPLES;
+const CURVE_SAMPLES = 96;
 
 export interface PlacedLabel {
 	text: string;
@@ -306,15 +306,6 @@ function firstDistance(mark: Mark): number {
 const PLACING_ORDER: readonly Mark['kind'][] = ['axis-name', 'point', 'tangent', 'corner-line', 'rise-leg', 'run-leg'];
 
 /**
- * Labels that are left out when no spot is clear: each repeats a readout (the point, the rise and run, the tangent's
- * slope, the line's slope s), so a crowded small plane drops them rather than draw them over something. The axis names
- * and "you" on the slide, which the page refers to, are never left out.
- */
-const OPTIONAL_LABELS: ReadonlySet<Mark['kind']> = new Set(['tangent', 'rise-leg', 'run-leg', 'corner-line']);
-
-const isOptional = (state: CurveState, mark: Mark) => OPTIONAL_LABELS.has(mark.kind) || (mark.kind === 'point' && state.stage !== 'slide');
-
-/**
  * The first clear spot for a label: the nearest distance first, then its own anchor before the others along what it
  * names, then its own side first. When none is clear, the spot touching the fewest things, with what it touches.
  */
@@ -356,7 +347,7 @@ export function planeLabels(state: CurveState, planeSize: number): readonly Plac
 	const byMark = new Map<Mark, PlacedLabel>();
 	for (const mark of ordered) {
 		const spot = bestSpot(mark, view, planeSize, mark.kind === 'axis-name' ? obstacles : withAxes, placed);
-		if (spot.collisions.length > 0 && isOptional(state, mark)) continue;
+		if (spot.collisions.length > 0 && optionalLabel(mark, state.stage === 'slide')) continue;
 		placed.push(spot);
 		byMark.set(mark, spot);
 	}
@@ -436,6 +427,13 @@ function drawingDots(marks: readonly Mark[]): Obstacles['dots'] {
 	return marks.flatMap((mark) => (mark.kind === 'target-dot' ? [{ name: mark.kind, at: mark.at, radius: DOT_RADIUS }] : dotsOf([mark])));
 }
 
+/** A curve mark's sampled line, as markLine gives it; markLine draws every curve, so a missing line is a bug. */
+function curveLine(mark: Mark, view: View): Vec[] {
+	const points = markLine(mark, view);
+	if (points === null) throw new Error(`FunctionCurve: markLine gave no line for the ${mark.kind} mark`);
+	return points;
+}
+
 /**
  * The axis values Mafs numbers on this drawing at this size: the plane's grid numbers less any a dot or the ochre
  * straight line passes through, as numberedValues does, less any a strip's outline (its top or a side) crosses
@@ -450,7 +448,7 @@ export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): Axi
 	const numbered = plane.yScale.kind === 'log' ? { x: grid.x, y: [] } : grid;
 	const striking = marks.flatMap((mark): StrikingLine[] => {
 		if (mark.kind === 'strip') return [{ points: stripOutline(mark), halfWeight: mark.weight / 2 }];
-		if (mark.kind === 'curve' && mark.color === 'ochre') return [{ points: markLine(mark, plane.view) ?? [], halfWeight: mark.weight / 2 }];
+		if (mark.kind === 'curve' && mark.color === 'ochre') return [{ points: curveLine(mark, plane.view), halfWeight: mark.weight / 2 }];
 		return [];
 	});
 	return unstruckNumbers(numbered, plane.view, planeSize, drawingDots(marks), marks, striking);
@@ -459,12 +457,13 @@ export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): Axi
 /**
  * A week-3 plane's labels at this size, in drawing order, each on the first clear spot (bestSpot). Gridline labels
  * are always required; for any other label the drawing says whether it may be left out when no spot is clear. A
- * required label with no clear spot keeps its least-crowded one and lists what it touches.
+ * required label with no clear spot keeps its least-crowded one and lists what it touches. A caller that already has
+ * numberedValuesFor(drawing, planeSize) passes it as `numbered`, so it isn't worked out twice.
  */
-export function layoutLabels(drawing: PlaneDrawing, planeSize: number): readonly PlacedLabel[] {
+export function layoutLabels(drawing: PlaneDrawing, planeSize: number, numbered: AxisValues = numberedValuesFor(drawing, planeSize)): readonly PlacedLabel[] {
 	const { plane, marks } = drawing;
 	const obstacles: Obstacles = {
-		boxes: axisNumberBoxes(plane, planeSize, numberedValuesFor(drawing, planeSize)),
+		boxes: axisNumberBoxes(plane, planeSize, numbered),
 		dots: drawingDots(marks),
 		lines: drawingLines(marks, plane, planeSize),
 	};

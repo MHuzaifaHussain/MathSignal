@@ -262,7 +262,7 @@ export function DrawnPlane({ drawing, size, onMovePoint, constrain }: DrawnPlane
   const numbered = numberedValuesFor(drawing, layoutSize);
   const xAxis = { lines: plane.xLines, labels: axisLabels(numbered.x) };
   const yAxis = { lines: plane.yLines, labels: axisLabels(numbered.y) };
-  const labels = layoutLabels(drawing, layoutSize);
+  const labels = layoutLabels(drawing, layoutSize, numbered);
 
   return (
     <Mafs height={size} viewBox={{ x: [x[0], x[1]], y: [y[0], y[1]], padding: 0 }} preserveAspectRatio={false} pan={false} zoom={false}>
