@@ -13198,4 +13198,106 @@ function oncePerState(make) {
 	}
 }
 
+// ---- FunctionCurve week 3: every new file (decision 0026) ----
+// Board-wide scans over the files week 3 added (and, for the board scale, the plane files it changed), and over every
+// spoken line the seven new setups' sweeps above pushed to week3SpokenLines.
+{
+	const { readdirSync } = await import('node:fs');
+	const REACT = 'src/components/react';
+	const WEEK2_FILES = ['CurvePlane.tsx', 'CurveTables.tsx', 'SlopeStrip.tsx', 'describe.ts', 'functions.ts', 'hill.ts', 'labelLayout.ts', 'marks.ts', 'model.ts', 'setups.ts', 'state.ts'];
+	const WEEK3_FAMILY_FILES = [
+		'functionCurve/area.ts',
+		'functionCurve/areaDescribe.ts',
+		'functionCurve/areaMarks.ts',
+		'functionCurve/areaSetups.ts',
+		'functionCurve/areaState.ts',
+		'functionCurve/chainDescribe.ts',
+		'functionCurve/chainMarks.ts',
+		'functionCurve/chainSetups.ts',
+		'functionCurve/chainState.ts',
+		'functionCurve/curveTable.ts',
+		'functionCurve/erf.ts',
+		'functionCurve/floatCurves.ts',
+		'functionCurve/floatRulerCopy.ts',
+		'functionCurve/layersDescribe.ts',
+		'functionCurve/layersMarks.ts',
+		'functionCurve/layersSetups.ts',
+		'functionCurve/layersState.ts',
+		'functionCurve/numbers.ts',
+		'functionCurve/planeModel.ts',
+		'functionCurve/rulerText.ts',
+		'functionCurveJar/jarDescribe.ts',
+		'functionCurveJar/jarMarks.ts',
+		'functionCurveJar/jarSetups.ts',
+		'functionCurveJar/jarState.ts',
+	];
+	const NEW_ISLANDS = ['FunctionCurveArea.tsx', 'FunctionCurveChain.tsx', 'FunctionCurveJar.tsx', 'FunctionCurveLayers.tsx'];
+	// A file added to either family directory joins the list below, or this fails: the scans never skip a new file.
+	const onDisk = ['functionCurve', 'functionCurveJar'].flatMap((dir) => readdirSync(`${REACT}/${dir}`).filter((name) => !(dir === 'functionCurve' && WEEK2_FILES.includes(name))).map((name) => `${dir}/${name}`));
+	assert.deepEqual(onDisk.sort(), [...WEEK3_FAMILY_FILES].sort(), 'every week-3 file in functionCurve/ and functionCurveJar/ is scanned');
+	const newFiles = [...WEEK3_FAMILY_FILES, ...NEW_ISLANDS, 'guided/useGuidedBoard.ts'].map((name) => `${REACT}/${name}`);
+
+	// Numbers are formatted in numbers.ts only, and dashes come from the shared Segment (planeLines.tsx).
+	const NUMBER_FORMATTING = /\b(toFixed|formatNumber|decimalText)\(/;
+	for (const file of newFiles) {
+		const source = readText(file);
+		if (!file.endsWith('/numbers.ts')) assert.ok(!NUMBER_FORMATTING.test(source), `${file} formats a number outside numbers.ts`);
+		assert.ok(!source.includes('strokeDasharray'), `${file} defines strokeDasharray`);
+	}
+
+	// Every Mafs height, size and weight is multiplied by the board scale (decision 0025), in the new islands and the
+	// changed plane files. The strays are sizes that are already on screen: a plane's measured width, the strip's height
+	// from it, and the hatch tile (HATCH_SPACING × scale).
+	const scaledFiles = [...NEW_ISLANDS, 'FunctionCurve.tsx', 'functionCurve/CurvePlane.tsx', 'functionCurve/SlopeStrip.tsx'];
+	const unscaled = scaledFiles.flatMap((name) => {
+		const source = readText(`${REACT}/${name}`);
+		return [...source.matchAll(/\b(height|size|weight)=\{([^{}]*)\}/g)]
+			.filter((match) => !/\* (scale|boardScale)\b/.test(match[2]))
+			.map((match) => `${name} <${/<([\w.]+)[^<]*$/.exec(source.slice(0, match.index))[1]} ${match[0]}`);
+	});
+	assert.deepEqual(
+		unscaled,
+		[
+			'FunctionCurveArea.tsx <DrawnPlane size={planeSize}',
+			'FunctionCurveChain.tsx <DrawnPlane size={planeSize}',
+			'FunctionCurveJar.tsx <DrawnPlane size={planeSize}',
+			'FunctionCurveLayers.tsx <DrawnPlane size={planeSize}',
+			'FunctionCurve.tsx <CurvePlane size={planeSize}',
+			'functionCurve/CurvePlane.tsx <DrawnPlane size={size}',
+			'functionCurve/CurvePlane.tsx <Mafs height={size}',
+			'functionCurve/CurvePlane.tsx <pattern height={spacing}',
+			'functionCurve/CurvePlane.tsx <Mafs height={size}',
+			'functionCurve/SlopeStrip.tsx <Mafs height={height}',
+			'functionCurve/SlopeStrip.tsx <Mafs height={height}',
+		],
+		'every other Mafs height, size and weight is multiplied by the board scale',
+	);
+
+	// components.css: the whole-file scan after the large-screen root block already keeps every rule, week 3's
+	// included, to hairlines and the 44px floor. Here: the week-3 rules exist and their bodies hold no px at all.
+	const css = readText('src/styles/components.css').replace(/\/\*[\s\S]*?\*\//g, '');
+	const WEEK3_CLASSES = /\.ms-fncurve-(wrap|strip-outline|area|area-hatch|hatch-line|target)(?![\w-])/;
+	const week3Rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((rule) => WEEK3_CLASSES.test(rule[1]));
+	assert.equal(week3Rules.length, 9, 'the week-3 rules in components.css');
+	for (const [, selector, body] of week3Rules) assert.ok(!/\dpx\b/.test(body), `${selector.trim()} sizes in rem`);
+
+	// Each island checks its setup's family first, and draws only the controls its family's controlsFor lists.
+	for (const name of ['FunctionCurve.tsx', ...NEW_ISLANDS]) {
+		const source = readText(`${REACT}/${name}`);
+		assert.ok(source.includes('assertSetupFamily('), `${name} calls assertSetupFamily`);
+		assert.ok(source.includes('controlsFor('), `${name} calls controlsFor`);
+		assert.ok(source.indexOf('assertSetupFamily(') < source.indexOf('controlsFor('), `${name} checks the family before it lists controls`);
+	}
+
+	// Spoken lines say their symbols in words, in every state of all seven new setups.
+	const WEEK3_SETUPS = ['exp-slope', 'activation-slopes', 'chain-of-rulers', 'strips-to-area', 'area-so-far', 'stack-layers', 'doubling-jar'];
+	assert.deepEqual([...new Set(week3SpokenLines.map(({ setupId }) => setupId))].sort(), [...WEEK3_SETUPS].sort(), 'every new setup, and only those, contributed spoken lines');
+	for (const id of WEEK3_SETUPS) assert.ok(week3SpokenLines.filter(({ setupId }) => setupId === id).length > 0, `${id} contributed spoken lines`);
+	for (const { setupId, line } of week3SpokenLines) {
+		assert.equal(typeof line, 'string', `${setupId}: a spoken line is a string`);
+		assert.ok(!/[≈÷×·²ˣ₂₁₀¾]|\d\s*\/\s*\d/.test(line), `${setupId}: a spoken line holds a symbol: "${line}"`);
+		assert.ok(!line.replaceAll(' (shown)', '').includes('('), `${setupId}: a spoken line holds a bracket: "${line}"`);
+	}
+}
+
 console.log('Board check passed.');
