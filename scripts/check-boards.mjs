@@ -12848,4 +12848,20 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	for (const id of ['cliff', 'toString', '']) assert.throws(() => targetPresetId(id), (error) => error.message === `FunctionCurve setup "stack-layers": no preset "${id}"`);
 }
 
+// ---- FunctionCurve week 3: domain errors, drawing and validation (decision 0026) ----
+// Off its domain every float logarithm throws one domain error, from its exact slope too.
+{
+	const F = fraction;
+	const { FLOAT_CATALOG } = await import('../src/components/react/functionCurve/floatCurves.ts');
+
+	// log2 and log10 have no exact slope anywhere, and no slope at all off x > 0.
+	assert.throws(() => FLOAT_CATALOG.log2.exactSlope(F(0, 1)), (error) => error.message === 'floatCurves: log2 has no value at x = 0');
+	assert.throws(() => FLOAT_CATALOG.log10.exactSlope(F(-1, 2)), (error) => error.message === 'floatCurves: log10 has no value at x = -0.5');
+	assert.equal(FLOAT_CATALOG.log2.exactSlope(F(2, 1)), null);
+	assert.equal(FLOAT_CATALOG.log10.exactSlope(F(10, 1)), null);
+	// The domain message is spelled once, in domainError; validateFloatFunction throws that error too.
+	const floatSource = readText('src/components/react/functionCurve/floatCurves.ts');
+	assert.equal(floatSource.split('has no value at x = ').length - 1, 1, 'floatCurves spells the domain message once');
+}
+
 console.log('Board check passed.');

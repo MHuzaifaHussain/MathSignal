@@ -85,7 +85,7 @@ function power(id: FloatCurveId, base: number, name: SpokenLine): FloatFunction 
 	};
 }
 
-/** log_b x on x > 0: exact where x is a whole power of b, never an exact slope (1/(x log b)). */
+/** log_b x on x > 0: exact where x is a whole power of b, never an exact slope (1/(x log b)); both throw off x > 0. */
 function logarithm(id: FloatCurveId, base: number, value: (x: number) => number, name: SpokenLine): FloatFunction {
 	const logBase = Math.log(base);
 	return {
@@ -100,7 +100,10 @@ function logarithm(id: FloatCurveId, base: number, value: (x: number) => number,
 			if (x.numerator <= 0) throw domainError(id, x);
 			return exactLog(x, base);
 		},
-		exactSlope: never,
+		exactSlope: (x) => {
+			if (x.numerator <= 0) throw domainError(id, x);
+			return null;
+		},
 	};
 }
 
@@ -198,7 +201,7 @@ export function validateFloatFunction(f: FloatFunction, grid: readonly Fraction[
 	if (f.domain !== null && !Number.isInteger(f.domain.above)) throw new Error(`floatCurves: ${f.id}'s domain edge ${f.domain.above} is not a whole number`);
 	for (const x of grid) {
 		const at = toNumber(x);
-		if (f.domain !== null && !(at > f.domain.above)) throw new Error(`floatCurves: ${f.id} has no value at x = ${at}`);
+		if (f.domain !== null && !(at > f.domain.above)) throw domainError(f.id, x);
 		const fail = (why: string) => {
 			throw new Error(`floatCurves: ${f.id} at x = ${at}: ${why}`);
 		};
