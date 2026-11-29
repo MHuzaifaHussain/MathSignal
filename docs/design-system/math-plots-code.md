@@ -124,7 +124,7 @@ Pink and blue never appear on this board: a vector is not μ or σ. Ochre marks 
 
 ### Function curves (FunctionCurve)
 
-A curve, a ruler and the slope at a point ([decision 0020](../decisions/0020-function-curve-board.md)):
+A curve, a ruler and the slope at a point ([decision 0020](../decisions/0020-function-curve-board.md)), and on the week-3 setups chains, areas, layers and a jar ([decision 0026](../decisions/0026-function-curve-float-curves.md)):
 
 | Marking | Meaning |
 |---|---|
@@ -135,8 +135,25 @@ A curve, a ruler and the slope at a point ([decision 0020](../decisions/0020-fun
 | Ochre solid 3px through (0, 0), labeled "slope 0.5 line" | A line under the corner, while its switch is on; the tangent is not drawn then |
 | Ink dot labeled "you" or "(1, 1)" | The point |
 | Ink curve in the strip, open dots at a jump | The slope curve; no value is drawn at a corner |
+| Ochre dashed 2px outlines, one group | The strips under the curve (`strips-to-area`, Strips) |
+| `--ms-attention` fill under the ink curve | The area (`strips-to-area` on Area; `area-so-far` from 0 to To); a hatch under forced colors |
+| Ink "top" tick on the x-axis; a lower panel with an ink value dot | The hill's top, and the area so far as a curve with its dot at To (`area-so-far`) |
+| Ochre solid 2.5px, straight in pieces | The network's output (`stack-layers`) |
+| Muted dotted 1.5px curves | The two units, while "Show the units" is on |
+| Hollow ink 2px rings | The target dots a preset asks the output to pass |
+| Ochre dot, muted dotted 1.5px reading lines to both axes | The jar's point, and where to read it off |
 
-Ochre marks exactly one element (`ochreElement` and `planeMarks` in `marks.ts`); pink and blue never appear. Numbers are exact decimals, never "≈". Where steepness is judged (x², ReLU, |x|) the view has equal scales; x³ and Loss declare unequal scales with numbered axes and use `preserveAspectRatio={false}`, so the drawing matches the edge test.
+Ochre marks at most one element (`ochreElement` and the families' marks files): exactly one in every state but `area-so-far` at To = 0, where the area has no width. Pink and blue never appear; the sigmoid is "sigmoid(x)", never σ. Where steepness is judged (x², ReLU, |x|) the view has equal scales; x³ and Loss declare unequal scales with numbered axes and use `preserveAspectRatio={false}`, so the drawing matches the edge test.
+
+**Numbers** all go through `functionCurve/numbers.ts`, one rule: an exact value prints in full when it ends within 9 places ("13.125", "1,024"), else as its fraction and 4 places ("273/1024 ≈ 0.2666"); a float prints "≈" and 4 places ("≈ 9.9658"); so "≈" precedes every rounded number and no exact one. Slider stops are never rounded ("4/3"). A size that would print as 0.0000 (under 0.00005) reads "under 0.0001", and so does a positive exact value that rounds to 0 ("p/q, under 0.0001"); a negative value that rounds to 0 throws.
+
+**Float curves** (2ˣ, 10ˣ, eˣ, 3ˣ, the three logs, sigmoid, tanh, GELU; `floatCurves.ts`) are float64 functions with their own slope functions. A float curve is plotted from where it leaves the view, so log x leaves the bottom edge as a steep line, never a jump; a log is never drawn or stated at x ≤ 0, and the rulers that would reach there are left out of the slider. Exactness comes from the inputs: 2ˣ at 0 with h = 1 has slope exactly 1, so "1.0000" never stands in for 1. Float rulers shorter than 0.25 state the slope only.
+
+**Strips and area.** Each strip is an ochre outline (one group, so one ochre element); a strip of height 0 still counts in the total. The area is `--ms-attention` at a 0.28 fill opacity, drawn under the ink curve, which keeps at least 3:1 over the blend in both themes (checked by `npm run check:boards`). In forced colors the fill, which would be lost, gives way to a hatch.
+
+**The log scale** (the jar's Log scale, on Doubling and Tenfold only): Mafs has only linear coordinates, so the plane draws log_b of the candies on a linear view, with a gridline at every whole power. Mafs numbers nothing on that y axis; the gridline labels ("1", "1,024") are placed by the label layout like any other label, and always kept.
+
+**Axis numbers give way to the lines that cross them.** A number is left out where a dot or the ochre straight line passes through its box (decision 0020). On the week-3 setups a strip outline, the ochre output line and muted dotted curves (the units) strike numbers too. The plotted curve and the reading lines never do: the curve is the subject, and a reading line points at its number on purpose. The ruler's legs don't strike numbers yet; that is open. A page's goal or answer number is never left out.
 
 ## Discrete boards (EventSpace)
 
