@@ -12,11 +12,11 @@ objectives:
   - Split a function into links, such as (2x + 1)⁴ into 2x + 1 and u⁴, and differentiate chains of two or three links.
   - Trace a loss back through a tiny network, one link at a time, to the gradient of each weight, and check it with a ruler.
 takeaways:
-  - The chain rule says the slope of y = f(g(x)) is f′(g(x)) × g′(x), the outer slope read where the inner link has put you, times the inner slope. For (x² + 1)² at x = 1 that is 4 × 2 = 8, not 4 + 2.
-  - For any ruler, the whole chain's slope equals the outer ruler's slope times the inner ruler's slope exactly, because the inner rise cancels. On (x² + 1)² at x = 1 with h = 0.5, 5.25 × 2.5 = 13.125. Shrink the ruler and the two factors close in on 4 and 2.
+  - The chain rule says the slope of y = f(g(x)) is f′(g(x)) × g′(x), the outer slope read where the inner link has put you, times the inner slope. For (x² + 1)² at x = 1 that is outer 4 × inner 2 = 8, not 4 + 2.
+  - For any ruler that moves the inner value (Δu ≠ 0), the whole chain's slope equals the outer ruler's slope times the inner ruler's slope exactly, because the inner rise cancels. On (x² + 1)² at x = 1 with h = 0.5, outer 5.25 × inner 2.5 = 13.125. Shrink the ruler and the two factors close in on 4 and 2.
   - Read the outer slope at u = g(x), not at x. Reading it at x is the most common chain-rule mistake.
-  - Longer chains multiply more slopes. Squaring three times turns w = 2 into 256, and the slope 2·16 × 2·4 × 2·2 = 1,024 matches the power rule for w⁸.
-  - Backpropagation is the chain rule run from the loss back toward the weights, reusing each value from the forward pass. In a two-weight network it gives the gradients −9 and −3, and a ruler confirms them.
+  - Longer chains multiply more slopes. Squaring three times turns w = 2 into 256, and the slope 32 × 8 × 4 = 1,024 (each factor 2 times the value that link receives) matches the power rule for w⁸.
+  - Backpropagation is the chain rule run from the loss back toward the weights, reusing each value from the forward pass. In a two-weight network it gives dL/dw₂ = −9 and dL/dw₁ = −3, and a ruler confirms both.
 references:
   - deisenroth2020
   - goodfellow2016
@@ -58,7 +58,7 @@ import FunctionCurveChain from "../../../components/react/FunctionCurveChain.tsx
 
 ## In everyday terms
 
-<Analogy breaks="Gear ratios never change, but a curve's steepness does, so each rate has to be read where you are. And the product describes small changes only: over a long step, each link's rate drifts.">
+<Analogy breaks="Gear ratios never change, but a curve's steepness does, so each rate has to be read where you are. And the product of the rates at one point describes small changes only: over a long step, each link's rate drifts.">
 
 A crank turns gear A, gear A turns gear B, and gear B turns gear C. Every turn of A turns B 3 times, and every turn of B turns C twice. How many times does C turn for one turn of the crank? B turns 3 times, and each of those turns gives 2 turns of C, so C turns 6 times. The ratios multiply. They don't add, because the second pair of gears works on what the first pair produced: C never feels the crank, only gear B.
 
@@ -67,12 +67,12 @@ Gears have a blind spot: their ratios never change. Rates on a mountain hike do.
 </Analogy>
 
 <WhyThisMatters>
-A neural network is a chain. Each layer feeds its output to the next, and the loss sits at the end. Training needs the slope of the loss with respect to every weight, including weights deep inside the chain, and the chain rule is how each of those slopes is found: multiply the slopes of the links between the weight and the loss. Goodfellow, Bengio and Courville describe back-propagation as an algorithm that computes the chain rule in an order of operations that is highly efficient (§6.5.2, p. 201) <Cite id="goodfellow2016" />. Every gradient a deep learning library returns for a network is built this way.
+A neural network is a chain. Each layer feeds its output to the next, and the loss sits at the end. Training needs the slope of the loss with respect to every weight, including weights deep inside the chain, and the chain rule is how each of those slopes is found: multiply the slopes of the links between the weight and the loss. Goodfellow, Bengio and Courville describe back-propagation as the chain rule worked out in an efficient order (§6.5.2, p. 201) <Cite id="goodfellow2016" />. The gradients a deep learning library returns for a network are built from this rule.
 </WhyThisMatters>
 
 ## Follow a ruler through two links
 
-Before you touch anything: the inner link u = x² + 1 has slope 2 at x = 1. The outer link y = u² has slope 2u wherever it is fed u. How steep is the whole chain y = (x² + 1)² at x = 1? Going further: one ruler has three slopes, on the inner link, on the outer link and on the whole chain. Is there an exact relation between them for every ruler, even a long one, or only in the limit?
+Before you touch anything: the inner link u = x² + 1 has slope 2 at x = 1. The outer link y = u² has slope 2u wherever it is fed u. How steep is the whole chain y = (x² + 1)² at x = 1? Going further: the board below draws one ruler from x = 1 in three views, so it has three slopes, on the inner link, on the outer link and on the whole chain. Is there an exact relation between them for every ruler, even a long one, or only in the limit?
 
 Show as picks the view. Inner link draws u = x² + 1, Outer link draws y = u², and Whole chain draws y = (x² + 1)². The same ruler appears in all three, and its run on the outer link is the inner link's rise. Pick its length with the Ruler length h slider, which also takes the arrow keys. The last line under the plane lists the ruler's three slopes in every view. The board opens on the whole chain with a ruler of length 1, whose far end is off the top of the plane; the readout names that point. Until you press Check, x stays at 1 and only rulers of length 0.25 or more are offered.
 
@@ -82,11 +82,13 @@ Your task: set Your slope for the whole chain at x = 1, then press Check. Look a
   <FunctionCurveChain client:visible setup="chain-of-rulers" />
 </div>
 
-**The prediction.** 8. The outer slope is read where the inner link lands, at u = 2, so it is 2 × 2 = 4, and the inner slope 2 times that is 8. Reading the outer slope at x = 1 instead gives 2, and 2 × 2 = 4. Adding the slopes gives 6. The whole rulers squeeze 8 from both sides: 6.234375 at h = −0.25 and 10.265625 at h = 0.25. A guess of 8 passes: "Yes, 8. Every ruler's whole slope is its inner slope times its outer slope, and those close in on 2 and 4: 2 × 4 = 8." After two wrong tries, Show the answer appears.
+**The prediction.** 8. Call the inner link g, so u = g(x) = x² + 1 with slope g′(x) = 2x, and the outer link f, so y = f(u) = u² with slope f′(u) = 2u. The whole chain is f(g(x)). The outer slope is read where the inner link lands, at u = 2, where 2u is 4, and 4 times the inner slope 2 is 8. Reading the outer slope at x = 1 instead gives 2u = 2, and outer 2 × inner 2 = 4. Adding the slopes gives 6. The whole rulers squeeze 8 from both sides: 6.234375 at h = −0.25 and 10.265625 at h = 0.25. A guess of 8 passes: "Yes, 8. Every ruler's whole slope is its inner slope times its outer slope, and those close in on 2 and 4: 2 × 4 = 8." After two wrong tries, Show the answer appears.
 
-**Every ruler, not only short ones.** At h = 0.5 the board says "This ruler's slopes: inner 2.5, outer 5.25, whole 13.125." and 2.5 × 5.25 = 13.125. The same holds at h = 0.25, where 2.25 × 4.5625 = 10.265625, and at h = −0.25, where 1.75 × 3.5625 = 6.234375. On the Outer link view, look at where the ruler starts and how long it is: the outer run is the inner rise. After Check the line spells the product out, "Inner 2.5 × outer 5.25 = whole 13.125.", and shorter rulers appear. At h = 0.01 the slopes are 2.01, 4.0201 and 8.080401; at h = −0.01 they are 1.99, 3.9801 and 7.920399. The two factors close in on 2 and 4, so their product closes in on 8. With h = 0.01 on Whole chain, turn on the Tangent switch: "Tangent of the whole chain at x = 1: slope 8, which is 2 × 4. This ruler's slope, 8.080401, is 0.080401 above it." Table view lists every ruler from x = 1 with its three slopes.
+The board lists the inner slope first, the order the change travels. The formula f′(g(x)) g′(x) writes the outer slope first. With one input the order makes no difference, but once the slopes become matrices, for functions of several inputs, the formula's order is the one that works.
 
-After Check, the Chains presets load two more chains. Gears is the crank from above, two straight links, and every ruler gives "Inner 3 × outer 2 = whole 6. Straight links: every ruler gives the same slopes." Loss chain feeds a weight into a loss; the machine learning section below uses it.
+**Every ruler, not only short ones.** At h = 0.5 the board says "This ruler's slopes: inner 2.5, outer 5.25, whole 13.125." and inner 2.5 × outer 5.25 = 13.125. The same holds at h = 0.25 (inner 2.25 × outer 4.5625 = 10.265625) and at h = −0.25 (1.75 × 3.5625 = 6.234375). On the Outer link view, look at where the ruler starts and how long it is: the outer run is the inner rise, and the outer rise is the whole rise, 6.5625 in both views. After Check the line spells the product out, "Inner 2.5 × outer 5.25 = whole 13.125.", and shorter rulers appear. At h = 0.01 the slopes are 2.01, 4.0201 and 8.080401; at h = −0.01 they are 1.99, 3.9801 and 7.920399. The two factors close in on 2 and 4, so their product closes in on 8. With h = 0.01 on Whole chain, turn on the Tangent switch: "Tangent of the whole chain at x = 1: slope 8, which is 2 × 4. This ruler's slope, 8.080401, is 0.080401 above it." Table view lists every ruler from x = 1 with its three slopes.
+
+After Check, the Chains presets switch between three chains. Chain is the one above. Gears is the crank from the opening, two straight links, and every ruler gives "Inner 3 × outer 2 = whole 6. Straight links: every ruler gives the same slopes." Loss chain feeds a weight into a loss; the machine learning section below uses it.
 
 ## Why the slopes multiply
 
@@ -94,7 +96,7 @@ The slopes multiply because the outer link never sees x: it sees only how far th
 
 ### One small step through two links
 
-Take a step of h in x. The inner link turns it into a step of about its slope times h in u. The outer link turns that into a step of about its own slope times the step in u. At x = 1 with h = 0.01, u moves from 2 to 2.0201, a step of 0.0201, about 2 × 0.01. Then y moves from 4 to 4.08080401, a step of about 4 × 0.0201. So y moves about 4 × 2 × 0.01 = 8 × 0.01. From here on, the step in u is called Δu ("delta u") and the step in y is Δy.
+Take a step of h in x. The inner link turns it into a step of about its slope times h in u. The outer link turns that into a step of about its own slope times the step in u. At x = 1 with h = 0.01, u moves from 2 to 2.0201, a step of 0.0201, about 2 × 0.01. Then y moves from 4 to 4.08080401, a step of about 4 × 0.0201. So y moves about outer 4 × inner 2 × 0.01 = 8 × 0.01. From here on, the step in u is called Δu ("delta u") and the step in y is Δy.
 
 ### The rulers multiply exactly
 
@@ -130,10 +132,10 @@ which is 13.125 at $h = 0.5$ and 8.080401 at $h = 0.01$. Every term but the 8 sh
 
 ### Read the outer slope where the inner link lands
 
-The outer slope belongs at u = g(x), the value the inner link hands over: here u = 2, where the outer slope 2u is 4. Reading it at x = 1 gives 2 and the wrong answer 2 × 2 = 4. On the board's Outer link view the point sits at u = 2, not at 1, and the first line says so in every view: "Point: x = 1, u = 2, y = 4." The inner link moves you before the outer link measures you. Gears hide this mistake, because a gear ratio is the same everywhere.
+The outer slope belongs at u = g(x), the value the inner link hands over: here u = 2, where the outer slope 2u is 4. Reading it at x = 1 gives 2, and the wrong answer outer 2 × inner 2 = 4. On the board's Outer link view the point sits at u = 2, not at 1, and the first line says so in every view: "Point: x = 1, u = 2, y = 4." The inner link moves you before the outer link measures you. Gears hide this mistake, because a gear ratio is the same everywhere.
 
 <CheckYourself level="standard" question="Someone finds the slope of (x² + 1)² at x = 1 as f′(1) × g′(1) = 2 × 2 = 4. What went wrong?">
-The outer slope must be read at $u = g(1) = 2$, where $f'(2) = 4$, not at 1. So the slope is $4 \times 2 = 8$. The whole rulers confirm it: 6.234375 at $h = -0.25$ and 10.265625 at $h = 0.25$ bracket 8, not 4.
+The outer slope must be read at $u = g(1) = 2$, where $f'(2) = 4$, not at 1. So the slope is outer $4 \times$ inner $2 = 8$. The whole rulers confirm it: 6.234375 at $h = -0.25$ and 10.265625 at $h = 0.25$ bracket 8, not 4.
 </CheckYourself>
 
 ### When the inner link stands still
@@ -142,13 +144,13 @@ If a ruler on the inner link is flat, Δu is 0 and there is no outer ruler to me
 
 <GoDeeper label="why the proof needs care here" id="flat-inner-link">
 
-The cancelling argument divides by $\Delta u$. One ruler with $\Delta u = 0$ does no harm, since the limit only looks at short rulers. The real trouble is an inner function that comes back to its starting value on rulers of every small length, such as a constant inner function, or one that wiggles across $g(x)$ infinitely often as it nears $x$. Then the cancelling proof never gets started, though the rule is still true. The Formal definition's second derivation repairs the proof with an outer ruler function that has a value at $\Delta u = 0$. The derivatives page's note on $\frac{df}{dx}$ makes the same point: $\frac{dy}{du}$ is not a fraction you can cancel.
+The cancelling argument divides by $\Delta u$. One ruler with $\Delta u = 0$ does no harm, since the limit only looks at short rulers. The real trouble is an inner function that comes back to its starting value on arbitrarily short rulers, such as a constant inner function, or one that wiggles across $g(x)$ infinitely often as it nears $x$. Then the cancelling proof can't finish, though the rule is still true. The Formal definition's second derivation repairs the proof with an outer ruler function that has a value at $\Delta u = 0$. The notation key's entry for $\frac{df}{dx}$ makes the same point: $\frac{dy}{du}$ is not a fraction you can cancel.
 
 </GoDeeper>
 
 ### Three links and more
 
-A chain of any length multiplies the slope of every link, each read at the value that link receives. Square three times: x = w², y = x², z = y². Starting from w = 2, the values are 4, 16 and 256. The first square has slope 2 × 2 = 4 at w = 2, the second 2 × 4 = 8 at x = 4, the third 2 × 16 = 32 at y = 16. So the slope of z with respect to w is 32 × 8 × 4 = 1,024. Check: z = w⁸, and the power rule gives 8 × 2⁷ = 1,024. Goodfellow and coauthors use this chain, x = f(w), y = f(x), z = f(y), to show the product (equations (6.49)–(6.51), Figure 6.9, p. 205) <Cite id="goodfellow2016" />.
+A chain of any length multiplies the slope of every link, each read at the value that link receives. Square three times: x = w², y = x², z = y². Here w is the input and x, y and z are the values after each square, in Goodfellow et al.'s letters. Starting from w = 2, the values are 4, 16 and 256. The first square has slope 2 × 2 = 4 at w = 2, the second 2 × 4 = 8 at x = 4, the third 2 × 16 = 32 at y = 16. So the slope of z with respect to w is 32 × 8 × 4 = 1,024. Check: z = w⁸, and the power rule gives 8 × 2⁷ = 1,024. Goodfellow and coauthors use the same shape of chain with a general f, x = f(w), y = f(x), z = f(y), to show the product (equations (6.49)–(6.51), Figure 6.9, p. 205) <Cite id="goodfellow2016" />.
 
 <SideNote>
 In Leibniz notation the product is $\frac{dz}{dw} = \frac{dz}{dy}\,\frac{dy}{dx}\,\frac{dx}{dw}$, Goodfellow et al.'s equation (6.44) extended by one link (p. 203).
@@ -201,7 +203,7 @@ Conventions: $g$ is the inner function and $f$ the outer one; $h \ne 0$ is the r
 
 | Rule | Statement | Example on this page |
 | --- | --- | --- |
-| Chain | $(f(g(x)))' = f'(g(x))\,g'(x)$ | $(x^2 + 1)^2$ at 1: $4 \times 2 = 8$. Deisenroth et al. (5.32), p. 145, write it as $(g(f(x)))'$ with the letters swapped |
+| Chain | $(f(g(x)))' = f'(g(x))\,g'(x)$ | $(x^2 + 1)^2$ at 1: outer $4 \times$ inner $2 = 8$. Deisenroth et al. (5.32), p. 145, write it as $(g(f(x)))'$ with the letters swapped |
 | Leibniz form | $\frac{dy}{dx} = \frac{dy}{du}\,\frac{du}{dx}$ | Goodfellow et al. (6.44), p. 203 |
 | Power of an inner function | $(g(x)^n)' = n\,g(x)^{n-1}\,g'(x)$ | $(2x + 1)^4 \to 8(2x + 1)^3$; Deisenroth et al. Example 5.5, pp. 145–146 |
 | Straight inner link | $(f(ax + b))' = a\,f'(ax + b)$ | Gears; $(2w - 3)^2 \to 4(2w - 3)$ |
@@ -213,7 +215,7 @@ Conventions: $g$ is the inner function and $f$ the outer one; $h \ne 0$ is the r
 
 <WorkedExample number={1} title="Cooling on a climb">
 
-You climb 300 meters per hour, and the air cools by 0.006 °C per meter. So it cools by $300 \times 0.006 = 1.8$ °C per hour. The units multiply too: (°C per meter) × (meters per hour) = °C per hour. Now let the climb speed up: after $t$ hours your height is $H(t) = 300t + 50t^2$ meters. The power and sum rules give a climb rate of $300 + 100t$ meters per hour, so at $t = 2$ you climb 500 meters per hour, and the air cools by $500 \times 0.006 = 3$ °C per hour. The cooling rate was read at your rate at $t = 2$, not at the start.
+You climb 300 meters per hour, and the air cools by 0.006 °C per meter. So it cools by $300 \times 0.006 = 1.8$ °C per hour. The units multiply too: (°C per meter) × (meters per hour) = °C per hour. Now let the climb speed up: after $t$ hours your height is $H(t) = 300t + 50t^2$ meters. The power and sum rules give a climb rate of $300 + 100t$ meters per hour, so at $t = 2$ you climb 500 meters per hour, and the air cools by $500 \times 0.006 = 3$ °C per hour. The climb rate was read at $t = 2$, not at the start. The cooling per meter is the same at every height here, so it needs no reading point.
 
 </WorkedExample>
 
@@ -225,11 +227,11 @@ Deisenroth, Faisal and Ong differentiate $(2x + 1)^4$ as their Example 5.5 (pp. 
 
 <WorkedExample number={3} title="Two weights, one loss" faded>
 
-A tiny network takes the input $x = 2$ and should output the target 3. Its hidden value is $z = w_1 x$, then $a = \operatorname{ReLU}(z)$, the prediction is $\hat y = w_2 a$, and the loss is $L = (\hat y - 3)^2$. With $w_1 = 1.5$ and $w_2 = 0.5$: $z = 3$, $a = 3$, $\hat y = 1.5$ and $L = 2.25$. Go backward from the loss. The loss's slope with respect to the prediction is $2(\hat y - 3) = -3$. The prediction is $w_2 a$, so $\frac{dL}{dw_2} = -3 \times a = -9$ and $\frac{dL}{da} = -3 \times w_2 = -1.5$. Since $z > 0$, ReLU's slope there is 1, so $\frac{dL}{dz} = -1.5$. Find $\frac{dL}{dw_1}$, and check it with a ruler.
+A tiny network takes the input $x = 2$ and should output the target 3. Its hidden value is $z = w_1 x$, then $a = \operatorname{ReLU}(z)$, the prediction is $\hat y = w_2 a$, and the loss is $L = (\hat y - 3)^2$. With $w_1 = 1.5$ and $w_2 = 0.5$: $z = 3$, $a = 3$, $\hat y = 1.5$ and $L = 2.25$. Go backward from the loss. The loss's slope with respect to the prediction is $2(\hat y - 3) = -3$. Holding $w_1$ fixed keeps $a = 3$, so the prediction $w_2 a$ is a straight link in $w_2$ with slope $a$, and $\frac{dL}{dw_2} = -3 \times a = -9$ and $\frac{dL}{da} = -3 \times w_2 = -1.5$. Since $z > 0$, ReLU's slope there is 1, so $\frac{dL}{dz} = -1.5$. Find $\frac{dL}{dw_1}$, and check it with a ruler.
 
 <div slot="solution">
 
-$\frac{dL}{dw_1} = \frac{dL}{dz} \times \frac{dz}{dw_1} = -1.5 \times 2 = -3$, since $z = 2w_1$. Check: with $w_2$ fixed at 0.5 and $w_1 > 0$, the prediction is $w_1$ and $L = (w_1 - 3)^2$, the [derivatives page's loss curve](/calculus/derivatives/#which-way-to-move-a-weight), whose slope at 1.5 is $2(1.5 - 3) = -3$. A ruler of length 0.001 on $w_1$ gives −2.999, and one on $w_2$ gives −8.991. One step with learning rate 0.1 moves $w_1$ to 1.8 and $w_2$ to 1.4. That step is too big: the prediction jumps to 5.04, past the target, and the loss grows to 4.1616, the [overshoot](/calculus/derivatives/#how-big-a-step-the-slope-allows) the derivatives page warns about. With learning rate 0.05 the weights move to 1.65 and 0.95, the prediction to 3.135 and the loss to 0.018225. At $z = 0$ ReLU has no slope, so the chain breaks there, and [libraries pick a value](/calculus/derivatives/#what-libraries-do-at-relus-corner).
+$\frac{dL}{dw_1} = \frac{dL}{dz} \times \frac{dz}{dw_1} = -1.5 \times 2 = -3$, since $z = 2w_1$. Check: with $w_2$ fixed at 0.5 and $w_1 > 0$, the prediction is $w_1$ and $L = (w_1 - 3)^2$, the [derivatives page's loss curve](/calculus/derivatives/#which-way-to-move-a-weight), whose slope at 1.5 is $2(1.5 - 3) = -3$. A ruler of length 0.001 on $w_1$ gives −2.999, and one on $w_2$ gives −8.991. One step with learning rate 0.1 moves $w_1$ to 1.8 and $w_2$ to 1.4. Either weight's step alone would lower the loss from 2.25 to 1.44. Taken together they overshoot: the prediction multiplies the two weights, so it jumps to $1.4 \times 3.6 = 5.04$, past the target, and the loss grows to 4.1616, a cousin of the [overshoot](/calculus/derivatives/#how-big-a-step-the-slope-allows) on the derivatives page. A smaller learning rate, 0.05, moves the weights to 1.65 and 0.95; the prediction happens to land near the target, at 3.135, with loss 0.018225. At $z = 0$ ReLU has no slope, so the chain rule gives no answer there, and [libraries pick a value](/calculus/derivatives/#what-libraries-do-at-relus-corner).
 
 </div>
 
@@ -245,7 +247,7 @@ A loss depends on a weight through the prediction, so it is a chain of at least 
 
 ### Backpropagation reuses the forward pass
 
-Backpropagation computes every value once going forward, keeps it, and then multiplies slopes going backward from the loss. In the squaring chain, the backward pass uses the stored 2, 4 and 16 to make the slopes 4, 8 and 32. Goodfellow and coauthors show why storing matters: in Figure 6.9 their equation (6.51) computes f(w) once, while (6.52) computes it again inside every slope, and in complicated graphs that kind of recomputation can waste an exponential amount of work (§6.5.3, pp. 204–205). Back-propagation's cost grows with the number of edges in the graph, the same order as the forward pass (p. 206) <Cite id="goodfellow2016" />. The same authors stress that back-propagation is only the method for computing the gradient; another algorithm, such as stochastic gradient descent, does the learning (§6.5, p. 200) <Cite id="goodfellow2016" />. Deisenroth and coauthors write a whole deep network as a chain of K functions, equation (5.111) (§5.6.1, p. 159) <Cite id="deisenroth2020" />.
+Backpropagation computes every value once going forward, keeps it, and then multiplies slopes going backward from the loss. In the squaring chain, the backward pass uses the stored 2, 4 and 16 to make the slopes 4, 8 and 32. Goodfellow and coauthors show why storing matters: in Figure 6.9 their equation (6.51) computes f(w) once, while (6.52) computes it again inside every slope, and in complicated graphs that kind of recomputation can waste an exponential amount of work (§6.5.3, pp. 204–205). Storing costs memory for every value kept, so when memory is tight some values are recomputed instead. Back-propagation's cost grows with the number of edges in the graph, the same order as the forward pass (p. 206) <Cite id="goodfellow2016" />. The same authors stress that back-propagation is only the method for computing the gradient; another algorithm, such as stochastic gradient descent, does the learning (§6.5, p. 200) <Cite id="goodfellow2016" />. Deisenroth and coauthors write a whole deep network as a chain of K functions, equation (5.111) (§5.6.1, p. 159) <Cite id="deisenroth2020" />.
 
 ### Long chains multiply many slopes
 
@@ -253,7 +255,7 @@ Ten links of slope 0.5 multiply to 0.5¹⁰ = 0.0009765625, while ten links of s
 
 ### Forward or backward through the chain
 
-The product of slopes can be multiplied from either end. Deisenroth and coauthors call the order from the output back reverse mode, which is backpropagation, and the order from the input forward forward mode (equations (5.119)–(5.121), p. 161); for many inputs and one loss, reverse mode is much cheaper (p. 162) <Cite id="deisenroth2020" />. Baydin and coauthors make it concrete: for a function with n inputs and one output, one reverse pass gives the whole gradient, where forward mode needs n passes (§3.2, pp. 11–12) <Cite id="baydin2018" />. The code below gets the same 1,024 both ways.
+The product of slopes can be multiplied from either end: from the output back is reverse mode, which is backpropagation, and from the input forward is forward mode (Deisenroth et al., equations (5.119)–(5.121), p. 161) <Cite id="deisenroth2020" />. For n inputs and one loss, one reverse pass gives the whole gradient where forward mode needs n passes (Baydin et al., §3.2, pp. 11–12) <Cite id="baydin2018" />. The code below gets the same 1,024 both ways.
 
 ## Check the chain in code
 
@@ -456,7 +458,10 @@ step1, step2 = w1 - F(1, 10) * d_w1, w2 - F(1, 10) * d_w2
 assert (step1, step2) == (F(9, 5), F(7, 5))
 assert network_loss(step1, step2)[2:] == (F(126, 25), F(2601, 625))
 assert float(F(126, 25)) == 5.04 and float(F(2601, 625)) == 4.1616
-# With learning rate 0.05 the prediction lands near the target.
+assert step2 * (2 * step1) == F(126, 25) and float(F(7, 5) * F(18, 5)) == 5.04
+# Either weight's step alone lowers the loss to 1.44; the pair overshoots because the prediction multiplies them.
+assert network_loss(step1, w2)[3] == network_loss(w1, step2)[3] == F(36, 25) and float(F(36, 25)) == 1.44
+# A smaller step, learning rate 0.05, happens to land the prediction near the target.
 small1, small2 = w1 - F(1, 20) * d_w1, w2 - F(1, 20) * d_w2
 assert (small1, small2) == (F(33, 20), F(19, 20))
 assert network_loss(small1, small2)[2:] == (F(627, 200), F(729, 40000))
@@ -526,7 +531,7 @@ except ValueError as error:
 `}
 />
 
-With fractions, "whole = outer × inner" is an exact equality, not a near match: 105/8 is 21/4 × 5/2 to the last digit, so the code can test it with `==` on every ruler. Floats would round each slope and force a tolerance, which would hide the difference between a rule that is exact and one that is only close.
+With fractions, "whole = outer × inner" is an exact equality: 105/8 is exactly 21/4 × 5/2, so the code tests it with `==` on every ruler. Floats would round each slope and need a tolerance, which would blur an exact rule into a close one.
 
 ## Research frontier
 
@@ -543,7 +548,7 @@ Libraries apply this rule mechanically: automatic differentiation runs the chain
 </CheckYourself>
 
 <CheckYourself level="standard" question="Find the slope of (3x − 1)² at x = 1 with the chain rule, then check by multiplying it out.">
-12. The inner link $u = 3x - 1$ has slope 3 and gives $u = 2$ at $x = 1$; the outer slope $2u$ is 4 there, and $4 \times 3 = 12$. Multiplied out, $(3x - 1)^2 = 9x^2 - 6x + 1$, with slope $18x - 6 = 12$ at $x = 1$.
+12. The inner link $u = 3x - 1$ has slope 3 and gives $u = 2$ at $x = 1$; the outer slope $2u$ is 4 there, and outer $4 \times$ inner $3 = 12$. Multiplied out, $(3x - 1)^2 = 9x^2 - 6x + 1$, with slope $18x - 6 = 12$ at $x = 1$.
 </CheckYourself>
 
 <CheckYourself level="proof" question="Show that whenever g(x + h) ≠ g(x), the whole ruler's slope equals the outer ruler's slope times the inner ruler's slope.">
@@ -557,7 +562,7 @@ Let $\Delta u = g(x + h) - g(x) \ne 0$ and $u = g(x)$. Multiply and divide the w
     Read it at $u = g(x)$, where the inner link has put you. For $(x^2 + 1)^2$ at 1 that is $f'(2) = 4$, not $f'(1) = 2$.
   </Mistake>
   <Mistake wrong="The slopes of the links add.">
-    They multiply: $4 + 2 = 6$ misses, and $4 \times 2 = 8$ is right. A step through two links is scaled twice.
+    They multiply: $4 + 2 = 6$ misses, and outer $4 \times$ inner $2 = 8$ is right. A step through two links is scaled twice.
   </Mistake>
   <Mistake wrong="The derivative of (2x + 1)⁴ is 4(2x + 1)³.">
     That forgets the inner slope 2. The derivative is $8(2x + 1)^3$, which is 216 at $x = 1$.
