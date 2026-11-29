@@ -452,11 +452,18 @@ function curveLine(mark: Mark, view: View): Vec[] {
 }
 
 /**
+ * A straight line drawn as a `curve` mark that strikes the numbers it crosses: the ochre line (the layers board's
+ * output) and muted dotted lines (its units). A plotted curve is an ink `curve` mark and never strikes.
+ */
+const strikesNumbers = (mark: Mark): boolean => mark.color === 'ochre' || (mark.color === 'muted' && mark.lineStyle === 'dotted');
+
+/**
  * The axis values Mafs numbers on this drawing at this size: the plane's grid numbers less any a dot or the ochre
  * straight line passes through, as numberedValues does, less any a strip's outline (its top or a side) crosses
- * (ruling 19), and less any an ochre curve crosses: the layers board's output, its one ochre element, is a straight
- * line across the plane as the tangent is. The plotted curve itself and reading lines never strike a number (ruling
- * 25): the curve is the subject, and a reading line points at its number on purpose. On a log y axis Mafs numbers
+ * (ruling 19), and less any a striking curve mark crosses (strikesNumbers): the layers board's output, its one ochre
+ * element, is a straight line across the plane as the tangent is, and its units are muted dotted lines (ruling 24). The
+ * plotted curve itself and reading lines never strike a number (ruling 25): the curve is the subject, and a reading
+ * line points at its number on purpose. On a log y axis Mafs numbers
  * nothing on y; its gridline labels are label-layout entries instead.
  */
 export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): AxisValues {
@@ -465,7 +472,7 @@ export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): Axi
 	const numbered = plane.yScale.kind === 'log' ? { x: grid.x, y: [] } : grid;
 	const striking = marks.flatMap((mark): StrikingLine[] => {
 		if (mark.kind === 'strip') return [{ points: stripOutline(mark), halfWeight: mark.weight / 2 }];
-		if (mark.kind === 'curve' && mark.color === 'ochre') return [{ points: curveLine(mark, plane.view), halfWeight: mark.weight / 2 }];
+		if (mark.kind === 'curve' && strikesNumbers(mark)) return [{ points: curveLine(mark, plane.view), halfWeight: mark.weight / 2 }];
 		return [];
 	});
 	return unstruckNumbers(numbered, plane.view, planeSize, drawingDots(marks), marks, striking);

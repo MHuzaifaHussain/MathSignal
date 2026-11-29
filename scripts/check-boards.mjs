@@ -12173,6 +12173,59 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 				for (const scale of SCALES) assert.deepEqual(leftOut(drawing, layoutPlaneSize(size * scale, scale)), expected[size], `the numbers left out: ${stateName(state)} on a ${size}px plane at scale ${scale}`);
 			}
 		}
+		// The units, muted dotted lines, strike the numbers they cross too (rulings 24 and 25): with no activation
+		// a₂ = x − 1 runs through the y number −1, which gives way while the units are shown and comes back when they
+		// are hidden. ReLU's units stay at 0 or above, so they strike nothing. The answer's numbers, x 1 and y 1, are
+		// never left out for a unit.
+		{
+			const UNITS_PINNED = [
+				[after({ vIndex: vIndexOf(0), activation: 'none', unitsOn: true }), { ...everywhere([2], [-1]), 270: { x: [-1, 2], y: [-1] } }],
+				[after({ vIndex: vIndexOf(0), activation: 'none' }), { ...everywhere([2], []), 270: { x: [-1, 2], y: [] } }],
+				[after({ vIndex: vIndexOf(-2), activation: 'none', unitsOn: true }), everywhere([2], [-1, 2])],
+				[after({ vIndex: vIndexOf(-2), activation: 'relu', unitsOn: true }), everywhere([2], [])],
+			];
+			for (const [state, expected] of UNITS_PINNED) {
+				const drawing = layersMarks.layersDrawing(state);
+				for (const size of SIZES) {
+					for (const scale of SCALES) assert.deepEqual(leftOut(drawing, layoutPlaneSize(size * scale, scale)), expected[size], `the numbers left out: ${stateName(state)} on a ${size}px plane at scale ${scale}`);
+				}
+			}
+			for (const state of reachable.filter((candidate) => candidate.unitsOn)) {
+				const shown = layersMarks.layersDrawing(state);
+				const hidden = layersMarks.layersDrawing({ ...state, unitsOn: false });
+				for (const size of SIZES) {
+					for (const scale of SCALES) {
+						const layoutSize = layoutPlaneSize(size * scale, scale);
+						const withUnits = leftOut(shown, layoutSize);
+						const without = leftOut(hidden, layoutSize);
+						const struck = state.activation === 'none' ? [-1] : [];
+						const where = `${stateName(state)} on a ${size}px plane at scale ${scale}`;
+						assert.deepEqual(withUnits, { x: without.x, y: grid.y.filter((value) => without.y.includes(value) || struck.includes(value)) }, `the units strike only ${struck.join() || 'nothing'}: ${where}`);
+						assert.ok(!withUnits.x.includes(1) || without.x.includes(1), `a unit strikes the answer's x number 1: ${where}`);
+						assert.ok(!withUnits.y.includes(1) || without.y.includes(1), `a unit strikes the answer's y number 1: ${where}`);
+					}
+				}
+			}
+			// In every state with the units shown, no number a unit crosses is kept (the same sampling as the output's).
+			for (const state of reachable.filter((candidate) => candidate.unitsOn)) {
+				const drawing = layersMarks.layersDrawing(state);
+				const units = drawing.marks.filter((mark) => mark.color === 'muted');
+				for (const size of SIZES) {
+					const numbered = fcLayout.numberedValuesFor(drawing, size);
+					for (const { name, box } of fcLayout.axisNumberBoxes(drawing.plane, size, numbered)) {
+						const crossed = units.some((mark) => {
+							const y = fcCurves.pieceCurve(mark.coefficients);
+							for (let step = 0; step <= 400; step += 1) {
+								const at = mark.domain[0] + ((mark.domain[1] - mark.domain[0]) * step) / 400;
+								if (at >= box.left && at <= box.right && y(at) >= box.bottom && y(at) <= box.top) return true;
+							}
+							return false;
+						});
+						assert.ok(!crossed, `a unit crosses the ${name} it should leave out: ${stateName(state)} on a ${size}px plane`);
+					}
+				}
+			}
+		}
 		// In every reachable state, no number is left uncovered under the ochre output: each one it crosses gives way.
 		for (const state of reachable) {
 			const drawing = layersMarks.layersDrawing(state);
