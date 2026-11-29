@@ -12,7 +12,7 @@ objectives:
   - "Use integrals of a density to find probabilities, a normalizing constant, a mean and a variance."
   - "Explain why machine learning estimates many integrals by sampling instead of computing them exactly."
 takeaways:
-  - "An integral is the area under a curve between two points: the number that totals of thinner and thinner strips close in on. Under the hill ¾x²(2 − x) from 0 to 1, left-edge strips give 0, 0.140625 and 0.22265625, right-edge strips 0.75, 0.515625 and 0.41015625, and both close in on 0.3125."
+  - "An integral is the area under a curve between two points: the number that totals of thinner and thinner strips close in on. Under the hill ¾x²(2 − x) from 0 to 1, left-edge strips give 0, 0.140625 and 0.22265625 with 1, 2 and 4 strips, right-edge strips 0.75, 0.515625 and 0.41015625, and both close in on 0.3125."
   - "On a rising curve the left-edge total is too small and the right-edge total too big, and they differ by (rise of the curve) × (strip width): 0.75 ÷ n on the hill from 0 to 1."
   - "The area so far grows at the rate of the curve's height, so any G with G′ = f gives the area as G(b) − G(a). Since x³/3 has derivative x², the area under x² from 0 to 2 is 8/3."
   - "Under a density, areas are probabilities and the total is 1. x²(2 − x) has area 4/3 on [0, 2], so ¾x²(2 − x) is a density; its mean is ∫ x p(x) dx = 6/5 and its variance 4/25."
@@ -64,21 +64,21 @@ import FunctionCurveArea from "../../../components/react/FunctionCurveArea.tsx";
 
 Draw a hill on squared paper and ask how much paper it covers. Count the squares that sit wholly under the hill, and the count is too small: the hill's edge cuts through some squares you left out. Count every square the hill touches at all, and the count is too big. The true amount sits somewhere between your two counts.
 
-Now draw the grid again with squares half as wide. Fewer bits of square stick out past the curve, so the two counts move toward each other. Halve the squares again and they move closer still, trapping the area between them. How much paper does the hill cover? The board below lets you find out with strips instead of squares.
+Now draw the grid again with squares half as wide. Fewer bits of square stick out past the curve, so the two counts move toward each other. How much paper does the hill cover? The board below lets you find out with strips instead of squares.
 
-Area alone is not a chance, though. Bake a cake shaped like the hill and cut a slice from the left end to the middle. What share of the cake is that slice? To answer, you need the size of the whole cake too: the slice's area divided by the whole area. A probability density is a hill whose whole area is 1, so the area of a slice is already its share. It is the chance that a crumb dropped at random lands in that slice.
+Area alone is not a chance, though. Bake a cake shaped like the hill and cut a slice from the left end to the middle. What share of the cake is that? You need the size of the whole cake too: the slice's area divided by the whole area. A probability density is a hill whose whole area is 1, so the area of a slice is already its share. It is the chance that a crumb dropped at random lands in that slice.
 
 </Analogy>
 
 <WhyThisMatters>
-For anything continuous, a probability is an area under a density, a mean is an area under x times the density, and an expected loss is an area under the loss times the density. All of them are integrals. A model's density has to enclose a total area of 1, so it is often a simple curve divided by its own area, a number called the normalizing constant. Most of these integrals have no tidy formula, and in many dimensions strips can't compute them at all. That is why machine learning estimates them by sampling. Goodfellow, Bengio and Courville give intractable sums and integrals as the reason sampling methods are needed (§17.1.1, p. 587) <Cite id="goodfellow2016montecarlo" />.
+For anything continuous, a probability is an area under a density, a mean is an area under x times the density, and an expected loss is an area under the loss times the density. All of them are integrals. A model's density has to enclose a total area of 1, so it is often a simple curve divided by its own area, a number called the normalizing constant. Most of these integrals have no tidy formula, and in many dimensions strips cost far too much. That is why machine learning estimates them by sampling.
 </WhyThisMatters>
 
 ## Count the strips under a hill
 
 Strips under a curve, each as tall as the curve at one edge, add up to a total that brackets the area; this board lets you thin them and watch the bracket close.
 
-The hill is p(x) = ¾x²(2 − x) between 0 and 2, and 0 elsewhere. It is a probability density: a curve whose area over a stretch is the chance that a random X lands there. The [density page](/probability/probability-density-functions/) explains why chance lives in areas.
+The hill is p(x) = ¾x²(2 − x) between 0 and 2, and 0 elsewhere. It is a probability density: a curve whose area over a stretch is the chance that a random X lands there.
 
 Before you touch anything: strips whose height is taken at their left edge give too small a total on this rising stretch, and right-edge strips too big a total. As the strips get thinner, what area from 0 to 1 do both totals head for?
 
@@ -88,19 +88,21 @@ By exactly how much do the left-edge and right-edge totals differ with n strips,
 
 </GoDeeper>
 
-The board opens on 4 strips with heights at their left edges. Strips sets how many strips cover 0 to 1, and Strip height picks Left edge or Right edge. Before Check you can use 1, 2 or 4 strips. Table view lists every strip's height and the total.
+The board opens on 4 strips with heights at their left edges. The Strips slider sets how many strips cover 0 to 1, and Strip height picks Left edge or Right edge. Table view lists every strip's height and the total.
 
-Your task: try 1, 2 and 4 strips with both edges, set Your area from 0 to 1, then press Check.
+Your task: try 1, 2 and 4 strips with both edges, set Your area from 0 to 1, then press Check. Your area moves in steps of 0.0625. Watch how far each total moves each time the strips double: the moves shrink, so you can judge where each total will stop.
 
 <div class="not-content">
   <FunctionCurveArea client:visible setup="strips-to-area" />
 </div>
 
-**The prediction.** One strip gives 0 from the left and 0.75 from the right; four strips narrow that to 0.22265625 and 0.41015625. Both totals head for 0.3125, that is 5/16, and a guess of 0.3125 passes: "Yes, 0.3125. Left-edge strips gave 0, 0.140625 and 0.22265625; right-edge strips gave 0.75, 0.515625 and 0.41015625. Both close in on 0.3125." After two wrong tries, Show the answer appears. So the chance that X lands between 0 and 1 is 5/16.
+**The prediction.** One strip gives 0 from the left and 0.75 from the right; four strips narrow that to 0.22265625 and 0.41015625. Both totals head for 0.3125, that is 5/16, and a guess of 0.3125 passes. After two wrong tries, Show the answer appears.
 
-**The gap.** After Check, the Strips slider goes up to 64 and a second line gives the gap between the totals: "Right-edge total minus left-edge total: 0.1875, that is 0.75 × 0.25." for 4 strips. The gap is 0.75, 0.375 and 0.1875 for 1, 2 and 4 strips. It halves each time the strips double, and 64 strips leave "Right-edge total minus left-edge total: 0.01171875, that is 0.75 × 0.015625." Long totals print as a fraction with a rounded value: 8 left-edge strips give "total 273/1024 ≈ 0.2666." Strip height also offers Middle now, and middle strips land much closer: "4 strips, heights at middles: total 0.310546875, 0.001953125 below the area." Set Show as to Area and the board shades the area itself: "Area from 0 to 1: 0.3125, that is 5/16."
+**The gap.** After Check, the Strips slider goes up to 64 and a second line gives the gap between the totals. With 4 strips it reads "Right-edge total minus left-edge total: 0.1875, that is 0.75 × 0.25." The gap is 0.75, 0.375 and 0.1875 for 1, 2 and 4 strips. It halves each time the strips double, and 64 strips leave "Right-edge total minus left-edge total: 0.01171875, that is 0.75 × 0.015625."
 
-The presets load other stretches. On Whole hill, from 0 to 2, the two totals agree and still miss (see the first check below). On Right half, from 1 to 2, the hill mostly falls, so the left edges are the ones that over-count. Bowl is x² from 0 to 2, the first worked example below.
+Strip height also offers Middle now, and middle strips land much closer: "4 strips, heights at middles: total 0.310546875, 0.001953125 below the area." Set Show as to Area and the board shades the area itself: "Area from 0 to 1: 0.3125, that is 5/16."
+
+The presets load other stretches: Whole hill, 0 to 2, where the totals agree and still miss; Right half, 1 to 2, where the left edges over-count; and Bowl, x² from 0 to 2, the first worked example.
 
 ## From strips to the exact area
 
@@ -108,7 +110,7 @@ The integral of a curve from a to b is the number that strip totals close in on 
 
 ### Strips under a curve
 
-Cut the stretch from a to b into n strips of equal width Δx = (b − a)/n. Make each strip as tall as the curve at one chosen point of it, and add up height × width. The usual choices are the left edge, the right edge or the middle. OpenStax's Calculus Volume 1 calls the first two the left-endpoint and right-endpoint approximations, and works x² from 0 to 2 with four strips: 1.75 from the left, 3.75 from the right (§5.1, rules (5.6) and (5.7), Example 5.4) <Cite id="openstax-calc1-integration" />. A total like this, with any choice of points, is called a Riemann sum.
+Cut the stretch from a to b into n strips of equal width Δx = (b − a)/n. Make each strip as tall as the curve at one chosen point of it, and add up height × width. The usual choices are the left edge, the right edge or the middle. OpenStax's Calculus Volume 1 calls the first two the left-endpoint and right-endpoint approximations (§5.1, rules (5.6) and (5.7)) <Cite id="openstax-calc1-integration" />. A total like this, with any choice of points, is called a Riemann sum.
 
 <Simpler label="the board as a table">
 
@@ -124,7 +126,7 @@ Left total: (0 + 0.08203125 + 0.28125 + 0.52734375) × 0.25 = 0.22265625. Right 
 
 ### Let the strips get thin
 
-On a curve that keeps rising from a to b, every left-edge strip sits under the curve and every right-edge strip pokes above it. The area is trapped between the two totals, and the trap narrows as n grows. The number both totals close in on is the integral, written $\int_a^b f(x)\,dx$. The stretched S stands for "sum", and dx recalls the strip width Δx. OpenStax defines the integral as the limit of these totals as n grows without bound (§5.2, equation (5.8)) and shows that every continuous curve has one (Theorem 5.1) <Cite id="openstax-calc1-integration" />. For such a curve the limit doesn't depend on which point of each strip sets its height (§5.1).
+On a curve that keeps rising from a to b, every left-edge strip sits under the curve and every right-edge strip pokes above it. The area is trapped between the two totals, and the trap narrows as n grows. The number both totals close in on is the integral, written $\int_a^b f(x)\,dx$, with the start a at the bottom of the sign and the end b at the top. The stretched S stands for "sum", and dx recalls the strip width Δx. OpenStax defines the integral as the limit of these totals as n grows without bound (§5.2, equation (5.8)) and shows that every continuous curve has one (Theorem 5.1) <Cite id="openstax-calc1-integration" />.
 
 <GoDeeper label="why the gap is exactly 0.75 ÷ n" id="gap-halves">
 
@@ -134,19 +136,21 @@ $$
 \Delta x \big(f(x_1) + \cdots + f(x_n)\big) - \Delta x \big(f(x_0) + \cdots + f(x_{n-1})\big) = \Delta x \big(f(b) - f(a)\big),
 $$
 
-because every inner height appears once in each sum and cancels. On the hill from 0 to 1, $f(1) - f(0) = 0.75$ and $\Delta x = 1/n$, so the gap is $0.75/n$: doubling $n$ halves it. The same cancellation shows why the Whole hill preset's two totals are always equal: the hill is 0 at both ends, so $f(b) - f(a) = 0$, however far both totals are from the area.
+because every inner height appears once in each sum and cancels. On the hill from 0 to 1, with $f$ the hill $p$, $f(1) - f(0) = 0.75$ and $\Delta x = 1/n$, so the gap is $0.75/n$: doubling $n$ halves it. The same cancellation shows why the Whole hill preset's two totals are always equal: the hill is 0 at both ends, so $f(b) - f(a) = 0$, however far both totals are from the area.
 
 </GoDeeper>
 
 <GoDeeper label="why middle strips miss by so little" id="middle-strips">
 
-On the hill from 0 to 1, the middle-strip total falls short of the area by exactly $1/(32n^2)$: 0.03125, 0.0078125 and 0.001953125 for $n = 1, 2, 4$. Doubling $n$ quarters the miss, where the left and right totals only halve theirs. The code below checks this for every $n$ on the board; the general error bound for middle strips is not derived here. It mirrors the derivatives page's [centered ruler](/calculus/derivatives/#centered-difference), whose miss also shrinks with the square of the step.
+On the hill from 0 to 1, the middle-strip total falls short of the area by exactly $1/(32n^2)$: 0.03125, 0.0078125 and 0.001953125 for $n = 1, 2, 4$. Doubling $n$ quarters the miss, where the left and right totals only about halve theirs. The code below checks this for every $n$ on the board; the general error bound for middle strips is not derived here. It mirrors the derivatives page's [centered ruler](/calculus/derivatives/#centered-difference), whose miss also shrinks with the square of the step.
 
 </GoDeeper>
 
 ### Areas under a density are probabilities
 
-Under a density the total area is 1, so the area from a to b is the chance P(a ≤ X ≤ b), where X is where a random draw lands. The hill's area of 0.3125 from 0 to 1 means X lands below 1 five times in 16. Grinstead and Snell define a density by exactly this property (Definition 2.1, p. 59) <Cite id="grinstead2003" />. Why a height is not a chance, why a single point has chance 0, and why a density can stand taller than 1 are covered on the [density page](/probability/probability-density-functions/), whose areas are all rectangles and triangles; this page handles curved tops.
+Under a density the total area is 1, so the area from a to b is the chance P(a ≤ X ≤ b), where X is where a random draw lands. The hill's area of 0.3125 from 0 to 1 means that, in the long run, X lands below 1 in about 5 draws out of 16. Grinstead and Snell define a density by exactly this property (Definition 2.1, p. 59) <Cite id="grinstead2003" />. The [density page](/probability/probability-density-functions/) explains why a height is not a chance and a single point has chance 0.
+
+Means work the same way. The [expected value page](/probability/expectation-and-variance/) adds value × chance; for a density, $\mathbb{E}[X] = \int x\,p(x)\,dx$ adds x × p(x) × dx over thin strips, and $\mathbb{E}[X^2] = \int x^2 p(x)\,dx$ works likewise.
 
 <CheckYourself level="intuition" question="On the Whole hill preset, from 0 to 2 with 2 strips, the left-edge and right-edge totals are both 0.75. Is the area 0.75?">
 No. The hill is 0 at both ends, so the two totals use the same heights and always agree; agreeing says nothing about accuracy. The area is 1, and the totals 0.75, 0.9375 and 0.984375 for 2, 4 and 8 strips are still climbing toward it.
@@ -156,7 +160,7 @@ No. The hill is 0 at both ends, so the two totals use the same heights and alway
 
 The area so far, from 0 up to a moving end, is a new function of the end; this board draws it.
 
-Before you touch anything: move the end of the shaded area from 0 toward 2. Where does the area so far grow fastest: near 0 where the hill starts, at the hill's top (x = 4/3), or near 2 where it ends?
+Before you touch anything: picture the end of the shaded area moving from 0 toward 2. Where does the area so far grow fastest: near 0 where the hill starts, at the hill's top (x = 4/3), or near 2 where it ends?
 
 <GoDeeper label="a sharper question before you start" id="sharper-area-question">
 
@@ -172,13 +176,13 @@ Your task: read the area at To = 0.5 and at 1, work out how much each half step 
   <FunctionCurveArea client:visible setup="area-so-far" />
 </div>
 
-**The prediction.** At the top. The area is 0.05078125 at 0.5 and 0.3125 at 1, so the first half step adds 0.05078125 and the second 0.3125 − 0.05078125 = 0.26171875, about five times as much, where the hill is taller. Choose the top and Check says "Yes. A small step to the right adds a thin strip whose area is about the hill's height there times the step, so the area so far grows fastest where the hill is tallest, at 4/3, and more slowly after it, but it never falls." The other answers get "Not quite." and the same explanation.
+**The prediction.** At the top. The area is 0.05078125 at 0.5 and 0.3125 at 1, so the first half step adds 0.05078125 and the second 0.3125 − 0.05078125 = 0.26171875, about five times as much, where the hill is taller. That rules out near 0 but not near 2: the half step from 1.5 to 2 adds the same 0.26171875 as the one from 0.5 to 1. The reason Check gives settles it: "Yes. A small step to the right adds a thin strip whose area is about the hill's height there times the step, so the area so far grows fastest where the hill is tallest, at 4/3, and more slowly after it, but it never falls."
 
-**Past the top.** After Check, To also stops at 4/3, 1.5 and 2: "Area from 0 to 1.5: 0.73828125." and "Area from 0 to 2: 1." Set Show as to Area-so-far curve, and a panel under the hill draws the area so far as a curve, with a dot at To. At 1.5 it reads "At 1.5 the area-so-far curve climbs 0.84375 per unit: the hill's height there." and "The step from 1 to 1.5 adds 0.42578125: on average 0.8515625 per unit." The last half step still adds area, only less: "The step from 1.5 to 2 adds 0.26171875: on average 0.5234375 per unit." The hill is never below 0, so every step to the right adds area: the area so far never falls.
+**Past the top.** After Check, To also stops at 4/3, 1.5 and 2, and the whole hill reads "Area from 0 to 2: 1." Set Show as to Area-so-far curve to draw it as a curve under the hill. At 1.5 it reads "At 1.5 the area-so-far curve climbs 0.84375 per unit: the hill's height there." and "The step from 1 to 1.5 adds 0.42578125: on average 0.8515625 per unit." The last half step adds less, 0.26171875, but still adds. The hill is never below 0, so every step to the right adds area: the area so far never falls.
 
 ### The area so far climbs at the curve's height
 
-A thin strip from x to x + h holds about f(x) × h of area, so the area so far rises by about f(x) for each unit of x: its derivative is f. This is the first part of the fundamental theorem of calculus (§5.3, Theorem 5.4, equation (5.16)) <Cite id="openstax-calc1-integration" />. The bike from the derivatives page shows it the other way around. Its speed is 10t meters per second, and the area under the speed line from 0 to 1 second is a triangle, ½ × 1 × 10 = 5. That is exactly the 5t² = 5 meters [the bike has covered](/calculus/derivatives/#a-slope-is-a-rate-with-units) by then. For a density, the area so far from the far left is the cumulative distribution function, $F_X(x) = P(X \le x)$, and its slope is the density (Grinstead and Snell, Theorem 2.1, p. 61) <Cite id="grinstead2003" />, as the density page's [running total fold](/probability/probability-density-functions/#cdf-of-a-density) says.
+A thin strip from x to x + h holds about f(x) × h of area. Its rise over run is f(x) × h ÷ h = f(x), and as h shrinks, that becomes the slope: where f is continuous, the derivative of the area so far is f. This is the first part of the fundamental theorem of calculus (§5.3, Theorem 5.4, equation (5.16)) <Cite id="openstax-calc1-integration" />. The bike from the derivatives page shows it the other way around. Its speed is 10t meters per second, and the area under the speed line from 0 to 1 second is a triangle, ½ × 1 × 10 = 5. That is exactly the 5t² = 5 meters [the bike has covered](/calculus/derivatives/#a-slope-is-a-rate-with-units) by then. For a density, the area so far from the far left is the cumulative distribution function, $F_X(x) = P(X \le x)$, and wherever the density is continuous, its slope is the density (Grinstead and Snell, Theorem 2.1, p. 61) <Cite id="grinstead2003" />, as the density page's [running total fold](/probability/probability-density-functions/#cdf-of-a-density) says.
 
 <SideNote>
 A car's odometer is the area so far under its speedometer reading. It never runs backward while you drive forward.
@@ -186,7 +190,7 @@ A car's odometer is the area so far under its speedometer reading. It never runs
 
 ### Exact areas from antiderivatives
 
-To find an area exactly, find any function G whose derivative is f; then $\int_a^b f(x)\,dx = G(b) - G(a)$ (§5.3, Theorem 5.5, equation (5.17)) <Cite id="openstax-calc1-integration" />. Such a G is called an antiderivative of f. Read the derivatives page's power rule backward: x³/3 has derivative x², so the area under x² from 0 to 2 is 8/3 − 0 = 8/3, about 2.667, between the textbook's 1.75 and 3.75. In general xⁿ has antiderivative xⁿ⁺¹/(n + 1). The hill ¾x²(2 − x) = (3/2)x² − (3/4)x³ has G(x) = x³/2 − 3x⁴/16 = (8x³ − 3x⁴)/16, so its area from 0 to 1 is G(1) − G(0) = 5/16 = 0.3125, the number the strips closed in on. Adding a constant to G changes nothing, since it cancels in G(b) − G(a).
+To find an area exactly, find any function G whose derivative is f; then $\int_a^b f(x)\,dx = G(b) - G(a)$ (§5.3, Theorem 5.5, equation (5.17)) <Cite id="openstax-calc1-integration" />. Such a G is called an antiderivative of f. Read the derivatives page's power rule backward: x³ has derivative 3x², so x³/3 has derivative x², and the area under x² from 0 to 2 is 8/3 − 0 = 8/3, about 2.667, between worked example 1's 1.75 and 3.75. In general xᵏ has antiderivative xᵏ⁺¹/(k + 1), for k = 0, 1, 2 and so on. Read backward term by term, keeping the constants, the hill ¾x²(2 − x) = (3/2)x² − (3/4)x³ has G(x) = x³/2 − 3x⁴/16 = (8x³ − 3x⁴)/16. So its area from 0 to 1 is G(1) − G(0) = 1/2 − 3/16 = 5/16 = 0.3125, the number the strips closed in on.
 
 <CheckYourself level="standard" question="Find P(1 ≤ X ≤ 2) for the hill, and say which of the left-edge and right-edge totals over-counts there.">
 $G(2) - G(1) = 1 - 5/16 = 11/16 = 0.6875$. The hill falls from 4/3 on, so on most of the stretch from 1 to 2 the left edge of a strip is its taller end. With 4 strips the left total is 0.76171875, an over-count, and the right total 0.57421875, an under-count. (The hill still rises from 1 to 4/3, so not every left-edge strip pokes above it.)
@@ -226,7 +230,7 @@ Boundary cases: a function with a jump can still be integrable, as the density p
 
 1. Right-edge strips of width $b/n$ have heights $(ib/n)^2$ for $i = 1, \ldots, n$, so the right-edge total is $R_n = \frac{b^3}{n^3}\left(1^2 + 2^2 + \cdots + n^2\right)$.
 2. The sum of the first $n$ squares is $\frac{n(n+1)(2n+1)}{6}$ (OpenStax §5.1, sums of powers of integers) <Cite id="openstax-calc1-integration" />.
-3. So $R_n = \frac{b^3}{6}\left(1 + \frac{1}{n}\right)\left(2 + \frac{1}{n}\right)$. As $n \to \infty$ both brackets close in on 1 and 2, and $R_n$ closes in on $\frac{b^3}{3}$.
+3. So $R_n = \frac{b^3}{6}\left(1 + \frac{1}{n}\right)\left(2 + \frac{1}{n}\right)$. As $n \to \infty$ both brackets close in on 1 and 2, and $R_n$ closes in on $\frac{b^3}{3}$. Since $x^2$ is continuous, Theorem 5.1 says every choice of points gives the same limit, so right edges are enough.
 4. For $b = 2$ that is $8/3$. Check with four strips: $R_4 = \frac{8}{6} \times \frac{5}{4} \times \frac{9}{4} = 3.75$, the textbook's right-edge total. OpenStax evaluates $\int_0^2 x^2\,dx = 8/3$ this way in Example 5.7 (§5.2).
 
 </StepThrough>
@@ -254,7 +258,7 @@ Boundary cases: a function with a jump can still be integrable, as the density p
 | Sum (5.11) and constant multiple (5.13) | $\int (f + g) = \int f + \int g$, $\int c f = c \int f$ | The hill $\tfrac{3}{2}x^2 - \tfrac{3}{4}x^3$ integrates term by term |
 | Additivity (5.14) | $\int_a^b f + \int_b^c f = \int_a^c f$ | $5/16 + 11/16 = 1$ |
 | Comparison (Theorem 5.2) | $m(b - a) \le \int_a^b f(x)\,dx \le M(b - a)$ | From 0 to 1 the hill is between 0 and 0.75, so its area is too |
-| Power | $\int_a^b x^n\,dx = \frac{b^{n+1} - a^{n+1}}{n + 1}$ | $8/3$ under $x^2$; $5/16$ under the hill |
+| Power ($k = 0, 1, 2, \ldots$) | $\int_a^b x^k\,dx = \frac{b^{k+1} - a^{k+1}}{k + 1}$ | $8/3$ under $x^2$; $5/16$ under the hill |
 
 </FormalDefinition>
 
@@ -268,21 +272,23 @@ Take x² from 0 to 2 with 4 strips, so Δx = 0.5. Left edges: (0 + 0.25 + 1 + 2.
 
 <WorkedExample number={2} title="How far from the center a dart lands">
 
-Grinstead and Snell throw a dart that lands uniformly on a round target of radius 1. Its distance R from the center has density 2r on [0, 1] (Examples 2.9 and 2.12, pp. 57–60) <Cite id="grinstead2003" />. An antiderivative of 2r is r². (a) The total area is 1² − 0² = 1, so 2r is a density. (b) P(R ≤ 1/2) = (1/2)² = 1/4. That matches the inner disk's share of the whole target, π(1/2)²/π (Example 2.8, p. 57). (c) P(1/2 ≤ R ≤ 1) = 1 − 1/4 = 3/4: three quarters of the darts land in the outer half of the radius. (d) The mean distance is the integral of r × 2r = 2r², which has antiderivative 2r³/3, so 𝔼[R] = 2/3.
+Grinstead and Snell throw a dart that lands uniformly on a round target of radius 1. Its distance R from the center, with r a value R can take, has density 2r on [0, 1]: rings farther out are longer, so more darts land there (Examples 2.9 and 2.12, pp. 57–60) <Cite id="grinstead2003" />. An antiderivative of 2r is r². (a) The total area is 1² − 0² = 1, so 2r is a density. (b) P(R ≤ 1/2) = (1/2)² = 1/4. That matches the inner disk's share of the whole target, π(1/2)²/π (Example 2.8, p. 57). (c) P(1/2 ≤ R ≤ 1) = 1 − 1/4 = 3/4: three quarters of the darts land in the outer half of the radius. (d) The mean distance is the integral of r × 2r = 2r², which has antiderivative 2r³/3, so 𝔼[R] = 2/3.
 
 </WorkedExample>
 
 <WorkedExample number={3} title="Turn a hill into a density, then summarize it" faded>
 
-Start from q(x) = x²(2 − x) = 2x² − x³ on [0, 2]. (a) Its area is $\left[\tfrac{2x^3}{3} - \tfrac{x^4}{4}\right]_0^2 = \tfrac{16}{3} - 4 = \tfrac{4}{3}$, so dividing by 4/3, which means multiplying by c = 3/4, makes p = ¾q a density: the board's hill. (b) Its mean is
+Start from q(x) = x²(2 − x) = 2x² − x³ on [0, 2]. (a) Its antiderivative is G(x) = 2x³/3 − x⁴/4, so its area is G(2) − G(0) = 16/3 − 4 = 4/3, and dividing by 4/3, which means multiplying by c = 3/4, makes p = ¾q a density: the board's hill. (b) For the mean, x p(x) = ¾(2x³ − x⁴), whose antiderivative is ¾(x⁴/2 − x⁵/5). It is 0 at 0, so
 
 $$
-\vmu = \int_0^2 x\,p(x)\,dx = \tfrac{3}{4}\left(\tfrac{2 \cdot 2^4}{4} - \tfrac{2^5}{5}\right) = \tfrac{3}{4}\left(8 - \tfrac{32}{5}\right) = \tfrac{6}{5} = 1.2.
+\vmu = \int_0^2 x\,p(x)\,dx = \tfrac{3}{4}\left(\tfrac{2^4}{2} - \tfrac{2^5}{5}\right) = \tfrac{3}{4}\left(8 - \tfrac{32}{5}\right) = \tfrac{6}{5} = 1.2.
 $$
 
-That is left of the top at 4/3, because the long, gentle left side pulls the [balance point](/probability/expectation-and-variance/#why-it-is-the-balance-point) toward it. (c) Your turn: 𝔼[X²] = (3/4)(2 × 2⁵/5 − 2⁶/6) = 8/5. Find the variance and the standard deviation <Var name="sigma" />.
+That is left of the top at 4/3, because the long, gentle left side pulls the [balance point](/probability/expectation-and-variance/#why-it-is-the-balance-point) toward it. (c) Your turn: x² p(x) = ¾(2x⁴ − x⁵) has antiderivative ¾(2x⁵/5 − x⁶/6), so 𝔼[X²] = ¾(64/5 − 32/3) = 8/5. Find the variance and the standard deviation <Var name="sigma" />.
 
 <div slot="solution">
+
+Use the [shortcut](/probability/expectation-and-variance/#the-shortcut-mean-of-the-square-minus-square-of-the-mean), the mean of the square minus the square of the mean:
 
 $$
 \vsigma^2 = \mathbb{E}[X^2] - \vmu^2 = \tfrac{8}{5} - \left(\tfrac{6}{5}\right)^2 = \tfrac{40}{25} - \tfrac{36}{25} = \tfrac{4}{25}, \qquad \vsigma = \tfrac{2}{5}.
@@ -296,27 +302,29 @@ $$
 
 ### Expected loss is an area under a density
 
-Averaging a quantity f over a density p is an integral, $\mathbb{E}_p[f(x)] = \int p(x) f(x)\,dx$ (§17.1.2, equation (17.2), p. 588) <Cite id="goodfellow2016montecarlo" />. Say a model must predict the hill's X with one constant guess g and is scored by the squared miss. Its expected loss is
+Averaging a quantity f over a density p is an integral, $\mathbb{E}_p[f(x)] = \int p(x) f(x)\,dx$ (§17.1.2, equation (17.2), p. 588) <Cite id="goodfellow2016montecarlo" />. Say a model must predict the hill's X with one constant guess g and is scored by the squared miss. Since (x − g)² = x² − 2gx + g², worked example 3's 𝔼[X²] and 𝔼[X] give the expected loss term by term:
 
 $$
-\int_0^2 (x - g)^2\,p(x)\,dx = g^2 - \tfrac{12}{5}g + \tfrac{8}{5}.
+\int_0^2 (x - g)^2\,p(x)\,dx = \tfrac{8}{5} - 2g \cdot \tfrac{6}{5} + g^2 = g^2 - \tfrac{12}{5}g + \tfrac{8}{5}.
 $$
 
-A guess of 1 has expected loss 1/5. A guess of 6/5, the mean <Var name="mu" />, has 4/25, the smallest possible, because the derivative 2g − 12/5 is 0 there. The derivatives page found the same answer for a list of heights in its [worked examples](/calculus/derivatives/#worked-examples), and the expected value page shows that [the mean is the best single guess](/probability/expectation-and-variance/#the-mean-is-the-best-single-guess) for a discrete variable. The integral gives the density version.
+A guess of 1 has expected loss 1/5. A guess of 6/5, the mean <Var name="mu" />, has 4/25, the variance from worked example 3. That is the smallest possible, because the loss is an upward parabola and its derivative 2g − 12/5 is 0 there. The expected value page shows that [the mean is the best single guess](/probability/expectation-and-variance/#the-mean-is-the-best-single-guess) for a discrete variable.
 
 ### Normalizing constants
 
-Models often write down a curve with the right shape and then divide by its total area, as worked example 3 divided x²(2 − x) by 4/3. In many models that total is itself an integral over a huge space with no formula. Goodfellow and coauthors list such intractable sums and integrals among the reasons for sampling (§17.1.1, p. 587) <Cite id="goodfellow2016montecarlo" />.
+Models often write down a curve with the right shape and then divide by its total area, as worked example 3 divided x²(2 − x) by 4/3. In many models that total is itself an integral over a huge space with no formula. Goodfellow, Bengio and Courville give such intractable integrals as a reason sampling methods are needed (§17.1.1, p. 587) <Cite id="goodfellow2016montecarlo" />.
 
 ### Areas too big for strips
 
-Strips need a grid. With 10 points along each axis, an integral over d variables costs 10ᵈ evaluations of the curve: 100 for two variables, 10²⁰ for 20. A variational autoencoder's likelihood is p(x) = ∫ p(z) p(x | z) dz, an integral over every hidden code z. Kingma and Welling call it intractable, impossible to evaluate or differentiate, even when p(x | z) is a network with a single nonlinear hidden layer (§2.1, p. 2) <Cite id="kingma2013" />.
+Strips need a grid. With 10 points along each axis, an integral over d variables costs 10ᵈ evaluations of the curve: 100 for two variables, 10²⁰ for 20.
 
-The alternative is sampling. Grinstead and Snell drop 10,000 random points into the unit square and count those under y = x². They get .325 against the exact 1/3, and note that the error is at most 1/√n at least 95 percent of the time (Example 2.2, pp. 42–43) <Cite id="grinstead2003" />. Goodfellow and coauthors estimate an integral by the average of n samples, $\hat{s}_n = \frac{1}{n}\sum_{i=1}^{n} f(x^{(i)})$, whose variance is Var[f(x)]/n (equations (17.3) and (17.7), pp. 588–589) <Cite id="goodfellow2016montecarlo" />. The formula has no d in it, though Var[f(x)] itself can grow with the number of dimensions.
+Sampling avoids the grid. Grinstead and Snell drop 10,000 random points into the unit square and count those under y = x². They get .325 against the exact 1/3, and note that the error is at most 1/√n at least 95 percent of the time (Example 2.2, pp. 42–43) <Cite id="grinstead2003" />. Goodfellow and coauthors estimate an integral by the average of n samples drawn from p, $\hat{s}_n = \frac{1}{n}\sum_{i=1}^{n} f(x^{(i)})$, whose variance is Var[f(x)]/n (equations (17.3) and (17.7), pp. 588–589) <Cite id="goodfellow2016montecarlo" />. The formula has no d in it, though Var[f(x)] itself can grow with the number of dimensions.
+
+Plain sampling isn't always enough. A variational autoencoder's likelihood is p(x) = ∫ p(z) p(x | z) dz, where p(x | z) is the density of x given a hidden code z. Kingma and Welling call it intractable: it can't be evaluated or differentiated exactly, for example when p(x | z) is a network with one nonlinear hidden layer. They call sampling methods such as Monte Carlo EM too slow there, so a VAE trains on a lower bound instead, estimated from a few sampled codes (§2.1, p. 2) <Cite id="kingma2013" />.
 
 ## Add up strips in code
 
-This program runs in your browser and stops with an error if any number on this page is off. It uses only the Python standard library.
+This program stops with an error if any number on this page is off. It uses only Python's standard library.
 
 <PyRunner
   title="integrals.py"
@@ -325,6 +333,7 @@ import math
 import random
 from fractions import Fraction as F
 
+STRIPS_GUESS_STEP = F(1, 16)  # board 1's guess slider
 EDGE_OFFSETS = {"left": F(0), "right": F(1), "middle": F(1, 2)}
 
 
@@ -454,7 +463,7 @@ assert G == [0, 0, 0, F(1, 2), F(-3, 16)] and derivative(G) == HILL
 for k in range(17):
     x = F(k, 8)
     assert evaluate(G, x) == (8 * x ** 3 - 3 * x ** 4) / 16
-assert evaluate(G, 1) == F(5, 16) and evaluate(G, 2) == 1 and evaluate(G, 2) - evaluate(G, 1) == F(11, 16)
+assert evaluate(G, 1) == F(1, 2) - F(3, 16) == F(5, 16) and evaluate(G, 2) == 1 and evaluate(G, 2) - evaluate(G, 1) == F(11, 16)
 shifted = [G[0] + 7] + G[1:]
 assert evaluate(shifted, 1) - evaluate(shifted, 0) == F(5, 16)
 for x in (F(1, 4), F(1, 2), F(1), F(3, 2)):
@@ -472,7 +481,8 @@ assert steps == [F(13, 256), F(67, 256), F(109, 256), F(67, 256)]
 assert [float(s) for s in steps] == [0.05078125, 0.26171875, 0.42578125, 0.26171875]
 assert [float(s / F(1, 2)) for s in steps] == [0.1015625, 0.5234375, 0.8515625, 0.5234375]
 assert F(5, 16) - F(13, 256) == F(67, 256) and 5 < F(67, 13) < 6
-assert all(s > 0 for s in steps)
+assert all(s > 0 for s in steps) and steps[1] == steps[3]  # 0.5 to 1 and 1.5 to 2 add the same area
+assert STRIPS_GUESS_STEP == F(1, 16) and float(STRIPS_GUESS_STEP) == 0.0625
 slope = derivative(HILL)
 assert evaluate(slope, F(4, 3)) == 0 and hill(F(4, 3)) == F(8, 9) and evaluate(G, F(4, 3)) == F(16, 27)
 for k in range(1, 96):
@@ -507,6 +517,15 @@ assert second == F(8, 5) == F(3, 4) * (2 * F(2 ** 5, 5) - F(2 ** 6, 6))
 variance = second - mean ** 2
 assert variance == F(4, 25) and F(2, 5) ** 2 == variance
 assert mean < F(4, 3)
+# Worked example 3 by hand: the integrands and their antiderivatives.
+three_quarters = F(3, 4)
+assert poly_mul([F(0), F(1)], HILL) == [three_quarters * k for k in (0, 0, 0, 2, -1)]  # 3/4 (2x^3 - x^4)
+assert antiderivative(poly_mul([F(0), F(1)], HILL)) == [three_quarters * k for k in (0, 0, 0, 0, F(1, 2), F(-1, 5))]
+assert three_quarters * (F(2 ** 4, 2) - F(2 ** 5, 5)) == mean
+assert poly_mul([F(0), F(0), F(1)], HILL) == [three_quarters * k for k in (0, 0, 0, 0, 2, -1)]  # 3/4 (2x^4 - x^5)
+assert antiderivative(poly_mul([F(0), F(0), F(1)], HILL)) == [three_quarters * k for k in (0, 0, 0, 0, 0, F(2, 5), F(-1, 6))]
+assert three_quarters * (F(64, 5) - F(32, 3)) == second
+assert antiderivative(Q) == [0, 0, 0, F(2, 3), F(-1, 4)] and evaluate(antiderivative(Q), 2) == F(16, 3) - 4
 print("hill: mean", mean, " variance", variance)
 
 
@@ -517,10 +536,11 @@ def expected_loss(g):
 
 
 for g in (F(0), F(1), F(6, 5), F(3, 2)):
-    assert expected_loss(g) == g * g - F(12, 5) * g + F(8, 5)
+    assert expected_loss(g) == g * g - F(12, 5) * g + F(8, 5) == second - 2 * g * mean + g * g
 assert expected_loss(F(1)) == F(1, 5) and expected_loss(F(6, 5)) == F(4, 25)
 assert 2 * F(6, 5) - F(12, 5) == 0
 assert min((F(k, 100) for k in range(201)), key=expected_loss) == F(6, 5)
+assert expected_loss(F(6, 5)) == variance
 
 # Check yourself: x^2 from 0 to 3.
 assert integrate_poly(SQUARE, 0, 3) == 9 and strips(square, 0, 3, 3, "left") == 5
@@ -554,6 +574,7 @@ assert abs(estimate - 1 / 3) < 2 / math.sqrt(N)
 print(f"area under x^2 from {N} random points: {estimate:.4f} (exact 1/3)")
 
 # The hill's mean from 100,000 uniform draws on [0, 2]: 2 times the average of x p(x).
+# (Goodfellow et al. draw from p itself; uniform draws weighted by p are another valid estimator.)
 rng = random.Random(1)
 M = 100_000
 total = 0.0
@@ -566,7 +587,7 @@ print(f"hill mean from {M} draws: {sampled_mean:.4f} (exact 6/5)")
 `}
 />
 
-The exact fractions reproduce every board number above. The sampling half uses fixed seeds and checks a bound rather than a value, so the printed estimates are near 1/3 and 6/5 without being equal to them.
+The sampling half uses fixed seeds and checks a bound, not a value, so its estimates land near 1/3 and 6/5 without equaling them.
 
 ## Research frontier
 
