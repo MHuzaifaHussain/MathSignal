@@ -9008,7 +9008,7 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	// paths; the table takes a CurveTable and holds no control.
 	const curvePlane = readText('src/components/react/functionCurve/CurvePlane.tsx');
 	assert.ok(curvePlane.includes('export function DrawnPlane('), 'CurvePlane.tsx exports DrawnPlane');
-	assert.ok(curvePlane.includes('layoutLabels(drawing, layoutSize)') && curvePlane.includes('numberedValuesFor(drawing, layoutSize)'), 'DrawnPlane lays out at the base size');
+	assert.ok(curvePlane.includes('layoutLabels(drawing, layoutSize, numbered)') && curvePlane.includes('const numbered = numberedValuesFor(drawing, layoutSize);'), 'DrawnPlane lays out at the base size, working out the numbered values once');
 	assert.ok(curvePlane.includes('useId()') && curvePlane.includes('className="ms-fncurve-area"') && curvePlane.includes('className="ms-fncurve-area-hatch"'), 'the area is a fill and a hatch, its pattern id from useId');
 	assert.ok(readText('src/components/react/functionCurve/SlopeStrip.tsx').includes('export function DrawnStrip('), 'SlopeStrip.tsx exports DrawnStrip');
 	const tables = readText('src/components/react/functionCurve/CurveTables.tsx');
