@@ -12895,4 +12895,22 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	validateSetup({ ...SETUPS['exp-slope'], tableValueRows: [2, 4] });
 }
 
+// A log plane's `gridlines` are its whole-candy gridlines: every power b^k, k >= 0, inside the view. Mafs also draws a
+// line at each integer k below 0 in the view (Doubling's 2⁻¹ = 0.5), which no jar holds, so the field leaves it out.
+// Nothing reads the field to draw; `labeled` are the ones written beside their lines.
+{
+	const { JAR_PRESETS } = await import('../src/components/react/functionCurveJar/jarSetups.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const logPlanes = Object.values(JAR_PRESETS).flatMap((preset) => (preset.logPlane ? [[preset.id, preset.logPlane]] : []));
+	assert.deepEqual(logPlanes.map(([id]) => id), ['doubling', 'tenfold']);
+	for (const [id, plane] of logPlanes) {
+		const [low, high] = fcModel.viewNumbers(plane.view).y;
+		const { base, gridlines, labeled } = plane.yScale;
+		const powers = [];
+		for (let k = Math.max(0, Math.ceil(low)); k <= Math.floor(high); k += 1) powers.push(base ** k);
+		assert.deepEqual(gridlines, powers, `${id}: the gridlines are the whole-candy powers in the view`);
+		assert.ok(labeled.every((value) => gridlines.includes(value)), `${id}: every labeled power is a gridline`);
+	}
+}
+
 console.log('Board check passed.');

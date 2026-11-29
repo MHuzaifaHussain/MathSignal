@@ -11,6 +11,8 @@ import { WEIGHTS, type Mark, type Vec } from './marks.ts';
 /**
  * A log scale plots log_b(y) on a linear view, since Mafs has only linear coordinates: Mafs' own grid lines fall on
  * every power of b with yLines 1, and `labeled` are the powers written beside them (gridline-label marks).
+ * `gridlines` is descriptive only: the whole-candy powers b^k, k >= 0, in the view. Mafs also draws the lines below
+ * b⁰ = 1 that the view holds (Doubling's 2⁻¹), which the field leaves out; nothing draws from it.
  */
 export type YScale = { kind: 'linear' } | { kind: 'log'; base: number; gridlines: readonly number[]; labeled: readonly number[] };
 
