@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
+import { useRef } from "react";
 import Board from "./Board";
 import TraySlider from "./TraySlider";
 import CheckButtons from "./guided/CheckButtons.tsx";
@@ -6,8 +6,7 @@ import PresetButtons from "./guided/PresetButtons.tsx";
 import SpokenText from "./guided/SpokenText.tsx";
 import StageChoice from "./guided/StageChoice.tsx";
 import TableFold from "./guided/TableFold.tsx";
-import useAnnouncer from "./guided/useAnnouncer.ts";
-import useCommittedSlider from "./guided/useCommittedSlider.ts";
+import useGuidedBoard from "./guided/useGuidedBoard.ts";
 import { DrawnPlane } from "./functionCurve/CurvePlane.tsx";
 import CurveTables from "./functionCurve/CurveTables.tsx";
 import type { StripRule } from "./functionCurve/area.ts";
@@ -80,67 +79,9 @@ interface FunctionCurveAreaProps {
  */
 export default function FunctionCurveArea({ setup }: FunctionCurveAreaProps) {
   assertSetupFamily("FunctionCurveArea", "area", setup);
-  const [state, dispatch] = useReducer(areaReducer, setup, initialAreaState);
-  const [announcement, announce] = useAnnouncer();
-  const lastAction = useRef<AreaAction | null>(null);
-  const sliderGuard = useCommittedSlider<AreaSliderKey>();
-  const stateRef = useRef(state);
-  // A layout effect, so a slider commit reads the state of its last move.
-  useLayoutEffect(() => {
-    stateRef.current = state;
-  });
-  const feedbackRef = useRef<HTMLParagraphElement>(null);
+  const { state, announcement, feedbackRef, send, moveSlider, commitSlider, pickPreset } = useGuidedBoard({ reducer: areaReducer, announcementFor, sliderAction, sliderHolds }, setup, initialAreaState);
   const planeRef = useRef<HTMLDivElement>(null);
   const planeSize = useSquarePlane(planeRef);
-
-  const send = useCallback(
-    (action: AreaAction) => {
-      sliderGuard.interrupt();
-      lastAction.current = action;
-      dispatch(action);
-    },
-    [sliderGuard],
-  );
-
-  // The ref moves with each slider change, so a commit that follows at once compares against the value just set.
-  const moveSlider = useCallback(
-    (key: AreaSliderKey, value: number) => {
-      lastAction.current = null;
-      sliderGuard.moved(key);
-      const action = sliderAction(stateRef.current, key, value);
-      stateRef.current = areaReducer(stateRef.current, action);
-      dispatch(action);
-    },
-    [sliderGuard],
-  );
-
-  const commitSlider = useCallback(
-    (key: AreaSliderKey, value: number) => {
-      const current = stateRef.current;
-      if (!sliderGuard.take(key, sliderHolds(current, key, value))) return;
-      const said = announcementFor(current, sliderAction(current, key, value));
-      if (said) announce(said);
-    },
-    [announce, sliderGuard],
-  );
-
-  // Buttons and radios speak at once.
-  useEffect(() => {
-    const action = lastAction.current;
-    if (!action) return;
-    const said = announcementFor(state, action);
-    if (said) announce(said);
-    // Check and "Show the answer" disappear once they've answered, so keyboard focus moves to the verdict.
-    if ((action.type === "check" || action.type === "show-answer") && state.checked) feedbackRef.current?.focus();
-  }, [state, announce]);
-
-  const pickPreset = (id: AreaPresetId) => {
-    // Picking the preset in view changes nothing, and then no effect runs: say so here, so the press is heard.
-    const current = stateRef.current;
-    const action: AreaAction = { type: "preset", id };
-    if (areaReducer(current, action) === current) announce(alreadyShowingLine(id));
-    send(action);
-  };
 
   const controls = controlsFor(state);
   const draws = (control: AreaControlId) => controls.includes(control);
@@ -192,7 +133,7 @@ export default function FunctionCurveArea({ setup }: FunctionCurveAreaProps) {
         />
       )}
       {draws("presets") && (
-        <PresetButtons label={AREA_LABELS.presets} caption={AREA_LABELS.presetsCaption} presets={presetsFor(state)} activeId={state.preset} onPick={(id) => pickPreset(id as AreaPresetId)} />
+        <PresetButtons label={AREA_LABELS.presets} caption={AREA_LABELS.presetsCaption} presets={presetsFor(state)} activeId={state.preset} onPick={(id) => pickPreset({ type: "preset", id: id as AreaPresetId }, alreadyShowingLine(id as AreaPresetId))} />
       )}
       {draws("table") && (
         <TableFold open={state.tableOpen} onToggle={(open) => send({ type: "table", open })}>

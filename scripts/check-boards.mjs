@@ -10609,7 +10609,7 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 		const island = readText('src/components/react/FunctionCurveChain.tsx');
 		for (const token of ['plotColors', 'var(--', '—', 'σ(', 'handleLabels', 'strokeDasharray', 'toFixed', 'formatNumber']) assert.ok(!island.includes(token), `FunctionCurveChain.tsx contains "${token}"`);
 		assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(island) && !/attach="|strokeWidth: \d|weight=\{\d/.test(island), 'FunctionCurveChain.tsx picks no color, side or weight itself');
-		assert.ok(/const send = useCallback\(\s*\(action: ChainAction\) => \{\s*sliderGuard\.interrupt\(\);/.test(island), 'every non-slider action interrupts the slider guard first');
+		assert.ok(/\{[^}]*\bsend\b[^}]*\} = useGuidedBoard\(/.test(island) && !/useReducer|useCommittedSlider|useAnnouncer/.test(island), 'FunctionCurveChain takes its wiring from the shared hook (ruling 20)');
 		assert.ok(island.includes('role="switch"') && island.includes('aria-checked={state.tangentOn}'), 'the Tangent control is a switch');
 		for (const file of ['chainSetups.ts', 'chainState.ts', 'chainDescribe.ts', 'chainMarks.ts']) {
 			const source = readText(`src/components/react/functionCurve/${file}`);
@@ -11140,7 +11140,8 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 		for (const token of ['plotColors', 'var(--', '—', 'σ(', 'handleLabels', 'strokeDasharray', 'toFixed', 'formatNumber']) assert.ok(!island.includes(token), `FunctionCurveArea.tsx contains "${token}"`);
 		assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(island) && !/attach="|strokeWidth: \d|weight=\{\d/.test(island), 'FunctionCurveArea.tsx picks no color, side or weight itself');
 		assert.ok(island.includes('assertSetupFamily("FunctionCurveArea", "area", setup)'), 'the island checks its family');
-		assert.ok(/const send = useCallback\(\s*\(action: AreaAction\) => \{\s*sliderGuard\.interrupt\(\);/.test(island), 'every non-slider action interrupts the slider guard first');
+		assert.ok(/\{[^}]*\bsend\b[^}]*\} = useGuidedBoard\(/.test(island) && !/useReducer|useCommittedSlider|useAnnouncer/.test(island), 'FunctionCurveArea takes its wiring from the shared hook (ruling 20)');
+		assert.ok(/const send = useCallback\(\s*\(action: A\) => \{\s*sliderGuard\.interrupt\(\);/.test(readText('src/components/react/guided/useGuidedBoard.ts')), 'every non-slider action interrupts the slider guard first');
 		assert.ok(!island.includes('spokenLabel'), 'the guess has no spokenLabel');
 		for (const file of ['area.ts', 'areaSetups.ts', 'areaState.ts', 'areaDescribe.ts', 'areaMarks.ts']) {
 			const source = readText(`src/components/react/functionCurve/${file}`);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
+import { useCallback, useRef } from "react";
 import { type vec } from "mafs";
 import Board, { type InteractionSource } from "./Board";
 import TraySlider from "./TraySlider";
@@ -7,8 +7,7 @@ import PresetButtons from "./guided/PresetButtons.tsx";
 import SpokenText from "./guided/SpokenText.tsx";
 import StageChoice from "./guided/StageChoice.tsx";
 import TableFold from "./guided/TableFold.tsx";
-import useAnnouncer from "./guided/useAnnouncer.ts";
-import useCommittedSlider from "./guided/useCommittedSlider.ts";
+import useGuidedBoard from "./guided/useGuidedBoard.ts";
 import { toNumber } from "./boardMath";
 import { DrawnPlane } from "./functionCurve/CurvePlane.tsx";
 import CurveTables from "./functionCurve/CurveTables.tsx";
@@ -88,52 +87,23 @@ interface FunctionCurveChainProps {
  */
 export default function FunctionCurveChain({ setup }: FunctionCurveChainProps) {
   assertSetupFamily("FunctionCurveChain", "chain", setup);
-  const [state, dispatch] = useReducer(chainReducer, undefined, initialChainState);
-  const [announcement, announce] = useAnnouncer();
-  const lastAction = useRef<ChainAction | null>(null);
   /** True while a drag of the point is under way and not yet announced. */
   const dragging = useRef(false);
-  const sliderGuard = useCommittedSlider<ChainSliderKey>();
-  const stateRef = useRef(state);
-  // A layout effect, so a commit that ends a drag reads the state of the drag's last move.
-  useLayoutEffect(() => {
-    stateRef.current = state;
-  });
-  const feedbackRef = useRef<HTMLParagraphElement>(null);
+  const { state, stateRef, dispatchSilently, announcement, announce, sliderGuard, feedbackRef, send, moveSlider, commitSlider, pickPreset } = useGuidedBoard(
+    {
+      reducer: chainReducer,
+      announcementFor,
+      sliderAction,
+      sliderHolds,
+      onSend: () => {
+        dragging.current = false;
+      },
+    },
+    undefined,
+    initialChainState,
+  );
   const planeRef = useRef<HTMLDivElement>(null);
   const planeSize = useSquarePlane(planeRef);
-
-  const send = useCallback(
-    (action: ChainAction) => {
-      sliderGuard.interrupt();
-      dragging.current = false;
-      lastAction.current = action;
-      dispatch(action);
-    },
-    [sliderGuard],
-  );
-
-  // The ref moves with each slider change, so a commit that follows at once compares against the value just set.
-  const moveSlider = useCallback(
-    (key: ChainSliderKey, value: number) => {
-      lastAction.current = null;
-      sliderGuard.moved(key);
-      const action = sliderAction(stateRef.current, key, value);
-      stateRef.current = chainReducer(stateRef.current, action);
-      dispatch(action);
-    },
-    [sliderGuard],
-  );
-
-  const commitSlider = useCallback(
-    (key: ChainSliderKey, value: number) => {
-      const current = stateRef.current;
-      if (!sliderGuard.take(key, sliderHolds(current, key, value))) return;
-      const said = announcementFor(current, sliderAction(current, key, value));
-      if (said) announce(said);
-    },
-    [announce, sliderGuard],
-  );
 
   const preset = chainPresetOf(state);
   const [low, high] = preset.xIndexRange;
@@ -144,16 +114,15 @@ export default function FunctionCurveChain({ setup }: FunctionCurveChainProps) {
       const at = linkPoint(preset, stateRef.current.link, pointValue(xIndex));
       return [toNumber(at.x), toNumber(at.y)];
     },
-    [preset, low, high],
+    [preset, low, high, stateRef],
   );
   const movePoint = useCallback(
     (point: vec.Vector2) => {
       sliderGuard.interrupt();
-      lastAction.current = null;
       dragging.current = true;
-      dispatch({ type: "point", xIndex: Math.round(point[0] * 2) });
+      dispatchSilently({ type: "point", xIndex: Math.round(point[0] * 2) });
     },
-    [sliderGuard],
+    [sliderGuard, dispatchSilently],
   );
 
   const handleInteractionEnd = useCallback(
@@ -164,26 +133,8 @@ export default function FunctionCurveChain({ setup }: FunctionCurveChainProps) {
       const said = announcementFor(current, { type: "point", xIndex: current.xIndex });
       if (said) announce(said);
     },
-    [announce],
+    [announce, stateRef],
   );
-
-  // Buttons, radios and switches speak at once.
-  useEffect(() => {
-    const action = lastAction.current;
-    if (!action) return;
-    const said = announcementFor(state, action);
-    if (said) announce(said);
-    // Check and "Show the answer" disappear once they've answered, so keyboard focus moves to the verdict.
-    if ((action.type === "check" || action.type === "show-answer") && state.checked) feedbackRef.current?.focus();
-  }, [state, announce]);
-
-  const pickPreset = (id: ChainPresetId) => {
-    // Picking the preset in view can change nothing, and then no effect runs: say so here, so the press is heard.
-    const current = stateRef.current;
-    const action: ChainAction = { type: "preset", id };
-    if (chainReducer(current, action) === current) announce(alreadyShowingLine(id));
-    send(action);
-  };
 
   const controls = controlsFor(state);
   const draws = (control: ChainControlId) => controls.includes(control);
@@ -256,7 +207,7 @@ export default function FunctionCurveChain({ setup }: FunctionCurveChainProps) {
           caption={CHAIN_LABELS.presetsCaption}
           presets={presetsFor(state)}
           activeId={activeChainPresetOf(state)}
-          onPick={(id) => pickPreset(id as ChainPresetId)}
+          onPick={(id) => pickPreset({ type: "preset", id: id as ChainPresetId }, alreadyShowingLine(id as ChainPresetId))}
         />
       )}
       {draws("tangent") && (
