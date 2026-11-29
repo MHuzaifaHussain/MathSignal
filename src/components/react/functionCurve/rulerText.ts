@@ -1,0 +1,99 @@
+// The sentence parts both ruler-family copies use: describe.ts (the published setups) and floatRulerCopy.ts (the
+// setups that declare their own copy). It imports neither, so the two copies share one wording without importing
+// each other. Every number goes through numbers.ts. Design and reasoning: decisions 0020 and 0026.
+import { absoluteFraction, compareFractions, fraction, type Fraction } from '../boardMath.ts';
+import type { SpokenLine } from '../guided/spokenLine.ts';
+import { isFloatCurve, type CurveFunction } from './functions.ts';
+import { curveRuler, curveSlope, type BoardMiss, type BoardRuler } from './model.ts';
+import { numberLine, positionLine, sizeLine, type BoardNumber } from './numbers.ts';
+import { H_LADDER, PRE_CHECK_H_INDICES, pointValue, rulerPresetOf } from './setups.ts';
+import { covered, curveFor, curveNameFor, pointOf, setupOf, type CurveState } from './state.ts';
+
+export type Part = string | SpokenLine;
+
+/** Joins plain text and spoken pairs into one pair. */
+export function line(...parts: Part[]): SpokenLine {
+	const visible = parts.map((part) => (typeof part === 'string' ? part : part.visible)).join('');
+	const spoken = parts.map((part) => (typeof part === 'string' ? part : part.spoken)).join('');
+	return { visible, spoken };
+}
+
+export const EQUALS: SpokenLine = { visible: ' = ', spoken: ' equals ' };
+
+/** A grid position: "x = 1", spoken "x equals 1". */
+export const at = (variable: string, value: Fraction): SpokenLine => line(variable, EQUALS, positionLine(value));
+
+/** The point slider's label, "Point x". */
+export function pointLabel(state: CurveState): string {
+	return `Point ${curveFor(state).variable}`;
+}
+
+/** The point the setup asks about, the opening preset's: x = 1 on ruler-to-tangent, x = 0 on corner and exp-slope. */
+export function questionPoint(state: CurveState): { f: CurveFunction; a: Fraction; name: SpokenLine } {
+	const preset = rulerPresetOf(setupOf(state).openingPreset);
+	return { f: preset.curve, a: pointValue(preset.xIndex), name: preset.name };
+}
+
+/** The pre-Check rulers' slopes at a point: the right side longest first, then the left side longest first. */
+export function preCheckSlopes(f: CurveFunction, a: Fraction): { right: readonly BoardNumber[]; left: readonly BoardNumber[] } {
+	const slopes = PRE_CHECK_H_INDICES.map((index) => ({ h: H_LADDER[index], slope: curveRuler(f, a, H_LADDER[index]).slope }));
+	const right = slopes.filter((entry) => entry.h.numerator > 0).reverse();
+	const left = slopes.filter((entry) => entry.h.numerator < 0);
+	return { right: right.map((entry) => entry.slope), left: left.map((entry) => entry.slope) };
+}
+
+/** The status line of a setup with a slope guess, while the board is covered. */
+export function guessStatusLine(state: CurveState): SpokenLine {
+	const { f, a } = questionPoint(state);
+	return line('Find the slope exactly at ', at(f.variable, a), ': try rulers on both sides, set your guess, then press Check.');
+}
+
+/** " with a ruler from x = 1.", the board label's middle. */
+export const rulerFrom = (state: CurveState): SpokenLine => line(' with a ruler from ', at(curveFor(state).variable, pointOf(state)), '.');
+
+/**
+ * The board label after Check on every ruler setup, and before Check on a setup with a slope guess, which names the
+ * guess slider (`guessName`).
+ */
+export function rulerBoardLabel(state: CurveState, guessName: Part): SpokenLine {
+	const opening = line('The curve ', curveNameFor(state), rulerFrom(state));
+	if (!covered(state)) return line(opening, ` Move the point with the ${pointLabel(state)} slider and choose the ruler with Ruler length h.`);
+	return line(opening, ' Choose the ruler with the Ruler length h slider, set ', guessName, ', then press Check.');
+}
+
+/** The h note's opening: why h = 0 is missing, and before Check that shorter rulers come later. */
+export function hNoteOpening(state: CurveState): SpokenLine {
+	const first = line('h', EQUALS, '0 is left out: rise 0 over run 0 has no value.');
+	return covered(state) ? line(first, ' Shorter rulers appear after Check.') : first;
+}
+
+/** Rulers this long or longer print their rise even with a float end (spec rule 5): the pre-Check lengths. */
+const RISE_SHOWN_FROM = fraction(1, 4);
+
+/**
+ * True when a ruler's rise is printed (spec rule 5): always when it is exact, else only from |h| = 0.25, since a float
+ * rise of a shorter ruler keeps too few significant digits at 4 places.
+ */
+export function showsRise(r: BoardRuler): boolean {
+	return r.rise.kind === 'exact' || compareFractions(absoluteFraction(r.run), RISE_SHOWN_FROM) >= 0;
+}
+
+/** " This ruler's slope, 2.01, is 0.01 above it." */
+export function comparison(rulerSlope: BoardNumber, result: BoardMiss): SpokenLine {
+	const start = line(" This ruler's slope, ", numberLine(rulerSlope), ', ');
+	if (result.kind === 'matches') return line(start, 'matches it.');
+	return line(start, 'is ', sizeLine(result.size), ` ${result.kind} it.`);
+}
+
+/** Where the curve's domain stops (log x: 0); throws on a curve with no domain, which never trims h. */
+export function domainEdge(state: CurveState): Fraction {
+	const f = curveFor(state);
+	if (!isFloatCurve(f) || f.domain === null) throw new Error(`FunctionCurve: ${f.id} has no domain edge, so no ruler is left out`);
+	return fraction(f.domain.above, 1);
+}
+
+/** True when the table compares each ruler with the tangent: Tangent or Slope curve, at a point that has one. */
+export function tableShowsMiss(state: CurveState): boolean {
+	if (covered(state) || (state.stage !== 'tangent' && state.stage !== 'slope-curve')) return false;
+	return curveSlope(curveFor(state), pointOf(state)).kind === 'value';
+}
