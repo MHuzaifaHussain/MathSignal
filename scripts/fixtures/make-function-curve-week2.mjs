@@ -56,7 +56,7 @@ function drawingStates() {
 				for (const hIndex of fcState.allowedHIndices({ ...start, checked: true })) {
 					for (const stage of setup.stages) {
 						for (const linesOn of lines) {
-							const slopes = linesOn ? fcSetups.LINE_SLOPES[preset].map((_, index) => index) : [LINES_OFF_SLOPE_INDEX];
+							const slopes = linesOn ? fcState.lineSlopesOf(preset).map((_, index) => index) : [LINES_OFF_SLOPE_INDEX];
 							for (const lineSlopeIndex of slopes) {
 								const state = after(setupId, { preset, xIndex, hIndex, stage, linesOn, lineSlopeIndex: linesOn ? lineSlopeIndex : start.lineSlopeIndex });
 								if (fcState.stageAllowed(state, stage)) reachable.push(state);
@@ -229,7 +229,7 @@ function assertSerializable(value, where, optionalProperty = false) {
 	for (const [name, entry] of Object.entries(value)) assertSerializable(entry, `${where}.${name}`, true);
 }
 
-function assertRecordSerializable(record, where) {
+export function assertRecordSerializable(record, where) {
 	for (const [name, entry] of Object.entries(record)) assertSerializable(entry, `${where}.${name}`);
 }
 
@@ -243,7 +243,7 @@ function writeSnapshot() {
 	console.log(`wrote ${SNAPSHOT_PATH}: ${json.length} bytes of JSON, ${zipped.length} gzipped`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	if (!process.argv.includes('--write')) {
 		const { drawing, covered } = week2States();
 		console.log(`drawing ${drawing.length} covered ${covered.length} (pass --write to write the snapshot)`);

@@ -8411,20 +8411,24 @@ const zModel = await import('../src/components/react/normalDistribution/model.ts
 // text, announcement, mark and label over the states the week-2 checks enumerate, compared record by record.
 {
 	const { gunzipSync } = await import('node:zlib');
-	const { week2Snapshot, SNAPSHOT_PATH } = await import('./fixtures/make-function-curve-week2.mjs');
+	const { week2Snapshot, assertRecordSerializable, SNAPSHOT_PATH } = await import('./fixtures/make-function-curve-week2.mjs');
+	const { STRIPPED_ATTRIBUTES } = await import('./fixtures/capture-derivatives-islands.mjs');
 	const fixture = JSON.parse(gunzipSync(readFileSync(SNAPSHOT_PATH)).toString('utf8'));
 	const actual = week2Snapshot();
 	assert.deepEqual(actual.counts, fixture.counts, 'the week-2 state counts');
 	for (const part of ['drawing', 'covered']) {
 		assert.equal(actual[part].length, fixture[part].length, `${part} records`);
 		for (let index = 0; index < actual[part].length; index += 1) {
-			assert.deepEqual(JSON.parse(JSON.stringify(actual[part][index])), fixture[part][index], actual[part][index].key);
+			const where = `${part}[${index}] ${actual[part][index].key}`;
+			// The JSON round trip below would turn a −0, NaN or Infinity into another value and hide it: refuse them first.
+			assertRecordSerializable(actual[part][index], where);
+			assert.deepEqual(JSON.parse(JSON.stringify(actual[part][index])), fixture[part][index], where);
 		}
 	}
 	// The server markup fixture holds the two boards, without the attributes that name built chunks.
 	const ssr = readText('scripts/fixtures/derivatives-islands-ssr.html');
 	assert.equal(ssr.match(/<astro-island\b/g)?.length, 2, 'the server markup fixture holds two islands');
-	for (const attribute of ['component-url', 'renderer-url', 'before-hydration-url']) assert.ok(!ssr.includes(`${attribute}=`), `the server markup fixture has no ${attribute}`);
+	for (const attribute of STRIPPED_ATTRIBUTES) assert.ok(!ssr.includes(`${attribute}=`), `the server markup fixture has no ${attribute}`);
 }
 
 // ---- FunctionCurve week 3: shared helpers for the new setups' blocks ----

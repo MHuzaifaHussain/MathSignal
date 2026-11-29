@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { delimiter, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const PLAYWRIGHT_VERSION = '1.65.1';
 const DEFAULT_URL = 'http://localhost:4322';
@@ -33,7 +33,7 @@ const OPENING_TAG = /<astro-island\b[^>]*>/g;
 const strippedAttribute = new RegExp(`\\s(?:${STRIPPED_ATTRIBUTES.join('|')})="[^"]*"`, 'g');
 
 /** Drops the chunk-naming attributes from every astro-island opening tag; uid, prefix and props stay. */
-export function stripChunkAttributes(html) {
+function stripChunkAttributes(html) {
 	return html.replace(OPENING_TAG, (tag) => tag.replace(strippedAttribute, ''));
 }
 
@@ -192,4 +192,5 @@ async function main() {
 	console.log('derivatives islands match the fixtures');
 }
 
-await main();
+// check-boards imports STRIPPED_ATTRIBUTES, so the capture runs only when this file is the script node was given.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
