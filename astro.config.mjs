@@ -103,6 +103,7 @@ export default defineConfig({
 			noExternal: ['katex'],
 		},
 		// Minified chunks keep legal comments (/*! … */, @license): fdlibm's terms require its notice to ship with erf.
+		// The option is global, so every dependency's license comments ship in its chunks too, which their licenses allow.
 		build: { rolldownOptions: { output: { comments: { legal: true } } } },
 	},
 });
