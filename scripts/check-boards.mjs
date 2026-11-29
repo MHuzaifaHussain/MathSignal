@@ -9457,6 +9457,7 @@ function floatStillSaid(state, mark) {
 	// ---- Spoilers before Check (Review Focus 4) ----
 	{
 		const BANS = [/tangent/i, /derivative/i, /close in/, /Slope curve/, /′/, /height/, /same as/, /log/i, /1\/x/, /Base 2/, /Base 3/, /Log:/];
+		const MISS_BANS = BANS.filter((ban) => ban.source !== 'close in');
 		const CONTROL_TEXT = { guess: (state) => [fcSay.guessLabel(state), fcSay.guessSpokenLabel(state)], h: () => [fcSay.CONTROL_LABELS.h], check: () => [fcSay.CONTROL_LABELS.check, fcSay.CONTROL_LABELS.showAnswer], table: () => ['Table view'] };
 		/** Every string a covered board shows or speaks, but the guess slider's own value text and what follows a commit. */
 		const coveredStrings = (state) => {
@@ -9473,6 +9474,7 @@ function floatStillSaid(state, mark) {
 			return texts;
 		};
 		let covered = 0;
+		let missesShown = 0;
 		for (const misses of [0, 1, 2]) {
 			const missActions = Array.from({ length: misses }, () => [{ type: 'guess', index: 1 }, { type: 'check' }]).flat();
 			for (const hIndex of fcSetups.PRE_CHECK_H_INDICES) {
@@ -9487,12 +9489,30 @@ function floatStillSaid(state, mark) {
 						assert.notEqual(fcNumbers.numberLine(r.slope).visible, '1');
 						const slopeColumn = fcSay.tableHeaders(state).columns.indexOf('Slope') - 1;
 						for (const row of fcSay.tableRows(state)) assert.notEqual(row.cells[slopeColumn].visible, '1');
+						// The guess's own texts, then a miss after one more Check: its verdict and Check's announcement under the
+						// bans that still apply after a commit (a miss may say "close in"), never the answer 1, and the board with
+						// the miss showing under every ban.
+						const where = `misses=${misses} h#${hIndex} guess#${guessIndex} table=${open}`;
+						const guessOwn = [fcSay.guessFormatFor(state)(guessIndex), fcSay.guessDescriptionFor(state)(guessIndex), fcSay.announcementFor(state, { type: 'guess', index: guessIndex })];
+						for (const said of guessOwn) for (const ban of BANS) assert.ok(!ban.test(said), `the guess says ${ban}: ${where}: "${said}"`);
+						const checked = fcState.reducer(state, { type: 'check' });
+						if (!checked.checked) {
+							assert.equal(checked.missShown, true, where);
+							const verdict = fcSay.feedbackLine(checked);
+							for (const said of [verdict.visible, verdict.spoken, fcSay.announcementFor(checked, { type: 'check' })]) {
+								for (const ban of MISS_BANS) assert.ok(!ban.test(said), `a miss says ${ban}: ${where}: "${said}"`);
+								assert.ok(!/(?<![\d.])1(?![\d.])/.test(said), `a miss gives 1: ${where}: "${said}"`);
+							}
+							for (const said of coveredStrings(checked)) for (const ban of BANS) assert.ok(!ban.test(said), `exp-slope with a miss showing says ${ban}: ${where}: "${said}"`);
+							missesShown += 1;
+						}
 						covered += 1;
 					}
 				}
 			}
 		}
 		assert.equal(covered, 324);
+		assert.equal(missesShown, 324 - 3 * 6 * 2, 'every guess but the answer misses');
 	}
 
 	// ---- One ochre mark in every reachable state; labels ink ----
@@ -9949,7 +9969,25 @@ function floatStillSaid(state, mark) {
 		/** "0.25" where it is a ruler's length or end, which A2 allows: "run 0.25", "x = −0.25", "h equals 0.25". */
 		const POSITION_QUARTER = /(run|x =|x equals|h =|h equals) (−|minus )?0\.25(?!\d)/g;
 		const CONTROL_TEXT = { guess: (state) => [fcSay.guessLabel(state), fcSay.guessSpokenLabel(state)], h: () => [fcSay.CONTROL_LABELS.h], check: () => [fcSay.CONTROL_LABELS.check, fcSay.CONTROL_LABELS.showAnswer], table: () => ['Table view'] };
+		/** Every string a covered board shows or speaks, but the guess slider's own value text and what follows a commit. */
+		const coveredStrings = (state) => {
+			const table = fcSay.rulerTable(state);
+			const readouts = [fcSay.statusLine(state), fcSay.boardLabel(state), fcSay.hNote(state), ...fcSay.readoutLines(state), fcSay.noticeLine(state), table.caption, ...table.columns, fcSay.tableFoldBody(state)].filter(Boolean);
+			const texts = readouts.flatMap((entry) => [entry.visible, entry.spoken]);
+			texts.push(...table.rows.flatMap((row) => row.cells.flatMap((cell) => [cell.line.visible, cell.line.spoken])));
+			texts.push(...fcSay.controlsFor(state).flatMap((control) => CONTROL_TEXT[control](state)));
+			texts.push(...fcState.allowedHIndices(state).map((_, position) => fcSay.hDescription(state)(position)));
+			texts.push(...[...fcMarks.planeMarks(state), ...fcMarks.stripMarks(state)].flatMap((mark) => (mark.label ? [mark.label.text] : [])));
+			for (const action of [{ type: 'h', index: state.hIndex }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }]) {
+				const said = fcSay.announcementFor(state, action);
+				if (said) texts.push(said);
+			}
+			return texts;
+		};
+		/** True when a text says 0.25 other than as a ruler's length or end. */
+		const saysQuarter = (said) => said.replace(POSITION_QUARTER, '').includes('0.25');
 		let covered = 0;
+		let missesShown = 0;
 		for (const misses of [0, 1, 2]) {
 			const missActions = Array.from({ length: misses }, () => [{ type: 'guess', index: 1 }, { type: 'check' }]).flat();
 			for (const hIndex of fcSetups.PRE_CHECK_H_INDICES) {
@@ -9959,31 +9997,37 @@ function floatStillSaid(state, mark) {
 						assert.equal(state.checked, false);
 						assert.deepEqual(fcSay.controlsFor(state), ['guess', 'h', 'check', 'table'], 'no presets, Point x or stages before Check');
 						const table = fcSay.rulerTable(state);
-						const readouts = [fcSay.statusLine(state), fcSay.boardLabel(state), fcSay.hNote(state), ...fcSay.readoutLines(state), fcSay.noticeLine(state), table.caption, ...table.columns, fcSay.tableFoldBody(state)].filter(Boolean);
-						const texts = readouts.flatMap((entry) => [entry.visible, entry.spoken]);
-						texts.push(...table.rows.flatMap((row) => row.cells.flatMap((cell) => [cell.line.visible, cell.line.spoken])));
-						texts.push(...fcSay.controlsFor(state).flatMap((control) => CONTROL_TEXT[control](state)));
-						texts.push(...fcState.allowedHIndices(state).map((_, position) => fcSay.hDescription(state)(position)));
-						texts.push(...[...fcMarks.planeMarks(state), ...fcMarks.stripMarks(state)].flatMap((mark) => (mark.label ? [mark.label.text] : [])));
-						for (const action of [{ type: 'h', index: state.hIndex }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }]) {
-							const said = fcSay.announcementFor(state, action);
-							if (said) texts.push(said);
-						}
-						for (const said of texts) {
+						for (const said of coveredStrings(state)) {
 							for (const ban of BANS) assert.ok(!ban.test(said), `activation-slopes before Check says ${ban}: "${said}"`);
-							assert.ok(!said.replace(POSITION_QUARTER, '').includes('0.25'), `activation-slopes before Check says 0.25 other than as a ruler: "${said}"`);
+							assert.ok(!saysQuarter(said), `activation-slopes before Check says 0.25 other than as a ruler: "${said}"`);
 						}
 						// No slope field holds 0.25: line B's slope and the table's Slope cells.
 						const r = fcModel.curveRuler(fcState.curveFor(state), fcState.pointOf(state), fcState.hOf(state));
 						assert.ok(!fcNumbers.numberLine(r.slope).visible.includes('0.25'));
 						const slopeColumn = table.columns.map(vis).indexOf('Slope') - 1;
 						for (const row of table.rows) assert.ok(!row.cells[slopeColumn].line.visible.includes('0.25'));
+						// The guess's own texts (its value may be 0.25), then a miss after one more Check: its verdict and Check's
+						// announcement never say 0.25 or a ban, and the board with the miss showing holds none either.
+						const where = `misses=${misses} h#${hIndex} guess#${guessIndex} table=${open}`;
+						const guessOwn = [fcSay.guessFormatFor(state)(guessIndex), fcSay.guessDescriptionFor(state)(guessIndex), fcSay.announcementFor(state, { type: 'guess', index: guessIndex })];
+						for (const said of guessOwn) for (const ban of BANS) assert.ok(!ban.test(said), `the guess says ${ban}: ${where}: "${said}"`);
+						const checked = fcState.reducer(state, { type: 'check' });
+						if (!checked.checked) {
+							assert.equal(checked.missShown, true, where);
+							const verdict = fcSay.feedbackLine(checked);
+							for (const said of [verdict.visible, verdict.spoken, fcSay.announcementFor(checked, { type: 'check' }), ...coveredStrings(checked)]) {
+								for (const ban of BANS) assert.ok(!ban.test(said), `activation-slopes with a miss showing says ${ban}: ${where}: "${said}"`);
+								assert.ok(!saysQuarter(said), `activation-slopes with a miss showing says 0.25 other than as a ruler: ${where}: "${said}"`);
+							}
+							missesShown += 1;
+						}
 						covered += 1;
 					}
 				}
 			}
 		}
 		assert.equal(covered, 756);
+		assert.equal(missesShown, 756 - 3 * 6 * 2, 'every guess but the answer misses');
 	}
 
 	// ---- One ochre mark in every reachable state; curves and labels ink ----
@@ -11256,6 +11300,16 @@ function floatStillSaid(state, mark) {
 							const checked = areaState.areaReducer(state, { type: 'check' });
 							const verdict = areaSay.feedbackLine(checked);
 							if (!checked.checked) texts.push(verdict.visible, verdict.spoken, areaSay.announcementFor(checked, { type: 'check' }));
+							// The board with that miss showing: every line, label and announcement it holds.
+							if (!checked.checked) {
+								assert.equal(checked.missShown, true, where);
+								texts.push(...linesOf(checked).flatMap((entry) => [entry.visible, entry.spoken]));
+								texts.push(...areaMarks.areaDrawing(checked).marks.flatMap((mark) => (mark.label ? [mark.label.text] : [])));
+								for (const action of [{ type: 'strips', index: stripIndex }, { type: 'rule', rule }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }]) {
+									const said = areaSay.announcementFor(checked, action);
+									if (said) texts.push(said);
+								}
+							}
 							for (const said of texts) for (const ban of BANS) assert.ok(!ban.test(said), `strips-to-area before Check says ${ban}: ${where}: "${said}"`);
 							// The guess's own value text, description and announcement may say 0.3125; nothing else in them is banned.
 							const guessOwn = [areaSay.guessFormat(guessIndex), areaSay.guessDescription(guessIndex), areaSay.announcementFor(state, { type: 'guess', index: guessIndex })];
