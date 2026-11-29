@@ -15,7 +15,7 @@ export const ROUNDING_GUARD = 1e-12;
 /** Largest denominator a non-terminating exact value may print with; no reachable state comes near it. */
 export const MAX_FRACTION_DENOMINATOR = 1_000_000;
 /** Largest denominator of a grid position that doesn't terminate (rule 3: To = 4/3 is the one case). */
-const MAX_POSITION_DENOMINATOR = 12;
+export const MAX_POSITION_DENOMINATOR = 12;
 
 const ROUNDING_SCALE = 10 ** FLOAT_DECIMAL_PLACES;
 /** A size below half the last place would print as 0.0000, so it reads "under 0.0001" instead. */

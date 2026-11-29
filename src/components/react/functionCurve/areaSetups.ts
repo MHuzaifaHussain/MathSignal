@@ -8,9 +8,9 @@ import { terminatesWithin } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { stripRows, type StripRule } from './area.ts';
 import { WEEK3_CATALOG, areaBetween, type ExactFunction } from './functions.ts';
-import { EXACT_DECIMAL_PLACES, exactNumber, numberLine, positionLine } from './numbers.ts';
+import { EXACT_DECIMAL_PLACES, MAX_POSITION_DENOMINATOR, exactNumber, numberLine, positionLine } from './numbers.ts';
 import type { PlaneView } from './planeModel.ts';
-import { CURVE_VIEWS } from './setups.ts';
+import { CURVE_VIEWS, MAX_PRESETS } from './setups.ts';
 
 const f = fraction;
 
@@ -43,7 +43,12 @@ export const STRIPS_GUESS: StripsGuess = { step: f(1, 16), maxIndex: 12, opening
 export const stripsGuessValue = (index: number, guess: StripsGuess = STRIPS_GUESS): Fraction => multiplyFractions(f(index, 1), guess.step);
 
 /** Where the board opens and Reset returns: the hill, 4 strips, heights at left edges, a staircase under the curve. */
-export const STRIPS_OPENING: { readonly preset: AreaPresetId; readonly stripIndex: number; readonly rule: StripRule } = { preset: 'hill', stripIndex: STRIP_COUNTS.indexOf(4), rule: 'left' };
+export interface StripsOpening {
+	readonly preset: AreaPresetId;
+	readonly stripIndex: number;
+	readonly rule: StripRule;
+}
+export const STRIPS_OPENING: StripsOpening = { preset: 'hill', stripIndex: STRIP_COUNTS.indexOf(4), rule: 'left' };
 
 // ---- Views ----
 // The spec's hill view, [−0.25, 2.25] × [−0.15, 1.05], with its top moved to 1.1 (rulings 15 and 18): at 1.05 the
@@ -77,16 +82,14 @@ export interface StripsSetup {
 	presets: Readonly<Record<string, AreaPreset>>;
 	guess: StripsGuess;
 	counts: readonly number[];
+	/** The counts offered before Check. */
+	preCheckCounts: readonly number[];
+	opening: StripsOpening;
 	/** The preset the guess asks about. */
 	questionPreset: AreaPresetId;
 }
 
-export const STRIPS_SETUP: StripsSetup = { id: 'strips-to-area', presets: AREA_PRESETS, guess: STRIPS_GUESS, counts: STRIP_COUNTS, questionPreset: STRIPS_OPENING.preset };
-
-/** The most presets a board offers (decision 0020). */
-const MAX_PRESETS = 4;
-/** Rule 3: a grid position that doesn't terminate prints as a bare fraction only up to this denominator. */
-const MAX_POSITION_DENOMINATOR = 12;
+export const STRIPS_SETUP: StripsSetup = { id: 'strips-to-area', presets: AREA_PRESETS, guess: STRIPS_GUESS, counts: STRIP_COUNTS, preCheckCounts: PRE_CHECK_STRIPS, opening: STRIPS_OPENING, questionPreset: STRIPS_OPENING.preset };
 
 const isPosition = (value: Fraction): boolean => terminatesWithin(value, EXACT_DECIMAL_PLACES) || value.denominator <= MAX_POSITION_DENOMINATOR;
 
@@ -136,8 +139,8 @@ export function validateAreaSetups(setups: readonly StripsSetup[] = [STRIPS_SETU
 		const presets = Object.values(setup.presets);
 		if (presets.length > MAX_PRESETS) fail(`it has ${presets.length} presets, more than ${MAX_PRESETS}`);
 		for (const preset of presets) validatePreset(setup, preset, fail);
-		if (!PRE_CHECK_STRIPS.every((n) => setup.counts.includes(n))) fail('a strip count offered before Check is missing after it');
-		if (!PRE_CHECK_STRIPS.includes(setup.counts[STRIPS_OPENING.stripIndex])) fail('the board opens on strips it does not offer before Check');
+		if (!setup.preCheckCounts.every((n) => setup.counts.includes(n))) fail('a strip count offered before Check is missing after it');
+		if (!setup.preCheckCounts.includes(setup.counts[setup.opening.stripIndex])) fail('the board opens on strips it does not offer before Check');
 	}
 }
 

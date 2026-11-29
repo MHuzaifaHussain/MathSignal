@@ -10774,6 +10774,13 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 		assert.throws(broken({ counts: [1, 2, 4, 13] }), why('preset "hill" has a strip edge 1/13 that breaks rule 3'));
 		const low = { ...AREA_PRESETS.bowl, plane: { ...AREA_PRESETS.bowl.plane, equalScale: false, view: { x: [F(-5, 2), F(5, 2)], y: [F(-1, 2), F(7, 2)] } } };
 		assert.throws(broken({ presets: { ...AREA_PRESETS, bowl: low } }), why('preset "bowl" has a strip top at 4 that leaves the view'));
+		assert.throws(broken({ presets: { ...AREA_PRESETS, 'whole-hill': { ...AREA_PRESETS['whole-hill'], to: F(3, 1) } } }), why('preset "whole-hill" has an interval off its view'));
+		const thin = { ...AREA_PRESETS['right-half'], from: F(1, 12), to: F(1, 11) };
+		assert.throws(broken({ presets: { ...AREA_PRESETS, 'right-half': thin }, counts: [1], preCheckCounts: [1], opening: { ...areaSetups.STRIPS_OPENING, stripIndex: 0 } }), why('preset "right-half" has a strip width 1/132 that breaks rule 3'));
+		assert.throws(broken({ guess: { ...STRIPS_GUESS, step: F(5, 48), answerIndex: 3 } }), why('the guess value 1 has no exact decimal'));
+		assert.throws(broken({ preCheckCounts: [1, 2, 3] }), why('a strip count offered before Check is missing after it'));
+		assert.throws(broken({ opening: { ...areaSetups.STRIPS_OPENING, stripIndex: 3 } }), why('the board opens on strips it does not offer before Check'));
+		assert.deepEqual([SETUP.preCheckCounts, SETUP.opening], [PRE_CHECK_STRIPS, areaSetups.STRIPS_OPENING]);
 	}
 
 	// ---- Before Check: every pinned string ----
@@ -11107,17 +11114,63 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 		const reachableKeys = new Set(reachable.map(keyOf));
 		for (const state of pinned) assert.ok(reachableKeys.has(keyOf(state)), `the pinned state is reachable: ${keyOf(state)}`);
 		// The plane carries no text of its own (strips and the area are read out, not labeled), so every label is kept
-		// trivially; what could give way is an axis number, and none does in any reachable state, at any size or scale.
+		// trivially. What gives way is an axis number a strip's outline crosses (ruling 19): checked here against the
+		// measured number extents (18px text, 11.5px a character; a y number's ink from 5px right of the axis, 7.1px below
+		// to 9.9px above its value) and the outline's half stroke, independently of labelLayout.
+		const strikesYNumber = (state, value, size) => {
+			const { x, y } = fcModel.viewNumbers(AREA_PRESETS[state.preset].plane.view);
+			const ux = (x[1] - x[0]) / size;
+			const uy = (y[1] - y[0]) / size;
+			const half = 1;
+			const box = { left: (5 - half) * ux, right: (5 + fcModel.axisNumber(value).length * 11.5 + half) * ux, bottom: value - (7.1 + half) * uy, top: value + (9.9 + half) * uy };
+			const preset = AREA_PRESETS[state.preset];
+			return area.stripRows(preset.curve, preset.from, preset.to, STRIP_COUNTS[state.stripIndex], state.rule).some((row) => {
+				const [x0, x1, top] = [toNumber(row.from), toNumber(row.to), toNumber(row.height)];
+				const topCrosses = top >= box.bottom && top <= box.top && x1 >= box.left && x0 <= box.right;
+				const sideCrosses = [x0, x1].some((side) => side >= box.left && side <= box.right) && top >= box.bottom;
+				return topCrosses || sideCrosses;
+			});
+		};
+		const leftOut = (drawing, layoutSize) => {
+			const grid = fcLayout.gridNumbers(drawing.plane);
+			const kept = fcLayout.numberedValuesFor(drawing, layoutSize);
+			return { x: grid.x.filter((value) => !kept.x.includes(value)), y: grid.y.filter((value) => !kept.y.includes(value)) };
+		};
+		const leftOutAt = new Map();
 		for (const state of reachable) {
 			const drawing = areaMarks.areaDrawing(state);
 			assert.deepEqual(drawing.marks.filter((mark) => mark.label), [], 'the plane draws no labels');
+			const where = `${state.preset} n=${STRIP_COUNTS[state.stripIndex]} ${state.rule} ${state.stage} checked=${state.checked}`;
 			for (const size of SIZES) {
 				for (const scale of SCALES) {
 					const layoutSize = layoutPlaneSize(size * scale, scale);
 					assert.deepEqual(fcLayout.layoutLabels(drawing, layoutSize), []);
-					assert.deepEqual(fcLayout.numberedValuesFor(drawing, layoutSize), fcLayout.gridNumbers(drawing.plane), `no axis number gives way: ${state.preset} n=${STRIP_COUNTS[state.stripIndex]} ${state.rule} ${state.stage} on a ${size}px plane at scale ${scale}`);
+					const gone = leftOut(drawing, layoutSize);
+					assert.deepEqual(gone.x, [], `no x number gives way: ${where} on a ${size}px plane at scale ${scale}`);
+					const struck = state.stage === 'area' ? [] : fcLayout.gridNumbers(drawing.plane).y.filter((value) => strikesYNumber(state, value, layoutSize));
+					assert.deepEqual(gone.y, struck, `exactly the y numbers a strip outline crosses give way: ${where} on a ${size}px plane at scale ${scale}`);
+					if (scale === 1) leftOutAt.set(`${keyOf(state)}@${size}`, gone.y);
+					else assert.deepEqual(gone.y, leftOutAt.get(`${keyOf(state)}@${size}`), `the same numbers give way at every scale: ${where} at ${size}px`);
 				}
 			}
+		}
+		// The pinned states' numbers that give way, per size [270, 325, 400] (ruling 19).
+		const PINNED_LEFT_OUT = [
+			[{ ...start, stripIndex: 0, rule: 'right' }, [[0.75], [0.75], [0.75]]],
+			[{ ...start, stripIndex: 1, rule: 'right' }, [[0.25], [0.25], [0.25]]],
+			[{ ...start, stripIndex: 2, rule: 'right' }, [[0.25], [0.25], [0.25]]],
+			[at(4, 'right'), [[0.25], [0.25], [0.25]]],
+			[at(16, 'left'), [[0.25], [], []]],
+			[at(16, 'right'), [[0.25], [0.25], []]],
+			[at(16, 'middle'), [[0.25], [], []]],
+			...[32, 64].flatMap((n) => RULES.map((rule) => [at(n, rule), [[0.25], [], []]])),
+		];
+		const pinnedKeys = new Set(PINNED_LEFT_OUT.map(([state]) => keyOf(state)));
+		for (const [state, perSize] of PINNED_LEFT_OUT) SIZES.forEach((size, index) => assert.deepEqual(leftOutAt.get(`${keyOf(state)}@${size}`), perSize[index], `pinned: ${keyOf(state)} at ${size}px`));
+		for (const state of pinned.filter((entry) => !pinnedKeys.has(keyOf(entry)))) for (const size of SIZES) assert.deepEqual(leftOutAt.get(`${keyOf(state)}@${size}`), [], `pinned: nothing gives way in ${keyOf(state)} at ${size}px`);
+		// The crossings the Task 12 review found off the pinned states, at every size.
+		for (const [state, value] of [[at(1, 'right', { preset: 'bowl' }), 4], [at(1, 'middle', { preset: 'bowl' }), 1], [at(1, 'middle', { preset: 'whole-hill' }), 0.75], [at(2, 'right', { preset: 'whole-hill' }), 0.75]]) {
+			for (const size of SIZES) assert.deepEqual(leftOutAt.get(`${keyOf(state)}@${size}`), [value], `${keyOf(state)} at ${size}px`);
 		}
 		// Every axis number of each view fits it with the 4px margin (the hill view's top moved from 1.05 to 1.1 for the 1).
 		for (const id of PRESET_IDS) {

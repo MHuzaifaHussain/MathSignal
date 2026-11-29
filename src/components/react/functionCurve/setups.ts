@@ -8,7 +8,7 @@ import type { SpokenLine } from '../guided/spokenLine.ts';
 import { FLOAT_CATALOG, validateFloatFunction } from './floatCurves.ts';
 import { CATALOG, isFloatCurve, type CurveFunction, type CurveId, type ExactFunction } from './functions.ts';
 import { CURVE_DECIMAL_PLACES, asFloat, curveValue, inDomain, offBoard, type View } from './model.ts';
-import { EXACT_DECIMAL_PLACES, type BoardNumber } from './numbers.ts';
+import { EXACT_DECIMAL_PLACES, MAX_POSITION_DENOMINATOR, type BoardNumber } from './numbers.ts';
 
 export type SetupId = 'ruler-to-tangent' | 'corner' | 'exp-slope' | 'activation-slopes';
 /** The five islands, one per setup family (decision 0026). */
@@ -340,8 +340,6 @@ export const SETUPS: Readonly<Record<SetupId, Setup>> = {
 
 export const MAX_PRESETS = 4;
 const QUARTER = f(1, 4);
-/** Most a grid position's denominator may be when it has no exact decimal (number rule 3; the one case is To = 4/3). */
-const MAX_POSITION_DENOMINATOR = 12;
 
 /** The shared grids validateSetup checks a setup against; check-boards passes broken ones to see it throw. */
 export interface SetupGrids {

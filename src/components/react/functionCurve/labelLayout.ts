@@ -228,17 +228,27 @@ export function numberedValues(state: CurveState, planeSize: number, marks: read
 	return unstruckNumbers(gridNumbers(curveView), curveView.view, planeSize, dotsOf(marks), marks);
 }
 
+/** A line that strikes the axis numbers it crosses, with half its stroke in pixels. */
+interface StrikingLine {
+	points: readonly Vec[];
+	halfWeight: number;
+}
+
 /**
- * The grid numbers no dot and no ochre straight line (the tangent or the corner line) passes through, since Mafs draws
- * the numbers under the marks and nothing moves them.
+ * The grid numbers no dot, no ochre straight line (the tangent or the corner line) and no other striking line passes
+ * through, since Mafs draws the numbers under the marks and nothing moves them. The week-2 path passes no other lines.
  */
-function unstruckNumbers(grid: AxisValues, view: View, planeSize: number, dots: Obstacles['dots'], marks: readonly Mark[]): AxisValues {
+function unstruckNumbers(grid: AxisValues, view: View, planeSize: number, dots: Obstacles['dots'], marks: readonly Mark[], striking: readonly StrikingLine[] = []): AxisValues {
 	const scale = planeScale(view, planeSize);
 	const ochreLines = marks.flatMap((mark) => (mark.kind === 'tangent' || mark.kind === 'corner-line' ? [markLine(mark, view) ?? []] : []));
 	const clear = (box: LabelBox) => {
 		if (dots.some((dot) => dotHitsBox(dot.at, dot.radius, box, scale))) return false;
 		const struck = grow(box, OCHRE_LINE_HALF_WEIGHT * scale.x, OCHRE_LINE_HALF_WEIGHT * scale.y);
-		return !ochreLines.some((points) => points.some((point, index) => index > 0 && segmentHitsBox(points[index - 1], point, struck)));
+		if (ochreLines.some((points) => points.some((point, index) => index > 0 && segmentHitsBox(points[index - 1], point, struck)))) return false;
+		return !striking.some(({ points, halfWeight }) => {
+			const reached = grow(box, halfWeight * scale.x, halfWeight * scale.y);
+			return points.some((point, index) => index > 0 && segmentHitsBox(points[index - 1], point, reached));
+		});
 	};
 	return { x: grid.x.filter((value) => clear(xNumberBox(value, scale))), y: grid.y.filter((value) => clear(yNumberBox(value, scale))) };
 }
@@ -428,14 +438,15 @@ function drawingDots(marks: readonly Mark[]): Obstacles['dots'] {
 
 /**
  * The axis values Mafs numbers on this drawing at this size: the plane's grid numbers less any a dot or the ochre
- * straight line passes through, as numberedValues does. On a log y axis Mafs numbers nothing on y; its gridline
- * labels are label-layout entries instead.
+ * straight line passes through, as numberedValues does, and less any a strip's outline (its top or a side) crosses
+ * (ruling 19). On a log y axis Mafs numbers nothing on y; its gridline labels are label-layout entries instead.
  */
 export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): AxisValues {
 	const { plane, marks } = drawing;
 	const grid = gridNumbers(plane);
 	const numbered = plane.yScale.kind === 'log' ? { x: grid.x, y: [] } : grid;
-	return unstruckNumbers(numbered, plane.view, planeSize, drawingDots(marks), marks);
+	const outlines = marks.flatMap((mark): StrikingLine[] => (mark.kind === 'strip' ? [{ points: stripOutline(mark), halfWeight: mark.weight / 2 }] : []));
+	return unstruckNumbers(numbered, plane.view, planeSize, drawingDots(marks), marks, outlines);
 }
 
 /**
