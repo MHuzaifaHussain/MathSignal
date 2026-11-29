@@ -9166,8 +9166,11 @@ function checkLeftOutLabels(reachable, { sizes, scales, labeledOf, viewOf, place
 			for (const scale of scales) {
 				const where = `${describe(state)} on a ${size}px plane at scale ${scale}`;
 				const placed = placedOf(state, size, scale);
-				const kept = new Set(placed.map((label) => label.text));
-				for (const mark of labeled.filter((entry) => !kept.has(entry.label.text))) {
+				// Texts are counted, not set: when two marks share a text and one is left out, the layout doesn't say which, so
+				// both must be optional and still said.
+				const placedCount = textCounts(placed.map((label) => label.text));
+				const labeledCount = textCounts(labeled.map((mark) => mark.label.text));
+				for (const mark of labeled.filter((entry) => (placedCount.get(entry.label.text) ?? 0) < labeledCount.get(entry.label.text))) {
 					assert.ok(optionalOf(state, mark), `a required label gives way: "${mark.label.text}": ${where}`);
 					assert.ok(stillSaid(state, mark), `"${mark.label.text}" gives way but isn't said in a readout: ${where}`);
 				}
@@ -9183,6 +9186,13 @@ function checkLeftOutLabels(reachable, { sizes, scales, labeledOf, viewOf, place
 		}
 	}
 	return { collisions: [...collisions], layouts };
+}
+
+/** How many times each text occurs. */
+function textCounts(texts) {
+	const counts = new Map();
+	for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1);
+	return counts;
 }
 
 /** A ruler setup's state in a collision key ("log x=2 h#9 slide"), and with Check's side in an assert message. */
