@@ -10077,7 +10077,7 @@ function floatStillSaid(state, mark) {
 			[after({ preset: 'relu-activation', xIndex: -8, hIndex: SHORT, stage: 'slope-curve' }), []],
 		];
 		const everySize = (x, y) => ({ 270: { x, y }, 325: { x, y }, 400: { x, y } });
-		// In pinned order. The point's handle covers sigmoid's and tanh's y number 0.5 at x = 0 (the opening and Tangent), and
+		// In pinned order. At x = 0 (the opening and Tangent) sigmoid's point and tanh's tangent cover the y number 0.5, and
 		// sigmoid's tangent crosses x −2; at x = ±4 the point covers x −4 (sigmoid, GELU, ReLU) or tanh's y ±1. The curve
 		// itself strikes nothing (ruling 25).
 		const NUMBER_PINS = [
@@ -10731,7 +10731,7 @@ function floatStillSaid(state, mark) {
 					const names = { inner: [input, 'u'], outer: ['u', output], whole: [input, output] }[state.link];
 					const values = text.slice(1, -1).split(', ');
 					const said = (name, value) => (name === 'loss' ? `loss ${value}` : `${name} = ${value}`);
-					return names.every((name, index) => [',', '.'].some((end) => lineA.includes(` ${said(name, values[index])}${end}`)));
+					return names.every((name, index) => lineA.includes(` ${said(name, values[index])},`) || lineA.endsWith(` ${said(name, values[index])}.`));
 				}
 				default:
 					return false;
@@ -10742,6 +10742,9 @@ function floatStillSaid(state, mark) {
 			const point = (text) => ({ kind: 'point', label: { text } });
 			assert.ok(stillSaid(start, point('(1, 4)')));
 			assert.ok(!stillSaid(start, point('(1, 4.5)')) && !stillSaid(start, point('(0.5, 4)')));
+			// The "." form counts only at the very end of line A: "y = 10." is not found inside "y = 10.5625.", nor "u = 3." inside "u = 3.25,".
+			assert.ok(stillSaid(after({ xIndex: 3, link: 'whole' }), point('(1.5, 10.5625)')));
+			assert.ok(!stillSaid(after({ xIndex: 3, link: 'whole' }), point('(1.5, 10)')) && !stillSaid(after({ xIndex: 3, link: 'inner' }), point('(1.5, 3)')));
 			assert.ok(stillSaid({ ...start, hIndex: hAt(1, 2), link: 'inner' }, { kind: 'run-leg', label: { text: 'run 0.5' } }));
 			assert.ok(!stillSaid(start, { kind: 'run-leg', label: { text: 'run 0.5' } }));
 			assert.ok(stillSaid({ ...start, hIndex: hAt(1, 2), link: 'inner' }, { kind: 'rise-leg', label: { text: 'rise 1.25' } }));
@@ -11470,7 +11473,7 @@ function floatStillSaid(state, mark) {
 // ---- FunctionCurve week 3: area-so-far (decision 0026) ----
 // Integrals board 2: the hill shaded from 0 to To, the one-shot question "where does the area so far grow fastest",
 // then the area-so-far curve in a panel under the plane. Values, every pinned string, the refusal, the table, the
-// spoiler sweep before Check (48 states), one ochre element, the "top" label and the panel at every size and scale.
+// spoiler sweep before Check (48 paths, 30 distinct states), one ochre element, the "top" label and the panel at every size and scale.
 {
 	const F = fraction;
 	const area = await import('../src/components/react/functionCurve/area.ts');
@@ -11725,7 +11728,7 @@ function floatStillSaid(state, mark) {
 		week3SpokenLines.push({ setupId: 'area-so-far', line: said });
 	}
 
-	// ---- Spoilers before Check: 48 states ----
+	// ---- Spoilers before Check: 48 paths, 30 distinct states ----
 	// 3 To stops × 4 choice states (none or one of three) × the table folded or open × with or without a refused
 	// Check first. A refused Check followed by a choice lands on the same state as the choice alone; the sweep keeps
 	// both paths. "fastest" may appear only in the question: the legend, the status and the refusal, which repeats it.
@@ -11765,6 +11768,7 @@ function floatStillSaid(state, mark) {
 			}
 		}
 		assert.equal(beforeStates.length, 48);
+		assert.equal(new Set(beforeStates.map((state) => JSON.stringify(state))).size, 30, '48 paths reach 30 distinct states');
 	}
 
 	// ---- One ochre element: the shaded area from 0 to To (none at To = 0, where it has no width) ----
@@ -11775,7 +11779,7 @@ function floatStillSaid(state, mark) {
 		assert.equal(plane, areaSetups.TO_PRESET.plane, where);
 		const ochre = marks.filter((mark) => mark.color === 'ochre');
 		if (state.toIndex === 0) {
-			// Ruling owed: at To = 0 the area has no width, so the plane has no ochre element at all.
+			// Ruling 21: at To = 0 the area has no width, so the plane has no ochre element at all (the one named exception).
 			assert.deepEqual(ochre, [], `nothing is ochre at To = 0: ${where}`);
 		} else {
 			assert.deepEqual(ochre.map((mark) => mark.kind), ['area'], `the shaded area is the one ochre element: ${where}`);
@@ -11889,7 +11893,7 @@ function floatStillSaid(state, mark) {
 // ---- FunctionCurve week 3: stack-layers (decision 0026) ----
 // Activation functions board 1: y = a₁ + v a₂ with no activation, a one-shot question on the dot every line passes,
 // then ReLU between the layers, target presets and "Show the units". Every pinned string, the readouts over every v,
-// activation and preset, the refusal, the table, the spoiler sweep before Check (144 states), one ochre element, the
+// activation and preset, the refusal, the table, the spoiler sweep before Check (144 paths, 90 distinct states), one ochre element, the
 // axis numbers at every size and scale, and the accessible names of every new board's controls (R9).
 {
 	const F = fraction;
@@ -12240,8 +12244,9 @@ function floatStillSaid(state, mark) {
 		week3SpokenLines.push({ setupId: 'stack-layers', line: said });
 	}
 
-	// ---- Spoilers before Check: 144 states ----
+	// ---- Spoilers before Check: 144 paths, 90 distinct states ----
 	// 9 v × 4 choice states (none or one of three) × the table folded or open × with or without a refused Check first.
+	// A refused Check followed by a choice lands on the same state as the choice alone; the sweep keeps both paths.
 	// Nothing outside the legend says /passes/, /every/, /always/, /never/, /pivot point is/, /corner/, /ReLU/ or /hinge/,
 	// nothing names ReLU even in speech, and the answer "(1, 1)" appears only as its own option.
 	const beforeStates = [];
@@ -12279,6 +12284,7 @@ function floatStillSaid(state, mark) {
 			}
 		}
 		assert.equal(beforeStates.length, 144);
+		assert.equal(new Set(beforeStates.map((state) => JSON.stringify(state))).size, 90, '144 paths reach 90 distinct states');
 		// The legend is the one place the question's words appear.
 		assert.ok(/every/.test(LAYERS_LABELS.pivot));
 	}
