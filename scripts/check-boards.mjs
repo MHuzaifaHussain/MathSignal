@@ -9121,6 +9121,36 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	}
 }
 
+// ---- FunctionCurve week 3: what a left-out ruler label still says (ruling 17) ----
+const week3RulerMarks = await import('../src/components/react/functionCurve/marks.ts');
+/**
+ * True when what a left-out ruler label says is still on screen in words (ruling 17): the point's two coordinates as
+ * line A writes them ("x = 1," then "y ≈ 2.7183." or "y = 2." at its end), the rise or run as line B writes it
+ * ("rise ≈ 0.4055 over", "over run 1,"), or, for the tangent's name, a stage that draws the tangent with its slope
+ * in line C (Tangent, or Slope curve, which draws it too).
+ */
+function floatStillSaid(state, mark) {
+	const { say, state: fcState } = week3Ruler;
+	const lineA = say.pointLine(state).visible;
+	const lineB = say.rulerLine(state).visible;
+	const { text } = mark.label;
+	switch (mark.kind) {
+		case 'tangent':
+			return state.checked && week3RulerMarks.drawsTangent(state) && say.tangentLine(state) !== null;
+		case 'run-leg':
+			return lineB.includes(` over ${text}, `);
+		case 'rise-leg':
+			return lineB.includes(`: ${text} over `);
+		case 'point': {
+			const [x, y] = text.slice(1, -1).split(', ');
+			const variable = fcState.curveFor(state).variable;
+			return lineA.includes(` ${variable} = ${x},`) && lineA.endsWith(y.startsWith('≈') ? ` y ${y}.` : ` y = ${y}.`);
+		}
+		default:
+			return false;
+	}
+}
+
 // ---- FunctionCurve week 3: exp-slope ----
 // Logarithms board 2: rulers on eˣ, 2ˣ, 3ˣ and log x. Every pinned string, the templates over the whole grid, the Log
 // preset's trimmed ladder (R10), the spoiler scan before Check (Review Focus 4), one ochre mark, and the labels of the
@@ -9513,8 +9543,28 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 				for (const scale of SCALES) assert.deepEqual(leftOutOf(state, layoutPlaneSize(size * scale, scale)), expected[size] ?? none, `the numbers left out: ${JSON.stringify(state)} on a ${size}px plane at scale ${scale}`);
 			}
 		});
+		// The check is exact: "1" is not found inside "1.5", nor "≈ 2.7183" inside "≈ 2.71830", nor "run 1" inside "run 1.5".
+		{
+			const point = (text) => ({ kind: 'point', label: { text } });
+			const atOne = after({ xIndex: 2 });
+			assert.ok(floatStillSaid(atOne, point('(1, ≈ 2.7183)')));
+			assert.ok(!floatStillSaid(atOne, point('(1, ≈ 2.718)')) && !floatStillSaid(atOne, point('(1, 2.7183)')) && !floatStillSaid(after({ xIndex: 3 }), point('(1, ≈ 4.4817)')));
+			assert.ok(floatStillSaid(after({ preset: 'base-3', xIndex: -4 }), point('(−2, 1/9 ≈ 0.1111)')));
+			assert.ok(floatStillSaid(after({ preset: 'base-2', xIndex: 2 }), point('(1, 2)')) && !floatStillSaid(after({ preset: 'base-2', xIndex: 2 }), point('(1, ≈ 2)')));
+			const logAtTwo = after({ preset: 'log', xIndex: 4, hIndex: hAt(1, 1) });
+			assert.ok(floatStillSaid(logAtTwo, { kind: 'rise-leg', label: { text: 'rise ≈ 0.4055' } }) && floatStillSaid(logAtTwo, { kind: 'run-leg', label: { text: 'run 1' } }));
+			assert.ok(!floatStillSaid(logAtTwo, { kind: 'rise-leg', label: { text: 'rise ≈ 0.405' } }) && !floatStillSaid(after({ preset: 'log', xIndex: 4, hIndex: hAt(1, 2) }), { kind: 'run-leg', label: { text: 'run 1' } }));
+			assert.ok(!floatStillSaid({ ...start, hIndex: hAt(1, 1) }, { kind: 'tangent', label: { text: 'tangent' } }), 'no tangent name before Check');
+			assert.ok(!floatStillSaid(after({ stage: 'ruler' }), { kind: 'tangent', label: { text: 'tangent' } }), 'no tangent name on Ruler');
+			assert.ok(floatStillSaid(after({ stage: 'tangent' }), { kind: 'tangent', label: { text: 'tangent' } }));
+		}
 		for (const [state, phoneDrops] of pinned) {
 			const drawing = fcMarks.rulerDrawing(state);
+			for (const text of phoneDrops) {
+				const mark = drawing.marks.find((entry) => entry.label?.text === text);
+				assert.ok(mark && drawing.optionalLabel(mark), `only an optional label gives way: "${text}"`);
+				assert.ok(floatStillSaid(state, mark), `"${text}" is still said in line A, B or C`);
+			}
 			const { x, y } = fcModel.viewNumbers(drawing.plane.view);
 			const texts = drawing.marks.filter((mark) => mark.label).map((mark) => mark.label.text);
 			for (const size of SIZES) {
@@ -9543,6 +9593,38 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 					assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `the ${name} fits the ${preset} view on a ${size}px plane`);
 				}
 			}
+		}
+		// Ruling 17: in every reachable state, at every size and scale, a label gives way only when it is optional and what
+		// it says is still on screen; required labels never do. Every placed label stays on the plane and touches nothing.
+		{
+			const collisions = new Set();
+			let layouts = 0;
+			for (const state of reachable) {
+				const drawing = fcMarks.rulerDrawing(state);
+				const labeled = drawing.marks.filter((mark) => mark.label);
+				const { x, y } = fcModel.viewNumbers(drawing.plane.view);
+				for (const size of SIZES) {
+					for (const scale of SCALES) {
+						const where = `${state.checked ? 'after' : 'before'} ${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage} on a ${size}px plane at scale ${scale}`;
+						const placed = fcLayout.layoutLabels(drawing, layoutPlaneSize(size * scale, scale));
+						const kept = new Set(placed.map((label) => label.text));
+						for (const mark of labeled.filter((entry) => !kept.has(entry.label.text))) {
+							assert.ok(drawing.optionalLabel(mark), `a required label gives way: "${mark.label.text}": ${where}`);
+							assert.ok(floatStillSaid(state, mark), `"${mark.label.text}" gives way but isn't said in a readout: ${where}`);
+						}
+						for (const label of placed) {
+							if (label.collisions.length > 0) collisions.add(`${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage} ${size}px "${label.text}" touches ${label.collisions.join(', ')}`);
+							const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size - 1e-9;
+							const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size - 1e-9;
+							const { box } = label;
+							assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `"${label.text}" stays on the plane: ${where}`);
+						}
+						layouts += 1;
+					}
+				}
+			}
+			assert.equal(layouts, reachable.length * 9);
+			assert.deepEqual([...collisions], []);
 		}
 		// The bases' view runs y from −1.25 to 10.75 (the spec's [−1, 10.5] doesn't fit its numbers at 270px); the same
 		// ruler ends are off the board, so the same states have an edge sentence.
@@ -9929,6 +10011,8 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 			const planeSize = layoutPlaneSize(size * scale, scale);
 			return fcState.curveFor(state).kind === 'float' ? fcLayout.layoutLabels(fcMarks.rulerDrawing(state), planeSize) : fcLayout.planeLabels(state, planeSize);
 		};
+		/** Whether the layout that places a label may leave it out: the drawing's rule, or the week-2 rule for ReLU. */
+		const optionalOn = (state, mark) => (fcState.curveFor(state).kind === 'float' ? fcMarks.rulerDrawing(state).optionalLabel(mark) : fcMarks.optionalLabel(mark, state.stage === 'slide'));
 		// Each pinned state, with the one optional label that gives way on a 270px plane (none elsewhere): the opening's
 		// rise label meets the run label, and on tanh and GELU the point's label "(4, ≈ 3.9999)" finds no clear spot beside
 		// the flat curve, the tangent and the plane's edge. Each value stays in lines A, B or C. The Tangent and Slope curve
@@ -9988,6 +10072,11 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 			const marks = fcMarks.planeMarks(state);
 			const optional = new Set(marks.filter((mark) => mark.label && ['tangent', 'rise-leg', 'run-leg', 'point'].includes(mark.kind)).map((mark) => mark.label.text));
 			for (const text of phoneDrops) assert.ok(optional.has(text), `only an optional label gives way: "${text}"`);
+			for (const text of phoneDrops) {
+				const mark = marks.find((entry) => entry.label?.text === text);
+				assert.ok(optionalOn(state, mark), `"${text}" is optional where it is laid out`);
+				assert.ok(floatStillSaid(state, mark), `"${text}" is still said in line A, B or C`);
+			}
 			const { x, y } = fcModel.viewNumbers(fcState.curveViewFor(state).view);
 			const texts = marks.filter((mark) => mark.label).map((mark) => mark.label.text);
 			for (const size of SIZES) {
@@ -10016,6 +10105,36 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 					assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `the ${name} fits the ${preset} view on a ${size}px plane`);
 				}
 			}
+		}
+		// Ruling 17 over every reachable state, at every size and scale, as on exp-slope.
+		{
+			const collisions = new Set();
+			let layouts = 0;
+			for (const state of reachable) {
+				const labeled = fcMarks.planeMarks(state).filter((mark) => mark.label);
+				const { x, y } = fcModel.viewNumbers(fcState.curveViewFor(state).view);
+				for (const size of SIZES) {
+					for (const scale of SCALES) {
+						const where = `${state.checked ? 'after' : 'before'} ${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage} on a ${size}px plane at scale ${scale}`;
+						const placed = placedLabels(state, size, scale);
+						const kept = new Set(placed.map((label) => label.text));
+						for (const mark of labeled.filter((entry) => !kept.has(entry.label.text))) {
+							assert.ok(optionalOn(state, mark), `a required label gives way: "${mark.label.text}": ${where}`);
+							assert.ok(floatStillSaid(state, mark), `"${mark.label.text}" gives way but isn't said in a readout: ${where}`);
+						}
+						for (const label of placed) {
+							if (label.collisions.length > 0) collisions.add(`${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage} ${size}px "${label.text}" touches ${label.collisions.join(', ')}`);
+							const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size - 1e-9;
+							const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size - 1e-9;
+							const { box } = label;
+							assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `"${label.text}" stays on the plane: ${where}`);
+						}
+						layouts += 1;
+					}
+				}
+			}
+			assert.equal(layouts, reachable.length * 9);
+			assert.deepEqual([...collisions], []);
 		}
 		assert.deepEqual(fcLayout.gridNumbers(fcSetups.rulerPresetOf('sigmoid').view), { x: [-4, -2, 2, 4], y: [0.5, 1] });
 		assert.deepEqual(fcLayout.gridNumbers(fcSetups.rulerPresetOf('gelu').view), { x: [-4, -2, 2, 4], y: [1, 2, 3, 4, 5] });
