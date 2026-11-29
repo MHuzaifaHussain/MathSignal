@@ -1,0 +1,719 @@
+---
+title: "Why neural networks need activation functions"
+description: "Stacked layers with no activation function add up to one straight line. Add ReLU hinges to make corners, then compare sigmoid, tanh and GELU slopes."
+sidebar:
+  order: 1
+draft: true
+topic: ml/activation-functions
+type: B
+objectives:
+  - Show that stacking layers with no activation gives one straight-line function, and compute its single weight and bias.
+  - Build a corner, a tent or a plateau from ReLU hinges, and count how many straight pieces a one-layer ReLU network can make.
+  - Read the shape and slope of ReLU, sigmoid, tanh and GELU, and explain why a flat stretch of an activation slows learning.
+  - Trace the XOR network of Goodfellow, Bengio and Courville by hand and say what the activation changes.
+takeaways:
+  - Without an activation, layers collapse. 2x + 1 fed into 3y − 4 is the single line 6x − 1, and no number of straight layers can bend.
+  - An activation function is a fixed nonlinear function applied to each unit's weighted sum. ReLU, max(0, x), is straight on each side of 0, but the corner between is enough.
+  - Hinges add up. ReLU(x) − 2 ReLU(x − 1) goes up from (0, 0) to (1, 1) and back down to (2, 0), which no straight line can do. One layer of n ReLU units on one input makes at most n + 1 straight pieces.
+  - Sigmoid and tanh flatten out on both sides. Sigmoid's slope is 0.25 at 0 and about 0.0177 at x = 4, and tanh is 4 times steeper at 0. Flat stretches pass little slope back to training, which is why ReLU replaced them in hidden layers.
+  - GELU, x Φ(x), is a smooth ReLU, with slope 0.5 at 0 and a small dip to about −0.170 near x = −0.752. With ReLU, it is the activation typically used in transformer feed-forward blocks.
+references:
+  - goodfellow2016
+  - glorot2011
+  - hendrycks2016
+  - ramachandran2017
+  - shazeer2020
+  - pytorch-gelu
+  - montufar2014
+  - hanin2019
+  - hayou2019
+  - dubey2021
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-11-29
+aiAssisted: true
+primaryQuery: activation functions neural network
+searchIntent: learn
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import Simpler from "../../../components/Simpler.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import FunctionCurve from "../../../components/react/FunctionCurve.tsx";
+import FunctionCurveLayers from "../../../components/react/FunctionCurveLayers.tsx";
+
+<ConceptHeader
+  oneLiner="An activation function is a fixed nonlinear function, such as ReLU, that a neural network applies to each unit's weighted sum; without it, every stack of layers collapses into one straight-line function."
+  difficulty="beginner"
+/>
+
+## In everyday terms
+
+<Analogy breaks="A real network's rulers have many inputs, so its straight pieces are flat sheets, not lines, and each hinge sits where a weighted sum crosses 0. And the hinge is not learned: training moves the rulers, while the shape of the hinge stays fixed.">
+
+Tape two straight rulers end to end. The tape only holds if the two line up, so you get one long straight ruler, and a third or a fourth changes nothing. Stacked layers with no activation behave the same way: a straight-line rule applied to a straight-line rule is one straight-line rule. Doubling a recipe and then tripling it is a single rule, times 6.
+
+Now put a hinge between them, like a folding carpenter's ruler. The second ruler can point a new way, so the chain makes a corner, and a few hinges trace a roof, a step or a zigzag. An activation function is the hinge. ReLU is a ruler lying flat on the floor up to 0, then tilting up.
+
+Not every activation has a sharp hinge. A playground slide starts flat, curves down and flattens out again at the bottom: it bends without a corner, as sigmoid and tanh do. On the flat parts a marble barely moves, which is the trouble with those curves.
+
+</Analogy>
+
+<WhyThisMatters>
+Every layer of a neural network computes weighted sums of its inputs plus a bias and passes each sum through an activation function. The weights and biases learn; the activation decides what shapes the layers can make together. Goodfellow, Bengio and Courville introduce the idea with XOR, a four-point problem that a network with two ReLU units fits exactly (§6.1, pp. 168–172) <Cite id="goodfellow2016" />; worked example 3 below traces it. The choice of activation also sets how much slope flows back during training, which is why ReLU and its smooth relatives replaced the S-shaped curves in hidden layers.
+</WhyThisMatters>
+
+## Can stacked layers bend?
+
+Here is a tiny network with one input x, two hidden units and one output. The first computes a₁ = x, the second a₂ = x − 1, and the output is y = a₁ + v a₂, where v is a weight you choose. There is no activation yet: every step is a straight-line rule. The plane draws the output y and three target dots. It doesn't label the two units; open Table view to see a₁, a₂ and y at five inputs.
+
+Before you touch anything: with no activation, every weight v gives a line that turns about one fixed point as v changes. Which of the three dots, (0, 0), (1, 1) or (2, 0), is it? Going further: once a ReLU sits between the layers, which v passes all three dots, and how many corners does the output need between x = 0 and x = 2?
+
+The Weight v slider runs from −3 to 1 in steps of 0.5 and takes the arrow keys. At the opening v = 1 the readout says "No activation: y = 2x − 1. At x = 0, 1 and 2 it gives −1, 1 and 3."
+
+Your task: try weights with the Weight v slider, then under Pivot choose one of the three dots and press Check. You get one try.
+
+<div class="not-content">
+  <FunctionCurveLayers client:visible setup="stack-layers" />
+</div>
+
+**The prediction.** (1, 1). Every v gives y = x + v(x − 1) = (1 + v)x − v, which is 1 at x = 1, so v only tilts the line about (1, 1). The readouts show it, as at v = −2: "No activation: y = −x + 2. At x = 0, 1 and 2 it gives 2, 1 and 0." The line through (0, 0) needs v = 0, the line through (2, 0) needs v = −2, and one v can't be both. Check opens with "Right: (1, 1)." and gives the same argument.
+
+**The hinge.** After Check an Activation choice appears with None and ReLU. With ReLU between the layers, a₁ = ReLU(x) and a₂ = ReLU(x − 1), and v = −2 gives "ReLU: y = ReLU(x) − 2 ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, −1. It passes (0, 0), (1, 1) and (2, 0)." That is the deeper answer: one corner between 0 and 2 is enough, at x = 1, where the slope has to change from 1 to −1. The corner at 0 only matters for negative inputs. Show the units draws a₁ and a₂ dotted under the output, each a ruler with one hinge.
+
+The Target presets move the dots, never v, so you find v yourself. On Plateau, v = −1 flattens the output after x = 1, and the readout ends "It passes (0, 0), (1, 1) and (2, 1)." On Ramp, v = 1 steepens it to slope 2, through (2, 3).
+
+Two straight-line layers with no activation between them always make one straight line. A ReLU between them adds a corner, and corners let the output go up and come back down. The tent's dots are XOR's four points seen along one line (worked example 3).
+
+## Straight layers collapse into one
+
+A layer without an activation is a straight-line rule, and a straight-line rule fed into another straight-line rule is again a single straight-line rule.
+
+### Two layers, one line
+
+With one input, a layer computes w x + b. Feed its output y into a second layer v y + c and you get v(w x + b) + c = (v w) x + (v b + c): one weight, v w, and one bias, v b + c. With numbers, 2x + 1 fed into 3y − 4 is 3(2x + 1) − 4 = 6x − 1. At x = 1 the first layer gives 3 and the second 3 × 3 − 4 = 5, the same as 6 − 1. A hundred layers still give one weight and one bias, and a line has [one slope everywhere](/calculus/derivatives/#rise-over-run-between-two-points).
+
+Goodfellow and coauthors make the same point: a network whose layers are all linear stays a linear function of its input, so it needs a nonlinear function (§6.1, p. 168; §6.3.3, p. 192) <Cite id="goodfellow2016" />.
+
+<Simpler label="the same collapse as a table">
+
+Run x = −1, 0, 1 and 2 through 2x + 1 and you get −1, 1, 3 and 5. Run those through 3y − 4 and you get −7, −1, 5 and 11. The single line 6x − 1 gives −7, −1, 5 and 11 too. Every step of 1 in x adds 6.
+
+</Simpler>
+
+### Many inputs: the same collapse, with matrices
+
+With many inputs a layer is **W x** + **b**, and two of them give **W₂**(**W₁ x** + **b₁**) + **b₂** = (**W₂ W₁**) **x** + (**W₂ b₁** + **b₂**): one matrix and one bias vector. Its outputs lie in the span of that one matrix's columns, shifted by the bias, which is a flat line, plane or space, as the span page explains in [a layer's outputs live in the span of its columns](/linear-algebra/linear-combinations-and-span/#a-layers-outputs-live-in-the-span-of-its-columns).
+
+<GoDeeper label="when a layer without activation still helps" id="linear-layers-still-useful">
+
+Goodfellow and coauthors describe one use (§6.3.3, pp. 192–193). Replace a layer $\mathbf{W}$ with $n$ inputs and $p$ outputs by two layers, $\mathbf{U}$ then $\mathbf{V}$, with no activation between and $q$ outputs in the middle. The pair can do no more than one layer, but it needs $(n + p)q$ weights instead of $np$. With $n = p = 1{,}000$ and $q = 100$ that is 200,000 instead of 1,000,000. The price is a low-rank map. Fine-tuning uses the same idea in [low-rank updates](/linear-algebra/linear-combinations-and-span/#low-rank-fine-tuning-keeps-updates-in-a-small-span).
+
+</GoDeeper>
+
+## Hinges make corners
+
+ReLU is straight on each side of 0, so a network of ReLUs is made of straight pieces. Each unit adds at most one corner, where its weighted sum crosses 0.
+
+### ReLU: a ruler with one hinge
+
+ReLU(x) = max(0, x) is 0 for negative x and x itself for positive x. It has one corner, at 0, where the [rulers split](/calculus/derivatives/#corners-where-the-slope-splits): slope 0 on the left, 1 on the right. Shifted and scaled, v ReLU(x − c) is flat up to x = c and then rises with slope v. Adding hinges adds their slopes piece by piece. In ReLU(x) − 2 ReLU(x − 1) the slope is 0 left of 0, 1 between 0 and 1, and 1 − 2 = −1 after 1. That is the board's tent. Goodfellow and coauthors call ReLU the default recommendation for modern networks and note that it is nearly linear, which keeps optimization easy (§6.1, Figure 6.3, p. 170) <Cite id="goodfellow2016" />.
+
+### Counting straight pieces
+
+One hidden layer of n ReLU units on one input has at most n corners, one per unit, each where wᵢ x + bᵢ = 0. So its output has at most n + 1 straight pieces. The tent needs 2 pieces on [0, 2], so one unit with its corner inside is enough. Glorot, Bordes and Bengio describe the same picture for any number of inputs: once you know which units are active, the network is linear, so the whole function is linear piece by piece (§3.1, p. 318) <Cite id="glorot2011" />. With enough units, one hidden layer of ReLUs can approximate any continuous function on a closed and bounded region (Goodfellow et al. §6.4.1, pp. 194–195).
+
+<GoDeeper label="depth folds the line: pieces that double" id="folding-doubles-pieces">
+
+The tent $t(x) = 2\operatorname{ReLU}(x) - 4\operatorname{ReLU}(x - 0.5)$ uses 2 units and maps $[0, 1]$ up to 1 at $x = 0.5$ and back down to 0. Feed it into itself: $t(t(x))$ passes 0, 1, 0, 1, 0 at $x = 0, 0.25, 0.5, 0.75, 1$, which is 4 pieces from 4 units in two layers. Three layers, 6 units, make 8 pieces, while one layer would need 7 units for 8 pieces. Each layer folds the line in half; Goodfellow and coauthors draw the folding with absolute value units in Figure 6.5 (p. 196). Montúfar and coauthors prove the general version: a ReLU network with $n_0$ inputs and $L$ hidden layers of width $n \ge n_0$ can have, up to a constant, at least $(n/n_0)^{(L-1)n_0}\, n^{n_0}$ linear regions, a number exponential in the depth (Corollary 5, p. 7) <Cite id="montufar2014" />. Whether trained networks use that many is the research frontier's first question.
+
+</GoDeeper>
+
+<CheckYourself level="intuition" question="One hidden layer has 3 ReLU units and the network has one input. What is the most straight pieces its output can have?">
+4. Each unit's weighted sum crosses 0 at one $x$ at most, so there are at most 3 corners, and 3 corners split the line into 4 pieces.
+</CheckYourself>
+
+## Smooth bends and flat ends
+
+ReLU's corner is sharp. Two older activations bend smoothly instead: sigmoid(x) = 1/(1 + e^(−x)), an S-curve from 0 to 1, and tanh(x), an S-curve from −1 to 1.
+
+Before you touch anything: sigmoid is steepest at x = 0. How steep is it there: about 1, about 0.5, or less? Going further: tanh is sigmoid stretched to twice the height and squeezed to half the width, tanh(x) = 2 sigmoid(2x) − 1. How many times steeper than sigmoid is it at 0?
+
+The point sits at x = 0 on sigmoid. Pick the ruler with the Ruler length h slider; until Check, only lengths 1, 0.5 and 0.25 on either side are offered. The board opens on "Ruler to x = 1: rise ≈ 0.2311 over run 1, slope ≈ 0.2311." Numbers marked ≈ are rounded to 4 decimal places.
+
+Your task: try rulers on both sides of x = 0, set Your slope for sigmoid at x = 0, and press Check.
+
+<div class="not-content">
+  <FunctionCurve client:visible setup="activation-slopes" />
+</div>
+
+**The prediction.** Less: 0.25, a quarter. Shorter rulers creep up toward it, "Ruler to x = 0.25: rise ≈ 0.0622 over run 0.25, slope ≈ 0.2487.", and rulers to the left give the same slopes, because sigmoid is symmetric about its middle point (0, 0.5). Check says "Yes, 0.25. Rulers gave about 0.2311, 0.2449 and 0.2487, closing in on 0.25 from below on both sides." After Check, shorter rulers appear: "Ruler to x = 0.1: slope ≈ 0.2498." and "Ruler to x = 0.01: slope ≈ 0.2500."
+
+**The deeper answer.** 4 times. After Check, set Show as to Tangent. On sigmoid the line opens "Tangent at x = 0: slope 0.25.", and after pressing Tanh it opens "Tangent at x = 0: slope 1." Doubling the height doubles every slope, and halving the width doubles it again. GELU, met below, gives "Tangent at x = 0: slope 0.5.", and ReLU has its corner at 0: "No tangent at x = 0: rulers to the right give 1, rulers to the left give 0."
+
+**The flat ends.** Set Show as to Slope curve and move Point x to 4. Sigmoid gives "Slope curve: at x = 4 the slope of sigmoid(x) is ≈ 0.0177." Tanh gives ≈ 0.0013, GELU ≈ 1.0005 and ReLU 1. At x = −4 they give ≈ 0.0177, ≈ 0.0013, ≈ −0.0005 and 0. Far from 0, sigmoid and tanh have almost no slope left.
+
+<GoDeeper label="why tanh is four times steeper at 0" id="tanh-four-times-steeper">
+
+Because $\tanh(h) - \tanh(0) = 2\big(\operatorname{sigmoid}(2h) - \operatorname{sigmoid}(0)\big)$, a ruler on tanh from 0 of length $h$ has twice the rise of a sigmoid ruler of length $2h$ over half its run. So its slope is $2 \times 2 = 4$ times the sigmoid ruler's slope. As $h$ shrinks both rulers close in, and tanh's slope at 0 is $4 \times 0.25 = 1$. Goodfellow and coauthors give the identity in §6.3.2 (p. 191), written there with a Greek sigma for the sigmoid; this site keeps that letter for the standard deviation. The general rule behind the stretch is the chain rule, which has its own page in calculus.
+
+</GoDeeper>
+
+## The shapes of common activations
+
+Most networks today use ReLU or a smooth version of it in their hidden layers; sigmoid and tanh survive mostly where an output must stay between fixed limits.
+
+### Sigmoid and tanh flatten out
+
+Both curves flatten far from 0. Sigmoid's slope falls from 0.25 at 0 to about 0.1050 at x = 2 and 0.0177 at x = 4. Tanh's falls from 1 to about 0.0707 and 0.0013. Goodfellow and coauthors say these units saturate over most of their inputs, which can make gradient-based learning very difficult, so they now discourage them as hidden units. If one must be used, tanh usually trains better, because tanh(0) = 0 makes it act like the identity near 0 (§6.3.2, p. 191) <Cite id="goodfellow2016" />. A small slope means a small step, since a gradient step is [the learning rate times the slope](/calculus/derivatives/#which-way-to-move-a-weight).
+
+### ReLU and the cost of its flat half
+
+ReLU's slope is 1 wherever the unit is active, so it never flattens on the right (Goodfellow et al. §6.3.1, p. 189) <Cite id="goodfellow2016" />. The price is the left half: a unit whose weighted sum is negative for every example gets no slope and learns nothing from them. Two fixes are starting the biases at a small positive value such as 0.1 (p. 189) and leaky ReLU, which keeps a slope of 0.01 on the left (Maas and coauthors, as cited on p. 190). Glorot, Bordes and Bengio found the hard zeros helpful rather than harmful: about half the units output exactly 0 after a uniform start, and rectifier networks matched or beat tanh networks (abstract; §3.1, p. 318) <Cite id="glorot2011" />.
+
+### GELU and SiLU: smooth ReLUs
+
+GELU(x) = x Φ(x): the input times the share of the standard normal distribution below it, the [Φ of the z-scores page](/statistics/z-scores-worked-example/#from-z-to-a-share-the-normal-model). Hendrycks and Gimpel describe it as weighting inputs by their value instead of gating them by their sign, as ReLU does (abstract; §2, p. 2) <Cite id="hendrycks2016" />. GELU(1) ≈ 0.8413 and GELU(−1) ≈ −0.1587, its slope at 0 is 0.5, and its lowest value is about −0.170, near x = −0.752. SiLU, x · sigmoid(x), is the same idea with sigmoid in place of Φ (§2, p. 2). Ramachandran, Zoph and Le found it by automatic search as Swish, x · sigmoid(βx) with β = 1. Swapping ReLUs for Swish raised ImageNet top-1 accuracy by 0.9% on Mobile NASNet-A and 0.6% on Inception-ResNet-v2 (abstract; §4, p. 5) <Cite id="ramachandran2017" />.
+
+<Simpler label="all four curves in one table">
+
+Values rounded to 4 decimal places, except those that are exact.
+
+| x | ReLU | sigmoid | tanh | GELU |
+| --- | --- | --- | --- | --- |
+| −4 | 0 | 0.0180 | −0.9993 | −0.0001 |
+| −2 | 0 | 0.1192 | −0.9640 | −0.0455 |
+| −1 | 0 | 0.2689 | −0.7616 | −0.1587 |
+| 0 | 0 | 0.5 | 0 | 0 |
+| 1 | 1 | 0.7311 | 0.7616 | 0.8413 |
+| 2 | 2 | 0.8808 | 0.9640 | 1.9545 |
+| 4 | 4 | 0.9820 | 0.9993 | 3.9999 |
+
+On the right, GELU is almost ReLU; on the left it dips slightly below 0 before returning. Sigmoid and tanh barely change between 2 and 4.
+
+</Simpler>
+
+## Notation
+
+<NotationKey symbols={["pre-activation", "activation-function", "relu", "leaky-relu", "sigmoid", "tanh", "gelu", "std-normal-cdf", "silu", "weight", "bias", "activation", "weight-vector", "matrix-vector-product"]} />
+
+<PreciseStatement>
+
+A unit with weight $w$ and bias $b$ computes the pre-activation $z = wx + b$ and outputs $a = g(z)$, where $g$, the activation function, is fixed before training. With many inputs, a layer computes $\mathbf{a} = g(\mathbf{W}\mathbf{x} + \mathbf{b})$, with $g$ applied to each entry. A function of $x$ is affine if it equals $mx + c$ (with vectors, $\mathbf{M}\mathbf{x} + \mathbf{c}$). Compositions of affine maps are affine, so if every $g$ is affine, including "no activation", $g(z) = z$, the whole network is one affine map. If $g = \operatorname{ReLU}$, each unit's output is continuous and piecewise linear, and so is any network of them; with one input and one hidden layer of $n$ units the output has at most $n + 1$ linear pieces.
+
+Boundary cases: a single linear layer among nonlinear ones is allowed and only restricts that layer to low rank (Goodfellow et al., p. 192). A polynomial $g$ of degree $d$ keeps a one-hidden-layer network a polynomial of degree at most $d$, so it can't, for example, be 0 for every negative input and $x$ for every positive one (the proof question below). Goodfellow and coauthors report that a broad family of non-polynomial activations, ReLU among them, gives universal approximation (p. 196); that is a sufficient condition, and the failure of polynomials is this page's own degree argument. Conventions: this page writes sigmoid by name, never with the Greek sigma, which means a standard deviation here. In machine learning "linear" often means affine, so the prose says "straight-line".
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="Affine maps compose to an affine map" rigor="full">
+
+1. With one input: $v(wx + b) + c = (vw)x + (vb + c)$, one weight and one bias.
+2. With matrices: $\mathbf{W}_2(\mathbf{W}_1\mathbf{x} + \mathbf{b}_1) + \mathbf{b}_2 = (\mathbf{W}_2\mathbf{W}_1)\mathbf{x} + (\mathbf{W}_2\mathbf{b}_1 + \mathbf{b}_2)$.
+3. By induction on the number of layers, any depth of affine layers is one affine map.
+
+</StepThrough>
+
+<StepThrough title="A one-layer ReLU network on one input has at most n + 1 pieces" rigor="full">
+
+1. The output is $\sum_{i=1}^{n} v_i \operatorname{ReLU}(w_i x + b_i)$, plus a bias.
+2. If $w_i \ne 0$, term $i$ is linear except at $x = -b_i / w_i$; if $w_i = 0$, it is constant.
+3. Between consecutive such points every term is linear, so the sum is. At most $n$ points split the line into at most $n + 1$ intervals.
+4. Each term is continuous, so the pieces join without gaps.
+
+</StepThrough>
+
+<StepThrough title="tanh(x) = 2 sigmoid(2x) − 1" rigor="full">
+
+1. $2\operatorname{sigmoid}(2x) - 1 = \frac{2}{1 + e^{-2x}} - 1 = \frac{1 - e^{-2x}}{1 + e^{-2x}}$.
+2. Multiply the top and bottom by $e^{x}$: $\frac{e^{x} - e^{-x}}{e^{x} + e^{-x}} = \tanh x$.
+3. For slopes, the rise doubles and the run halves, so tanh's slope at 0 is 4 times sigmoid's (the fold [why tanh is four times steeper at 0](#tanh-four-times-steeper)).
+
+</StepThrough>
+
+| Activation | Formula | Range | Slope at 0 | Slope at 4 | Smooth? |
+| --- | --- | --- | --- | --- | --- |
+| ReLU | $\max(0, x)$ | $[0, \infty)$ | none (0 left, 1 right) | 1 | no, corner at 0 |
+| Leaky ReLU | $x$, or $0.01x$ for $x \le 0$ | $(-\infty, \infty)$ | none (0.01 left, 1 right) | 1 | no |
+| Sigmoid | $1/(1 + e^{-x})$ | $(0, 1)$ | 0.25 | ≈ 0.0177 | yes |
+| Tanh | $2\operatorname{sigmoid}(2x) - 1$ | $(-1, 1)$ | 1 | ≈ 0.0013 | yes |
+| GELU | $x\,\Phi(x)$ | about $[-0.170, \infty)$ | 0.5 | ≈ 1.0005 | yes |
+| SiLU | $x \operatorname{sigmoid}(x)$ | about $[-0.278, \infty)$ | 0.5 | ≈ 1.0527 | yes |
+
+Sources: Goodfellow et al. §6.3.1–6.3.3 for ReLU, leaky ReLU, sigmoid and tanh; Hendrycks and Gimpel §2 for GELU and SiLU. Every number is asserted in the code below.
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="Three layers that are really one">
+
+The layers are $3x - 1$, then $2y + 5$, then $0.5y$. Collapse them one at a time: $2(3x - 1) + 5 = 6x + 3$, and $0.5(6x + 3) = 3x + 1.5$. Check at $x = 2$: the layers give 5, then 15, then 7.5, and $3 \times 2 + 1.5 = 7.5$. The network is one line of slope 3, so a ruler anywhere gives 3.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="A clamp from two hinges">
+
+Take $y = \operatorname{ReLU}(x + 1) - \operatorname{ReLU}(x - 1) - 1$. The corners are at $-1$ and $1$, and the slopes are 0, then 1, then $1 - 1 = 0$. At $x = -2, -0.5, 0.5, 3$ the output is $-1, -0.5, 0.5, 1$. This is $\max(-1, \min(1, x))$, the hard tanh of Goodfellow and coauthors (§6.3.3, p. 193). Two ReLU units make the flat-ended shape that tanh draws smoothly.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="XOR with two ReLU units" faded>
+
+Goodfellow and coauthors' XOR example (§6.1, pp. 168–172, equations (6.3)–(6.11)) has inputs $(0, 0), (0, 1), (1, 0), (1, 1)$ and targets 0, 1, 1, 0. First, the best straight-line model, by least squares on all four points, has weights $(0, 0)$ and bias 0.5: it outputs 0.5 everywhere (p. 168). Now a hidden layer with weights $\mathbf{W}$ whose two columns are both $(1, 1)$ and bias $\mathbf{c} = (0, -1)$ gives the pre-activations $(0, -1), (1, 0), (1, 0), (2, 1)$. All four lie on one line of slope 1 (p. 172), and the first entry is $s = x_1 + x_2 = 0, 1, 1, 2$, the board's x. Apply ReLU to each pre-activation, then multiply by the output weights $\mathbf{w} = (1, -2)$ with bias 0. What does the network output for the four inputs?
+
+<div slot="solution">
+
+ReLU turns the pre-activations into $(0, 0), (1, 0), (1, 0), (2, 1)$, and $1 \times a_1 - 2 \times a_2$ gives 0, 1, 1, 0: the targets exactly. The output is $\operatorname{ReLU}(s) - 2\operatorname{ReLU}(s - 1)$ with $s = x_1 + x_2$, the board's tent at $s = 0, 1, 2$. Without the ReLU, the same weights give $s - 2(s - 1) = 2 - s$, a straight line through 2, 1, 1, 0. Goodfellow and coauthors add that gradient descent would rarely find such clean integers (p. 172).
+
+</div>
+
+</WorkedExample>
+
+## Activation functions in machine learning
+
+The activation sits between a layer's weighted sums and the next layer, and where it sits decides what it may be.
+
+### Where the activation sits in a layer
+
+A hidden layer computes **a** = g(**W x** + **b**), with g applied to each entry separately (Goodfellow et al. equation (6.36), p. 189, written there with h and a transposed weight matrix). The next layer sees only **a**. In Glorot, Bordes and Bengio's picture, the active units pick out one linear model for each input, and the network shares its weights among a huge number of them (§3.1, p. 318) <Cite id="glorot2011" />.
+
+### ReLU, GELU and gated units in transformers
+
+A transformer's feed-forward block is two layers with an activation between, max(0, x**W₁** + **b₁**)**W₂** + **b₂** in the original form, with x a row vector (Shazeer, equation (1)) <Cite id="shazeer2020" />. Shazeer names ReLU and GELU as the usual activations there and tested gated variants such as GEGLU and SwiGLU, where the activation of one projection multiplies a second, linear one (equations (5)–(6)); these gave the best perplexities (§3.2, Table 1). PyTorch's `nn.GELU` computes the exact x Φ(x) by default, and with `approximate='tanh'` it uses 0.5x(1 + tanh(√(2/π)(x + 0.044715x³))) <Cite id="pytorch-gelu" />, the approximation Hendrycks and Gimpel give (§2, p. 2). On −6 ≤ x ≤ 6 the two differ by less than 0.0005.
+
+### Output layers are a separate choice
+
+The last layer's activation is chosen to fit what is predicted, not to bend: a sigmoid for a yes-or-no probability, softmax for classes, none for a number. An output sigmoid is fine when the loss undoes its flat ends (Goodfellow et al. §6.3.2, p. 191).
+
+## Compute activations in code
+
+This program uses only the Python standard library and stops with an error if any number on this page, or any board line quoted above, is off.
+
+<PyRunner
+  title="activations.py"
+  code={`
+from fractions import Fraction as F
+import math
+
+MINUS = "−"
+
+
+def relu(z):
+    return max(0 * z, z)
+
+
+def sigmoid(x):
+    return 1 / (1 + math.exp(-x))
+
+
+def gelu(x):
+    return x * 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+def silu(x):
+    return x * sigmoid(x)
+
+
+def gelu_tanh(x):
+    return 0.5 * x * (1 + math.tanh(math.sqrt(2 / math.pi) * (x + 0.044715 * x ** 3)))
+
+
+def leaky_relu(z):
+    return z if z > 0 else F(1, 100) * z
+
+
+def ruler(f, x, h):
+    """Rise over run from x to x + h. h = 0 has no slope."""
+    if h == 0:
+        raise ValueError("a ruler of length 0 has no slope: rise 0 over run 0")
+    return (f(x + h) - f(x)) / h
+
+
+def centered(f, x, h=1e-5):
+    return (f(x + h) - f(x - h)) / (2 * h)
+
+
+def r4(v):
+    """Round to 4 places, and fail if v sits within 1e-7 of a rounding boundary."""
+    scaled = v * 10 ** 4
+    assert abs(abs(scaled - math.floor(scaled)) - 0.5) > 1e-7 * 10 ** 4, v
+    return round(v, 4)
+
+
+def text(v):
+    """An exact number as the board prints it: 2, 0.5, −1."""
+    v = F(v)
+    s = str(int(v)) if v.denominator == 1 else str(float(v))
+    return s.replace("-", MINUS)
+
+
+def about(v):
+    """A rounded number as the board prints it: ≈ 0.2311."""
+    return "≈ " + f"{r4(v):.4f}".replace("-", MINUS)
+
+
+def four(v):
+    return f"{r4(v):.4f}".replace("-", MINUS)
+
+
+# ---- Straight layers collapse: compose (weight, bias) pairs ----
+def compose(outer, inner):
+    (v, c), (w, b) = outer, inner
+    return (v * w, v * b + c)
+
+
+assert compose((3, -4), (2, 1)) == (6, -1)
+assert [2 * x + 1 for x in (-1, 0, 1, 2)] == [-1, 1, 3, 5]
+assert [3 * (2 * x + 1) - 4 for x in (-1, 0, 1, 2)] == [-7, -1, 5, 11] == [6 * x - 1 for x in (-1, 0, 1, 2)]
+assert 2 * 1 + 1 == 3 and 3 * 3 - 4 == 5 == 6 * 1 - 1
+# Worked example 1: 3x - 1, then 2y + 5, then 0.5y.
+assert compose((F(1, 2), 0), compose((2, 5), (3, -1))) == (3, F(3, 2))
+assert (3 * 2 - 1, 2 * 5 + 5, F(1, 2) * 15) == (5, 15, F(15, 2)) and 3 * 2 + F(3, 2) == F(15, 2)
+# Check yourself: 4x - 2, then -y + 3.
+assert compose((-1, 3), (4, -2)) == (-4, 5) and -4 * 1 + 5 == 1 and 4 * 1 - 2 == 2
+# Low-rank layers: n = p = 1,000 and q = 100.
+assert 1000 * 1000 == 1_000_000 and (1000 + 1000) * 100 == 200_000
+
+
+# ---- Board 1: y = a1 + v a2 with no activation, then with ReLU ----
+def none_net(v):
+    return lambda x: x + v * (x - 1)
+
+
+def relu_net(v):
+    return lambda x: relu(x) + v * relu(x - 1)
+
+
+def line_name(m, c):
+    """y = mx + c the way the board writes it: y = 2x − 1, y = x, y = 1, y = −x + 2."""
+    slope = {1: "x", -1: MINUS + "x", 0: ""}.get(m, text(m) + "x")
+    if not slope:
+        return "y = " + text(c)
+    if c == 0:
+        return "y = " + slope
+    return "y = " + slope + (" + " if c > 0 else " " + MINUS + " ") + text(abs(c))
+
+
+def none_readout(v):
+    y = none_net(F(v))
+    a, b, c = (text(y(x)) for x in (0, 1, 2))
+    return "No activation: " + line_name(1 + v, -v) + ". At x = 0, 1 and 2 it gives " + a + ", " + b + " and " + c + "."
+
+
+assert none_readout(1) == "No activation: y = 2x − 1. At x = 0, 1 and 2 it gives −1, 1 and 3."
+assert none_readout(0) == "No activation: y = x. At x = 0, 1 and 2 it gives 0, 1 and 2."
+assert none_readout(-1) == "No activation: y = 1. At x = 0, 1 and 2 it gives 1, 1 and 1."
+assert none_readout(-2) == "No activation: y = −x + 2. At x = 0, 1 and 2 it gives 2, 1 and 0."
+
+ladder = [F(k, 2) for k in range(-6, 3)]  # v from −3 to 1 in halves
+assert len(ladder) == 9
+for v in ladder:
+    y = none_net(v)
+    assert y(1) == 1  # every line turns about (1, 1)
+    assert (y(0) == 0) == (v == 0) and (y(2) == 0) == (v == -2)
+    assert not (y(0) == 0 and y(2) == 0)
+    for x in (F(-1), F(0), F(2), F(3)):
+        assert y(x) == (1 + v) * x - v
+WHY = "Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both."
+assert "Not quite: it is (1, 1). " + WHY == "Not quite: it is (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both."
+assert "Right: (1, 1). " + WHY == "Right: (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both."
+
+
+def relu_readout(v, third):
+    coefficient = "" if abs(v) == 1 else text(abs(v)) + " "
+    sign = " + " if v > 0 else " " + MINUS + " "
+    y = relu_net(F(v))
+    slopes = [ruler(y, x, F(1, 4)) for x in (F(-1), F(1, 4), F(3, 2))]
+    assert slopes == [0, 1, 1 + v]
+    assert y(2) == third
+    return ("ReLU: y = ReLU(x)" + sign + coefficient + "ReLU(x − 1). Corners at x = 0 and x = 1; slopes "
+            + ", ".join(text(s) for s in slopes) + ". It passes (0, 0), (1, 1) and (2, " + text(third) + ").")
+
+
+assert relu_readout(-2, 0) == "ReLU: y = ReLU(x) − 2 ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, −1. It passes (0, 0), (1, 1) and (2, 0)."
+assert relu_readout(-1, 1) == "ReLU: y = ReLU(x) − ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, 0. It passes (0, 0), (1, 1) and (2, 1)."
+assert relu_readout(1, 3) == "ReLU: y = ReLU(x) + ReLU(x − 1). Corners at x = 0 and x = 1; slopes 0, 1, 2. It passes (0, 0), (1, 1) and (2, 3)."
+assert relu_net(F(0))(2) == 2  # v = 0: one corner, and 2 at x = 2
+tent = relu_net(F(-2))
+assert [tent(F(x)) for x in (-1, 0, 1, 2, 3)] == [0, 0, 1, 0, -1]
+assert [relu(F(x)) for x in (-1, 0, 1, 2, 3)] == [0, 0, 1, 2, 3]
+assert [relu(F(x) - 1) for x in (-1, 0, 1, 2, 3)] == [0, 0, 0, 1, 2]
+for v in ladder:
+    y = relu_net(v)
+    assert (y(0), y(1), y(2)) == (0, 1, 2 + v)
+    assert (ruler(y, 1, F(1, 4)) == ruler(y, 1, F(-1, 4))) == (v == 0)  # a corner at 1 unless v = 0
+
+
+# ---- Counting straight pieces ----
+def pieces(f, a, b, steps):
+    """Straight pieces of a piecewise-linear f on [a, b], found from slope changes on a grid."""
+    grid = [a + (b - a) * F(k, steps) for k in range(steps + 1)]
+    slopes = [(f(q) - f(p)) / (q - p) for p, q in zip(grid, grid[1:])]
+    return 1 + sum(1 for s, t in zip(slopes, slopes[1:]) if s != t)
+
+
+three_units = lambda x: relu(x + 1) - 2 * relu(x) + 3 * relu(x - 1)
+assert pieces(three_units, F(-2), F(2), 32) == 4  # 3 corners, 4 pieces
+
+
+def t(x):
+    return 2 * relu(x) - 4 * relu(x - F(1, 2))
+
+
+quarters = [F(k, 4) for k in range(5)]
+assert [t(x) for x in quarters] == [0, F(1, 2), 1, F(1, 2), 0]
+assert [t(t(x)) for x in quarters] == [0, 1, 0, 1, 0]
+assert pieces(t, F(0), F(1), 16) == 2
+assert pieces(lambda x: t(t(x)), F(0), F(1), 16) == 4
+assert pieces(lambda x: t(t(t(x))), F(0), F(1), 32) == 8
+assert 3 * 2 == 6 and 7 + 1 == 8  # three layers use 6 units; one layer needs 7 units for 8 pieces
+
+# Worked example 2: a clamp from two hinges, the hard tanh.
+clamp = lambda x: relu(x + 1) - relu(x - 1) - 1
+assert [clamp(F(x)) for x in (-2, F(-1, 2), F(1, 2), 3)] == [-1, F(-1, 2), F(1, 2), 1]
+for k in range(-16, 17):
+    assert clamp(F(k, 4)) == max(-1, min(1, F(k, 4)))
+assert [ruler(clamp, x, F(1, 4)) for x in (-2, 0, 2)] == [0, 1, 0]
+
+# Worked example 3: XOR with two ReLU units (Goodfellow et al., section 6.1).
+X = [(0, 0), (0, 1), (1, 0), (1, 1)]
+targets = [0, 1, 1, 0]
+pre = [(x1 + x2, x1 + x2 - 1) for x1, x2 in X]
+assert pre == [(0, -1), (1, 0), (1, 0), (2, 1)]
+hidden = [(relu(p), relu(q)) for p, q in pre]
+assert hidden == [(0, 0), (1, 0), (1, 0), (2, 1)]
+assert [p - 2 * q for p, q in hidden] == targets
+assert [p - 2 * q for p, q in pre] == [2, 1, 1, 0]  # the same weights without ReLU: the line 2 - s
+assert [x1 + x2 for x1, x2 in X] == [0, 1, 1, 2] and [tent(F(x1 + x2)) for x1, x2 in X] == targets
+# The best straight-line model: least squares on the four points, from the normal equations.
+rows = [[F(x1), F(x2), F(1)] for x1, x2 in X]
+A = [[sum(r[i] * r[j] for r in rows) for j in range(3)] + [sum(r[i] * y for r, y in zip(rows, targets))] for i in range(3)]
+for col in range(3):
+    pivot = next(r for r in range(col, 3) if A[r][col] != 0)
+    A[col], A[pivot] = A[pivot], A[col]
+    A[col] = [v / A[col][col] for v in A[col]]
+    for r in range(3):
+        if r != col:
+            A[r] = [a - A[r][col] * c for a, c in zip(A[r], A[col])]
+assert [row[3] for row in A] == [0, 0, F(1, 2)]  # w = (0, 0), b = 1/2: 0.5 everywhere
+
+
+# Check yourself (proof): units v(wx + b)^2 add up to a polynomial of degree 2 at most.
+def square_unit_coefficients(v, w, b):
+    return (v * b * b, 2 * v * w * b, v * w * w)
+
+
+units = [(F(2), F(1), F(-3)), (F(-1, 2), F(4), F(1)), (F(3), F(-2), F(5, 7))]
+total = [sum(c) for c in zip(*(square_unit_coefficients(*u) for u in units))]
+for x in (F(-2), F(1, 3), F(5)):
+    assert sum(v * (w * x + b) ** 2 for v, w, b in units) == total[0] + total[1] * x + total[2] * x * x
+
+
+# ---- Board 2: rulers on sigmoid(x) at x = 0 ----
+def ruler_line(h):
+    rise = sigmoid(h) - sigmoid(0)
+    return "Ruler to x = " + text(h) + ": rise " + about(rise) + " over run " + text(h) + ", slope " + about(rise / h) + "."
+
+
+assert ruler_line(1) == "Ruler to x = 1: rise ≈ 0.2311 over run 1, slope ≈ 0.2311."
+assert ruler_line(F(1, 2)) == "Ruler to x = 0.5: rise ≈ 0.1225 over run 0.5, slope ≈ 0.2449."
+assert ruler_line(F(1, 4)) == "Ruler to x = 0.25: rise ≈ 0.0622 over run 0.25, slope ≈ 0.2487."
+assert ruler_line(F(-1, 2)) == "Ruler to x = −0.5: rise ≈ −0.1225 over run −0.5, slope ≈ 0.2449."
+slopes = [r4(ruler(sigmoid, 0, h)) for h in (1, 0.5, 0.25)]
+assert slopes == [0.2311, 0.2449, 0.2487]
+for h in (1, 0.5, 0.25):
+    assert abs(ruler(sigmoid, 0, h) - ruler(sigmoid, 0, -h)) < 1e-15  # sigmoid is symmetric about (0, 0.5)
+assert "Yes, 0.25. Rulers gave about " + ", ".join(four(s) for s in slopes[:2]) + " and " + four(slopes[2]) + ", closing in on 0.25 from below on both sides." == "Yes, 0.25. Rulers gave about 0.2311, 0.2449 and 0.2487, closing in on 0.25 from below on both sides."
+assert "Ruler to x = 0.1: slope " + about(ruler(sigmoid, 0, 0.1)) + "." == "Ruler to x = 0.1: slope ≈ 0.2498."
+assert "Ruler to x = 0.01: slope " + about(ruler(sigmoid, 0, 0.01)) + "." == "Ruler to x = 0.01: slope ≈ 0.2500."
+assert abs(centered(sigmoid, 0) - 0.25) < 1e-9
+assert abs(centered(math.tanh, 0) - 1) < 1e-9 and abs(centered(gelu, 0) - 0.5) < 1e-9
+# tanh is sigmoid stretched: tanh(x) = 2 sigmoid(2x) − 1, so its rulers at 0 are 4 times sigmoid's of twice the length.
+for k in range(-24, 25):
+    assert abs(math.tanh(k / 4) - (2 * sigmoid(k / 2) - 1)) < 1e-12
+for h in (1, 0.5, 0.25):
+    assert abs(ruler(math.tanh, 0, h) - 4 * ruler(sigmoid, 0, 2 * h)) < 1e-12
+assert 4 * 0.25 == 1 and 1 / 0.25 == 4
+
+# Point and Slope curve lines after Check.
+point_line = lambda f, x: "Point: x = " + text(x) + ", y " + about(f(x)) + "."
+assert point_line(sigmoid, 4) == "Point: x = 4, y ≈ 0.9820."
+assert point_line(math.tanh, 4) == "Point: x = 4, y ≈ 0.9993."
+assert point_line(gelu, 1) == "Point: x = 1, y ≈ 0.8413."
+assert point_line(gelu, -1) == "Point: x = −1, y ≈ −0.1587."
+curves = {"sigmoid(x)": sigmoid, "tanh(x)": math.tanh, "GELU(x)": gelu}
+slope_line = lambda name, x: "Slope curve: at x = " + text(x) + " the slope of " + name + " is " + about(centered(curves[name], x)) + "."
+assert slope_line("sigmoid(x)", 4) == "Slope curve: at x = 4 the slope of sigmoid(x) is ≈ 0.0177."
+assert [slope_line(name, 4) for name in curves] == [
+    "Slope curve: at x = 4 the slope of sigmoid(x) is ≈ 0.0177.",
+    "Slope curve: at x = 4 the slope of tanh(x) is ≈ 0.0013.",
+    "Slope curve: at x = 4 the slope of GELU(x) is ≈ 1.0005.",
+]
+assert [slope_line(name, -4) for name in curves] == [
+    "Slope curve: at x = −4 the slope of sigmoid(x) is ≈ 0.0177.",
+    "Slope curve: at x = −4 the slope of tanh(x) is ≈ 0.0013.",
+    "Slope curve: at x = −4 the slope of GELU(x) is ≈ −0.0005.",
+]
+assert [slope_line(name, 2) for name in curves] == [
+    "Slope curve: at x = 2 the slope of sigmoid(x) is ≈ 0.1050.",
+    "Slope curve: at x = 2 the slope of tanh(x) is ≈ 0.0707.",
+    "Slope curve: at x = 2 the slope of GELU(x) is ≈ 1.0852.",
+]
+assert [ruler(relu, F(4), h) for h in (F(1, 4), F(-1, 4))] == [1, 1] and [ruler(relu, F(-4), h) for h in (F(1, 4), F(-1, 4))] == [0, 0]
+tangent_line = lambda slope: "Tangent at x = 0: slope " + text(slope) + "."
+assert [tangent_line(F(r4(centered(f, 0)))) for f in (sigmoid, math.tanh, gelu)] == ["Tangent at x = 0: slope 0.25.", "Tangent at x = 0: slope 1.", "Tangent at x = 0: slope 0.5."]
+corner = (ruler(relu, 0, F(1, 1000)), ruler(relu, 0, F(-1, 1000)))
+assert "No tangent at x = 0: rulers to the right give " + text(corner[0]) + ", rulers to the left give " + text(corner[1]) + "." == "No tangent at x = 0: rulers to the right give 1, rulers to the left give 0."
+assert ruler(relu, 0, F(1, 1000)) == 1 and ruler(relu, 0, F(-1, 1000)) == 0  # no tangent at ReLU's corner
+
+# Slopes in prose and the properties table.
+assert [four(centered(sigmoid, x)) for x in (2, 4, -4, 5)] == ["0.1050", "0.0177", "0.0177", "0.0066"]
+assert [four(centered(math.tanh, x)) for x in (2, 4, -4, 5)] == ["0.0707", "0.0013", "0.0013", "0.0002"]
+assert [four(centered(gelu, x)) for x in (0, 4, -4)] == ["0.5000", "1.0005", "−0.0005"]
+assert [four(centered(silu, x)) for x in (0, 4)] == ["0.5000", "1.0527"]
+assert [four(v) for v in (sigmoid(4), math.tanh(4), gelu(1), gelu(-1), gelu(2), gelu(-2), math.tanh(2), sigmoid(2))] == ["0.9820", "0.9993", "0.8413", "−0.1587", "1.9545", "−0.0455", "0.9640", "0.8808"]
+
+# The Simpler fold's table: four curves at seven points.
+TABLE = {
+    -4: ("0", "0.0180", "−0.9993", "−0.0001"),
+    -2: ("0", "0.1192", "−0.9640", "−0.0455"),
+    -1: ("0", "0.2689", "−0.7616", "−0.1587"),
+    1: ("1", "0.7311", "0.7616", "0.8413"),
+    2: ("2", "0.8808", "0.9640", "1.9545"),
+    4: ("4", "0.9820", "0.9993", "3.9999"),
+}
+for x, row in TABLE.items():
+    assert (text(relu(x)), four(sigmoid(x)), four(math.tanh(x)), four(gelu(x))) == row, x
+assert (relu(0), sigmoid(0), math.tanh(0), gelu(0)) == (0, 0.5, 0, 0)  # the row at 0 is exact
+
+
+# ---- Lowest points of GELU and SiLU, by bisection on the slope ----
+def lowest(f, a, b):
+    for _ in range(60):
+        middle = (a + b) / 2
+        if centered(f, middle, 1e-6) < 0:
+            a = middle
+        else:
+            b = middle
+    return a, f(a)
+
+
+x_low, y_low = lowest(gelu, -2.0, 0.0)
+assert abs(x_low - (-0.7518)) < 1e-4 and abs(y_low - (-0.1700)) < 1e-4
+assert f"{x_low:.3f}" == "-0.752" and f"{y_low:.3f}" == "-0.170"
+x_low, y_low = lowest(silu, -3.0, 0.0)
+assert f"{x_low:.3f}" == "-1.278" and f"{y_low:.3f}" == "-0.278" and abs(y_low - (x_low + 1)) < 1e-4
+
+# PyTorch's tanh approximation of GELU stays within 0.0005 of the exact one on [−6, 6].
+gap = max(abs(gelu_tanh(k / 100) - gelu(k / 100)) for k in range(-600, 601))
+assert 4e-4 < gap < 5e-4
+assert [four(gelu_tanh(x)) for x in (-1, 1)] == ["−0.1588", "0.8412"]
+assert [four(v) for v in (sigmoid(-1), sigmoid(1), math.tanh(-1), math.tanh(1), silu(-1), silu(1))] == ["0.2689", "0.7311", "−0.7616", "0.7616", "−0.2689", "0.7311"]
+for k in range(-20, 21):
+    x = k / 4
+    assert x * sigmoid(1 * x) == silu(x)  # Swish with β = 1 is SiLU
+
+# Leaky ReLU keeps a slope of 0.01 on the left.
+assert (leaky_relu(F(-2)), leaky_relu(F(3))) == (F(-2, 100), 3)
+assert (ruler(leaky_relu, 0, F(-1, 4)), ruler(leaky_relu, 0, F(1, 4))) == (F(1, 100), 1)
+
+try:
+    ruler(sigmoid, 0, 0)
+    raise AssertionError("a ruler of length 0 should fail")
+except ValueError as error:
+    print("h = 0:", error)
+print("sigmoid rulers at 0:", slopes, " tent at 0, 1, 2:", [str(tent(F(x))) for x in (0, 1, 2)])
+print("GELU's lowest point: x =", round(lowest(gelu, -2.0, 0.0)[0], 4), " gap to the tanh form:", round(gap, 6))
+`}
+/>
+
+The hinge sums use exact fractions, checked with `==`; the smooth curves use floats rounded to 4 places. The same curves in PyTorch (not run here):
+
+```python title="activations_pytorch.py"
+import torch
+from torch import nn
+
+x = torch.tensor([-1.0, 0.0, 1.0])
+print(nn.ReLU()(x))                     # 0, 0, 1
+print(torch.sigmoid(x))                 # the standard-library code above gives 0.2689, 0.5, 0.7311
+print(torch.tanh(x))                    # -0.7616, 0, 0.7616
+print(nn.GELU()(x))                     # -0.1587, 0, 0.8413
+print(nn.GELU(approximate="tanh")(x))   # -0.1588, 0, 0.8412
+print(nn.SiLU()(x))                     # -0.2689, 0, 0.7311
+```
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-11-28">
+
+**How many pieces do trained networks use?** Montúfar and coauthors show that the number of linear pieces a ReLU network can have grows exponentially with depth (Corollary 5, p. 7) <Cite id="montufar2014" />. Hanin and Rolnick find that this maximum is far from what typically happens. At initialization, the average number of activation patterns is bounded by the total number of neurons raised to the input dimension, whatever the depth, and the bound stayed close during training, even on memorization tasks (abstract) <Cite id="hanin2019" />. They suggest that depth may help more through optimization than through the number of pieces (§5, p. 9). Their bound is an average under stated conditions, not a cap on every network.
+
+**How the activation shapes training.** Hayou, Doucet and Rousseau analyze very wide random networks and show that the activation and the starting weights together decide whether signals survive many layers. A class of smooth activations carries information deeper than ReLU, which they offer as an explanation for why smooth ReLU variants such as SiLU and ELU do better in deep networks (§1) <Cite id="hayou2019" />.
+
+**What is open.** A benchmark of 18 activations by Dubey, Singh and Chaudhuri found that most ReLU variants fail to beat ReLU consistently, and ReLU stays a common default (§10, p. 14) <Cite id="dubey2021" />. The gated activations in today's transformer blocks came from experiments, and Shazeer offers no explanation of why they work (§4) <Cite id="shazeer2020" />. Goodfellow and coauthors call hidden unit design an active area of research (p. 193).
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="standard" question="Layer 1 computes 4x − 2 and layer 2 computes −y + 3, with no activation. What single line is the network, and what does it output at x = 1?">
+$-(4x - 2) + 3 = -4x + 5$, which gives 1 at $x = 1$. Check: layer 1 gives 2, and layer 2 gives $-2 + 3 = 1$. Any number of such layers stays one line.
+</CheckYourself>
+
+<CheckYourself level="standard" question="At x = 0, which is steeper, sigmoid or tanh, and by what factor? At x = 4, which is flatter?">
+Tanh, 4 times: slope 1 against 0.25. At $x = 4$ tanh is flatter, about 0.0013 against 0.0177. Its steeper middle is paid for with flatter ends.
+</CheckYourself>
+
+<CheckYourself level="proof" question="Show that a one-hidden-layer network on one input with activation g(z) = z² can't output ReLU(x): 0 for every negative x and x for every positive x.">
+Each unit gives $v_i(w_i x + b_i)^2$, so the output, plus its bias, is a polynomial in $x$ of degree at most 2. A polynomial that is 0 at every negative $x$ has infinitely many roots, so it is 0 everywhere. But it would have to equal 1 at $x = 1$.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="More layers make a network more powerful even without activations.">
+    With no activation every stack is one straight line: $2x + 1$ into $3y - 4$ is $6x - 1$.
+  </Mistake>
+  <Mistake wrong="ReLU is linear, so it can't add anything.">
+    It is straight on each side of 0, not overall. Its corner lets $\operatorname{ReLU}(x) - 2\operatorname{ReLU}(x - 1)$ go up and back down, and depth [folds corners](#folding-doubles-pieces) into many more.
+  </Mistake>
+  <Mistake wrong="Each neuron learns its own activation function.">
+    It is fixed before training; training changes weights and biases. Parametric ReLU, which learns its left slope, is the exception (Goodfellow et al., p. 190).
+  </Mistake>
+  <Mistake wrong="Sigmoid is a good hidden activation because it is smooth.">
+    It flattens out: its slope is at most 0.25 and about 0.0177 at $x = 4$. Goodfellow and coauthors discourage it for hidden units (p. 191).
+  </Mistake>
+  <Mistake wrong="GELU is just ReLU with rounded corners.">
+    It dips to about −0.170 near $x = -0.752$, so it is not monotonic, and it has slope 0.5 at 0, not a corner.
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
