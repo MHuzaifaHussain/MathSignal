@@ -43,7 +43,7 @@ export const REFERENCES = [
 		year: 2013,
 		title: 'Auto-encoding variational Bayes',
 		url: 'https://arxiv.org/abs/1312.6114',
-		note: 'Introduces the reparameterization trick. Section 2.1, p. 2 (v11): the marginal likelihood integral is intractable even for a network with one nonlinear hidden layer.',
+		note: 'Introduces the reparameterization trick. Section 2.1, p. 2 (v11): the marginal likelihood integral is intractable even for a network with one nonlinear hidden layer, and sampling-based solutions such as Monte Carlo EM are too slow there.',
 		checked: '2026-11-28',
 	},
 	{
@@ -1380,7 +1380,7 @@ export const REFERENCES = [
 		year: 2017,
 		title: 'Searching for activation functions',
 		url: 'https://arxiv.org/abs/1710.05941',
-		note: 'Version 2. Abstract: Swish, f(x) = x · sigmoid(βx), found by automatic search; +0.9% top-1 on ImageNet for Mobile NASNet-A and +0.6% for Inception-ResNet-v2. Section 4, p. 5: β = 1 is the SiL of Elfwing et al.; β = 0 gives x/2 and β → ∞ approaches ReLU; unbounded above, bounded below, smooth and non-monotonic.',
+		note: 'Version 2. Abstract: Swish, f(x) = x · sigmoid(βx), found by automatic search. Abstract and Section 5.3 (the ImageNet experiments): +0.9% top-1 on ImageNet for Mobile NASNet-A and +0.6% for Inception-ResNet-v2. Section 4, p. 5: β = 1 is the SiL of Elfwing et al.; β = 0 gives x/2 and β → ∞ approaches ReLU; unbounded above, bounded below, smooth and non-monotonic.',
 		checked: '2026-11-28',
 	},
 	{

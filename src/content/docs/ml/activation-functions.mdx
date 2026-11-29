@@ -297,7 +297,7 @@ A hidden layer computes **a** = g(**W x** + **b**), with g applied to each entry
 
 ### ReLU, GELU and gated units in transformers
 
-A transformer's feed-forward block is two layers with an activation between. The original used ReLU: max(0, x**W₁** + **b₁**)**W₂** + **b₂** (Shazeer, equation (1)) <Cite id="shazeer2020" />. Shazeer notes that later work proposed GELU or Swish instead, and he tested gated variants such as GEGLU and SwiGLU, where the activation of one projection multiplies a second, linear one (equations (5)–(6)). These predicted text best in his tests (§3.2, Table 1), and gated variants like SwiGLU are now common. PyTorch's `nn.GELU` computes the exact x Φ(x) by default, and with `approximate='tanh'` it uses 0.5x(1 + tanh(√(2/π)(x + 0.044715x³))) <Cite id="pytorch-gelu" />. On −6 ≤ x ≤ 6 the two differ by less than 0.0005.
+A transformer's feed-forward block is two layers with an activation between. The original used ReLU: max(0, x**W₁** + **b₁**)**W₂** + **b₂** (Shazeer, equation (1)) <Cite id="shazeer2020" />. Shazeer notes that later work proposed GELU or Swish instead, and he tested gated variants such as GEGLU and SwiGLU, where the activation of one projection multiplies a second, linear one (equations (5)–(6)). In his transformer experiments, these gated variants did better than ReLU and GELU (§3.2, Table 1) <Cite id="shazeer2020" />. PyTorch's `nn.GELU` computes the exact x Φ(x) by default, and with `approximate='tanh'` it uses 0.5x(1 + tanh(√(2/π)(x + 0.044715x³))) <Cite id="pytorch-gelu" />. On −6 ≤ x ≤ 6 the two differ by less than 0.0005.
 
 ### Output layers are a separate choice
 
