@@ -8930,6 +8930,9 @@ const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.
 	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [downFromHalf]), 325), { x: [0.5, 1, 1.5, 2], y: [0.25, 0.5, 0.75, 1] }, 'a reading line that ends on the axis leaves its x number');
 	const sigmoidCurve = { kind: 'float-curve', curve: 'sigmoid', of: 'value', domain: [-0.25, 2.25], ...style('ink', 'solid', fcMarks.WEIGHTS.curve) };
 	assert.deepEqual(fcLayout.numberedValuesFor(drawing(hillPlane, [sigmoidCurve]), 325).y, [0.25, 0.75, 1], 'a float curve strikes the number it crosses');
+	// Axis numbers from 1,000 on are grouped, as every board number is; smaller ones read as before.
+	const { axisNumber } = await import('../src/components/react/functionCurve/model.ts');
+	assert.deepEqual([1000, 4000, 1200, -2000, 999, 12, -3, 0.25, -0.5].map(axisNumber), ['1,000', '4,000', '1,200', '−2,000', '999', '12', '−3', '0.25', '−0.5']);
 	// A labeled tick on the x-axis: its label starts past the tick's end, and the tick is drawn from the layout's size.
 	const tick = { kind: 'top-tick', at: [4 / 3, 0], ...style('ink', 'solid', fcMarks.WEIGHTS.tick), label: tag('To', [4 / 3, 0], 'n') };
 	const [tickLabel] = fcLayout.layoutLabels(drawing(hillPlane, [tick]), 325);

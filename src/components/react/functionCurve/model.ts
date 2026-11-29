@@ -2,7 +2,7 @@
 // corner, and which drawn points leave the view. Fractions throughout; floats appear only where Mafs draws.
 // Pure, so scripts/check-boards.mjs checks it. Design and reasoning: decision 0020.
 import { absoluteFraction, addFractions, compareFractions, divideFractions, formatFraction, fraction, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
-import { decimalText } from '../boardText.ts';
+import { decimalText, groupThousands } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { evaluate, isFloatCurve, slopeAt, type CurveFunction, type ExactFunction } from './functions.ts';
 import { exactNumber, floatNumber, type BoardNumber } from './numbers.ts';
@@ -229,8 +229,14 @@ const TEXT_EXTENT = { baseline: [-4.5, 12.5], hanging: [-16.5, 0.5], middle: [-8
 /** Room kept between a label's box (halo included) and the plane's edge, in pixels. */
 export const LABEL_EDGE_MARGIN = 4;
 
-/** An axis number with a real minus sign, on the plane and the strip. */
-export const axisNumber = (value: number): string => (value < 0 ? `−${Math.abs(value)}` : String(value));
+/**
+ * An axis number with a real minus sign, on the plane and the strip; a whole number from 1,000 on is grouped ("1,000"),
+ * as every board number is. Week-2 views number nothing that large, so their text is unchanged.
+ */
+export function axisNumber(value: number): string {
+	if (Number.isInteger(value) && Math.abs(value) >= 1000) return groupThousands(value);
+	return value < 0 ? `−${Math.abs(value)}` : String(value);
+}
 
 /** A label's box in grid units. */
 export interface LabelBox {
