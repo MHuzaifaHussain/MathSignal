@@ -8434,6 +8434,8 @@ const zModel = await import('../src/components/react/normalDistribution/model.ts
 // ---- FunctionCurve week 3: shared helpers for the new setups' blocks ----
 // Every spoken line the week-3 sweeps render, as { setupId, line }, for the board-wide scans that follow them.
 const week3SpokenLines = [];
+/** Every superscript and subscript character, the ranges NAME_TOKEN_DROPPED drops ("x³", "a₃", "2⁻ᵏ"). */
+const SUPERSCRIPT_OR_SUBSCRIPT = /[\u00B2\u00B3\u00B9\u02B0-\u02B8\u02E0-\u02E4\u1D2C-\u1D6A\u1D9B-\u1DBF\u2070-\u209C]/u;
 // A label's words for the accessible-name check (R9): lowercased, with signs ("/" too: "4/3" is spoken "4 over 3"),
 // punctuation and every superscript and subscript character dropped (digits, signs and letters: "2⁻ᵏ", "log₂", "log₁₀",
 // "eˣ"), letters and digits split apart, then split on spaces.
@@ -8696,6 +8698,9 @@ function checkWeek3TableCells(setupId, table) {
 	assert.equal(table.length, 1201);
 	table.forEach((expected, i) => assert.ok(Math.abs(erf((i - 600) / 100) - expected) <= 1e-15, `erf(${(i - 600) / 100})`));
 	assert.ok(readText('src/components/react/functionCurve/erf.ts').trimStart().startsWith('/*') && readText('src/components/react/functionCurve/erf.ts').includes('Permission to use, copy, modify, and distribute this'));
+	// The notice ships only as a legal comment ("/*!") that the bundler is told to keep (decision 0026 item 3).
+	assert.ok(readText('src/components/react/functionCurve/erf.ts').trimStart().startsWith('/*!'), 'erf.ts opens with the legal comment /*!');
+	assert.ok(readText('astro.config.mjs').includes('comments: { legal: true }'), 'astro.config.mjs keeps legal comments in the bundle');
 	const FC = await import('../src/components/react/functionCurve/floatCurves.ts');
 	assert.deepEqual(Object.values(FC.FLOAT_CATALOG).map((f) => [f.id, f.name.visible, f.name.spoken]), [
 		['pow2','y = 2ˣ','y equals 2 to the x'], ['pow10','y = 10ˣ','y equals 10 to the x'], ['exp','y = eˣ','y equals e to the x'], ['pow3','y = 3ˣ','y equals 3 to the x'],
@@ -9073,6 +9078,7 @@ function checkWeek3TableCells(setupId, table) {
 	assert.ok(/\n\.ms-fncurve-area-hatch \{\s*display: none;\s*\}/.test(css), 'the hatch is hidden normally');
 	assert.ok(/\ntd\.ms-fncurve-wrap \{\s*white-space: normal;\s*\}/.test(css), 'a wrapping cell wraps');
 	assert.ok(css.indexOf('\ntd.ms-fncurve-wrap') > css.indexOf('\n.ms-fncurve-table td:last-child'), 'the wrap rule follows the nowrap cell rule');
+	assert.ok(css.indexOf('\n.ms-fncurve-table td:last-child') >= 0, 'the nowrap cell rule exists');
 	const forced = css.slice(css.lastIndexOf('@media (forced-colors: active)'));
 	assert.ok(/\.ms-fncurve-area \{\s*display: none;\s*\}/.test(forced) && /\.ms-fncurve-area-hatch \{\s*display: inline;\s*\}/.test(forced), 'forced colors swap the fill for the hatch');
 	assert.ok(/\.ms-fncurve-hatch-line \{\s*stroke: Highlight;\s*\}/.test(forced), "the hatch's lines are Highlight");
@@ -13644,6 +13650,7 @@ function oncePerState(make) {
 		assert.equal(typeof line, 'string', `${setupId}: a spoken line is a string`);
 		assert.ok(!/[≈÷×·²ˣ₂₁₀¾]|\d\s*\/\s*\d/.test(line), `${setupId}: a spoken line holds a symbol: "${line}"`);
 		assert.ok(!line.replaceAll(' (shown)', '').includes('('), `${setupId}: a spoken line holds a bracket: "${line}"`);
+		assert.ok(!SUPERSCRIPT_OR_SUBSCRIPT.test(line), `${setupId}: a spoken line holds a superscript or subscript: "${line}"`);
 	}
 }
 
