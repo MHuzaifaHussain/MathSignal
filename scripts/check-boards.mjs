@@ -12804,9 +12804,9 @@ function oncePerState(make) {
 	assert.deepEqual(viewRecord(JAR_PRESETS.doubling.jarPlane), [{ x: [-0.5, 13], y: [-500, 4400] }, 2, 1000, null, false, 'linear']);
 	assert.deepEqual(viewRecord(JAR_PRESETS.tenfold.jarPlane), [{ x: [-0.25, 3.75], y: [-500, 4400] }, 1, 1000, null, false, 'linear']);
 	assert.deepEqual(viewRecord(JAR_PRESETS['base-e'].jarPlane), [{ x: [-0.5, 8], y: [-250, 2200] }, 1, 500, null, false, 'linear']);
-	assert.deepEqual(viewRecord(JAR_PRESETS.doubling.backwardPlane), [{ x: [-60, 1400], y: [-1.5, 12] }, 200, 2, { x: 'candies', y: 'doublings' }, false, 'linear']);
-	assert.deepEqual(viewRecord(JAR_PRESETS.tenfold.backwardPlane), [{ x: [-60, 1400], y: [-0.5, 3.5] }, 200, 1, { x: 'candies', y: 'tenfolds' }, false, 'linear']);
-	assert.deepEqual(viewRecord(JAR_PRESETS['base-e'].backwardPlane), [{ x: [-60, 1400], y: [-1, 8] }, 200, 1, { x: 'candies', y: 'log' }, false, 'linear']);
+	assert.deepEqual(viewRecord(JAR_PRESETS.doubling.backwardPlane), [{ x: [-60, 1400], y: [-1.5, 12] }, 500, 2, { x: 'candies', y: 'doublings' }, false, 'linear']);
+	assert.deepEqual(viewRecord(JAR_PRESETS.tenfold.backwardPlane), [{ x: [-60, 1400], y: [-0.5, 3.5] }, 500, 1, { x: 'candies', y: 'tenfolds' }, false, 'linear']);
+	assert.deepEqual(viewRecord(JAR_PRESETS['base-e'].backwardPlane), [{ x: [-60, 1400], y: [-1, 8] }, 500, 1, { x: 'candies', y: 'log' }, false, 'linear']);
 	assert.deepEqual(viewRecord(JAR_PRESETS.doubling.logPlane), [{ x: [-0.5, 13], y: [-1.5, 12.75] }, 2, 1, null, false, 'log']);
 	assert.deepEqual(viewRecord(JAR_PRESETS.tenfold.logPlane), [{ x: [-0.25, 3.75], y: [-0.75, 3.75] }, 1, 1, null, false, 'log']);
 	assert.deepEqual(JAR_PRESETS.doubling.logPlane.yScale, { kind: 'log', base: 2, gridlines: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096], labeled: [1, 4, 16, 64, 256, 1024, 4096] });
@@ -13265,6 +13265,21 @@ function oncePerState(make) {
 		}
 		// Grouped axis numbers: the jar's thousands read as the readouts write them.
 		assert.deepEqual(fcLayout.gridNumbers(JAR_PRESETS.doubling.jarPlane).y.map(fcModel.axisNumber), ['1,000', '2,000', '3,000', '4,000']);
+		// No two axis numbers of a plane meet (Backward's candies every 200 ran "1,000" into "1,200" on a 270px plane).
+		for (const plane of planes) {
+			const grid = fcLayout.gridNumbers(plane);
+			const numbers = plane.yScale.kind === 'log' ? { x: grid.x, y: [] } : grid;
+			for (const size of SIZES) {
+				const boxes = fcLayout.axisNumberBoxes(plane, size, numbers);
+				boxes.forEach((one, index) => {
+					for (const two of boxes.slice(index + 1)) {
+						const meet = one.box.left < two.box.right && two.box.left < one.box.right && one.box.bottom < two.box.top && two.box.bottom < one.box.top;
+						assert.ok(!meet, `the ${one.name} and the ${two.name} keep apart on a ${size}px plane`);
+					}
+				});
+			}
+		}
+		assert.deepEqual(Object.values(JAR_PRESETS).map((preset) => fcLayout.gridNumbers(preset.backwardPlane).x), [[500, 1000], [500, 1000], [500, 1000]], 'Backward numbers its candies at 500 and 1,000');
 	}
 
 	// ---- Accessible names (ruling 11, R9) ----

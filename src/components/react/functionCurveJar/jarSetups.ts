@@ -80,10 +80,16 @@ const view = (x: readonly [Fraction, Fraction], y: readonly [Fraction, Fraction]
 /** Before Check: nights 0 to 6 and up to 75 candies, so 1,000 is far above the top. */
 export const PRE_CHECK_PLANE: PlaneView = { view: view([f(-1, 2), f(15, 2)], [f(-17, 2), f(75, 1)]), equalScale: false, xLines: 1, yLines: 10, axisNames: JAR_NAMES, yScale: LINEAR };
 
+/**
+ * Backward's candies are numbered every 500: at 200 apart, "1,000" and "1,200" ran into each other on a 270px plane.
+ * 500 keeps the goal 1,000 numbered.
+ */
+const BACKWARD_X_LINES = 500;
+
 const backwardPlane = (y: readonly [Fraction, Fraction], yLines: number, name: string): PlaneView => ({
 	view: view([f(-60, 1), f(1400, 1)], y),
 	equalScale: false,
-	xLines: 200,
+	xLines: BACKWARD_X_LINES,
 	yLines,
 	axisNames: { x: 'candies', y: name },
 	yScale: LINEAR,

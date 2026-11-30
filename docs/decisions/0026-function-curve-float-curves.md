@@ -56,7 +56,7 @@ Four week-3 pages reuse FunctionCurve: logarithms and exponentials, the chain ru
      | `area-so-far` | [−0.25, 2.15] × [−0.15, 1.1]; the lower panel y [−0.25, 1.25], numbered 1 only | The right edge moved from 2.25 so the "top" tick clears the x number 1.5 at 270 px |
      | `doubling-jar`, before Check | [−0.5, 7.5] × [−8.5, 75] | Room for the x numbers below the axis, and for the axis names clear of the reading lines at night 6 |
      | `doubling-jar`, Jar | Doubling [−0.5, 13] × [−500, 4,400]; Tenfold [−0.25, 3.75] × [−500, 4,400]; Base e [−0.5, 8] × [−250, 2,200] | The x numbers below the axis, and Doubling's last number |
-     | `doubling-jar`, Backward | x [−60, 1,400]; y Doubling [−1.5, 12], Tenfold [−0.5, 3.5], Base e [−1, 8] | The axis names clear of the reading lines at the 1,000 target |
+     | `doubling-jar`, Backward | x [−60, 1,400]; y Doubling [−1.5, 12], Tenfold [−0.5, 3.5], Base e [−1, 8] | The axis names clear of the reading lines at the 1,000 target; candies numbered every 500, since 200 apart "1,000" ran into "1,200" at 270 px |
      | `doubling-jar`, Log scale | Doubling [−0.5, 13] × [−1.5, 12.75]; Tenfold [−0.25, 3.75] × [−0.75, 3.75], in log units | The gridline label "1" gets a clear spot under the axis with the curve drawn, and the x numbers room |
 
      The jar names its axes ("night", "candies") before Check and on Backward ("candies" and "doublings", "tenfolds" or "log"); Jar and Log scale after Check name none, since the names met the reading lines near the last nights. On Doubling's Log scale, night 0 "is 1, on the night axis." and the bottom of the view holds an unlabeled gridline at half a candy. Every exact Backward line says "exactly", Doubling's "1 candy: log₂ 1 = 0 doublings exactly." included.
