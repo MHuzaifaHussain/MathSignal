@@ -13353,6 +13353,10 @@ function oncePerState(make) {
 	assert.equal(cssRules.match(/td\.ms-fncurve-wrap\b/g).length, 1, 'one rule lets a marked cell break');
 	assert.equal(cssRules.match(/ms-fncurve-table-breaks/g).length, 1, 'only the screen rule names the class');
 	assert.ok(/\n\.ms-fncurve-table-wrap \{\s*contain: inline-size;\s*\}/.test(cssRules), 'the wrapper takes the tray width and never widens the fold');
+	// A browser without inline-size containment can't measure the table against the tray, so the one-line screen rule
+	// applies only where containment exists; elsewhere a marked cell may always break and the table never clips.
+	assert.ok(/@supports \(contain: inline-size\) \{\s*@media screen \{\s*\.ms-fncurve-table:not\(\.ms-fncurve-table-breaks\) td \{\s*white-space: nowrap;\s*\}\s*\}\s*\}/.test(cssRules), 'the one-line screen rule needs inline-size containment, so older browsers break instead of clipping');
+	assert.equal(cssRules.match(/@supports/g).length, 1, 'only the table fallback asks what the browser supports');
 	assert.ok(tables.includes('const BREAKS_CLASS = "ms-fncurve-table-breaks";'), 'CurveTables names the class once');
 	assert.equal(tables.match(/ms-fncurve-table-breaks/g).length, 1, 'the class is written only in BREAKS_CLASS');
 	assert.ok(/useState\(hasMarkedCells\)/.test(tables) && /if \(!hasMarkedCells\) \{\s*setBreaks\(false\);/.test(tables), 'only a table with a marked cell breaks, starting from breaking until it is measured');

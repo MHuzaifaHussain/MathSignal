@@ -2657,10 +2657,15 @@ td.ms-fncurve-wrap {
 }
 
 /* On screen it breaks only while CurveTables finds its table too wide for the tray (ms-fncurve-table-breaks): without
- * the class every cell of the table keeps to one line. Print, where nothing measures the page, always lets it break. */
-@media screen {
-	.ms-fncurve-table:not(.ms-fncurve-table-breaks) td {
-		white-space: nowrap;
+ * the class every cell of the table keeps to one line. Print, where nothing measures the page, always lets it break.
+ * The measurement needs the wrapper's inline-size containment; a browser without it (Chrome before 105, Safari before
+ * 15.4, Firefox before 101) would never see the table overflow and would clip it, so there a marked cell always may
+ * break, as in print. */
+@supports (contain: inline-size) {
+	@media screen {
+		.ms-fncurve-table:not(.ms-fncurve-table-breaks) td {
+			white-space: nowrap;
+		}
 	}
 }
 
