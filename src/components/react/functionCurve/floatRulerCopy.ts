@@ -7,7 +7,7 @@ import { toNumber, type Fraction } from '../boardMath.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import type { FloatCurveId } from './floatCurves.ts';
-import { numberCell, tableCell, type CurveTable } from './curveTable.ts';
+import { ROUNDED_VALUES_NOTE, numberCell, tableCell, type CurveTable } from './curveTable.ts';
 import type { CurveFunction } from './functions.ts';
 import { asFloat, curveMiss, curveRuler, curveSlope, curveValue } from './model.ts';
 import { floatNumber, listLine, numberLine, positionLine, type BoardNumber } from './numbers.ts';
@@ -16,8 +16,6 @@ import { ALL_H_INDICES, H_LADDER, PRE_CHECK_H_INDICES, pointValue, setupGuessVal
 import { allowedHIndices, covered, curveFor, curveNameFor, hOf, pointOf, setupOf, type CurveState } from './state.ts';
 
 const DIVIDED_BY: SpokenLine = { visible: ' ÷ ', spoken: ' divided by ' };
-/** Ends every float table's body: "≈" itself is said "about". */
-const ROUNDED: SpokenLine = { visible: ' Values with ≈ are rounded to 4 decimal places.', spoken: ' Values said with about are rounded to 4 decimal places.' };
 /** Counts the value table's caption writes as words: "seven points". */
 const COUNT_WORDS: readonly string[] = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 /** How the h note names a curve whose domain trims the ladder. */
@@ -169,14 +167,14 @@ export function valueTable(state: CurveState): CurveTable {
 
 /** The body of the Table view announcement, after the shared opening. */
 export function tableFoldBody(state: CurveState): SpokenLine {
-	if (showsValueTable(state)) return line('It lists ', curveNameFor(state), ` and its slope at ${valueRows(state).length} points.`, ROUNDED);
+	if (showsValueTable(state)) return line('It lists ', curveNameFor(state), ` and its slope at ${valueRows(state).length} points.`, ROUNDED_VALUES_NOTE);
 	const f = curveFor(state);
 	const a = pointOf(state);
 	const allowed = allowedHIndices(state);
 	const from = line(`It lists the ${allowed.length} rulers from `, at(f.variable, a));
-	if (tableShowsMiss(state)) return line(from, ", with their slope and how far each misses the tangent's slope.", ROUNDED);
+	if (tableShowsMiss(state)) return line(from, ", with their slope and how far each misses the tangent's slope.", ROUNDED_VALUES_NOTE);
 	const hidesRise = allowed.some((index) => !showsRise(curveRuler(f, a, H_LADDER[index])));
-	return line(from, ', with their rise and slope', hidesRise ? '; rises are shown for rulers of length 0.25 or more' : '', '.', ROUNDED);
+	return line(from, ', with their rise and slope', hidesRise ? '; rises are shown for rulers of length 0.25 or more' : '', '.', ROUNDED_VALUES_NOTE);
 }
 
 /** The note under the h slider: 0020's, and on a curve with a domain, which rulers are left out at this point. */

@@ -7,7 +7,7 @@ import { compareFractions, fraction, type Fraction } from '../boardMath.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
-import type { CurveTable } from '../functionCurve/curveTable.ts';
+import { ROUNDED_VALUES_NOTE, type CurveTable } from '../functionCurve/curveTable.ts';
 import { curveValue } from '../functionCurve/model.ts';
 import { exactNumber, numberLine, positionLine, type BoardNumber } from '../functionCurve/numbers.ts';
 import { line } from '../functionCurve/rulerText.ts';
@@ -31,8 +31,6 @@ const GOAL = JAR_GUESS.goal;
 const ANSWER_NIGHT = JAR_GUESS.nights[JAR_GUESS.answerIndex];
 /** Night counts in words on Log scale: "ten doublings above 1". */
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'] as const;
-/** Said under a table that holds a rounded value, in the ruler family's words. */
-const ROUNDED_NOTE: SpokenLine = { visible: ' Values with ≈ are rounded to 4 decimal places.', spoken: ' Values said with about are rounded to 4 decimal places.' };
 
 const num = (n: BoardNumber): SpokenLine => numberLine(n);
 const whole = (value: number): SpokenLine => num(exactNumber(fraction(value, 1)));
@@ -227,7 +225,7 @@ export const jarTable = (state: JarState): CurveTable => (!jarCovered(state) && 
 /** The body of the Table view announcement, after the shared opening. */
 export function tableFoldBody(state: JarState): SpokenLine {
 	const table = jarTable(state);
-	const rounded = hasRounded(table) ? ROUNDED_NOTE : '';
+	const rounded = hasRounded(table) ? ROUNDED_VALUES_NOTE : '';
 	if (!jarCovered(state) && state.stage === 'backward') {
 		const preset = jarPresetOf(state);
 		const targets = whole(TARGETS.length);

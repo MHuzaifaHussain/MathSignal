@@ -3,7 +3,16 @@
 // importing each other. Design and reasoning: decision 0026.
 import type { Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { exactNumber, isRoundedExact, numberLine, type BoardNumber } from './numbers.ts';
+import { FLOAT_DECIMAL_PLACES, exactNumber, isRoundedExact, numberLine, type BoardNumber } from './numbers.ts';
+
+/**
+ * Ends the body of every table that holds a rounded value, in the ruler and jar boards alike: "≈" itself is said
+ * "about", and the places come from numbers.ts so the sentence always matches the rounding.
+ */
+export const ROUNDED_VALUES_NOTE: SpokenLine = {
+	visible: ` Values with ≈ are rounded to ${FLOAT_DECIMAL_PLACES} decimal places.`,
+	spoken: ` Values said with about are rounded to ${FLOAT_DECIMAL_PLACES} decimal places.`,
+};
 
 /** A table cell. One with `wraps` may break across lines, only between its wrapPieces; every other cell keeps to one. */
 export interface CurveCell {

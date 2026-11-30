@@ -13368,6 +13368,15 @@ function oncePerState(make) {
 		assert.ok(!source.includes('strokeDasharray'), `${file} defines strokeDasharray`);
 	}
 
+	// The rounded-values sentence under the ruler and jar tables is defined once, in curveTable.ts, and both use it.
+	const roundedNoteFiles = newFiles.filter((file) => /Values (with ≈|said with about) are rounded/.test(readText(file)));
+	assert.deepEqual(roundedNoteFiles, [`${REACT}/functionCurve/curveTable.ts`], 'the rounded-values table sentence is written in curveTable.ts only');
+	for (const name of ['functionCurve/floatRulerCopy.ts', 'functionCurveJar/jarDescribe.ts']) {
+		assert.ok(/\bROUNDED_VALUES_NOTE\b/.test(readText(`${REACT}/${name}`)), `${name} uses the shared rounded-values sentence`);
+	}
+	const { ROUNDED_VALUES_NOTE } = await import('../src/components/react/functionCurve/curveTable.ts');
+	assert.deepEqual(ROUNDED_VALUES_NOTE, { visible: ' Values with ≈ are rounded to 4 decimal places.', spoken: ' Values said with about are rounded to 4 decimal places.' });
+
 	// Every Mafs height, size and weight is multiplied by the board scale (decision 0025), in the new islands and the
 	// changed plane files. The strays are sizes that are already on screen: a plane's measured width, the strip's height
 	// from it, and the hatch tile (HATCH_SPACING × scale).
