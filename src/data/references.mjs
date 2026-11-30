@@ -43,8 +43,8 @@ export const REFERENCES = [
 		year: 2013,
 		title: 'Auto-encoding variational Bayes',
 		url: 'https://arxiv.org/abs/1312.6114',
-		note: 'Introduces the reparameterization trick. Section 2.1, p. 2 (v11): the marginal likelihood integral is intractable even for a network with one nonlinear hidden layer, and sampling-based solutions such as Monte Carlo EM are too slow there.',
-		checked: '2026-11-28',
+		note: 'Introduces the reparameterization trick. Section 2.1, p. 2 (v11): the marginal likelihood integral is intractable even for a network with one nonlinear hidden layer, and sampling-based solutions such as Monte Carlo EM are too slow there. Section 2.2, p. 3: the variational lower bound on the log marginal likelihood of each datapoint. Section 2.3, pp. 3-4: the bound is estimated from L sampled codes per datapoint, and L = 1 works with minibatches of 100.',
+		checked: '2026-11-30',
 	},
 	{
 		id: 'ho2020',
@@ -1389,8 +1389,8 @@ export const REFERENCES = [
 		year: 2020,
 		title: 'GLU variants improve Transformer',
 		url: 'https://arxiv.org/abs/2002.05202',
-		note: 'Section 1, equation (1): the feed-forward layer max(0, xW₁ + b₁)W₂ + b₂. Section 2, equations (5)–(6): ReGLU, GEGLU, SwiGLU and their feed-forward forms. Section 3.2 and Table 1: GEGLU and SwiGLU give the best perplexities; at 65,536 steps the log-perplexities are 1.997 (ReLU), 1.983 (GELU), 1.942 (GEGLU) and 1.944 (SwiGLU); the 524,288-step column was not read reliably and is not cited. Section 4: the author offers no explanation of why these architectures work.',
-		checked: '2026-11-28',
+		note: 'Section 1, equation (1): the feed-forward layer max(0, xW₁ + b₁)W₂ + b₂. Section 1, equation (3): subsequent work proposed replacing the ReLU with GELU or Swish. Section 2, equations (5)–(6): ReGLU, GEGLU, SwiGLU and their feed-forward forms. Section 3.2 and Table 1: GEGLU and SwiGLU give the best perplexities; at 65,536 steps the log-perplexities are 1.997 (ReLU), 1.983 (GELU), 1.942 (GEGLU) and 1.944 (SwiGLU); the 524,288-step column was not read reliably and is not cited. Section 4: the author offers no explanation of why these architectures work.',
+		checked: '2026-11-30',
 	},
 	{
 		id: 'pytorch-gelu',

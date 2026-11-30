@@ -300,6 +300,8 @@ $$
 
 ## Where integrals show up in machine learning
 
+Probabilities, expected losses and normalizing constants are all integrals. In machine learning most are too big for strips, so they are estimated by sampling.
+
 ### Expected loss is an area under a density
 
 Averaging a quantity f over a density p is an integral, $\mathbb{E}_p[f(x)] = \int p(x) f(x)\,dx$ (§17.1.2, equation (17.2), p. 588) <Cite id="goodfellow2016montecarlo" />. Say a model must predict the hill's X with one constant guess g and is scored by the squared miss. Since (x − g)² = x² − 2gx + g², worked example 3's 𝔼[X²] and 𝔼[X] give the expected loss term by term:
@@ -320,7 +322,7 @@ Strips need a grid. With 10 points along each axis, an integral over d variables
 
 Sampling avoids the grid. Grinstead and Snell drop 10,000 random points into the unit square and count those under y = x². They get .325 against the exact 1/3, and note that the error is at most 1/√n at least 95 percent of the time (Example 2.2, pp. 42–43) <Cite id="grinstead2003" />. Goodfellow and coauthors estimate an integral by the average of n samples drawn from p, $\hat{s}_n = \frac{1}{n}\sum_{i=1}^{n} f(x^{(i)})$, whose variance is Var[f(x)]/n (equations (17.3) and (17.7), pp. 588–589) <Cite id="goodfellow2016montecarlo" />. The formula has no d in it, though Var[f(x)] itself can grow with the number of dimensions.
 
-Plain sampling isn't always enough. A variational autoencoder's likelihood is p(x) = ∫ p(z) p(x | z) dz, where p(x | z) is the density of x given a hidden code z. Kingma and Welling call it intractable: it can't be evaluated or differentiated exactly, for example when p(x | z) is a network with one nonlinear hidden layer. They call sampling methods such as Monte Carlo EM too slow there, so a VAE trains on a lower bound instead, estimated from a few sampled codes (§2.1, p. 2) <Cite id="kingma2013" />.
+Plain sampling isn't always enough. A variational autoencoder's likelihood is p(x) = ∫ p(z) p(x | z) dz, where p(x | z) is the density of x given a hidden code z. Kingma and Welling call it intractable: it can't be evaluated or differentiated exactly, for example when p(x | z) is a network with one nonlinear hidden layer. They call sampling methods such as Monte Carlo EM too slow there (§2.1, p. 2), so a VAE trains on a lower bound instead (§2.2, p. 3), estimated from a few sampled codes, often just one (§2.3, pp. 3–4) <Cite id="kingma2013" />.
 
 ## Add up strips in code
 
