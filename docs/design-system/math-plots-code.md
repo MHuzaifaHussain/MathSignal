@@ -153,7 +153,7 @@ Ochre marks at most one element (`ochreElement` and the families' marks files): 
 
 **The log scale** (the jar's Log scale, on Doubling and Tenfold only): Mafs has only linear coordinates, so the plane draws log_b of the candies on a linear view, with a gridline at every whole power. Mafs numbers nothing on that y axis; the gridline labels ("1", "1,024") are placed by the label layout like any other label, and always kept.
 
-**Axis numbers give way to the lines that cross them.** A number is left out where a dot or the ochre straight line passes through its box (decision 0020). On the week-3 setups a strip outline, the ochre output line and muted dotted curves (the units) strike numbers too. The plotted curve and the reading lines never do: the curve is the subject, and a reading line points at its number on purpose. The ruler's legs don't strike numbers yet; that is open. A page's goal or answer number is never left out.
+**Axis numbers give way to the lines that cross them.** A number is left out where a dot or the ochre straight line passes through its box (decision 0020). On the week-3 setups a strip outline, the ochre output line and muted dotted curves (the units) strike numbers too. The plotted curve and the reading lines never do: the curve is the subject, and a reading line points at its number on purpose. The ruler's rise and run legs don't strike numbers either, as in decision 0020: they cross a drawn number in only a few reachable states, never a goal or answer number, and the same legs on ReLU and the chain board strike nothing. A page's goal or answer number is never left out.
 
 ## Discrete boards (EventSpace)
 
