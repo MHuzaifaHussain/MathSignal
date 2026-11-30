@@ -271,7 +271,7 @@ Here $\mathbf{W}$ has $m$ rows and $n$ columns, and $\mathbf{W}_{:,j}$ is its $j
 
 With the columns (1, 0, 1) and (0, 1, 1) of the three-dimensional example above, the input (2, 3) gives (2, 3, 5), and no input gives (1, 1, 0). The equation $\mathbf{W}\mathbf{x} = \mathbf{y}$ has a solution exactly when $\mathbf{y}$ is in the span of the columns, the column space, and reaching every $\mathbf{y}$ in $\mathbb{R}^m$ needs at least $m$ columns (p. 36) <Cite id="goodfellow2016linalg" />.
 
-So a linear layer from 2 inputs to 3 outputs can only produce points of one plane, whatever the input. Goodfellow et al. make the same point with a matrix of 3 rows and 2 columns: changing its 2-entry input traces out at best a 2-D plane within R³ (p. 36) <Cite id="goodfellow2016linalg" />. A bias moves that plane parallel to itself, usually off the origin, and an activation function after the layer bends it.
+So a linear layer from 2 inputs to 3 outputs can only produce points of one plane, whatever the input. Goodfellow et al. make the same point with a matrix of 3 rows and 2 columns: changing its 2-entry input traces out at best a 2-D plane within R³ (p. 36) <Cite id="goodfellow2016linalg" />. A bias moves that plane parallel to itself, usually off the origin, and an [activation function](/ml/activation-functions/) after the layer bends it.
 
 ### An attention output is a weighted sum of values
 

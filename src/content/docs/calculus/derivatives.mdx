@@ -248,9 +248,11 @@ Conventions: $h$ may be negative; $h = 0$ is never used. Boundary cases: if the 
 | Constant multiple | $(c f)' = c f'$ | $(5t^2)' = 10t$ |
 | Sum | $(f + g)' = f' + g'$ | $(3x^2 - 4x + 1)' = 6x - 4$ |
 | Product | $(f g)' = f'g + f g'$ | Stated only: Deisenroth et al. (5.29), p. 145 |
-| Chain | $(g(f(x)))' = g'(f(x))\,f'(x)$ | Stated only: Deisenroth et al. (5.32), p. 145; the chain rule gets its own page |
+| Chain | $(f(g(x)))' = f'(g(x))\,g'(x)$ | Stated only: Deisenroth et al. (5.32), p. 145; [the chain rule page](/calculus/chain-rule/) |
 | ReLU | $0$ for $x < 0$, $1$ for $x > 0$, none at 0 | Board 2, Hinge |
 | Absolute value | $-1$ for $x < 0$, $1$ for $x > 0$, none at 0 | Board 2, V |
+
+Going the other way, from a curve to the area under it, is [integrals for probability](/calculus/integrals-for-probability/).
 
 </FormalDefinition>
 
@@ -310,7 +312,7 @@ For $x^3$ at 1, the ruler of length $h$ has slope $3 + 3h + h^2$ and the ruler o
 
 ### What libraries do at ReLU's corner
 
-ReLU has no derivative at 0, but automatic differentiation, the part of a library like PyTorch that computes the derivatives of your code, must still return a number there. PyTorch's notes list rules it applies in order: use the gradient where it exists, and where it doesn't, for a convex function (one shaped like a bowl or a hinge) such as ReLU, use the subgradient of minimum norm <Cite id="pytorch-autograd-notes" />. Here that means the slope closest to 0 among lines through the corner that stay on or below ReLU: those slopes run from 0 to 1, so the rule gives 0. Bertoin and coauthors report that TensorFlow, PyTorch and JAX all use 0 there (§1, p. 1) <Cite id="bertoin2021" />. The choice is usually harmless, but not always, as the research frontier below shows.
+ReLU, an [activation function](/ml/activation-functions/), has no derivative at 0, but automatic differentiation, the part of a library like PyTorch that computes the derivatives of your code, must still return a number there. PyTorch's notes list rules it applies in order: use the gradient where it exists, and where it doesn't, for a convex function (one shaped like a bowl or a hinge) such as ReLU, use the subgradient of minimum norm <Cite id="pytorch-autograd-notes" />. Here that means the slope closest to 0 among lines through the corner that stay on or below ReLU: those slopes run from 0 to 1, so the rule gives 0. Bertoin and coauthors report that TensorFlow, PyTorch and JAX all use 0 there (§1, p. 1) <Cite id="bertoin2021" />. The choice is usually harmless, but not always, as the research frontier below shows.
 
 ## Check every slope in code
 

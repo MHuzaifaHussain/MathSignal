@@ -72,7 +72,7 @@ A pile of sand looks like "how much is here", which tempts you to read its heigh
 </Analogy>
 
 <WhyThisMatters>
-Most quantities a model sees are continuous, or are treated as continuous: sensor readings, weights, the noise fed to a generator, even pixel values once noise is added. A model of such data gives density values, not probabilities, and training maximizes the sum of their logarithms. A model that gives a point a high density is not saying that the point is likely, and the research frontier below shows image models that give higher densities to pictures they never saw than to the kind they were trained on.
+Most quantities a model sees are continuous, or are treated as continuous: sensor readings, weights, the noise fed to a generator, even pixel values once noise is added. A model of such data gives density values, not probabilities, and training maximizes [the sum of their logarithms](/calculus/logarithms-and-exponentials/#likelihoods-are-computed-as-sums-of-logs). A model that gives a point a high density is not saying that the point is likely, and the research frontier below shows image models that give higher densities to pictures they never saw than to the kind they were trained on.
 </WhyThisMatters>
 
 ## Pour the sand into bars
@@ -179,11 +179,11 @@ The uniform distribution on [a, b] spreads probability evenly: its density is 1/
 
 ### Where the block balances, and how far it spreads
 
-Read ∫ … dx as "the area under …"; on this page it is only notation. The expected value of a variable with a density is 𝔼[X] = ∫ x p(x) dx, the area under x times p(x): each position weighted by how much sand sits there (§3.8) <Cite id="goodfellow2016prob" />. It is the point where the pile balances, as the bars balanced on a pencil on the [expected value page](/probability/expectation-and-variance/#why-it-is-the-balance-point). A uniform block balances at its middle, so the mean of 𝒰(a, b) is (a + b)/2, and its variance is (b − a)²/12. For Even sand that is 16/12 = 4/3 cm²: on the second board, press Even sand and turn on Show the mean and spread, and it says "Variance: 4/3 ≈ 1.33 cm². Standard deviation: σ = √(4/3) ≈ 1.15 cm."
+Read ∫ … dx as "[the area under …](/calculus/integrals-for-probability/)"; on this page it is only notation. The expected value of a variable with a density is 𝔼[X] = ∫ x p(x) dx, the area under x times p(x): each position weighted by how much sand sits there (§3.8) <Cite id="goodfellow2016prob" />. It is the point where the pile balances, as the bars balanced on a pencil on the [expected value page](/probability/expectation-and-variance/#why-it-is-the-balance-point). A uniform block balances at its middle, so the mean of 𝒰(a, b) is (a + b)/2, and its variance is (b − a)²/12. For Even sand that is 16/12 = 4/3 cm²: on the second board, press Even sand and turn on Show the mean and spread, and it says "Variance: 4/3 ≈ 1.33 cm². Standard deviation: σ = √(4/3) ≈ 1.15 cm."
 
 With the switch on, Sand heap has the same mean, 2 cm, and a smaller variance, "Variance: 2/3 ≈ 0.67 cm²", because its sand is piled toward the middle. The Lopsided heap is tallest at 1 cm, but the board says "The mean is μ = 5/3 ≈ 1.67 cm: the pile balances there." The long right side pulls the balance point past the top, just as on the expected value page, where a die game whose tallest bar sits at 0 candies balances at 1.
 
-Every probability here is an area of rectangles, triangles and trapezoids; the board and the code below supply the heaps' means and variances.
+Every probability here is an area of rectangles, triangles and trapezoids; curved densities need [integrals](/calculus/integrals-for-probability/). The board and code supply the heaps' means and variances.
 
 <GoDeeper label="why the variance is (b − a)²/12, without calculus" id="uniform-variance">
 The Formal definition fold below finds the variance of 𝒰(0, 1) by cutting the block in half: each half is a smaller copy of the whole, and that is enough to pin down 1/12.

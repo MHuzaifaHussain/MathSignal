@@ -117,7 +117,7 @@ One count of 0 vetoes a class: the apple's "long" rate of 0 makes its product 0 
 
 ## Add logs instead of multiplying
 
-Real classifiers add log probabilities, because a product of many small numbers rounds to zero: the product of 1,000 factors of 0.001 is exactly 0.0 in 64-bit floating point, while 1000 × log 0.001 = −6907.755 (natural log, as everywhere on this page; any base picks the same winner). Log is increasing, so the winner is unchanged: pick the y with the largest log P(y) + Σₖ log P(xₖ | y). For two classes this is the [odds form](/probability/bayes-theorem/#odds-form) of Bayes' theorem, one log likelihood ratio per feature.
+Real classifiers add [log](/calculus/logarithms-and-exponentials/#logs-turn-multiplying-into-adding) probabilities, because a product of many small numbers rounds to zero: the product of 1,000 factors of 0.001 is exactly 0.0 in 64-bit floating point, while 1000 × log 0.001 = −6907.755 (natural log, as everywhere on this page; any base picks the same winner). Log is increasing, so the winner is unchanged: pick the y with the largest log P(y) + Σₖ log P(xₖ | y). For two classes this is the [odds form](/probability/bayes-theorem/#odds-form) of Bayes' theorem, one log likelihood ratio per feature.
 
 ## Right class, wrong probabilities
 
