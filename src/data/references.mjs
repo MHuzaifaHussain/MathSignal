@@ -659,8 +659,8 @@ export const REFERENCES = [
 		title: 'Deep learning',
 		venue: 'MIT Press',
 		url: 'https://www.deeplearningbook.org/contents/guidelines.html',
-		note: 'Chapter 11, practical methodology. Section 11.5, "Compare back-propagated derivatives to numerical derivatives", p. 433, equations (11.5)–(11.7): the one-sided finite difference, the more accurate centered difference, and a perturbation large enough not to be rounded away.',
-		checked: '2026-11-25',
+		note: 'Chapter 11, practical methodology. Section 11.4.3, "Grid search", p. 428: a grid search typically picks values approximately on a logarithmic scale, for example a learning rate from {0.1, 0.01, 10⁻³, 10⁻⁴, 10⁻⁵}. Section 11.5, "Compare back-propagated derivatives to numerical derivatives", p. 433, equations (11.5)–(11.7): the one-sided finite difference, the more accurate centered difference, and a perturbation large enough not to be rounded away.',
+		checked: '2026-11-30',
 	},
 	{
 		id: 'goodfellow2016opt',

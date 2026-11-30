@@ -1,0 +1,554 @@
+---
+title: "Logarithms and exponentials in machine learning"
+description: "Use a logarithm to count the doublings a candy jar needs to reach 1,000, see why e is the natural base, and learn why models add log probabilities."
+sidebar:
+  order: 2
+draft: true
+topic: calculus/logarithms-and-exponentials
+type: B
+objectives:
+  - Evaluate powers such as 2¹⁰, 2⁻¹ and 2 to the power ½, and read a logarithm as the power that undoes them, such as the number of doublings that turn 1 into 1,000.
+  - Use the product, quotient and power rules to turn multiplying into adding, and change a logarithm's base.
+  - Explain what makes e the natural base by reading the slopes of eˣ and log x with rulers.
+  - Compute a likelihood as a sum of logs and a softmax with the shift by the largest score, and explain why both avoid underflow and overflow.
+takeaways:
+  - An exponential multiplies by the same factor for every step. A jar that doubles every night holds 2ⁿ candies on night n, 512 on night 9 and 1,024 on night 10.
+  - A logarithm runs the exponential backward. log₂ 1,000 ≈ 9.9658 is the number of doublings from 1 to 1,000, and log₁₀ 1,000 = 3 counts tenfolds.
+  - Logs turn multiplying into adding, log(ab) = log a + log b. That is why a likelihood, a product of many probabilities, is computed as a sum of logs. 0.5¹¹⁰⁰ rounds to 0.0 in 64-bit floats, while 1,100 × log 0.5 ≈ −762.4619 is an ordinary number.
+  - "e ≈ 2.7183 is the base whose curve has slope 1 at 0, so eˣ has slope eˣ everywhere and log x has slope 1/x. Every other base carries an extra factor, log b: 2ˣ has slope 2ˣ × log 2, about 2ˣ × 0.6931."
+  - Exponentials overflow fast. e⁷¹⁰ is too large for a 64-bit float. Softmax and log-sum-exp subtract the largest score first, which changes nothing mathematically and keeps every exponent at most 0.
+references:
+  - openstax-calc1-exp-log
+  - openstax-calc1-derivatives-exp-log
+  - goodfellow2016numerical
+  - goodfellow2016ml
+  - goodfellow2016prob
+  - goodfellow2016
+  - goodfellow2016practical
+  - blanchard2020
+  - python-math
+  - pytorch-bcewithlogits
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-11-29
+aiAssisted: true
+primaryQuery: logarithms for machine learning
+searchIntent: learn
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import SideNote from "../../../components/SideNote.astro";
+import Simpler from "../../../components/Simpler.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import FunctionCurve from "../../../components/react/FunctionCurve.tsx";
+import FunctionCurveJar from "../../../components/react/FunctionCurveJar.tsx";
+
+<ConceptHeader
+  oneLiner="A logarithm is the power that undoes an exponential: an exponential multiplies by the same factor for every step, and log₂ 1,000 asks how many doublings turn 1 into 1,000."
+  difficulty="beginner"
+/>
+
+## In everyday terms
+
+<Analogy breaks="A real jar runs out of room, and real growth slows down, so no jar doubles forever. A logarithm also has limits the jar hides: no number of doublings turns 1 candy into an empty jar, so log 0 has no value, and no number of doublings makes a negative count.">
+
+A jar holds 1 candy. Every night a helper doubles whatever is in it: 2 candies after the first night, 4 after the second, 8 after the third. Doubling looks slow at first. After a week the jar holds 128.
+
+Now ask the question backward. How many nights until the jar holds 1,000 candies? You know where you want to end up, and you want the number of doublings it takes to get there. That backward question, "how many doublings?", is what a logarithm answers.
+
+The jar only grows, and only in whole nights. A second picture covers both gaps. Shrink a phone photo to half its width, then half again, and again. Each step multiplies by ½ instead of 2. And you can ask for half a step: a size between two halvings. Exponentials can shrink as well as grow, and the number of steps doesn't have to be whole.
+
+</Analogy>
+
+<WhyThisMatters>
+Logarithms and exponentials run through machine learning. A model's probability for a whole data set is a product of many small numbers, so training works with its log, a sum, instead <Cite id="goodfellow2016ml" />. Softmax and the sigmoid are built from eˣ, and log loss charges −log p for a predicted probability p. Learning rates are often tried on a log grid, 0.1, 0.01, 0.001, and loss curves are often drawn on log axes, where halving looks the same at every scale. Knowing that logs turn products into sums, and that eˣ overflows fast, explains most of the tricks numerical code plays with them.
+</WhyThisMatters>
+
+## Count the doublings to 1,000
+
+Counting doublings is reading an exponential backward: you know how big the jar must get and ask how many nights it takes.
+
+Before you touch anything: the jar starts with 1 candy and doubles every night. On which night does it first hold at least 1,000 candies? Going further: if the jar grew smoothly between nights, would exactly 1,000 take nearer to 9 doublings or to 10?
+
+The curve shows the jar growing smoothly, and the dot sits on it at the night you pick with the Night slider (the arrow keys work too). The readout says how many candies the jar holds. Nights 0 to 6 fit on the board, and 1,000 is far above them.
+
+Your task: watch the jar double, then set your guess on the slider labeled First night with at least 1,000 candies, and press Check.
+
+<div class="not-content">
+  <FunctionCurveJar client:visible setup="doubling-jar" />
+</div>
+
+**The prediction.** Night 10: "Yes, night 10. Night 9 holds 512 candies and night 10 holds 1,024, so the jar passes 1,000 during the tenth doubling." After two wrong tries, Show the answer appears. Counted with fractions of a night, the answer is about 9.9658 doublings, just under 10, because 1,000 is just under 1,024.
+
+**After Check.** Night runs to 12 in half nights, so the dot can stop between whole nights, where the jar is partway through a doubling. Show as Backward swaps the axes: pick a number of candies with Target candies and read off the doublings, starting at "1,000 candies: log₂ 1,000 ≈ 9.9658 doublings." Only powers of 2 give whole answers: "8 candies: log₂ 8 = 3 doublings exactly." Log scale gives every doubling the same height, so the curve becomes a straight line: "On a log scale each night climbs one gridline: night 10 is 1,024, ten doublings above 1." The Growth presets change the base. On Tenfold, Backward reads "1,000 candies: log₁₀ 1,000 = 3 tenfolds exactly."; on Base e, reaching 1,000 takes about 6.9078 nights of growing by a factor of e. Log scale is drawn for Doubling and Tenfold only.
+
+## Multiplying again and again, and undoing it
+
+An exponential repeats one multiplication; a logarithm counts how many of those multiplications you need.
+
+### Powers count repeated factors
+
+2³ means 2 × 2 × 2 = 8. The base, 2, is what you multiply, and the exponent, 3, is how many times. Two rules follow from counting factors. 2³ × 2⁴ = 2⁷, because 3 factors and then 4 more make 7. And (2³)² = 2⁶, two groups of 3 factors.
+
+Keeping those rules true fixes what other exponents must mean. 2⁰ = 1, because 2⁰ × 2³ must be 2³. 2⁻¹ = ½, one halving, because 2⁻¹ × 2¹ must be 2⁰ = 1. And $2^{1/2}$ is the number that gives 2 when multiplied by itself, √2 ≈ 1.4142. OpenStax's Calculus Volume 1 lists these as the laws of exponents and defines bˣ for every real x when b > 0 and b ≠ 1 (§1.5) <Cite id="openstax-calc1-exp-log" />.
+
+This is what the jar's curve shows between whole nights. Halfway from night 9 to night 10 the curve is at $2^{9.5}$ ≈ 724.0773: more than night 9's 512, but less than 768, the halfway point between 512 and 1,024. Each half night multiplies by about 1.4142; it doesn't add a fixed amount.
+
+<Simpler label="the same idea as a table">
+
+The jar on whole nights. Each row is the row above times 2.
+
+| Night | Candies |
+| --- | --- |
+| 0 | 1 |
+| 1 | 2 |
+| 2 | 4 |
+| 3 | 8 |
+| 4 | 16 |
+| 5 | 32 |
+| 6 | 64 |
+| 7 | 128 |
+| 8 | 256 |
+| 9 | 512 |
+| 10 | 1,024 |
+
+The board's Table view lists the candies on each whole night the Night slider offers.
+
+</Simpler>
+
+### Counting the factors backward
+
+log₂ 8 = 3 because 2³ = 8. In general, log_b y = x exactly when bˣ = y: the logarithm with base b gives the exponent that turns b into y. OpenStax states it the same way and gives log₂ 8 = 3 and log₁₀(1/100) = −2 as examples (§1.5) <Cite id="openstax-calc1-exp-log" />.
+
+So log₂ 1,024 = 10, log₂ 1 = 0 and log₂ ½ = −1. log₂ 1,000 ≈ 9.9658 is not a whole number, because 1,000 is not a power of 2. log₁₀ counts tenfolds instead of doublings: log₁₀ 1,000 = 3. Only positive numbers have logs, since no power of 2 is 0 or negative. The graph of log₂ is the graph of 2ˣ with the axes swapped, which is what the board's Backward view draws.
+
+### Logs turn multiplying into adding
+
+Because exponents add when you multiply powers, logs of a product add. log₂(8 × 32) = 3 + 5 = 8, since 8 × 32 = 256 = 2⁸. Dividing subtracts: log₂(32 ÷ 8) = 5 − 3 = 2. A power comes out in front: log₂ 8⁵ = 5 × 3 = 15. OpenStax lists these as the properties of logarithms (§1.5) <Cite id="openstax-calc1-exp-log" />.
+
+The power rule also changes the base. Write 1,000 as 2 to the power log₂ 1,000 and take the natural log (next section) of both sides: log 1,000 = log₂ 1,000 × log 2. So log₂ 1,000 = log 1,000 ÷ log 2. The two logs are about 6.9078 and 0.6931, and dividing the unrounded values gives ≈ 9.9658. A calculator with one log button gives every base.
+
+<CheckYourself level="intuition" question="Without a calculator: is log₂ 3,000 closer to 11 or to 12?">
+Closer to 12. $2^{11} = 2{,}048$ and $2^{12} = 4{,}096$, so log₂ 3,000 is between 11 and 12. Halfway in log terms is $2^{11.5} \approx 2{,}896.3094$, not the middle 3,072, and 3,000 is past it. log₂ 3,000 ≈ 11.5507.
+</CheckYourself>
+
+### e, the natural base
+
+One base gets its own letter. Lend 1 dollar at 100% interest for a year, paid once: you get back 2. Paid in two halves, each adding 50% to what you have: (1 + ½)² = 2.25. Paid in ten parts, about 2.5937; in a hundred, about 2.7048; in a million, about 2.7183. The amounts close in on e = 2.718281828… OpenStax tabulates the same limit for 10 to a million parts (§1.5, Table 1.12) <Cite id="openstax-calc1-exp-log" />.
+
+The logarithm with base e is the natural log. On this site it is written log with no base, so log 2 ≈ 0.6931 and log 1,000 ≈ 6.9078. Why e is the natural base is the question of the next board.
+
+<SideNote>
+**log, ln, log₁₀.** On this site log means the natural log, base e, and any other base is written out, as in log₂ or log₁₀. Calculators and many textbooks write the natural log as ln <Cite id="openstax-calc1-exp-log" /> and use log for log₁₀.
+</SideNote>
+
+### Log scales: equal steps for equal factors
+
+On a log axis, equal distances mean equal factors: 1, 10, 100 and 1,000 sit evenly spaced. A quantity that doubles every step draws a straight line there, which is the board's Log scale view, and a loss that halves every 50 training steps looks straight too. This is why a grid search often tries learning rates of 0.1, 0.01 and 0.001: they are evenly spaced in log₁₀ (§11.4.3, p. 428) <Cite id="goodfellow2016practical" />.
+
+## Find the slope of eˣ at 0
+
+This board lays rulers on the curve y = eˣ at x = 0, the way the derivatives page does on y = x², so you can read its slope there. A ruler is the straight line through two points of the curve, as in [rise over run between two points](/calculus/derivatives/#rise-over-run-between-two-points); its slope is rise over run.
+
+Before you touch anything: on y = eˣ, shorten a ruler toward x = 0 from both sides. What number do the slopes close in on? Going further: at x = 1 the curve is about 2.7183 high. Guess its slope there.
+
+Pick the ruler with the Ruler length h slider; negative lengths put it to the left of the point. The readout gives its rise, run and slope. Until you press Check, the point stays at x = 0 and only rulers of length 0.25 or more are offered.
+
+Your task: try rulers on both sides of x = 0, set Your slope at x = 0 to your guess (it moves in steps of 0.25), then press Check.
+
+<div class="not-content">
+  <FunctionCurve client:visible setup="exp-slope" />
+</div>
+
+**The prediction.** 1: "Yes, 1. Rulers to the right gave about 1.7183, 1.2974 and 1.1361; rulers to the left gave about 0.6321, 0.7869 and 0.8848. Both sides close in on 1, the curve's height at x = 0." The only quarter step between 0.8848 and 1.1361 is 1. After two wrong tries, Show the answer appears.
+
+**After Check.** Shorter rulers give about 1.0517, 1.0050 and 1.0005 on the right, and 0.9516, 0.9950 and 0.9995 on the left. Set Point x to 1 and Show as to Tangent, and the readout starts "Tangent at x = 1: slope ≈ 2.7183, the same as the height ≈ 2.7183." Slope curve draws the slope at every x in a second panel, and for eˣ it has the same shape as the curve.
+
+### Why e and log have the simplest slopes
+
+On y = eˣ the slope at every point equals the height there; that is what makes e the natural base. OpenStax draws the tangent of slope 1 at x = 0 (§1.5, Figure 1.45) <Cite id="openstax-calc1-exp-log" />.
+
+For any base b, the ruler from x to x + h has slope bˣ × (bʰ − 1)/h, using bˣ⁺ʰ = bˣ × bʰ, and the second factor is the ruler from 0. So the slope at x is bˣ times the slope at 0. For base 2 the slope at 0 is about 0.6931, which is log 2; for base 3 it is about 1.0986, which is log 3; and e is the one base where it is exactly 1. OpenStax defines e as that base and brackets it between 2.7182 and 2.7183 (§3.9, equations (3.28)–(3.29), Table 3.7) <Cite id="openstax-calc1-derivatives-exp-log" />. So (eˣ)′ = eˣ, and (bˣ)′ = bˣ log b (Theorems 3.14 and 3.16); step 4 of the formal section shows why. Pick the Base 2 preset, set Point x to 1 and Show as to Tangent, and the readout starts "Tangent at x = 1: slope ≈ 1.3863, which is ≈ 0.6931 times the height 2.", and Base 3 gives "Tangent at x = 1: slope ≈ 3.2958, which is ≈ 1.0986 times the height 3."
+
+The log curve is the exponential with its axes swapped, so its slopes are flipped too. The Log preset opens on y = log x at x = 2, where the rulers to the right give about 0.4055, 0.4463 and 0.4711, those to the left about 0.6931, 0.5754 and 0.5341, and the tangent reads "Tangent at x = 2: slope 0.5, which is 1 ÷ 2." In general (log x)′ = 1/x for x > 0 (Theorem 3.15) <Cite id="openstax-calc1-derivatives-exp-log" />. At x = 0.5 and x = 1, rulers that would reach x = 0 or below are left out, since log has no value there.
+
+<GoDeeper label="why log x has slope 1/x" id="slope-of-log-from-exp">
+
+Swap the axes of $y = e^x$ and you get $x = e^y$, the graph of $y = \log x$. A ruler on one graph is a ruler on the other with rise and run swapped, so its slope turns into one over that slope. At the point $(y, e^y)$ the exponential has slope $e^y$, so at the matching point $(x, \log x)$ with $x = e^y$ the log has slope $1/e^y = 1/x$. At $x = 2$ that is 0.5, the board's tangent.
+
+</GoDeeper>
+
+## Notation
+
+<NotationKey symbols={["exponential-function", "euler-number", "exp", "log-base", "log", "function", "derivative", "run", "difference-quotient", "product", "sum", "probability", "softmax", "log-sum-exp", "learning-rate"]} />
+
+<PreciseStatement>
+
+For $b > 0$ with $b \ne 1$, the exponential with base $b$ is $x \mapsto b^x$, defined for every real $x$, with $b^0 = 1$, $b^{-x} = 1/b^x$ and $b^x > 0$. It is increasing when $b > 1$ and decreasing when $0 < b < 1$, so it has an inverse, $\log_b$, defined for $y > 0$ only: $\log_b y = x$ exactly when $b^x = y$. The natural base is $e = \lim_{m \to \infty}(1 + 1/m)^m = 2.718281828\ldots$, and $\log$ with no base means $\log_e$.
+
+Rules, for $a, c > 0$ and real $r$: $\log_b(ac) = \log_b a + \log_b c$; $\log_b(a/c) = \log_b a - \log_b c$; $\log_b a^r = r \log_b a$; $\log_b a = \log a / \log b$.
+
+Boundary cases: $\log_b 1 = 0$. $\log_b 0$ and the logs of negative numbers are undefined, and $\log x$ falls without bound as $x$ shrinks toward 0. $b = 1$ gives no logarithm, since $1^x = 1$ for every $x$. Slopes: $(e^x)' = e^x$, $(b^x)' = b^x \log b$, and $(\log x)' = 1/x$ for $x > 0$. Scope: real numbers; complex logarithms are out of scope.
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="Log rules from the exponent rules" rigor="full">
+
+1. Let $a = b^p$ and $c = b^q$, so $\log_b a = p$ and $\log_b c = q$.
+2. Product: $ac = b^p b^q = b^{p+q}$, so $\log_b(ac) = p + q = \log_b a + \log_b c$.
+3. Quotient: $a/c = b^{p-q}$, so $\log_b(a/c) = p - q$.
+4. Power: $a^r = (b^p)^r = b^{rp}$, so $\log_b a^r = r\,p = r \log_b a$.
+5. Change of base: write $a = b^{\log_b a}$ and take the natural log of both sides. The power rule gives $\log a = \log_b a \cdot \log b$, and dividing by $\log b \ne 0$ gives $\log_b a = \log a / \log b$.
+
+</StepThrough>
+
+<StepThrough title="The slope of bˣ is bˣ times its slope at 0" rigor="full">
+
+1. The ruler from $x$ to $x + h$ on $y = b^x$ has slope $\frac{b^{x+h} - b^x}{h} = b^x \cdot \frac{b^h - 1}{h}$.
+2. The second factor is the ruler from 0 to $h$, so as $h \to 0$ it closes in on the slope at 0, and the slope at $x$ is $b^x$ times the slope at 0 (OpenStax equations (3.28)–(3.29)).
+3. For $b = e$ the slope at 0 is 1, which is how OpenStax defines $e$, so $(e^x)' = e^x$.
+4. For any other base, $b^h = e^{k}$ with $k = h \log b$, so $\frac{b^h - 1}{h} = \log b \cdot \frac{e^k - 1}{k}$. As $h \to 0$, $k \to 0$ too, and this closes in on $\log b \times 1$. So $(b^x)' = b^x \log b$: about $2 \times 0.6931 \approx 1.3863$ for $2^x$ at 1.
+
+</StepThrough>
+
+<StepThrough title="e as a limit" rigor="sketch">
+
+1. Compute $(1 + 1/m)^m$ for $m = 1$, $2$, $10$, $100$ and $1{,}000{,}000$: 2, 2.25, ≈ 2.5937, ≈ 2.7048 and ≈ 2.7183.
+2. The values grow with $m$ and close in on $e = 2.718281828\ldots$; OpenStax's Table 1.12 lists them for $m \ge 10$. The proof that the limit exists is left to a calculus text.
+
+</StepThrough>
+
+| Rule | Statement | Example on this page |
+| --- | --- | --- |
+| Zero exponent | $b^0 = 1$ | $2^0 = 1$ |
+| Negative exponent | $b^{-x} = 1/b^x$ | $2^{-1} = 1/2$ |
+| Product of powers | $b^p b^q = b^{p+q}$ | $2^3 \times 2^4 = 2^7$ |
+| Log of a product | $\log_b(ac) = \log_b a + \log_b c$ | $\log_2 256 = 3 + 5$ |
+| Log of a quotient | $\log_b(a/c) = \log_b a - \log_b c$ | $\log_2 4 = 5 - 3$ |
+| Log of a power | $\log_b a^r = r \log_b a$ | $\log_2 8^5 = 15$ |
+| Change of base | $\log_b a = \log a / \log b$ | $\log_2 1{,}000 \approx 9.9658$ |
+| Inverse pair | $e^{\log x} = x$, $\log e^x = x$ | $e^{\log 5} = 5$, $\log e^3 = 3$ |
+| Slope of $e^x$ | $(e^x)' = e^x$ | $\approx 2.7183$ at 1 |
+| Slope of $b^x$ | $(b^x)' = b^x \log b$ | $\approx 1.3863$ for $2^x$ at 1 |
+| Slope of $\log x$ | $(\log x)' = 1/x$ | $0.5$ at 2 |
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="How many halvings of a learning rate">
+
+A training run starts with learning rate η = 0.1 and halves it until it is below 0.001. How many halvings does that take? The rate has to shrink by a factor of 0.1 ÷ 0.001 = 100, and each halving divides it by 2, so the number of halvings is log₂ 100 ≈ 6.6439. Halvings come in whole numbers, so round up: 7. Check: 6 halvings give 0.0015625, still above 0.001, and 7 give 0.00078125. In tenfolds the same trip is log₁₀ 100 = 2 steps, so on a log grid 0.1, 0.01 and 0.001 sit evenly spaced.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="A likelihood as a sum of logs">
+
+A coin lands heads, heads, heads, tails. If heads has chance 0.7, the chance of that sequence is $0.7 \times 0.7 \times 0.7 \times 0.3 = 0.1029$, and its log is $3 \log 0.7 + \log 0.3 \approx -2.2740$. For a fair coin the chance is $0.5^4 = 0.0625$, and its log is about −2.7726. The larger (less negative) log goes with the larger probability, because log is increasing, so comparing logs picks the same coin as comparing probabilities. Which chance of heads makes this sequence most likely is a question for the maximum likelihood page (coming soon).
+
+</WorkedExample>
+
+<WorkedExample number={3} title="Softmax of large scores" faded>
+
+A classifier gives three scores: 1,000, 1,001 and 1,002. Softmax divides each $e^{z_k}$ by their sum, but $e^{1000}$ is too large for a 64-bit float. The largest float is about $1.7977 \times 10^{308}$, whose log is about 709.7827, and 1,000 is past that, so the direct formula overflows. Subtract the largest score from every score first: the terms become $e^{-2}$, $e^{-1}$ and $e^0$, about 0.1353, 0.3679 and 1. Add them, take the log, and find the log-sum-exp and the three probabilities.
+
+<div slot="solution">
+
+The sum is about 1.5032, and its log about 0.4076, so the log-sum-exp is $1002 + 0.4076 \approx 1{,}002.4076$. The probabilities are each term divided by the sum: about 0.0900, 0.2447 and 0.6652. They add to 1, and they are the same as the softmax of 0, 1 and 2, since only the differences between scores matter. This is the stabilization Goodfellow et al. describe for softmax right after their equation (4.1) <Cite id="goodfellow2016numerical" />.
+
+</div>
+
+</WorkedExample>
+
+## Logarithms in machine learning
+
+Machine learning code works with logs because they turn long products into sums and keep exponentials from overflowing.
+
+### Likelihoods are computed as sums of logs
+
+A model's probability for a data set of independent examples is the product of its probability for each one. Goodfellow, Bengio and Courville note that this product is prone to numerical underflow, and that taking its log turns it into a sum without changing which parameters make it largest (§5.5, equations (5.56)–(5.58), pp. 129–130) <Cite id="goodfellow2016ml" />.
+
+Here is how fast a product underflows. A fair coin's chance of one particular run of 1,100 flips is 0.5¹¹⁰⁰. A 64-bit float rounds that to exactly 0.0, because the smallest positive float is 0.5¹⁰⁷⁴ ≈ 4.9407 × 10⁻³²⁴. Its log, 1,100 × log 0.5 ≈ −762.4619, is an ordinary number. The [naive Bayes page](/probability/naive-bayes-classifier/#add-logs-instead-of-multiplying) shows the same fix for a classifier.
+
+### Softmax and the log-sum-exp shift
+
+Softmax turns scores into probabilities with eˣ, so large scores overflow and very negative ones underflow. Subtracting the largest score from every score changes no output, puts the largest exponent at 0, and leaves at least one term in the sum equal to 1 (§4.1, pp. 78–79) <Cite id="goodfellow2016numerical" />. Nor does the shift hurt accuracy: Blanchard, Higham and Higham analyze the rounding errors and find the shifted formulas about as accurate as the unshifted ones, wherever those don't overflow <Cite id="blanchard2020" />. Worked example 3 runs the numbers.
+
+### A probability as a cost in nats or bits
+
+−log P turns a probability into a cost: 0 for a certainty, growing without bound as P shrinks, and adding for independent events. Goodfellow et al. call it self-information and measure it in nats with the natural log; base-2 logs give bits instead, a rescaling (§3.13, equation (3.48), pp. 71–72) <Cite id="goodfellow2016prob" />. A prediction of 1/4 for what happened costs log 4 ≈ 1.3863 nats, which is exactly 2 bits. Averaged over examples, this cost is log loss, the subject of the loss functions and cross-entropy pages (coming soon).
+
+### The log in the loss undoes the exp
+
+Many models end in an exp, inside a softmax or a sigmoid, and the −log in the loss cancels it. So the loss stays steep, and its gradient large, where the model is wrong (§6.2.1.1, p. 175, and §6.2.2.2, p. 179) <Cite id="goodfellow2016" />. Libraries fuse the two steps: PyTorch's BCEWithLogitsLoss, which takes the raw scores before the sigmoid (the logits), is more numerically stable than a separate sigmoid and loss, using the log-sum-exp trick <Cite id="pytorch-bcewithlogits" />. The sigmoid page (coming soon) works through that pair.
+
+## Compute logs and exponentials in code
+
+This program stops with an error if any number on this page is off. It uses only the Python standard library and prints floats rounded to 4 decimal places, as the boards do.
+
+<PyRunner
+  title="logs_and_exponentials.py"
+  code={`
+import math
+import sys
+from fractions import Fraction as F
+
+
+def four(value):
+    """A float as this page and the boards print it: 4 decimal places."""
+    return f"{value:.4f}"
+
+
+def ruler(f, x, h):
+    """Rise over run from x to x + h. h = 0 has no slope."""
+    if h == 0:
+        raise ValueError("a ruler of length 0 has no slope: rise 0 over run 0")
+    return (f(x + h) - f(x)) / h
+
+
+def centered(f, x, h=1e-5):
+    """The centered ruler from x - h to x + h, a close estimate of the slope at x."""
+    return (f(x + h) - f(x - h)) / (2 * h)
+
+
+def softmax(scores):
+    """Probabilities from scores, computed with the largest score subtracted first."""
+    top = max(scores)
+    terms = [math.exp(z - top) for z in scores]
+    total = sum(terms)
+    return [t / total for t in terms]
+
+
+# The jar: 1 candy, doubled every night.
+jar = [2 ** n for n in range(11)]
+assert jar == [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024]
+first = next(n for n in range(30) if 2 ** n >= 1000)
+assert first == 10 and 2 ** 9 == 512 and 2 ** 7 == 128
+print("first night with at least 1,000 candies:", first)
+
+# Logs count the factors.
+assert four(math.log2(1000)) == "9.9658"
+assert math.log10(1000) == 3.0 and math.log2(8) == 3.0 and math.log2(1024) == 10.0
+assert math.log2(1) == 0.0 and math.log2(0.5) == -1.0
+assert abs(math.log10(0.01) + 2) < 1e-12
+assert four(math.log(1000)) == "6.9078" and four(math.log(2)) == "0.6931" and four(math.log(3)) == "1.0986"
+assert four(math.log(1000) / math.log(2)) == "9.9658"
+targets = [1, 2, 8, 64, 100, 1000]
+assert [four(math.log2(y)) for y in targets] == ["0.0000", "1.0000", "3.0000", "6.0000", "6.6439", "9.9658"]
+assert [four(math.log10(y)) for y in targets] == ["0.0000", "0.3010", "0.9031", "1.8062", "2.0000", "3.0000"]
+assert [four(math.log(y)) for y in targets] == ["0.0000", "0.6931", "2.0794", "4.1589", "4.6052", "6.9078"]
+print("log2 1000 =", four(math.log2(1000)), " log10 1000 =", four(math.log10(1000)), " log 1000 =", four(math.log(1000)))
+
+# Powers count repeated factors, and the rules fix the other exponents.
+assert 2 ** 3 == 2 * 2 * 2 == 8
+assert 2 ** 3 * 2 ** 4 == 2 ** 7 and (2 ** 3) ** 2 == 2 ** 6
+assert 2 ** 0 == 1 and F(2) ** -1 == F(1, 2)
+assert four(2 ** 0.5) == "1.4142" and abs((2 ** 0.5) ** 2 - 2) < 1e-12
+assert four(2 ** 9.5) == "724.0773" and abs(2 ** 9.5 - 512 * 2 ** 0.5) < 1e-9
+assert (512 + 1024) / 2 == 768 and 512 < 2 ** 9.5 < 768
+
+# Logs turn multiplying into adding.
+assert 8 * 32 == 256 == 2 ** 8 and math.log2(256) == 8.0 == math.log2(8) + math.log2(32)
+assert math.log2(32 / 8) == 2.0 and math.log2(8 ** 5) == 15.0 == 5 * math.log2(8)
+assert math.log2(64) - math.log2(4) == 4.0 == math.log2(16)
+assert four(math.log10(0.001)) == "-3.0000" and abs(math.log10(0.001) + 3) < 1e-12
+assert abs(math.exp(math.log(5)) - 5) < 1e-12 and abs(math.log(math.exp(3)) - 3) < 1e-12
+
+# Check yourself: log2 3,000 is past halfway between 11 and 12.
+assert four(math.log2(3000)) == "11.5507" and 2 ** 11 == 2048 and 2 ** 12 == 4096
+assert four(2 ** 11.5) == "2896.3094" and f"{2 ** 11.5:,.4f}" == "2,896.3094"
+assert 2 ** 11.5 < 3000 < (2048 + 4096) / 2 == 3072
+
+# e as a limit: interest paid in m parts.
+assert (1 + F(1, 1)) ** 1 == 2 and (1 + F(1, 2)) ** 2 == F(9, 4)
+assert [four((1 + 1 / m) ** m) for m in (10, 100, 10 ** 6)] == ["2.5937", "2.7048", "2.7183"]
+assert f"{(1 + 1 / 10 ** 6) ** 10 ** 6:.6f}" == "2.718280"
+assert four(math.e) == "2.7183" and f"{math.e:.9f}" == "2.718281828"
+assert 2.7182 < math.e < 2.7183
+
+# Board 2: rulers at x = 0 on e^x.
+long_h = [1, 0.5, 0.25, -0.25, -0.5, -1]
+short_h = [0.1, 0.01, 0.001, -0.001, -0.01, -0.1]
+assert [four(ruler(math.exp, 0, h)) for h in long_h] == ["1.7183", "1.2974", "1.1361", "0.8848", "0.7869", "0.6321"]
+assert [four(ruler(math.exp, 0, h)) for h in short_h] == ["1.0517", "1.0050", "1.0005", "0.9995", "0.9950", "0.9516"]
+assert [four(math.exp(h) - 1) for h in long_h] == ["1.7183", "0.6487", "0.2840", "-0.2212", "-0.3935", "-0.6321"]
+assert [k / 4 for k in range(9) if 0.8848 < k / 4 < 1.1361] == [1.0]
+print("rulers at 0 on e^x:", [four(ruler(math.exp, 0, h)) for h in long_h + short_h])
+
+# Slopes: e^x has slope e^x, b^x has slope b^x log b, log x has slope 1/x.
+assert abs(centered(math.exp, 1) - math.exp(1)) < 1e-8
+assert four(math.exp(1)) == "2.7183" and four(math.exp(2)) == "7.3891"
+assert four(2 * math.log(2)) == "1.3863" and four(3 * math.log(3)) == "3.2958"
+assert abs(centered(lambda x: 2 ** x, 1) - 2 * math.log(2)) < 1e-8
+assert abs(centered(lambda x: 3 ** x, 1) - 3 * math.log(3)) < 1e-8
+assert abs(ruler(lambda x: 2 ** x, 0, 0.001) - math.log(2)) < 1e-3
+assert abs(ruler(lambda x: 3 ** x, 0, 0.001) - math.log(3)) < 1e-3
+for f in (lambda t: 2 ** t, lambda t: 3 ** t, math.exp):
+    for x in (-1, 0.5, 2):
+        for h in (0.5, -0.25):
+            assert abs(ruler(f, x, h) - f(x) * ruler(f, 0, h)) < 1e-9
+assert [four(ruler(math.log, 2, h)) for h in long_h] == ["0.4055", "0.4463", "0.4711", "0.5341", "0.5754", "0.6931"]
+assert abs(centered(math.log, 2) - 0.5) < 1e-8 and abs(centered(math.log, 4) - 0.25) < 1e-8
+
+# Worked example 1: halve a learning rate of 0.1 until it is below 0.001.
+assert four(math.log2(100)) == "6.6439" and math.ceil(math.log2(100)) == 7
+assert F(1, 10) / 2 ** 6 == F(1, 640) and float(F(1, 640)) == 0.0015625
+assert F(1, 10) / 2 ** 7 == F(1, 1280) and float(F(1, 1280)) == 0.00078125
+assert F(1, 10) / 2 ** 7 < F(1, 1000) < F(1, 10) / 2 ** 6
+assert math.log10(0.1) - math.log10(0.001) == 2.0
+
+# Worked example 2: heads, heads, heads, tails.
+assert F(7, 10) ** 3 * F(3, 10) == F(1029, 10000) and float(F(1029, 10000)) == 0.1029
+coin = 3 * math.log(0.7) + math.log(0.3)
+assert four(coin) == "-2.2740" and abs(coin - math.log(0.1029)) < 1e-12
+assert F(1, 2) ** 4 == F(1, 16) and four(math.log(0.0625)) == "-2.7726"
+assert coin > math.log(0.0625) and 0.1029 > 0.0625
+
+# Underflow: 1,100 fair flips.
+product = 1.0
+for _ in range(1100):
+    product *= 0.5
+assert product == 0.0
+assert 0.5 ** 1074 == 5e-324 and 0.5 ** 1074 > 0 and 0.5 ** 1075 == 0.0
+assert f"{0.5 ** 1074:.4e}" == "4.9407e-324"
+log_likelihood = 1100 * math.log(0.5)
+assert four(log_likelihood) == "-762.4619"
+assert abs(math.fsum([math.log(0.5)] * 1100) - log_likelihood) < 1e-9
+print("0.5 ** 1100 as a product:", four(product), " as a sum of logs:", four(log_likelihood))
+
+# Overflow: the largest float is about 1.7977e308, and its log about 709.7827.
+assert math.isfinite(math.exp(709))
+try:
+    math.exp(710)
+    raise AssertionError("exp(710) should overflow")
+except OverflowError:
+    pass
+assert four(math.log(sys.float_info.max)) == "709.7827" and f"{sys.float_info.max:.4e}" == "1.7977e+308"
+
+# Worked example 3: softmax of 1,000, 1,001 and 1,002.
+scores = [1000, 1001, 1002]
+try:
+    sum(math.exp(z) for z in scores)
+    raise AssertionError("the direct sum should overflow")
+except OverflowError:
+    pass
+shifted = [math.exp(z - max(scores)) for z in scores]
+assert [four(t) for t in shifted] == ["0.1353", "0.3679", "1.0000"] and shifted[2] == 1.0
+total = sum(shifted)
+assert four(total) == "1.5032" and four(math.log(total)) == "0.4076"
+assert four(max(scores) + math.log(total)) == "1002.4076"
+probabilities = softmax(scores)
+assert [four(p) for p in probabilities] == ["0.0900", "0.2447", "0.6652"]
+assert abs(sum(probabilities) - 1) < 1e-12
+assert all(abs(p - q) < 1e-12 for p, q in zip(probabilities, softmax([0, 1, 2])))
+print("softmax of 1000, 1001, 1002:", [four(p) for p in probabilities])
+
+# Check yourself: subtracting the same c from every score changes nothing.
+z = [0.5, 1.5, 2.0]
+plain = [math.exp(v) / sum(math.exp(w) for w in z) for v in z]
+for c in (-5, 0, 3, 1000):
+    assert all(abs(p - q) < 1e-12 for p, q in zip(plain, softmax([v - c for v in z])))
+
+# A probability as a cost: 1/4 costs log 4 nats, exactly 2 bits.
+assert four(-math.log(0.25)) == "1.3863" and -math.log2(0.25) == 2.0
+assert abs(math.log(4) / math.log(2) - 2) < 1e-12
+
+# Values the jar board prints that the page does not quote.
+assert four((2 ** 0.5 - 1) / 0.5) == "0.8284" and four(10 ** 2.5) == "316.2278"
+assert four(math.exp(7)) == "1096.6332" and f"{math.exp(7):,.4f}" == "1,096.6332"
+
+# Mistakes: log(1 + 1) is log 2, not log 1 + log 1; log 0 has no value.
+assert four(math.log(1 + 1)) == "0.6931" and math.log(1) + math.log(1) == 0.0
+try:
+    math.log(0)
+    raise AssertionError("log 0 should fail")
+except ValueError:
+    pass
+
+# Near 0, expm1 keeps the digits that exp(x) - 1 loses.
+series = 1e-5 + 1e-10 / 2 + 1e-15 / 6
+assert math.expm1(1e-5) != math.exp(1e-5) - 1
+assert abs(math.expm1(1e-5) - 1.0000050000166667e-05) < 1e-20
+assert abs(math.expm1(1e-5) - series) < abs(math.exp(1e-5) - 1 - series)
+
+try:
+    ruler(math.exp, 0, 0)
+    raise AssertionError("a ruler of length 0 should fail")
+except ValueError as error:
+    print("h = 0:", error)
+`}
+/>
+
+The Python documentation says `math.log2` and `math.log10` are usually more accurate than `math.log(x, 2)` and `math.log(x, 10)` <Cite id="python-math" />. Near 0, `math.expm1(x)` and `math.log1p(x)` compute eˣ − 1 and log(1 + x) without losing digits, as the `expm1(1e-5)` check shows.
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-11-28">
+
+Where this goes next: the log of a probability is the start of entropy and cross-entropy, the log of a ratio of probabilities is the logit, and softmax with its log-sum-exp shift sits under every classifier's last layer. Maximum likelihood turns the sum of logs into a way to fit models <Cite id="goodfellow2016ml" />. Those pages are coming soon.
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="standard" question="Find log₂ 64 − log₂ 4 and log₁₀ 0.001 without a calculator.">
+log₂ 64 − log₂ 4 = 6 − 2 = 4, which is log₂ 16, since dividing 64 by 4 gives 16. And log₁₀ 0.001 = −3, since $10^{-3} = 0.001$.
+</CheckYourself>
+
+<CheckYourself level="standard" question="What is the slope of y = eˣ at x = 2, and of y = log x at x = 4?">
+On $y = e^x$ the slope equals the height, so at $x = 2$ it is $e^2 \approx 7.3891$. On $y = \log x$ the slope is $1/x$, so at $x = 4$ it is $1/4 = 0.25$.
+</CheckYourself>
+
+<CheckYourself level="proof" question="Show that subtracting the same number c from every score leaves softmax unchanged.">
+$e^{z_k - c} = e^{z_k} e^{-c}$. The factor $e^{-c}$ appears in the numerator and in every term of the sum below it, so it cancels: $\frac{e^{z_k - c}}{\sum_j e^{z_j - c}} = \frac{e^{-c} e^{z_k}}{e^{-c} \sum_j e^{z_j}} = \frac{e^{z_k}}{\sum_j e^{z_j}}$.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="log(a + b) = log a + log b.">
+    Logs turn products into sums, not sums into sums. log(1 + 1) = log 2 ≈ 0.6931, while log 1 + log 1 = 0.
+  </Mistake>
+  <Mistake wrong="2 to the power 9.5 is halfway between 2⁹ and 2¹⁰.">
+    It is $2^9 \times \sqrt{2} \approx 724.0773$, below the halfway point 768. Exponentials multiply; they don't add.
+  </Mistake>
+  <Mistake wrong="log 0 is 0.">
+    No power of a positive base is 0, so log 0 has no value. log x falls without bound as x shrinks toward 0, and code gets −inf or an error: Python's `math.log(0)` raises ValueError.
+  </Mistake>
+  <Mistake wrong="Multiply the probabilities first, then take the log.">
+    The product may already have underflowed to 0.0. Add the logs instead: 0.5¹¹⁰⁰ is 0.0 in floats, while 1,100 × log 0.5 ≈ −762.4619.
+  </Mistake>
+  <Mistake wrong="Subtracting the largest score from softmax inputs changes the probabilities.">
+    The common factor cancels, so the probabilities stay the same. Only overflow and underflow change.
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
