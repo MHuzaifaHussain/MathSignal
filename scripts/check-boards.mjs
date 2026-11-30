@@ -13344,6 +13344,20 @@ function oncePerState(make) {
 	assert.ok(/\n\.ms-fncurve-piece \{\s*white-space: nowrap;\s*\}/.test(css), 'a piece never breaks inside');
 	assert.equal(css.replace(/\/\*[\s\S]*?\*\//g, '').match(/\.ms-fncurve-piece\b/g).length, 1, 'one rule styles the piece class');
 	assert.ok(css.indexOf('\n.ms-fncurve-piece') > css.indexOf('\ntd.ms-fncurve-wrap'), 'the piece rule follows the wrap rule');
+	// A marked cell breaks on screen only while CurveTables finds its table too wide for the tray
+	// (ms-fncurve-table-breaks), and always in print, where nothing measures the page. The wrapper never widens the
+	// fold, so the table is measured against the tray. A table with no marked cell is never measured and never takes
+	// the class, as on the derivatives board.
+	const cssRules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+	assert.ok(/@media screen \{\s*\.ms-fncurve-table:not\(\.ms-fncurve-table-breaks\) td \{\s*white-space: nowrap;\s*\}\s*\}/.test(cssRules), 'on screen every cell keeps to one line in a table without the class');
+	assert.equal(cssRules.match(/td\.ms-fncurve-wrap\b/g).length, 1, 'one rule lets a marked cell break');
+	assert.equal(cssRules.match(/ms-fncurve-table-breaks/g).length, 1, 'only the screen rule names the class');
+	assert.ok(/\n\.ms-fncurve-table-wrap \{\s*contain: inline-size;\s*\}/.test(cssRules), 'the wrapper takes the tray width and never widens the fold');
+	assert.ok(tables.includes('const BREAKS_CLASS = "ms-fncurve-table-breaks";'), 'CurveTables names the class once');
+	assert.equal(tables.match(/ms-fncurve-table-breaks/g).length, 1, 'the class is written only in BREAKS_CLASS');
+	assert.ok(/useState\(hasMarkedCells\)/.test(tables) && /if \(!hasMarkedCells\) \{\s*setBreaks\(false\);/.test(tables), 'only a table with a marked cell breaks, starting from breaking until it is measured');
+	assert.ok(/new ResizeObserver\(measure\)/.test(tables) && /useLayoutEffect\(measure\)/.test(tables) && /document\.fonts\.ready/.test(tables), 'it is measured after every render, on every resize and once the fonts load');
+	assert.ok(tables.includes('className={breaks ? `ms-fncurve-table ${BREAKS_CLASS}` : "ms-fncurve-table"}'), 'a table that fits keeps the plain class');
 }
 
 // ---- FunctionCurve week 3: shared helpers (decision 0026) ----
