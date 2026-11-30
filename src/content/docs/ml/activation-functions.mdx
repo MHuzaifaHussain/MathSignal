@@ -16,7 +16,7 @@ takeaways:
   - An activation function is a fixed nonlinear function applied to each unit's weighted sum. ReLU, max(0, x), is straight on each side of 0, but the corner between is enough.
   - Hinges add up. ReLU(x) − 2 ReLU(x − 1) goes up from (0, 0) to (1, 1) and back down to (2, 0), which no straight line can do. One layer of n ReLU units on one input makes at most n + 1 straight pieces.
   - Sigmoid and tanh flatten out on both sides. Sigmoid's slope is 0.25 at 0 and about 0.0177 at x = 4, and tanh is 4 times steeper at 0. Flat stretches pass little slope back to training, and across layers those slopes multiply, which is why ReLU replaced them in hidden layers.
-  - GELU, x Φ(x), is a smooth relative of ReLU, with slope 0.5 at 0 and a small dip to about −0.170 near x = −0.752. ReLU was the original transformer feed-forward activation; GELU, Swish and gated variants such as SwiGLU are common replacements.
+  - GELU, x Φ(x), is a smooth relative of ReLU, with slope 0.5 at 0 and a small dip to about −0.170 near x = −0.752. The original transformer used ReLU in its feed-forward block; in Shazeer's experiments, gated variants such as GEGLU and SwiGLU did better than both ReLU and GELU.
 references:
   - goodfellow2016
   - glorot2011
@@ -76,7 +76,7 @@ Not every activation has a sharp hinge. A playground slide starts flat, curves, 
 </Analogy>
 
 <WhyThisMatters>
-Every layer of a neural network computes weighted sums of its inputs plus a bias and passes each sum through an activation function. The weights and biases learn; the activation decides what shapes the layers can make together. Goodfellow, Bengio and Courville introduce the idea with XOR, a four-point problem that a network with two ReLU units fits exactly (§6.1, pp. 168–172) <Cite id="goodfellow2016" />; worked example 3 below traces it. The choice of activation also sets how much slope flows back during training, which is why ReLU and its smooth relatives replaced the S-shaped curves in hidden layers.
+Every layer of a neural network computes weighted sums of its inputs plus a bias and passes each sum through an activation function. The weights and biases learn; the activation decides what shapes the layers can make together. Goodfellow, Bengio and Courville introduce the idea with XOR, a four-point problem that a network with two ReLU units fits exactly (§6.1, pp. 168–172) <Cite id="goodfellow2016" />; worked example 3 below traces it. The choice of activation also sets how much slope flows back during training, which is why ReLU replaced the S-shaped curves in hidden layers.
 </WhyThisMatters>
 
 ## Can stacked layers bend?
@@ -177,7 +177,7 @@ Because $\tanh(h) - \tanh(0) = 2\big(\operatorname{sigmoid}(2h) - \operatorname{
 
 ## The shapes of common activations
 
-Most networks today use ReLU or a smooth version of it in their hidden layers; sigmoid and tanh survive mostly where an output or a gate must stay between fixed limits, as in an LSTM.
+ReLU and leaky ReLU are among the most common choices for hidden layers (Dubey et al. §10, p. 14) <Cite id="dubey2021" />; sigmoid and tanh survive mostly where an output or a gate must stay between fixed limits, as in an LSTM.
 
 ### Sigmoid and tanh flatten out
 
@@ -683,7 +683,7 @@ print(nn.SiLU()(x))                     # -0.2689, 0, 0.7311
 
 **How the activation shapes training.** Hayou, Doucet and Rousseau analyze infinitely wide random networks and show that the activation and the starting weights together decide whether signals survive many layers. Initialized on the edge of chaos, a class of smooth activations carries information deeper than ReLU, which they suggest helps explain why smooth ReLU variants such as SiLU and ELU do better in deep networks (§1) <Cite id="hayou2019" />.
 
-**What is open.** A benchmark of 18 activations by Dubey, Singh and Chaudhuri found that most ReLU variants do not beat ReLU, and ReLU stays a common default (§10, p. 14) <Cite id="dubey2021" />. The gated activations in today's transformer blocks came from experiments, and Shazeer offers no explanation of why they work (§4) <Cite id="shazeer2020" />. Goodfellow and coauthors call hidden unit design an active area of research (p. 193).
+**What is open.** A benchmark of 18 activations by Dubey, Singh and Chaudhuri found that most ReLU variants do not beat ReLU, and ReLU stays a common default (§10, p. 14) <Cite id="dubey2021" />. The case for the gated variants Shazeer tested rests on his experiments alone; he offers no explanation of why they work (§4) <Cite id="shazeer2020" />. Goodfellow and coauthors call hidden unit design an active area of research (p. 193).
 
 </ResearchFrontier>
 
