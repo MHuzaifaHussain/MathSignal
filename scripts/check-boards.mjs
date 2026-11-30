@@ -9681,8 +9681,8 @@ function oncePerState(make) {
 		];
 		const everySize = (x, y) => ({ 270: { x, y }, 325: { x, y }, 400: { x, y } });
 		// In pinned order: the openings, eˣ, 2ˣ and 3ˣ at Tangent (2ˣ's tangent crosses the x number −1), Log at 2, and Log at
-		// 0.5, whose point covers the y number −1 except on a 400px plane.
-		const NUMBER_PINS = [{}, {}, {}, everySize([-1], []), {}, {}, { 270: { x: [], y: [-1] }, 325: { x: [], y: [-1] } }];
+		// 0.5, whose point covers the y number −1 on 270 and 325px planes and whose dotted rise leg crosses it on 400px.
+		const NUMBER_PINS = [{}, {}, {}, everySize([-1], []), {}, {}, everySize([], [-1])];
 		// The axis numbers each pinned state leaves out where a dot or the ochre line covers them, at 270, 325 and 400px and
 		// every scale (rulings 24-25: the curve itself strikes none).
 		const leftOutOf = (state, planeSize) => {
@@ -10968,6 +10968,188 @@ function oncePerState(make) {
 	fcSetups.assertSetupFamily('FunctionCurveChain', 'chain', 'chain-of-rulers');
 	const notationKeys = new Set(NOTATION.map((entry) => entry.key));
 	assert.ok(notationKeys.has('composition') && notationKeys.has('inner-value'), 'the registry has composition and inner-value');
+}
+
+// ---- FunctionCurve week 3: the ruler's dotted legs strike axis numbers (decision 0026) ----
+// Ruling 25 keeps muted dotted lines among the lines that strike, so a number a ruler's run or rise leg passes through is
+// left out: on exp-slope's and activation-slopes' float presets and on chain-of-rulers through numberedValuesFor, and on
+// activation-slopes' ReLU, which is drawn on the week-2 path, through legStruckNumbers. In every reachable state at 270,
+// 325 and 400px and every scale: no leg passes through a number still drawn, every number a leg leaves out is one it
+// passes through, and a leg never leaves out the board's answer. The derivatives board's setups are unchanged.
+{
+	const F = fraction;
+	const fcSetups = await import('../src/components/react/functionCurve/setups.ts');
+	const fcState = await import('../src/components/react/functionCurve/state.ts');
+	const fcMarks = await import('../src/components/react/functionCurve/marks.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const chainState = await import('../src/components/react/functionCurve/chainState.ts');
+	const chainSetups = await import('../src/components/react/functionCurve/chainSetups.ts');
+	const chainMarks = await import('../src/components/react/functionCurve/chainMarks.ts');
+	const { layoutPlaneSize } = await import('../src/components/react/boardScale.ts');
+	const SIZES = [270, 325, 400];
+	const SCALES = [1, 1.25, 1.5];
+	const isLeg = (mark) => mark.kind === 'run-leg' || mark.kind === 'rise-leg';
+	// This block's own segment-and-box test (Liang-Barsky), so it doesn't lean on the one it checks.
+	const crosses = (from, to, box) => {
+		const dx = to[0] - from[0];
+		const dy = to[1] - from[1];
+		let enter = 0;
+		let leave = 1;
+		for (const [direction, room] of [[-dx, from[0] - box.left], [dx, box.right - from[0]], [-dy, from[1] - box.bottom], [dy, box.top - from[1]]]) {
+			if (direction === 0) {
+				if (room < 0) return false;
+				continue;
+			}
+			const at = room / direction;
+			if (direction < 0) enter = Math.max(enter, at);
+			else leave = Math.min(leave, at);
+			if (enter > leave) return false;
+		}
+		return true;
+	};
+	// A leg strikes a box grown by half its weight, in pixels, as every striking line does.
+	const legCrosses = (leg, box, scale) => {
+		const grownX = (leg.weight / 2) * scale.x;
+		const grownY = (leg.weight / 2) * scale.y;
+		return crosses(leg.from, leg.to, { left: box.left - grownX, right: box.right + grownX, bottom: box.bottom - grownY, top: box.top + grownY });
+	};
+	const without = (all, some) => ({ x: all.x.filter((value) => !some.x.includes(value)), y: all.y.filter((value) => !some.y.includes(value)) });
+
+	// For a state: its plane, its legs, and the numbers drawn with the legs striking and with the legs taken away.
+	const legless = (drawing) => ({ ...drawing, marks: drawing.marks.filter((mark) => !isLeg(mark)) });
+	const rulerPlane = (state, planeSize) => {
+		if (fcState.curveFor(state).kind === 'float') {
+			const drawing = fcMarks.rulerDrawing(state);
+			return { grid: drawing.plane, legs: drawing.marks.filter(isLeg), drawn: fcLayout.numberedValuesFor(drawing, planeSize), withoutLegs: fcLayout.numberedValuesFor(legless(drawing), planeSize) };
+		}
+		return { grid: fcState.curveViewFor(state), legs: fcMarks.planeMarks(state).filter(isLeg), drawn: fcLayout.legStruckNumbers(state, planeSize), withoutLegs: fcLayout.numberedValues(state, planeSize) };
+	};
+	const chainPlane = (state, planeSize) => {
+		const drawing = chainMarks.chainDrawing(state);
+		return { grid: drawing.plane, legs: drawing.marks.filter(isLeg), drawn: fcLayout.numberedValuesFor(drawing, planeSize), withoutLegs: fcLayout.numberedValuesFor(legless(drawing), planeSize) };
+	};
+
+	// Every layout of these states: the checks above, and which states a leg leaves a number out of, per size.
+	const sweep = (where, states, planeOf, answer, describe) => {
+		const struckAt = new Map(SIZES.map((size) => [size, new Set()]));
+		let layouts = 0;
+		let struckLayouts = 0;
+		for (const state of states) {
+			for (const size of SIZES) {
+				for (const scale of SCALES) {
+					const planeSize = layoutPlaneSize(size * scale, scale);
+					const { grid, legs, drawn, withoutLegs } = planeOf(state, planeSize);
+					const scaleOf = fcModel.planeScale(grid.view, planeSize);
+					const at = `${where} ${describe(state)} on a ${size}px plane at scale ${scale}`;
+					layouts += 1;
+					for (const { name, box } of fcLayout.axisNumberBoxes(grid, planeSize, drawn)) {
+						assert.ok(!legs.some((leg) => legCrosses(leg, box, scaleOf)), `a leg passes through the drawn ${name}: ${at}`);
+					}
+					const struck = without(withoutLegs, drawn);
+					for (const { name, box } of fcLayout.axisNumberBoxes(grid, planeSize, struck)) {
+						assert.ok(legs.some((leg) => legCrosses(leg, box, scaleOf)), `the ${name} is left out with no leg through it: ${at}`);
+					}
+					assert.deepEqual(without(drawn, withoutLegs), { x: [], y: [] }, `the legs only take numbers away: ${at}`);
+					assert.ok(!struck.x.includes(answer) && !struck.y.includes(answer), `a leg leaves out the answer ${answer}: ${at}`);
+					if (struck.x.length + struck.y.length > 0) {
+						struckLayouts += 1;
+						struckAt.get(size).add(describe(state));
+					}
+				}
+			}
+		}
+		return { layouts, struckLayouts, statesStruck: SIZES.map((size) => struckAt.get(size).size) };
+	};
+
+	const describeRuler = (state) => `${state.preset} x=${state.xIndex / 2} h=${fcModel.numberText(fcSetups.H_LADDER[state.hIndex])} ${state.stage} checked=${state.checked}`;
+	const rulerReachable = (id) => {
+		const start = fcState.initialState(id);
+		const after = (patch) => ({ ...start, checked: true, ...patch });
+		const setup = fcSetups.SETUPS[id];
+		const states = fcSetups.PRE_CHECK_H_INDICES.map((hIndex) => ({ ...start, hIndex }));
+		for (const preset of setup.presets) {
+			const [low, high] = fcSetups.rulerPresetOf(preset).view.xIndexRange;
+			for (let xIndex = low; xIndex <= high; xIndex += 1) {
+				for (const hIndex of fcState.allowedHIndices(after({ preset, xIndex }))) for (const stage of setup.stages) states.push(after({ preset, xIndex, hIndex, stage }));
+			}
+		}
+		return states;
+	};
+	const answerOf = (id) => toNumber(fcSetups.setupGuessValue(fcSetups.SETUPS[id], fcSetups.SETUPS[id].guess.answerIndex));
+	assert.equal(answerOf('exp-slope'), 1);
+	assert.equal(answerOf('activation-slopes'), 0.25);
+	const expStates = rulerReachable('exp-slope');
+	const activationStates = rulerReachable('activation-slopes');
+	const floatActivation = activationStates.filter((state) => fcState.curveFor(state).kind === 'float');
+	const reluActivation = activationStates.filter((state) => fcState.curveFor(state).kind !== 'float');
+	assert.ok(reluActivation.length > 0 && reluActivation.every((state) => state.preset === 'relu-activation'), 'ReLU is the one exact preset on activation-slopes');
+
+	const chainStart = chainState.initialChainState();
+	const chainStates = [];
+	for (const preset of ['chain', 'gears', 'loss-chain']) {
+		const [low, high] = chainSetups.CHAIN_PRESETS[preset].xIndexRange;
+		for (let xIndex = low; xIndex <= high; xIndex += 1) {
+			for (let hIndex = 0; hIndex < chainSetups.CHAIN_LADDER.length; hIndex += 1) {
+				for (const link of ['inner', 'outer', 'whole']) for (const tangentOn of [false, true]) chainStates.push({ ...chainStart, checked: true, preset, xIndex, hIndex, link, tangentOn });
+			}
+		}
+	}
+	for (const hIndex of chainSetups.CHAIN_PRE_CHECK) for (const link of ['inner', 'outer', 'whole']) chainStates.push({ ...chainStart, hIndex, link });
+	const chainAnswer = toNumber(multiplyFractions(F(chainSetups.CHAIN_GUESS.answerIndex, 1), chainSetups.CHAIN_GUESS.step));
+	assert.equal(chainAnswer, 8);
+	const describeChain = (state) => `${state.preset} ${state.link} x=${state.xIndex / 2} h=${fcModel.numberText(chainSetups.CHAIN_LADDER[state.hIndex])} tangent=${state.tangentOn} checked=${state.checked}`;
+
+	// How often the legs leave a number out; decision 0026 quotes these counts (states at 270, 325 and 400px).
+	assert.deepEqual(sweep('exp-slope', expStates, rulerPlane, 1, describeRuler), { layouts: 1257 * 9, struckLayouts: 57, statesStruck: [3, 12, 4] });
+	assert.deepEqual(sweep('activation-slopes', floatActivation, rulerPlane, 0.25, describeRuler), { layouts: 1842 * 9, struckLayouts: 63, statesStruck: [8, 8, 5] });
+	assert.deepEqual(sweep('activation-slopes ReLU', reluActivation, rulerPlane, 0.25, describeRuler), { layouts: 612 * 9, struckLayouts: 27, statesStruck: [3, 3, 3] });
+	assert.deepEqual(sweep('chain-of-rulers', chainStates, chainPlane, chainAnswer, describeChain), { layouts: 1278 * 9, struckLayouts: 339, statesStruck: [45, 34, 34] });
+
+	// Pinned: the numbers some of these states leave out, at every size and scale (dots, the ochre line and the legs).
+	const hAt = (n, d) => fcSetups.H_LADDER.findIndex((h) => compareFractions(h, F(n, d)) === 0);
+	const chainHAt = (n, d) => chainSetups.CHAIN_LADDER.findIndex((h) => compareFractions(h, F(n, d)) === 0);
+	const after = (id, patch) => ({ ...fcState.initialState(id), checked: true, ...patch });
+	const chainAfter = (patch) => ({ ...chainStart, checked: true, tangentOn: false, ...patch });
+	const everySize = (x, y) => ({ 270: { x, y }, 325: { x, y }, 400: { x, y } });
+	const none = { x: [], y: [] };
+	const LEFT_OUT_PINS = [
+		// 2ˣ at 1 with h = −1: the run leg lies along y = 2, through the y number 2.
+		[after('exp-slope', { preset: 'base-2', xIndex: 2, hIndex: hAt(-1, 1), stage: 'ruler' }), rulerPlane, everySize([], [2])],
+		// 3ˣ at 0.5 with h = −1: the point covers the y number 2 on a 270px plane, and the run leg at y ≈ 1.732 reaches it on
+		// a 325px plane; on 400px both miss it.
+		[after('exp-slope', { preset: 'base-3', xIndex: 1, hIndex: hAt(-1, 1), stage: 'ruler' }), rulerPlane, { 270: { x: [], y: [2] }, 325: { x: [], y: [2] } }],
+		[after('activation-slopes', { preset: 'sigmoid', xIndex: -1, hIndex: hAt(1, 1), stage: 'ruler' }), rulerPlane, everySize([], [0.5])],
+		// tanh at −0.5 with h = 1: the tangent covers 0.5, and the legs cross −0.5.
+		[after('activation-slopes', { preset: 'tanh', xIndex: -1, hIndex: hAt(1, 1), stage: 'tangent' }), rulerPlane, everySize([], [-0.5, 0.5])],
+		[after('activation-slopes', { preset: 'gelu', xIndex: 3, hIndex: hAt(-1, 1), stage: 'ruler' }), rulerPlane, { 270: { x: [], y: [1] }, 325: { x: [], y: [1] } }],
+		// ReLU, drawn on the week-2 path: at 1.5 the rise leg crosses the y number 1 on 270 and 325px planes; at 1 the point
+		// covers it there, and on 400px the run leg along y = 1 crosses it.
+		[after('activation-slopes', { preset: 'relu-activation', xIndex: 3, hIndex: hAt(-1, 1), stage: 'ruler' }), rulerPlane, { 270: { x: [], y: [1] }, 325: { x: [], y: [1] } }],
+		[after('activation-slopes', { preset: 'relu-activation', xIndex: 2, hIndex: hAt(-1, 1), stage: 'ruler' }), rulerPlane, everySize([], [1])],
+		// Chain at x = 1 with h = −1: on the inner link the point covers 1 and the legs cross 2; on the whole chain they cross 4.
+		[chainAfter({ preset: 'chain', xIndex: 2, hIndex: chainHAt(-1, 1), link: 'inner' }), chainPlane, everySize([], [1, 2])],
+		[chainAfter({ preset: 'chain', xIndex: 2, hIndex: chainHAt(-1, 1), link: 'whole' }), chainPlane, everySize([], [4])],
+	];
+	for (const [state, planeOf, expected] of LEFT_OUT_PINS) {
+		for (const size of SIZES) {
+			for (const scale of SCALES) {
+				const { grid, drawn } = planeOf(state, layoutPlaneSize(size * scale, scale));
+				assert.deepEqual(without(fcLayout.gridNumbers(grid), drawn), expected[size] ?? none, `the numbers left out: ${JSON.stringify(state)} on a ${size}px plane at scale ${scale}`);
+			}
+		}
+	}
+
+	// The derivatives board keeps numberedValues: CurvePlane takes legStruckNumbers only for a week-3 setup, and
+	// legStruckNumbers refuses a published one.
+	const { week2States } = await import('./fixtures/make-function-curve-week2.mjs');
+	const { drawing: week2Drawing } = week2States();
+	assert.ok(week2Drawing.length > 100 && week2Drawing.every((state) => !fcState.isWeek3Setup(state)), 'the week-2 states are the published setups');
+	for (const state of week2Drawing) assert.throws(() => fcLayout.legStruckNumbers(state, 325), { message: `FunctionCurve: legStruckNumbers is for a week-3 setup; "${state.setupId}" is published and keeps numberedValues` });
+	const curvePlaneSource = readText('src/components/react/functionCurve/CurvePlane.tsx');
+	assert.equal(curvePlaneSource.match(/legStruckNumbers\(/g).length, 1, 'CurvePlane calls legStruckNumbers once');
+	assert.ok(curvePlaneSource.includes('isWeek3Setup(state) ? legStruckNumbers(state, layoutSize, marks) : numberedValues(state, layoutSize, marks)'), 'only a week-3 setup takes legStruckNumbers');
+	assert.ok(fcState.isWeek3Setup(fcState.initialState('exp-slope')) && fcState.isWeek3Setup(fcState.initialState('activation-slopes')), 'exp-slope and activation-slopes are week-3 setups');
 }
 
 // ---- FunctionCurve week 3: strips-to-area (decision 0026) ----

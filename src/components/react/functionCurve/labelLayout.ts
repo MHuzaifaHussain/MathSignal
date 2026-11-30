@@ -4,7 +4,8 @@
 // and the labels placed before it. Pure, so scripts/check-boards.mjs places every label of every reachable state on
 // the plane sizes phones and desktops draw. Design and reasoning: decision 0020.
 // Week 3 (decision 0026): layoutLabels and numberedValuesFor run the same placement on any PlaneDrawing, with the new
-// marks as obstacles; planeLabels and numberedValues stay the week-2 path for the published setups.
+// marks as obstacles; planeLabels and numberedValues stay the week-2 path for the published setups, and
+// legStruckNumbers numbers a week-3 setup drawn on that path (ReLU on activation-slopes) with its dotted legs striking.
 import { fraction } from '../boardMath.ts';
 import { pieceCurve } from './functions.ts';
 import { LABEL_DISTANCE, axisNumber, fitLabel, planeScale, textBox, viewNumbers, type Attach, type LabelBox, type Scale, type View } from './model.ts';
@@ -12,7 +13,7 @@ import { WEIGHTS, optionalLabel, planeMarks, type Mark, type MarkColor, type Mar
 import { exactNumber, numberLine } from './numbers.ts';
 import { TICK_HALF_LENGTH, areaTopEdge, floatCurvePoints, gridlineY, stripOutline, tickEnds, yAxisX, type PlaneDrawing, type PlaneView } from './planeModel.ts';
 import type { CurveView } from './setups.ts';
-import { curveViewFor, type CurveState } from './state.ts';
+import { curveViewFor, isWeek3Setup, type CurveState } from './state.ts';
 
 /** Every side a label can take, clockwise from the right. */
 const SIDES: readonly Attach[] = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
@@ -234,6 +235,22 @@ interface StrikingLine {
 	halfWeight: number;
 }
 
+/** A ruler's muted dotted run and rise legs as lines that strike the numbers they cross (ruling 25). */
+const legLines = (marks: readonly Mark[]): StrikingLine[] =>
+	marks.flatMap((mark) => (mark.kind === 'run-leg' || mark.kind === 'rise-leg' ? [{ points: [mark.from, mark.to], halfWeight: mark.weight / 2 }] : []));
+
+/**
+ * The axis values a week-3 setup's plane numbers where it is drawn on the week-2 path (ReLU on activation-slopes):
+ * numberedValues' numbers less any its dotted legs cross, as numberedValuesFor leaves them out on the float presets, so
+ * one board treats its legs one way on every preset. A published setup keeps numberedValues, whose output is frozen.
+ */
+export function legStruckNumbers(state: CurveState, planeSize: number, marks: readonly Mark[] = planeMarks(state)): AxisValues {
+	if (!isWeek3Setup(state)) throw new Error(`FunctionCurve: legStruckNumbers is for a week-3 setup; "${state.setupId}" is published and keeps numberedValues`);
+	if (state.stage === 'slide') return numberedValues(state, planeSize, marks);
+	const curveView = curveViewFor(state);
+	return unstruckNumbers(gridNumbers(curveView), curveView.view, planeSize, dotsOf(marks), marks, legLines(marks));
+}
+
 /**
  * The grid numbers no dot, no ochre straight line (the tangent or the corner line) and no other striking line passes
  * through, since Mafs draws the numbers under the marks and nothing moves them. The week-2 path passes no other lines.
@@ -453,15 +470,17 @@ function curveLine(mark: Mark, view: View): Vec[] {
 
 /**
  * A straight line drawn as a `curve` mark that strikes the numbers it crosses: the ochre line (the layers board's
- * output) and muted dotted lines (its units). A plotted curve is an ink `curve` mark and never strikes.
+ * output) and muted dotted lines (its units). A plotted curve is an ink `curve` mark and never strikes. A ruler's
+ * dotted legs are their own marks and strike too (legLines).
  */
 const strikesNumbers = (mark: Mark): boolean => mark.color === 'ochre' || (mark.color === 'muted' && mark.lineStyle === 'dotted');
 
 /**
  * The axis values Mafs numbers on this drawing at this size: the plane's grid numbers less any a dot or the ochre
  * straight line passes through, as numberedValues does, less any a strip's outline (its top or a side) crosses
- * (ruling 19), and less any a striking curve mark crosses (strikesNumbers): the layers board's output, its one ochre
- * element, is a straight line across the plane as the tangent is, and its units are muted dotted lines (ruling 24). The
+ * (ruling 19), less any a striking curve mark crosses (strikesNumbers): the layers board's output, its one ochre
+ * element, is a straight line across the plane as the tangent is, and its units are muted dotted lines (ruling 24), and
+ * less any a ruler's dotted run or rise leg crosses (legLines), on the float presets and the chain board alike. The
  * plotted curve itself and reading lines never strike a number (ruling 25): the curve is the subject, and a reading
  * line points at its number on purpose. On a log y axis Mafs numbers
  * nothing on y; its gridline labels are label-layout entries instead.
@@ -470,11 +489,12 @@ export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): Axi
 	const { plane, marks } = drawing;
 	const grid = gridNumbers(plane);
 	const numbered = plane.yScale.kind === 'log' ? { x: grid.x, y: [] } : grid;
-	const striking = marks.flatMap((mark): StrikingLine[] => {
+	const outlinesAndLines = marks.flatMap((mark): StrikingLine[] => {
 		if (mark.kind === 'strip') return [{ points: stripOutline(mark), halfWeight: mark.weight / 2 }];
 		if (mark.kind === 'curve' && strikesNumbers(mark)) return [{ points: curveLine(mark, plane.view), halfWeight: mark.weight / 2 }];
 		return [];
 	});
+	const striking = [...outlinesAndLines, ...legLines(marks)];
 	return unstruckNumbers(numbered, plane.view, planeSize, drawingDots(marks), marks, striking);
 }
 

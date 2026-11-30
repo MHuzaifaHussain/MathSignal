@@ -79,6 +79,11 @@ export type Action =
 	| { type: 'reset' };
 
 export const setupOf = (state: CurveState): Setup => getSetup(state.setupId);
+/**
+ * True for a week-3 setup on this island (exp-slope, activation-slopes), which writes its own copy; false for a
+ * published setup (decision 0020), whose output stays frozen.
+ */
+export const isWeek3Setup = (state: CurveState): boolean => setupOf(state).copy !== undefined;
 export const curveFor = (state: CurveState): CurveFunction => rulerPresetOf(state.preset).curve;
 /** The view of the preset in use: each preset has its own. */
 export const curveViewFor = (state: CurveState): CurveView => rulerPresetOf(state.preset).view;

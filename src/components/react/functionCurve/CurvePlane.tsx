@@ -6,12 +6,12 @@ import { Segment } from "../planeLines";
 import { plotColors } from "../plotColors";
 import useBoardScale from "../useBoardScale.ts";
 import { isFloatCurve, pieceCurve } from "./functions.ts";
-import { axisLabels, layoutLabels, numberedValues, numberedValuesFor, planeLabels, type PlacedLabel } from "./labelLayout.ts";
+import { axisLabels, layoutLabels, legStruckNumbers, numberedValues, numberedValuesFor, planeLabels, type PlacedLabel } from "./labelLayout.ts";
 import { LABEL_SIZE, asFloat, curveValue, viewNumbers } from "./model.ts";
 import { planeMarks, rulerDrawing, type Mark, type MarkColor, type MarkFill } from "./marks.ts";
 import { areaOutline, drawnDomain, floatCurveY, stripOutline, tickEnds, type AreaMark, type FloatCurveMark, type PlaneDrawing, type YScale } from "./planeModel.ts";
 import { pointValue, rulerPresetOf } from "./setups.ts";
-import type { CurveState } from "./state.ts";
+import { isWeek3Setup, type CurveState } from "./state.ts";
 
 /** The only place mark colors become CSS: marks.ts decides which mark is ink, muted or ochre. */
 export const MARK_COLORS: Readonly<Record<MarkColor, string>> = { ink: plotColors.ink, muted: plotColors.inkMuted, ochre: plotColors.attention, axis: plotColors.axis };
@@ -102,8 +102,9 @@ export default function CurvePlane({ state, size, onMovePoint }: CurvePlaneProps
   if (isFloatCurve(f)) return <DrawnPlane drawing={rulerDrawing(state)} size={size} onMovePoint={handleMove} constrain={constrain} />;
   const slide = state.stage === "slide";
   const marks = planeMarks(state);
-  // A number gives way where a dot or the ochre line covers it, so it depends on the state and the plane's size.
-  const numbered = numberedValues(state, layoutSize, marks);
+  // A number gives way where a dot or the ochre line covers it (on a week-3 setup a dotted leg too), so it depends on
+  // the state and the plane's size.
+  const numbered = isWeek3Setup(state) ? legStruckNumbers(state, layoutSize, marks) : numberedValues(state, layoutSize, marks);
   const xAxis = slide ? { lines: 1, labels: false as const } : { lines: curveView.xLines, labels: axisLabels(numbered.x) };
   const yAxis = slide ? { lines: 1, labels: false as const } : { lines: curveView.yLines, labels: axisLabels(numbered.y) };
   const labels = planeLabels(state, layoutSize);
