@@ -1,6 +1,6 @@
 # 0026: FunctionCurve week 3: one number formatter, float curves, and the composition, area and layer setups
 
-Status: accepted, 2026-11-28, except the drawing, provisional until the browser pass. Amends [0020](0020-function-curve-board.md) items 1, 3, 4 and 7.
+Status: accepted, 2026-11-28; the drawing accepted 2026-11-30 after the browser pass. Amends [0020](0020-function-curve-board.md) items 1, 3, 4 and 7.
 
 ## Context
 Four week-3 pages reuse FunctionCurve: logarithms and exponentials, the chain rule, integrals for probability, and activation functions. They need curves that aren't polynomials (2ˣ, 10ˣ, eˣ, 3ˣ, three logs, sigmoid, tanh, GELU), two linked functions and their composition, strips and the area under a curve, a two-unit network whose output a weight rebuilds, and a doubling jar read forward, backward and on a log scale. [0020](0020-function-curve-board.md) item 3 printed every number exactly and banned "≈" on the board, and said floats would arrive in week 3 with their own formatter. The derivatives page is published on FunctionCurve, so none of this may change a byte of what it renders. The board-wide rules win over every page flow, as in 0020: one ochre element per plane, controls that are the question not rendered before Check, commit before reveal, a tray control as the keyboard path for every handle, the shared guided modules ([0013](0013-shared-board-modules.md)), Table view ([0017](0017-table-view-fold.md)), and the board scale and base-size label layout ([0025](0025-large-screen-scaling.md)).
