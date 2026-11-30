@@ -105,7 +105,7 @@ export function totalLine(state: StripsState): SpokenLine {
 	const miss = subtractFractions(areaOf(preset), total);
 	const order = compareFractions(miss, fraction(0, 1));
 	if (order === 0) throw new Error(`FunctionCurveArea: ${preset.id}'s middle strips at n = ${n} match the area, which no sentence covers`);
-	return line(`${stripsOf(n)}, heights at middles: total `, num(total), ', ', gapSize(absoluteFraction(miss)), ` ${order > 0 ? 'below' : 'above'} the area.`);
+	return line(`${stripsOf(n)}, heights at middles: total `, num(total), ', which is ', gapSize(absoluteFraction(miss)), ` ${order > 0 ? 'below' : 'above'} the area.`);
 }
 
 /**

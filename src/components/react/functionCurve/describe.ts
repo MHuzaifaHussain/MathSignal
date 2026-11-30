@@ -58,8 +58,9 @@ export const CHOICE_OPTIONS: readonly { value: Choice; label: string }[] = [
 ];
 
 const variableOf = (state: CurveState) => curveFor(state).variable;
-/** A value: "y = 1" or "y ≈ 1.6487", never "y = ≈ 1.6487". */
-const valueAt = (variable: string, value: BoardNumber): SpokenLine => line(variable, ' ', equalsLine(value));
+/** A value: "y = 1" or "y ≈ 1.6487", never "y = ≈ 1.6487". A float is spoken "y is about 1.6487", with its verb. */
+const valueAt = (variable: string, value: BoardNumber): SpokenLine =>
+	line(variable, value.kind === 'float' ? { visible: ' ', spoken: ' is ' } : ' ', equalsLine(value));
 const pointAt = (state: CurveState) => at(variableOf(state), pointOf(state));
 
 /** The guess slider's label, "Your slope at x = 1". */

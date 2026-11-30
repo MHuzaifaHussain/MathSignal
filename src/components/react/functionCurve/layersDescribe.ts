@@ -118,7 +118,7 @@ const WHY: SpokenLine = line(
 	{ visible: 'Every v gives y = (1 + v)x − v', spoken: 'Every v gives y equals 1 plus v, times x, minus v' },
 	', which is 1 at ',
 	at('x', READ_XS[1]),
-	' whatever v is. So with no activation one v can add ',
+	' whatever v is. So with no activation one v can also pass through ',
 	pivotLabel('0,0'),
 	' or ',
 	pivotLabel('2,0'),

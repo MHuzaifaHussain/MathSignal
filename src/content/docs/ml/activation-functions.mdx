@@ -432,9 +432,9 @@ for v in ladder:
     assert not (y(0) == 0 and y(2) == 0)
     for x in (F(-1), F(0), F(2), F(3)):
         assert y(x) == (1 + v) * x - v
-WHY = "Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both."
-assert "Not quite: it is (1, 1). " + WHY == "Not quite: it is (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both."
-assert "Right: (1, 1). " + WHY == "Right: (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both."
+WHY = "Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can also pass through (0, 0) or (2, 0), never both."
+assert "Not quite: it is (1, 1). " + WHY == "Not quite: it is (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can also pass through (0, 0) or (2, 0), never both."
+assert "Right: (1, 1). " + WHY == "Right: (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can also pass through (0, 0) or (2, 0), never both."
 
 
 def relu_readout(v, third):

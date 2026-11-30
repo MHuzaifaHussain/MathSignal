@@ -230,7 +230,7 @@ export const WEEK3_CATALOG: Readonly<Record<Week3CurveId, ExactFunction>> = {
 	// (3/2)x² − (3/4)x³ on [0, 2] and 0 outside: smooth at 0, a corner at 2 (slopes −3 and 0), total area 1.
 	'beta-hill': {
 		id: 'beta-hill',
-		name: { visible: 'y = ¾x²(2 − x)', spoken: 'y equals three quarters x squared times 2 minus x' },
+		name: { visible: 'y = ¾x²(2 − x)', spoken: 'y equals three quarters x squared times the quantity 2 minus x' },
 		variable: 'x',
 		pieces: [piece(null, ZERO, 0), { from: ZERO, to: whole(2), coefficients: [ZERO, ZERO, fraction(3, 2), fraction(-3, 4)] }, piece(whole(2), null, 0)],
 	},

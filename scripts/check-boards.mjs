@@ -8748,7 +8748,7 @@ function checkWeek3TableCells(setupId, table) {
 	// G = (8x³ − 3x⁴)/16 has derivative coefficients equal to the hill's middle piece
 	assert.deepEqual(fcFunctions.derivativeCoefficients([0, 0, 0, 8, -3].map((n) => F(n, 16))), hill.pieces[1].coefficients);
 	assert.deepEqual(W['chain-whole'].name, { visible: 'y = (x² + 1)²', spoken: 'y equals x squared plus 1, all squared' });
-	assert.deepEqual(hill.name, { visible: 'y = ¾x²(2 − x)', spoken: 'y equals three quarters x squared times 2 minus x' });
+	assert.deepEqual(hill.name, { visible: 'y = ¾x²(2 − x)', spoken: 'y equals three quarters x squared times the quantity 2 minus x' });
 	for (const v of [-3, -2.5, -2, -1, -0.5, 0, 0.5, 1]) fcFunctions.layerCurve('relu', F(v * 2, 2)); // validates
 	assert.throws(() => fcFunctions.compose(CATALOG.relu, CATALOG.square, 'chain-whole', { visible: 'y', spoken: 'y' }, 'x'), /chain-whole needs single-piece curves/);
 	// Rulers on any curve
@@ -8775,7 +8775,7 @@ function checkWeek3TableCells(setupId, table) {
 		['loss-inner', 'loss-inner', 'w', 'u = 2w', 'u equals 2 w'],
 		['loss-outer', 'loss-outer', 'u', 'L = (u − 3)²', 'L equals u minus 3, squared'],
 		['loss-whole', 'loss-whole', 'w', 'L = (2w − 3)²', 'L equals 2 w minus 3, squared'],
-		['beta-hill', 'beta-hill', 'x', 'y = ¾x²(2 − x)', 'y equals three quarters x squared times 2 minus x'],
+		['beta-hill', 'beta-hill', 'x', 'y = ¾x²(2 − x)', 'y equals three quarters x squared times the quantity 2 minus x'],
 		['bowl-area', 'bowl-area', 'x', 'y = x²', 'y equals x squared'],
 	]);
 	assert.deepEqual([coeffs(W['chain-inner']), coeffs(W['chain-outer']), coeffs(W['gears-inner']), coeffs(W['gears-outer']), coeffs(W['loss-inner']), coeffs(W['loss-outer']), coeffs(W['bowl-area'])],
@@ -9426,7 +9426,7 @@ function oncePerState(make) {
 		[[1, 1], [-1, 1], [1, 2]].map((h) => ruler({ preset: 'base-2', hIndex: hAt(...h) })),
 		['Ruler to x = 1: rise 1 over run 1, slope 1.', 'Ruler to x = −1: rise −0.5 over run −1, slope 0.5.', 'Ruler to x = 0.5: rise ≈ 0.4142 over run 0.5, slope ≈ 0.8284.'],
 	);
-	assert.deepEqual(fcSay.pointLine(after({ xIndex: 2 })), pair('Point: x = 1, y ≈ 2.7183.', 'Point: x equals 1, y about 2.7183.'));
+	assert.deepEqual(fcSay.pointLine(after({ xIndex: 2 })), pair('Point: x = 1, y ≈ 2.7183.', 'Point: x equals 1, y is about 2.7183.'));
 	assert.deepEqual(fcSay.pointLine(after({ preset: 'base-3', xIndex: -4 })), pair('Point: x = −2, y = 1/9 ≈ 0.1111.', 'Point: x equals minus 2, y equals 1 over 9, about 0.1111.'));
 	// Line C in Tangent: the slope beside the height, then 0020's comparison with the ruler.
 	const tangent = (patch) => fcSay.tangentLine(after({ stage: 'tangent', hIndex: hAt(1, 1), ...patch }));
@@ -9467,11 +9467,11 @@ function oncePerState(make) {
 	// The edge sentence for a float end.
 	assert.deepEqual(
 		fcSay.edgeLine(after({ xIndex: 4, hIndex: hAt(1, 1) })),
-		pair("The ruler's other end, (3, ≈ 20.0855), is off the board.", "The ruler's other end, at x equals 3, y about 20.0855, is off the board."),
+		pair("The ruler's other end, (3, ≈ 20.0855), is off the board.", "The ruler's other end, at x equals 3, y is about 20.0855, is off the board."),
 	);
 	// Slider value texts after Check: 0020's, with float heights.
 	assert.equal(fcSay.pointFormat(2), '1');
-	assert.equal(fcSay.pointDescription(after({}))(2), 'x equals 1, y about 2.7183');
+	assert.equal(fcSay.pointDescription(after({}))(2), 'x equals 1, y is about 2.7183');
 	{
 		const state = after({ xIndex: 2 });
 		const position = fcState.allowedHIndices(state).indexOf(hAt(1, 2));
@@ -9960,10 +9960,10 @@ function oncePerState(make) {
 	// Short rulers state the slope only (rule 5, page change A3).
 	assert.deepEqual([[1, 10], [1, 100], [1, 1000]].map((h) => ruler({ hIndex: hAt(...h) })), ['Ruler to x = 0.1: slope ≈ 0.2498.', 'Ruler to x = 0.01: slope ≈ 0.2500.', 'Ruler to x = 0.001: slope ≈ 0.2500.']);
 	// Line A (page change A1: every float carries "≈", exact values stay bare).
-	assert.deepEqual(fcSay.pointLine(after({ xIndex: 8 })), pair('Point: x = 4, y ≈ 0.9820.', 'Point: x equals 4, y about 0.9820.'));
+	assert.deepEqual(fcSay.pointLine(after({ xIndex: 8 })), pair('Point: x = 4, y ≈ 0.9820.', 'Point: x equals 4, y is about 0.9820.'));
 	assert.equal(fcSay.pointLine(after({ preset: 'tanh', xIndex: 8 })).visible, 'Point: x = 4, y ≈ 0.9993.');
 	assert.equal(fcSay.pointLine(after({ preset: 'gelu', xIndex: 2 })).visible, 'Point: x = 1, y ≈ 0.8413.');
-	assert.deepEqual(fcSay.pointLine(after({ preset: 'gelu', xIndex: -2 })), pair('Point: x = −1, y ≈ −0.1587.', 'Point: x equals minus 1, y about minus 0.1587.'));
+	assert.deepEqual(fcSay.pointLine(after({ preset: 'gelu', xIndex: -2 })), pair('Point: x = −1, y ≈ −0.1587.', 'Point: x equals minus 1, y is about minus 0.1587.'));
 	assert.equal(fcSay.pointLine(after({ preset: 'relu-activation', xIndex: 4 })).visible, 'Point: x = 2, y = 2.');
 	// Line C in Tangent: the slope, then 0020's comparison; ReLU's corner reuses 0020's sentence.
 	const lineC = (patch) => fcSay.tangentLine(after({ stage: 'tangent', ...patch }));
@@ -10005,7 +10005,7 @@ function oncePerState(make) {
 	);
 	assert.equal(fcSay.tangentLine(after({ preset: 'tanh', xIndex: 8, stage: 'slope-curve' })).spoken, 'Slope curve: at x equals 4 the slope of tanch of x is about 0.0013.');
 	// Slider value texts after Check: 0020's, with float heights.
-	assert.equal(fcSay.pointDescription(after({}))(8), 'x equals 4, y about 0.9820');
+	assert.equal(fcSay.pointDescription(after({}))(8), 'x equals 4, y is about 0.9820');
 	assert.equal(fcSay.pointDescription(after({ preset: 'relu-activation' }))(4), 'x equals 2, y equals 2');
 	{
 		const state = after({ xIndex: 4 });
@@ -11312,7 +11312,7 @@ function oncePerState(make) {
 	}
 
 	// ---- Before Check: every pinned string ----
-	const HILL_NAME = pair('y = ¾x²(2 − x)', 'y equals three quarters x squared times 2 minus x');
+	const HILL_NAME = pair('y = ¾x²(2 − x)', 'y equals three quarters x squared times the quantity 2 minus x');
 	assert.deepEqual(areaSay.statusLine(start), pair('Find the area under the hill from 0 to 1: try strips, set your guess, then press Check.'));
 	assert.equal(areaSay.statusLine(passed), null);
 	assert.deepEqual(
@@ -11426,25 +11426,25 @@ function oncePerState(make) {
 	assert.equal(areaSay.gapLine({ ...start }), null, 'no gap line before Check');
 	// The middle line: "p/q ≈ d" for a long gap, "just p/q" when it rounds under 0.0001.
 	const MIDDLES = [
-		[1, '1 strip, heights at middles: total 0.28125, 0.03125 below the area.'],
-		[2, '2 strips, heights at middles: total 0.3046875, 0.0078125 below the area.'],
-		[4, '4 strips, heights at middles: total 0.310546875, 0.001953125 below the area.'],
-		[8, '8 strips, heights at middles: total 639/2048 ≈ 0.3120, 1/2048 ≈ 0.0005 below the area.'],
-		[16, '16 strips, heights at middles: total 2559/8192 ≈ 0.3124, 1/8192 ≈ 0.0001 below the area.'],
-		[32, '32 strips, heights at middles: total 10239/32768 ≈ 0.3125, just 1/32768 below the area.'],
-		[64, '64 strips, heights at middles: total 40959/131072 ≈ 0.3125, just 1/131072 below the area.'],
+		[1, '1 strip, heights at middles: total 0.28125, which is 0.03125 below the area.'],
+		[2, '2 strips, heights at middles: total 0.3046875, which is 0.0078125 below the area.'],
+		[4, '4 strips, heights at middles: total 0.310546875, which is 0.001953125 below the area.'],
+		[8, '8 strips, heights at middles: total 639/2048 ≈ 0.3120, which is 1/2048 ≈ 0.0005 below the area.'],
+		[16, '16 strips, heights at middles: total 2559/8192 ≈ 0.3124, which is 1/8192 ≈ 0.0001 below the area.'],
+		[32, '32 strips, heights at middles: total 10239/32768 ≈ 0.3125, which is just 1/32768 below the area.'],
+		[64, '64 strips, heights at middles: total 40959/131072 ≈ 0.3125, which is just 1/131072 below the area.'],
 	];
 	for (const [n, text] of MIDDLES) {
 		assert.equal(areaSay.totalLine(at(n, 'middle')).visible, text);
 		assert.deepEqual(areaSay.readoutLines(at(n, 'middle')), [areaSay.totalLine(at(n, 'middle'))], `only the middle line at n=${n}`);
 	}
-	assert.equal(areaSay.totalLine(at(8, 'middle')).spoken, '8 strips, heights at middles: total 639 over 2048, about 0.3120, 1 over 2048, about 0.0005 below the area.');
-	assert.equal(areaSay.totalLine(at(32, 'middle')).spoken, '32 strips, heights at middles: total 10239 over 32768, about 0.3125, just 1 over 32768 below the area.');
-	assert.equal(areaSay.totalLine(at(4, 'middle', { preset: 'bowl' })).visible, '4 strips, heights at middles: total 2.625, 1/24 ≈ 0.0417 below the area.');
-	assert.equal(areaSay.totalLine(at(4, 'middle', { preset: 'whole-hill' })).visible, '4 strips, heights at middles: total 1.03125, 0.03125 above the area.');
-	assert.equal(areaSay.totalLine(at(64, 'middle', { preset: 'right-half' })).visible, '64 strips, heights at middles: total 90117/131072 ≈ 0.6875, just 5/131072 above the area.');
+	assert.equal(areaSay.totalLine(at(8, 'middle')).spoken, '8 strips, heights at middles: total 639 over 2048, about 0.3120, which is 1 over 2048, about 0.0005 below the area.');
+	assert.equal(areaSay.totalLine(at(32, 'middle')).spoken, '32 strips, heights at middles: total 10239 over 32768, about 0.3125, which is just 1 over 32768 below the area.');
+	assert.equal(areaSay.totalLine(at(4, 'middle', { preset: 'bowl' })).visible, '4 strips, heights at middles: total 2.625, which is 1/24 ≈ 0.0417 below the area.');
+	assert.equal(areaSay.totalLine(at(4, 'middle', { preset: 'whole-hill' })).visible, '4 strips, heights at middles: total 1.03125, which is 0.03125 above the area.');
+	assert.equal(areaSay.totalLine(at(64, 'middle', { preset: 'right-half' })).visible, '64 strips, heights at middles: total 90117/131072 ≈ 0.6875, which is just 5/131072 above the area.');
 	// Bowl strips at n = 4: left 1.75, right 3.75, middle 2.625.
-	assert.deepEqual(RULES.map((rule) => areaSay.totalLine(at(4, rule, { preset: 'bowl' })).visible.split('total ')[1]), ['1.75.', '3.75.', '2.625, 1/24 ≈ 0.0417 below the area.']);
+	assert.deepEqual(RULES.map((rule) => areaSay.totalLine(at(4, rule, { preset: 'bowl' })).visible.split('total ')[1]), ['1.75.', '3.75.', '2.625, which is 1/24 ≈ 0.0417 below the area.']);
 	// The Area stage: the strip lines, then the area.
 	const AREAS = { hill: pair('Area from 0 to 1: 0.3125, that is 5/16.', 'Area from 0 to 1: 0.3125, that is 5 over 16.'), 'whole-hill': pair('Area from 0 to 2: 1.'), 'right-half': pair('Area from 1 to 2: 0.6875, that is 11/16.', 'Area from 1 to 2: 0.6875, that is 11 over 16.'), bowl: pair('Area from 0 to 2: 8/3 ≈ 2.6667.', 'Area from 0 to 2: 8 over 3, about 2.6667.') };
 	for (const id of PRESET_IDS) {
@@ -11771,7 +11771,7 @@ function oncePerState(make) {
 	const start = areaState.initialAreaState('area-so-far');
 	const run = (...actions) => actions.reduce(areaState.areaReducer, start);
 	const after = (patch) => ({ ...start, checked: true, choice: 'top', ...patch });
-	const HILL_NAME = pair('y = ¾x²(2 − x)', 'y equals three quarters x squared times 2 minus x');
+	const HILL_NAME = pair('y = ¾x²(2 − x)', 'y equals three quarters x squared times the quantity 2 minus x');
 	const STOP_TEXTS = ['0', '0.5', '1', '4/3', '1.5', '2'];
 	const STOP_SPOKEN = ['0', '0.5', '1', '4 over 3', '1.5', '2'];
 
@@ -12322,13 +12322,13 @@ function oncePerState(make) {
 
 	// ---- Check (once): "Right: (1, 1)." passes (decision 0026); any other dot reads "Not quite" and also answers ----
 	const WHY = pair(
-		'Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both.',
-		'Every v gives y equals 1 plus v, times x, minus v, which is 1 at x equals 1 whatever v is. So with no activation one v can add the dot at 0, 0 or the dot at 2, 0, never both.',
+		'Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can also pass through (0, 0) or (2, 0), never both.',
+		'Every v gives y equals 1 plus v, times x, minus v, which is 1 at x equals 1 whatever v is. So with no activation one v can also pass through the dot at 0, 0 or the dot at 2, 0, never both.',
 	);
 	const PASS = pair(`Right: (1, 1). ${WHY.visible}`, `Right: the dot at 1, 1. ${WHY.spoken}`);
 	const NOT_QUITE = pair(`Not quite: it is (1, 1). ${WHY.visible}`, `Not quite: it is the dot at 1, 1. ${WHY.spoken}`);
-	assert.equal(PASS.visible, 'Right: (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both.');
-	assert.equal(NOT_QUITE.visible, 'Not quite: it is (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can add (0, 0) or (2, 0), never both.');
+	assert.equal(PASS.visible, 'Right: (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can also pass through (0, 0) or (2, 0), never both.');
+	assert.equal(NOT_QUITE.visible, 'Not quite: it is (1, 1). Every v gives y = (1 + v)x − v, which is 1 at x = 1 whatever v is. So with no activation one v can also pass through (0, 0) or (2, 0), never both.');
 	for (const { value: choice } of PIVOT_OPTIONS) {
 		const checked = run({ type: 'v', index: 2 }, { type: 'choice', choice }, { type: 'check' });
 		assert.deepEqual([checked.checked, checked.vIndex, checked.choice, checked.activation, checked.preset], [true, 2, choice, 'none', 'tent'], `Check answers and moves nothing: ${choice}`);
