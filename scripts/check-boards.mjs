@@ -13654,4 +13654,35 @@ function oncePerState(make) {
 	}
 }
 
+// ---- DistributionBoard week 3: property families (decision 0027) ----
+{
+	const dists = await import('../src/data/distributions.mjs');
+	const { resolveRows, proseHtml } = await import('../src/components/properties/resolveRows.mjs');
+	const { TOPICS } = await import('../src/data/topics.mjs');
+	const topicIds = new Set(TOPICS.map((topic) => topic.id));
+
+	assert.deepEqual(dists.allDistributions().map((f) => f.id), ['binomial', 'normal', 'uniform', 'poisson', 'geometric']);
+	assert.equal(dists.propertiesFamily('binomial'), dists.getDistribution('binomial'));
+	assert.equal(dists.propertiesFamily('poisson').ownerTopic, 'probability/poisson-distribution');
+	assert.equal(dists.propertiesFamily('geometric').ownerTopic, 'probability/waiting-times-geometric-distribution');
+	assert.throws(() => dists.propertiesFamily('cauchy'), (e) => e.message === 'PropertiesTable: unknown distribution family "cauchy"; add it to src/data/distributions.mjs');
+	assert.deepEqual(dists.propertiesFamily('poisson').rows.map((r) => r.id), ['pmf', 'total', 'mean', 'variance', 'tallest', 'limit', 'gap', 'window', 'sums', 'needs']);
+	assert.deepEqual(dists.propertiesFamily('geometric').rows.map((r) => r.id), ['pmf', 'total', 'tail', 'mean', 'variance', 'tallest', 'memoryless', 'counts', 'needs']);
+	assert.equal(resolveRows('poisson').caption, 'Properties of the Poisson distribution');
+	assert.equal(resolveRows('geometric').caption, 'Properties of the geometric distribution');
+	for (const family of dists.WEEK3_DISTRIBUTIONS) resolveRows(family.id);   // every row's prose and math pass checkedProse
+
+	// Like the frozen registry block: unique ids, a registered owner topic, and every cell renders with the site's macros.
+	const allIds = dists.allDistributions().map((family) => family.id);
+	assert.equal(new Set(allIds).size, allIds.length, 'no week-3 family id repeats a published one');
+	for (const family of dists.WEEK3_DISTRIBUTIONS) {
+		assert.ok(topicIds.has(family.ownerTopic), `${family.id}: owner topic ${family.ownerTopic} is in topics.mjs`);
+		const rowIds = family.rows.map((row) => row.id);
+		assert.equal(new Set(rowIds).size, rowIds.length, `${family.id}: row ids are unique`);
+		for (const text of [family.name, family.statementHeading, ...family.rows.flatMap((row) => [row.label, row.statement])]) {
+			assert.doesNotThrow(() => proseHtml(text, family.id), `${family.id}: "${text}" renders`);
+		}
+	}
+}
+
 console.log('Board check passed.');

@@ -1,7 +1,7 @@
 // The pure half of PropertiesTable (decision 0023): which rows a page shows, in what order, with which example and
 // link, and how a cell of prose with $…$ math becomes HTML. Every bad input throws, naming the family and the id, so a
 // page can't ship a table with holes. Checked by scripts/check-boards.mjs.
-import { getDistribution } from '../../data/distributions.mjs';
+import { propertiesFamily } from '../../data/distributions.mjs';
 import { renderTex } from '../../design/renderTex.mjs';
 
 /** @typedef {{ kind: 'text' | 'math', value: string }} Segment */
@@ -79,7 +79,7 @@ function checkKnownRows(ids, shown, where, what) {
  * @param {{ rows?: string[], examples?: Record<string, string>, examplesHeading?: string, rowLinks?: Record<string, string> }} [options]
  */
 export function resolveRows(familyId, { rows, examples, examplesHeading, rowLinks } = {}) {
-	const family = getDistribution(familyId);
+	const family = propertiesFamily(familyId);
 	const where = `PropertiesTable (${family.id})`;
 	const byId = new Map(family.rows.map((row) => [row.id, row]));
 	const order = rows ?? family.rows.map((row) => row.id);

@@ -22,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseDocument } from 'yaml';
 import { TOPICS } from '../src/data/topics.mjs';
 import { NOTATION } from '../src/data/notation.mjs';
-import { DISTRIBUTIONS } from '../src/data/distributions.mjs';
+import { allDistributions } from '../src/data/distributions.mjs';
 import { REFERENCES, shortCitation } from '../src/data/references.mjs';
 import { SITE_NAME } from '../src/seo/site.mjs';
 
@@ -281,10 +281,11 @@ function propertiesTablesOf(source) {
 
 /** Owner pages show their family's table; table ids never collide; every family id exists (decision 0023). */
 function propertiesTableProblems(pages) {
-	const familyIds = new Set(DISTRIBUTIONS.map((family) => family.id));
+	const families = allDistributions();
+	const familyIds = new Set(families.map((family) => family.id));
 	const problems = [];
 	const byId = new Map(pages.map((page) => [page.id, page]));
-	for (const family of DISTRIBUTIONS) {
+	for (const family of families) {
 		const owner = byId.get(family.ownerTopic);
 		if (!owner) continue;
 		if (!propertiesTablesOf(owner.source).some((table) => table.family === family.id)) {
@@ -320,6 +321,11 @@ function checkPropertiesTableRules() {
 	assert.deepEqual(propertiesTableProblems([page('a/b', '<PropertiesTable family="normal" />\n\n<PropertiesTable family="uniform" id="uniform-properties" />')]), []);
 	assert.deepEqual(propertiesTableProblems([page('a/b', '<PropertiesTable family="normal" />\n\n<PropertiesTable family="uniform" />\n\n<PropertiesTable family="binomial" id="binomial-properties" />')]), [
 		'a/b.mdx: 2 PropertiesTables share the default id "properties"; give all but one their own id',
+	]);
+	// The week-3 families (decision 0027) are known ids, and their owner pages must show them too.
+	assert.deepEqual(propertiesTableProblems([page('a/b', '<PropertiesTable family="poisson" />\n\n<PropertiesTable family="geometric" id="geometric-properties" />')]), []);
+	assert.deepEqual(propertiesTableProblems([page('probability/poisson-distribution', 'A hand-written table instead.\n')]), [
+		'probability/poisson-distribution.mdx: owns the poisson family, so it must show <PropertiesTable family="poisson" /> (src/data/distributions.mjs)',
 	]);
 	assert.deepEqual(propertiesTableProblems([page('a/b', 'Write `<PropertiesTable family="gamma" />` once.\n\n```mdx\n<PropertiesTable family="normal" />\n```\n\n<PropertiesTable family="normal" />')]), []);
 }

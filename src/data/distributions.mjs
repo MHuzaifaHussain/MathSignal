@@ -62,9 +62,69 @@ export const DISTRIBUTIONS = [
 	},
 ];
 
+/**
+ * The week-3 families (decision 0027), in a second list so `DISTRIBUTIONS` and `getDistribution` stay exactly as the
+ * published pages pin them. PropertiesTable finds a family in either list through `propertiesFamily`.
+ * @type {readonly Family[]}
+ */
+export const WEEK3_DISTRIBUTIONS = [
+	{
+		id: 'poisson',
+		name: 'Poisson',
+		ownerTopic: 'probability/poisson-distribution',
+		statementHeading: 'Statement',
+		rows: [
+			{ id: 'pmf', label: 'Formula', statement: '$P(X = k) = e^{-\\lambda}\\lambda^k / k!$, $k = 0, 1, 2, \\dots$' },
+			{ id: 'total', label: 'Adds up to 1', statement: '$\\sum_k \\lambda^k/k! = e^{\\lambda}$' },
+			{ id: 'mean', label: 'Mean', statement: '$\\lambda$' },
+			{ id: 'variance', label: 'Variance', statement: '$\\lambda$, equal to the mean' },
+			{ id: 'tallest', label: 'Tallest bar', statement: 'At $\\lfloor\\lambda\\rfloor$, tied with $\\lambda - 1$ when $\\lambda$ is whole' },
+			{ id: 'limit', label: 'Binomial limit', statement: '$\\operatorname{Bin}(n, \\lambda/n) \\to \\operatorname{Poisson}(\\lambda)$ as $n \\to \\infty$' },
+			{ id: 'gap', label: 'Gap from a binomial', statement: '$\\sum_k \\lvert \\text{binomial} - \\text{Poisson} \\rvert \\le 2np^2$' },
+			{ id: 'window', label: 'Window', statement: '$\\lambda = \\text{rate} \\times \\text{length}$' },
+			{ id: 'sums', label: 'Sums', statement: '$\\operatorname{Poisson}(\\lambda_1) + \\operatorname{Poisson}(\\lambda_2) = \\operatorname{Poisson}(\\lambda_1 + \\lambda_2)$, independent' },
+			{ id: 'needs', label: 'Needs', statement: 'A steady rate, independent events, one at a time' },
+		],
+	},
+	{
+		id: 'geometric',
+		name: 'geometric',
+		ownerTopic: 'probability/waiting-times-geometric-distribution',
+		statementHeading: 'Statement',
+		rows: [
+			{ id: 'pmf', label: 'Formula', statement: '$P(T = k) = (1 - p)^{k-1} p$ for $k = 1, 2, 3, \\ldots$' },
+			{ id: 'total', label: 'Adds up to 1', statement: 'A geometric series: $\\sum_{k \\ge 1} (1 - p)^{k-1} p = 1$' },
+			{ id: 'tail', label: 'Waiting more than $k$', statement: '$P(T > k) = (1 - p)^k$' },
+			{ id: 'mean', label: 'Mean', statement: '$1/p$' },
+			{ id: 'variance', label: 'Variance', statement: '$(1 - p)/p^2$' },
+			{ id: 'tallest', label: 'Tallest bar', statement: 'At $k = 1$, for every $0 < p < 1$' },
+			{ id: 'memoryless', label: 'Memoryless', statement: '$P(T > r + k \\mid T > r) = P(T > k)$' },
+			{ id: 'counts', label: 'What it counts', statement: 'Trials up to and including the first success. Counting failures instead gives $T - 1$, with mean $(1 - p)/p$' },
+			{ id: 'needs', label: 'Needs', statement: 'Independent trials, the same $p$, stop at the first success' },
+		],
+	},
+];
+
 /** A family by id, or an error naming it. */
 export function getDistribution(id) {
 	const family = DISTRIBUTIONS.find((entry) => entry.id === id);
 	if (!family) throw new Error(`PropertiesTable: unknown distribution family "${id}"; add it to src/data/distributions.mjs`);
 	return family;
+}
+
+/**
+ * Every family PropertiesTable can show: the published list, then the week-3 list.
+ * @returns {readonly Family[]}
+ */
+export function allDistributions() {
+	return [...DISTRIBUTIONS, ...WEEK3_DISTRIBUTIONS];
+}
+
+/**
+ * A family from either list by id. An unknown id falls through to `getDistribution`, so the error is its own.
+ * @param {string} id
+ * @returns {Family}
+ */
+export function propertiesFamily(id) {
+	return WEEK3_DISTRIBUTIONS.find((entry) => entry.id === id) ?? getDistribution(id);
 }
