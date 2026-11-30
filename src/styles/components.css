@@ -2549,9 +2549,11 @@
 }
 
 /* ── FunctionCurve: rulers that shrink toward the tangent, and corners (decision 0020) ──
- * The curve and the point are ink, the rise and run legs muted and dotted, the ruler dashed. Exactly one element is
- * ochre at a time (the ruler, the tangent or the corner line), decided in functionCurve/marks.ts; pink and blue never
- * appear. Not .ms-curve: that prefix is DistributionBoard's density curve. */
+ * The curve and the point are ink, the rise and run legs muted and dotted, the ruler dashed. At most one element is
+ * ochre at a time (the ruler, the tangent or the corner line; on the week-3 setups also the strip outlines, the area,
+ * the stack-layers output or the jar's point; none on area-so-far at To = 0), decided in functionCurve/marks.ts and
+ * the families' marks files (decision 0026); pink and blue never appear. Not .ms-curve: that prefix is
+ * DistributionBoard's density curve. */
 .ms-fncurve {
 	padding: 0.75rem 0.5rem 1rem;
 }
@@ -2706,8 +2708,9 @@ td.ms-fncurve-wrap {
 
 @media (forced-colors: active) {
 	/* SVG strokes aren't forced, so the plane maps its tokens to system colors and Mafs' variables follow. The lines
-	 * stay apart by style: curve solid 2.5px, ruler dashed, tangent and corner line solid 3px, legs dotted. The table
-	 * sits in the tray's fold, outside .ms-fncurve, so it takes the same mapping. */
+	 * stay apart by style: curve solid 2.5px, ruler dashed, tangent and corner line solid 3px, legs dotted; on the
+	 * week-3 setups strip outlines dashed, the area hatched, units and reading lines dotted, target rings hollow. The
+	 * table sits in the tray's fold, outside .ms-fncurve, so it takes the same mapping. */
 	.ms-fncurve,
 	.ms-fncurve-table-wrap {
 		--ms-board-ink: CanvasText;
