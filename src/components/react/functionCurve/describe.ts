@@ -21,6 +21,7 @@ import {
 	exactCurveFor,
 	hasCornerLines,
 	hOf,
+	isWeek3Setup,
 	lineSlopeOf,
 	lineSlopesOf,
 	pointOf,
@@ -311,12 +312,12 @@ export function tableRows(state: CurveState): readonly TableRow[] {
 
 /**
  * The ruler family's table: the frozen headers and rows as a CurveTable, or in Slope curve the setup's value table.
- * Only a setup with its own copy marks cells to wrap; the published setups' cells stay `{ line }`, as frozen.
+ * Only a week-3 setup marks cells to wrap; the published setups' cells stay `{ line }`, as frozen.
  */
 export function rulerTable(state: CurveState): CurveTable {
 	if (showsValueTable(state)) return floatCopy.valueTable(state);
 	const headers = tableHeaders(state);
-	const marksWraps = hasOwnCopy(state);
+	const marksWraps = isWeek3Setup(state);
 	return {
 		caption: headers.caption,
 		columns: headers.columns.map((column) => line(column)),

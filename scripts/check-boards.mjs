@@ -8579,7 +8579,7 @@ function checkWeek3TableCells(setupId, table) {
 	}
 }
 
-// ---- FunctionCurve week 3: the wrap splitter ----
+// ---- FunctionCurve week 3: the wrap splitter (decision 0026) ----
 // The pieces join back to the cell with single spaces; the break falls only before "≈" after a fraction or before a
 // final "above"/"below"; a text with neither throws, so a marked cell always has a place to break.
 {

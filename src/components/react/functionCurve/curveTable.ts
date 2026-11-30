@@ -6,7 +6,7 @@ import type { SpokenLine } from '../guided/spokenLine.ts';
 import { FLOAT_DECIMAL_PLACES, exactNumber, isRoundedExact, numberLine, type BoardNumber } from './numbers.ts';
 
 /**
- * Ends the body of every table that holds a rounded value, in the ruler and jar boards alike: "≈" itself is said
+ * Ends the body of the ruler family's float tables, and of the jar's when a cell is rounded: "≈" itself is said
  * "about", and the places come from numbers.ts so the sentence always matches the rounding.
  */
 export const ROUNDED_VALUES_NOTE: SpokenLine = {
