@@ -4,6 +4,7 @@
 import { absoluteFraction, compareFractions, fraction, type Fraction } from '../boardMath.ts';
 import { capitalize } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
+import { tableCell, type CurveCell } from './curveTable.ts';
 import { isFloatCurve, type CurveFunction } from './functions.ts';
 import { curveRuler, curveSlope, type BoardMiss, type BoardRuler } from './model.ts';
 import { exactNumber, numberLine, positionLine, sizeLine, type BoardNumber } from './numbers.ts';
@@ -90,6 +91,12 @@ export function comparison(rulerSlope: BoardNumber, result: BoardMiss): SpokenLi
 	const start = line(" This ruler's slope, ", numberLine(rulerSlope), ', ');
 	if (result.kind === 'matches') return line(start, 'matches it.');
 	return line(start, 'is ', sizeLine(result.size), ` ${result.kind} it.`);
+}
+
+/** A ruler table's Miss cell: "matches", or the size and its side ("0.004501 above"), which may wrap before the side. */
+export function missCell(result: BoardMiss): CurveCell {
+	if (result.kind === 'matches') return tableCell(line('matches'), false);
+	return tableCell(line(sizeLine(result.size), ` ${result.kind}`), true);
 }
 
 /** Where the curve's domain stops (log x: 0); throws on a curve with no domain, which never trims h. */

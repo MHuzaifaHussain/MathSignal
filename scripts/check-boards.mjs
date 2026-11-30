@@ -8548,6 +8548,79 @@ function assertWeek3LineB(state, where) {
 /** A float curve's slope at x as checkWeek3SlopeStrip takes it: none outside its domain. */
 const floatSlopesAt = (curve) => (at) => (curve.domain !== null && !(at > curve.domain.above) ? [] : [curve.slope(at)]);
 
+// Where a week-3 table cell may wrap (decision 0026 item 7): only before the "≈" of a "p/q ≈ d" value and before the
+// "above" or "below" ending a Miss cell. The sweeps below send every table they build to checkWeek3TableCells, which
+// holds each cell to that rule; the block after the setups checks that all seven sent theirs.
+const { wrapPieces: week3WrapPieces } = await import('../src/components/react/functionCurve/curveTable.ts');
+/** setupId → { cells, wrapping, pieceCounts }, filled by checkWeek3TableCells. */
+const week3TableCells = new Map();
+const ROUNDED_FRACTION_CELL = /\d\/[\d,]*\d ≈ /;
+const MISS_SIDE_CELL = / (above|below)$/;
+/** A wrap break is allowed before a piece that starts "≈ " after a fraction, or before a last piece "above"/"below". */
+const allowedBreakBefore = (pieces, index) => (pieces[index].startsWith('≈ ') && /\d\/[\d,]*\d$/.test(pieces[index - 1])) || (index === pieces.length - 1 && /^(above|below)$/.test(pieces[index]));
+function checkWeek3TableCells(setupId, table) {
+	const tally = week3TableCells.get(setupId) ?? { cells: 0, wrapping: 0, pieceCounts: new Set() };
+	week3TableCells.set(setupId, tally);
+	for (const row of table.rows) {
+		for (const cell of row.cells) {
+			const { visible } = cell.line;
+			const shouldWrap = ROUNDED_FRACTION_CELL.test(visible) || MISS_SIDE_CELL.test(visible);
+			tally.cells += 1;
+			assert.equal(cell.wraps === true, shouldWrap, `${setupId}: "${visible}" ${shouldWrap ? 'wraps' : 'keeps to one line'}`);
+			assert.ok(!('wraps' in cell) || cell.wraps === true, `${setupId}: a cell that keeps to one line has no wraps key: "${visible}"`);
+			if (!shouldWrap) continue;
+			tally.wrapping += 1;
+			const pieces = week3WrapPieces(visible);
+			assert.equal(pieces.join(' '), visible, `${setupId}: the pieces of "${visible}" join back to it`);
+			for (let index = 1; index < pieces.length; index += 1) assert.ok(allowedBreakBefore(pieces, index), `${setupId}: "${visible}" breaks before "${pieces[index]}"`);
+			for (const piece of pieces) assert.ok(piece !== '' && piece === piece.trim(), `${setupId}: "${visible}" has an empty or padded piece`);
+			tally.pieceCounts.add(pieces.length);
+		}
+	}
+}
+
+// ---- FunctionCurve week 3: the wrap splitter ----
+// The pieces join back to the cell with single spaces; the break falls only before "≈" after a fraction or before a
+// final "above"/"below"; a text with neither throws, so a marked cell always has a place to break.
+{
+	const cases = [
+		['−2/27 ≈ −0.0741', ['−2/27', '≈ −0.0741']],
+		['2/27 ≈ 0.0741', ['2/27', '≈ 0.0741']],
+		['93/16384 ≈ 0.0057', ['93/16384', '≈ 0.0057']],
+		['under 0.0001 above', ['under 0.0001', 'above']],
+		['4.265625 below', ['4.265625', 'below']],
+		['≈ 0.0123 above', ['≈ 0.0123', 'above']],
+		['2/27 ≈ 0.0741 above', ['2/27', '≈ 0.0741', 'above']],
+		['1/1,024 ≈ 0.001', ['1/1,024', '≈ 0.001']],
+	];
+	for (const [visible, pieces] of cases) {
+		assert.deepEqual(week3WrapPieces(visible), pieces, visible);
+		assert.equal(week3WrapPieces(visible).join(' '), visible);
+	}
+	for (const visible of ['≈ 0.0123', '≈ −0.0005', 'matches', 'none', 'not shown', '0.5', '−23.765625', '1/131072, under 0.0001', '4/3', 'aboveboard', 'above', '0.1 above it']) {
+		assert.throws(() => week3WrapPieces(visible), { message: `curveTable.wrapPieces: "${visible}" has no place to break` }, visible);
+	}
+	const { tableCell, numberCell, exactCell } = await import('../src/components/react/functionCurve/curveTable.ts');
+	const fcNumbers = await import('../src/components/react/functionCurve/numbers.ts');
+	assert.deepEqual(tableCell({ visible: '0.5', spoken: '0.5' }, false), { line: { visible: '0.5', spoken: '0.5' } }, 'a one-line cell has no wraps key');
+	assert.throws(() => tableCell({ visible: '0.5', spoken: '0.5' }, true), { message: 'curveTable.wrapPieces: "0.5" has no place to break' }, 'a cell marked to wrap must have a place to break');
+	// numberCell marks exactly the exact values printed "p/q ≈ d": not floats, decimals or "p/q, under 0.0001".
+	const F = (numerator, denominator) => ({ numerator, denominator });
+	assert.equal(fcNumbers.isRoundedExact(fcNumbers.exactNumber(F(2, 27))), true);
+	assert.equal(fcNumbers.isRoundedExact(fcNumbers.exactNumber(F(-2, 27))), true);
+	assert.equal(fcNumbers.isRoundedExact(fcNumbers.exactNumber(F(1, 8))), false);
+	assert.equal(fcNumbers.isRoundedExact(fcNumbers.exactNumber(F(1, 131072))), false);
+	assert.equal(fcNumbers.isRoundedExact(fcNumbers.floatNumber(0.25)), false);
+	assert.deepEqual(numberCell(fcNumbers.exactNumber(F(-2, 27))), { line: { visible: '−2/27 ≈ −0.0741', spoken: 'minus 2 over 27, about minus 0.0741' }, wraps: true });
+	assert.deepEqual(numberCell(fcNumbers.floatNumber(-0.0005123)), { line: { visible: '≈ −0.0005', spoken: 'about minus 0.0005' } });
+	assert.deepEqual(exactCell(F(1, 131072)), { line: { visible: '1/131072, under 0.0001', spoken: '1 over 131072, under 0.0001' } });
+	assert.deepEqual(exactCell(F(17, 8)), { line: { visible: '2.125', spoken: '2.125' } });
+	const rulerText = await import('../src/components/react/functionCurve/rulerText.ts');
+	assert.deepEqual(rulerText.missCell({ kind: 'matches' }), { line: { visible: 'matches', spoken: 'matches' } });
+	assert.deepEqual(rulerText.missCell({ kind: 'above', size: fcNumbers.floatNumber(0.00001) }), { line: { visible: 'under 0.0001 above', spoken: 'under 0.0001 above' }, wraps: true });
+	assert.deepEqual(rulerText.missCell({ kind: 'below', size: fcNumbers.exactNumber(F(273, 64)) }), { line: { visible: '4.265625 below', spoken: '4.265625 below' }, wraps: true });
+}
+
 // ---- FunctionCurve week 3: the number formatter ----
 // Exact values print exactly (a decimal up to 9 places, else "p/q ≈ d.dddd"), floats print "≈" and 4 places, and "≈"
 // marks every rounded number and only those (decision 0026, spec "Number formatting" rules 1-11).
@@ -9488,6 +9561,7 @@ function oncePerState(make) {
 	}
 	assert.ok(reachable.length > 900, `enumerated ${reachable.length} exp-slope states`);
 	for (const state of reachable) {
+		checkWeek3TableCells('exp-slope', fcSay.rulerTable(state));
 		const where = `${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.stage} checked=${state.checked}`;
 		assertWeek3LineB(state, where);
 		const lines = [
@@ -9985,6 +10059,7 @@ function oncePerState(make) {
 		assertWeek3LineB(state, where);
 		assert.equal(fcSay.edgeLine(state), null, `no edge sentence: ${where}`);
 		const table = fcSay.rulerTable(state);
+		checkWeek3TableCells('activation-slopes', table);
 		const lines = [
 			fcSay.statusLine(state),
 			fcSay.boardLabel(state),
@@ -10589,6 +10664,7 @@ function oncePerState(make) {
 	for (const state of afterStates) {
 		const where = `${state.preset} x=${state.xIndex / 2} h#${state.hIndex} ${state.link} tangent=${state.tangentOn}`;
 		const table = chainSay.chainTable(state);
+		checkWeek3TableCells('chain-of-rulers', table);
 		const lines = [chainSay.boardLabel(state), chainSay.hNote(state), ...chainSay.readoutLines(state), table.caption, ...table.columns, chainSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])];
 		for (const entry of lines) assert.ok(!/≈|\d\/\d/.test(entry.visible), `every value prints exactly within 9 places: ${where}: "${entry.visible}"`);
 		spokenOf.push(...lines.map((entry) => entry.spoken));
@@ -10659,6 +10735,7 @@ function oncePerState(make) {
 							assert.deepEqual(chainSay.controlsFor(state), ['guess', 'h', 'show-as', 'check', 'table'], `no Tangent switch, Point x or presets before Check: ${where}`);
 							assert.deepEqual(chainSay.presetsFor(state), []);
 							const table = chainSay.chainTable(state);
+							checkWeek3TableCells('chain-of-rulers', table);
 							const readouts = [chainSay.statusLine(state), chainSay.boardLabel(state), chainSay.hNote(state), ...chainSay.readoutLines(state), table.caption, ...table.columns, chainSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])].filter(Boolean);
 							const texts = readouts.flatMap((entry) => [entry.visible, entry.spoken]);
 							texts.push(chainSay.CHAIN_LABELS.guess.visible, chainSay.CHAIN_LABELS.guess.spoken, chainSay.CHAIN_LABELS.h, chainSay.CHAIN_LABELS.showAs, ...Object.values(chainSay.CHAIN_LABELS.links), chainSay.CHAIN_LABELS.check, chainSay.CHAIN_LABELS.showAnswer, tableFold.TABLE_FOLD_LABEL);
@@ -11248,6 +11325,7 @@ function oncePerState(make) {
 	let largestDenominator = 0;
 	const linesOf = (state) => {
 		const table = areaSay.areaTable(state);
+		checkWeek3TableCells('strips-to-area', table);
 		return [areaSay.statusLine(state), areaSay.boardLabel(state), ...areaSay.readoutLines(state), areaSay.feedbackLine(state), table.caption, ...table.columns, areaSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])].filter(Boolean);
 	};
 	for (const state of afterStates) {
@@ -11727,6 +11805,7 @@ function oncePerState(make) {
 	for (let toIndex = 0; toIndex < 6; toIndex += 1) for (const stage of ['area', 'area-so-far']) for (const choice of areaSetups.FASTEST_CHOICES) for (const tableOpen of [false, true]) afterStates.push(after({ toIndex, stage, choice, tableOpen }));
 	const linesOf = (state) => {
 		const table = areaSay.areaTable(state);
+		checkWeek3TableCells('area-so-far', table);
 		return [areaSay.statusLine(state), areaSay.boardLabel(state), ...areaSay.readoutLines(state), areaSay.feedbackLine(state), table.caption, ...table.columns, areaSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])].filter(Boolean);
 	};
 	const actionsOf = (state) => [{ type: 'to', index: state.toIndex }, { type: 'stage', stage: state.stage }, { type: 'choice', choice: 'top' }, { type: 'check' }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }];
@@ -12232,6 +12311,7 @@ function oncePerState(make) {
 	assert.equal(afterStates.length, 648);
 	const linesOf = (state) => {
 		const table = layersSay.layersTable(state);
+		checkWeek3TableCells('stack-layers', table);
 		return [layersSay.statusLine(state), layersSay.boardLabel(state), ...layersSay.readoutLines(state), layersSay.feedbackLine(state), table.caption, ...table.columns, layersSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])].filter(Boolean);
 	};
 	const actionsOf = (state) => [
@@ -12824,6 +12904,7 @@ function oncePerState(make) {
 	assert.ok(afterStates.some((state) => state.notice !== null) && afterStates.some((state) => state.answerShown));
 	const linesOf = (state) => {
 		const table = jarSay.jarTable(state);
+		checkWeek3TableCells('doubling-jar', table);
 		return [jarSay.statusLine(state), jarSay.boardLabel(state), ...jarSay.readoutLines(state), jarSay.noticeLine(state), jarSay.feedbackLine(state), table.caption, ...table.columns, jarSay.tableFoldBody(state), ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])].filter(Boolean);
 	};
 	const sliderTexts = (state) => [
@@ -13039,6 +13120,48 @@ function oncePerState(make) {
 		const lab = readText('src/content/docs/lab/function-curve.mdx');
 		assert.ok(lab.includes('## doubling-jar') && lab.includes('<FunctionCurveJar client:visible setup="doubling-jar" />'), 'the lab page has the doubling-jar section');
 	}
+}
+
+// ---- FunctionCurve week 3: where table cells wrap (decision 0026) ----
+// Every week-3 table cell the seven sweeps above built went through checkWeek3TableCells. Here: each setup sent cells,
+// the families with long cells marked some, and the derivatives board's ruler tables mark none, so their markup stays.
+{
+	const WEEK3_SETUPS = ['exp-slope', 'activation-slopes', 'chain-of-rulers', 'strips-to-area', 'area-so-far', 'stack-layers', 'doubling-jar'];
+	assert.deepEqual([...week3TableCells.keys()].sort(), [...WEEK3_SETUPS].sort(), 'every week-3 setup, and only those, sent its table cells');
+	for (const id of WEEK3_SETUPS) assert.ok(week3TableCells.get(id).cells > 0, `${id} sent table cells`);
+	for (const id of ['exp-slope', 'activation-slopes', 'chain-of-rulers', 'strips-to-area', 'area-so-far']) assert.ok(week3TableCells.get(id).wrapping > 0, `${id} has a wrapping cell`);
+	for (const id of ['stack-layers', 'doubling-jar']) assert.equal(week3TableCells.get(id).wrapping, 0, `${id} has no cell long enough to wrap`);
+	// Each wrapping cell takes at most one break of each kind: two pieces, or three for "p/q ≈ d above".
+	for (const [id, { pieceCounts }] of week3TableCells) for (const count of pieceCounts) assert.ok(count === 2 || count === 3, `${id}: a wrapping cell of ${count} pieces`);
+
+	// The derivatives board: every week-2 state's ruler table holds bare { line } cells, never a wraps key.
+	const { week2States } = await import('./fixtures/make-function-curve-week2.mjs');
+	const fcSay = await import('../src/components/react/functionCurve/describe.ts');
+	let week2Cells = 0;
+	const { drawing, covered } = week2States();
+	for (const state of [...drawing, ...covered]) {
+		for (const row of fcSay.rulerTable(state).rows) {
+			for (const cell of row.cells) {
+				assert.deepEqual(Object.keys(cell), ['line'], `a week-2 table cell is { line }: ${state.setupId} "${cell.line.visible}"`);
+				week2Cells += 1;
+			}
+		}
+	}
+	assert.ok(week2Cells > 1000, `checked ${week2Cells} week-2 table cells`);
+
+	// CurveTables renders a wrapping cell's pieces through SpokenText's markup slot; SpokenText without it is unchanged.
+	const tables = readText('src/components/react/functionCurve/CurveTables.tsx');
+	assert.ok(tables.includes('<span className="ms-fncurve-piece">{piece}</span>') && tables.includes('wrapPieces(visible)'), 'a wrapping cell shows its pieces');
+	assert.ok(tables.includes('<SpokenText line={cell.line} shown={<WrapPieces visible={cell.line.visible} />} />'), 'its spoken twin is the cell line, said in one run');
+	assert.ok(tables.includes('<td className="ms-fncurve-wrap">') && tables.includes('if (!cell.wraps) {'), 'only a wrapping cell takes the class');
+	const spokenText = readText('src/components/react/guided/SpokenText.tsx');
+	assert.ok(spokenText.includes('if (shown === undefined && line.visible === line.spoken) return <>{line.visible}</>;'), 'SpokenText without shown is plain text when the two agree');
+	assert.ok(spokenText.includes('<span aria-hidden="true">{shown === undefined ? line.visible : shown}</span>'), 'SpokenText without shown shows visible, as before');
+	// The piece rule keeps each piece on one line, holds no px, and follows the wrap rule.
+	const css = readText('src/styles/components.css');
+	assert.ok(/\n\.ms-fncurve-piece \{\s*white-space: nowrap;\s*\}/.test(css), 'a piece never breaks inside');
+	assert.equal(css.replace(/\/\*[\s\S]*?\*\//g, '').match(/\.ms-fncurve-piece\b/g).length, 1, 'one rule styles the piece class');
+	assert.ok(css.indexOf('\n.ms-fncurve-piece') > css.indexOf('\ntd.ms-fncurve-wrap'), 'the piece rule follows the wrap rule');
 }
 
 // ---- FunctionCurve week 3: shared helpers (decision 0026) ----

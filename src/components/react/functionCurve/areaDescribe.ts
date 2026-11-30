@@ -27,7 +27,7 @@ import {
 	type AreaPresetId,
 } from './areaSetups.ts';
 import { allowedStrips, allowedTo, areaCovered, areaPresetOf, stripCountOf, toOf, type AreaAction, type AreaStage, type AreaState, type StripsState, type ToState } from './areaState.ts';
-import type { CurveTable } from './curveTable.ts';
+import { exactCell, type CurveTable } from './curveTable.ts';
 import { areaBetween, evaluate, type ExactFunction } from './functions.ts';
 import { EXACT_DECIMAL_PLACES, FLOAT_DECIMAL_PLACES, exactNumber, fractionLine, listLine, numberLine, positionLine } from './numbers.ts';
 import { at, line } from './rulerText.ts';
@@ -200,16 +200,14 @@ const stripsStageAllowed = (state: StripsState) => (stage: AreaStage): boolean =
 
 // ---- Table view ----
 
-const wrapsWhenRounded = (value: SpokenLine): { line: SpokenLine; wraps?: boolean } => (value.visible.includes('≈') ? { line: value, wraps: true } : { line: value });
-
 function stripsAreaTable(state: StripsState): CurveTable {
 	const preset = areaPresetOf(state);
 	const n = stripCountOf(state);
 	const width = line(n === 1 ? '' : 'each ', positionLine(stripWidth(preset, n)), ' wide');
 	const caption = line(`${stripsOf(n)} under `, preset.curve.name, ' ', fromTo(preset), ', ', width, `, heights at ${HEIGHTS_AT[state.rule]}`);
 	const listed = n <= LISTED_STRIPS ? stripRows(preset.curve, preset.from, preset.to, n, state.rule) : [];
-	const rows = listed.map((row, index) => ({ key: String(index), header: line(positionLine(row.from), ' to ', positionLine(row.to)), cells: [wrapsWhenRounded(num(row.height))] }));
-	const total = { key: 'total', header: line('Total'), cells: [wrapsWhenRounded(num(totalOf(preset, n, state.rule)))] };
+	const rows = listed.map((row, index) => ({ key: String(index), header: line(positionLine(row.from), ' to ', positionLine(row.to)), cells: [exactCell(row.height)] }));
+	const total = { key: 'total', header: line('Total'), cells: [exactCell(totalOf(preset, n, state.rule))] };
 	return { caption, columns: [line('Strip'), line('Height')], rows: [...rows, total] };
 }
 
@@ -370,7 +368,7 @@ function toTable(state: ToState): CurveTable {
 	const caption = line('Area under ', hill().name, ' from ', positionLine(TO_PRESET.from), ' to each stop');
 	const rows = allowedTo(state).map((index) => {
 		const to = TO_STOPS[index];
-		return { key: String(index), header: positionLine(to), cells: [wrapsWhenRounded(num(soFarAt(to))), wrapsWhenRounded(num(heightAt(to)))] };
+		return { key: String(index), header: positionLine(to), cells: [exactCell(soFarAt(to)), exactCell(heightAt(to))] };
 	});
 	return { caption, columns: [line('To'), line('Area so far'), line('Height')], rows };
 }

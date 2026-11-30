@@ -17,10 +17,10 @@ import {
 	type ChainAction,
 	type ChainState,
 } from './chainState.ts';
-import type { CurveTable } from './curveTable.ts';
+import { exactCell, tableCell, type CurveTable } from './curveTable.ts';
 import { offBoard, type BoardMiss, type Ruler } from './model.ts';
-import { exactNumber, numberLine, positionLine, sizeLine } from './numbers.ts';
-import { at, comparison, EQUALS, hNoteLine, line, movePointSentence, type Part } from './rulerText.ts';
+import { exactNumber, numberLine, positionLine } from './numbers.ts';
+import { at, comparison, EQUALS, hNoteLine, line, missCell, movePointSentence, type Part } from './rulerText.ts';
 import { pointValue } from './setups.ts';
 
 const num = (value: Fraction): SpokenLine => numberLine(exactNumber(value));
@@ -259,7 +259,6 @@ export function controlsFor(state: ChainState): readonly ChainControlId[] {
 
 // ---- Table view ----
 
-const missCell = (result: BoardMiss): SpokenLine => (result.kind === 'matches' ? line('matches') : line(sizeLine(result.size), ` ${result.kind}`));
 /** True when the table compares each whole ruler with the whole chain's tangent: the switch is on after Check. */
 const tableShowsMiss = (state: ChainState): boolean => drawsChainTangent(state);
 
@@ -276,9 +275,9 @@ export function chainTable(state: ChainState): CurveTable {
 		const h = CHAIN_LADDER[hIndex];
 		const r = chainRulersOfAt(state, hIndex);
 		const cells = withMiss
-			? [num(r.whole.slope), missCell(wholeMiss(r.whole.slope, tangent))]
-			: [num(r.inner.slope), r.outer === null ? line('none') : num(r.outer.slope), num(r.whole.slope)];
-		return { key: String(hIndex), header: line(positionLine(h), hIndex === state.hIndex ? ' (shown)' : ''), cells: cells.map((cell) => ({ line: cell })) };
+			? [exactCell(r.whole.slope), missCell(wholeMiss(r.whole.slope, tangent))]
+			: [exactCell(r.inner.slope), r.outer === null ? tableCell(line('none'), false) : exactCell(r.outer.slope), exactCell(r.whole.slope)];
+		return { key: String(hIndex), header: line(positionLine(h), hIndex === state.hIndex ? ' (shown)' : ''), cells };
 	});
 	return { caption: line('Rulers of length h from ', at(inputOf(preset), x), ' through ', preset.whole.name), columns: columns.map((column) => line(column)), rows };
 }

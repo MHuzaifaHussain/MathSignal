@@ -5,12 +5,12 @@ import { absoluteFraction, addFractions, type Fraction } from '../boardMath.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
-import type { CurveTable } from './curveTable.ts';
+import { numberCell, tableCell, type CurveCell, type CurveTable } from './curveTable.ts';
 import { evaluate, type CurveFunction } from './functions.ts';
 import * as floatCopy from './floatRulerCopy.ts';
-import { asFloat, cornerLine, curveMiss, curveRuler, curveSlope, curveValue, numberText, pointOffView, ruler, spokenNumber, type BoardMiss } from './model.ts';
-import { equalsLine, listLine, numberLine, positionLine, sizeLine, type BoardNumber } from './numbers.ts';
-import { at, capitalized, comparison, cornerReadout, cornerSide, domainEdge, EQUALS, rulerBoardLabel, guessStatusLine, hNoteOpening, line, pointLabel, preCheckSlopes, questionPoint, rulerFrom, showsRise, showsValueTable, tableShowsMiss } from './rulerText.ts';
+import { asFloat, cornerLine, curveMiss, curveRuler, curveSlope, curveValue, numberText, pointOffView, ruler, spokenNumber } from './model.ts';
+import { equalsLine, listLine, numberLine, positionLine, type BoardNumber } from './numbers.ts';
+import { at, capitalized, comparison, cornerReadout, cornerSide, domainEdge, EQUALS, rulerBoardLabel, guessStatusLine, hNoteOpening, line, missCell, pointLabel, preCheckSlopes, questionPoint, rulerFrom, showsRise, showsValueTable, tableShowsMiss } from './rulerText.ts';
 import { H_LADDER, SLIDE_X_INDICES, curveOf, guessValue, pointValue, rulerPresetOf, setupGuessValue, type Choice, type RulerPresetId, type Stage } from './setups.ts';
 import {
 	allowedHIndices,
@@ -289,30 +289,42 @@ export interface TableRow {
 	cells: readonly [SpokenLine, SpokenLine];
 }
 
-const missCell = (result: BoardMiss): SpokenLine => (result.kind === 'matches' ? line('matches') : line(sizeLine(result.size), ` ${result.kind}`));
-
-export function tableRows(state: CurveState): readonly TableRow[] {
+/** One row's two cells with their wrap marks: Slope | Miss once the tangent is drawn, else Rise | Slope. */
+function rulerCells(state: CurveState, hIndex: number): readonly [CurveCell, CurveCell] {
 	const f = curveFor(state);
 	const a = pointOf(state);
-	const withMiss = tableShowsMiss(state);
+	const h = H_LADDER[hIndex];
+	const r = curveRuler(f, a, h);
+	const result = tableShowsMiss(state) ? curveMiss(f, a, h) : null;
+	if (result) return [numberCell(r.slope), missCell(result)];
+	return [showsRise(r) ? numberCell(r.rise) : tableCell(line('not shown'), false), numberCell(r.slope)];
+}
+
+const rowHeader = (state: CurveState, hIndex: number): SpokenLine => line(positionLine(H_LADDER[hIndex]), hIndex === state.hIndex ? ' (shown)' : '');
+
+export function tableRows(state: CurveState): readonly TableRow[] {
 	return allowedHIndices(state).map((hIndex) => {
-		const h = H_LADDER[hIndex];
-		const r = curveRuler(f, a, h);
-		const result = withMiss ? curveMiss(f, a, h) : null;
-		const rise = showsRise(r) ? numberLine(r.rise) : line('not shown');
-		const cells: readonly [SpokenLine, SpokenLine] = result ? [numberLine(r.slope), missCell(result)] : [rise, numberLine(r.slope)];
-		return { hIndex, header: line(positionLine(h), hIndex === state.hIndex ? ' (shown)' : ''), cells };
+		const [first, second] = rulerCells(state, hIndex);
+		return { hIndex, header: rowHeader(state, hIndex), cells: [first.line, second.line] };
 	});
 }
 
-/** The ruler family's table: the frozen headers and rows as a CurveTable, or in Slope curve the setup's value table. */
+/**
+ * The ruler family's table: the frozen headers and rows as a CurveTable, or in Slope curve the setup's value table.
+ * Only a setup with its own copy marks cells to wrap; the published setups' cells stay `{ line }`, as frozen.
+ */
 export function rulerTable(state: CurveState): CurveTable {
 	if (showsValueTable(state)) return floatCopy.valueTable(state);
 	const headers = tableHeaders(state);
+	const marksWraps = hasOwnCopy(state);
 	return {
 		caption: headers.caption,
 		columns: headers.columns.map((column) => line(column)),
-		rows: tableRows(state).map((row) => ({ key: String(row.hIndex), header: row.header, cells: row.cells.map((cell) => ({ line: cell })) })),
+		rows: allowedHIndices(state).map((hIndex) => ({
+			key: String(hIndex),
+			header: rowHeader(state, hIndex),
+			cells: rulerCells(state, hIndex).map((cell) => (marksWraps ? cell : { line: cell.line })),
+		})),
 	};
 }
 

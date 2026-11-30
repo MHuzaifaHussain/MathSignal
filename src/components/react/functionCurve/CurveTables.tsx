@@ -1,11 +1,42 @@
+import { Fragment } from "react";
 import SpokenText from "../guided/SpokenText.tsx";
-import type { CurveTable } from "./curveTable.ts";
+import { wrapPieces, type CurveCell, type CurveTable } from "./curveTable.ts";
+
+/** A wrapping cell's text as its pieces, each kept to one line, so the cell breaks only at the spaces between them. */
+function WrapPieces({ visible }: { visible: string }) {
+  return (
+    <>
+      {wrapPieces(visible).map((piece, index) => (
+        <Fragment key={index}>
+          {index > 0 ? " " : null}
+          <span className="ms-fncurve-piece">{piece}</span>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+function Cell({ cell }: { cell: CurveCell }) {
+  if (!cell.wraps) {
+    return (
+      <td>
+        <SpokenText line={cell.line} />
+      </td>
+    );
+  }
+  return (
+    <td className="ms-fncurve-wrap">
+      <SpokenText line={cell.line} shown={<WrapPieces visible={cell.line.visible} />} />
+    </td>
+  );
+}
 
 /**
  * A family's table as one native, read-only table: the ruler family's is h | Rise | Slope, or h | Slope | Miss once
  * the tangent is drawn, with only h in the row header, since line B already names the ruler's other end, so three
  * columns fit the tray at 320px. A header that reads as it shows is plain text, and only a cell marked `wraps` takes a
- * class. It sits inside the board's TableFold, which always prints it.
+ * class, showing its text as pieces that break only before "≈" or before "above"/"below". It sits inside the board's
+ * TableFold, which always prints it.
  */
 export default function CurveTables({ table }: { table: CurveTable }) {
   return (
@@ -30,9 +61,7 @@ export default function CurveTables({ table }: { table: CurveTable }) {
                 <SpokenText line={row.header} />
               </th>
               {row.cells.map((cell, index) => (
-                <td key={index} className={cell.wraps ? "ms-fncurve-wrap" : undefined}>
-                  <SpokenText line={cell.line} />
-                </td>
+                <Cell key={index} cell={cell} />
               ))}
             </tr>
           ))}

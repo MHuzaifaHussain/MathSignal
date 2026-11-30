@@ -63,6 +63,13 @@ function groupedDecimal(text: string): string {
 	return fractionDigits === undefined ? grouped : `${grouped}.${fractionDigits}`;
 }
 
+/** The digits after "≈" of a reduced exact value printed "p/q ≈ d" (rule 2), or null: it terminates, or rounds to 0. */
+function roundedExactDigits(exact: Fraction): string | null {
+	if (terminatesWithin(exact, EXACT_DECIMAL_PLACES)) return null;
+	const rounded = roundedDecimalText(exact, FLOAT_DECIMAL_PLACES);
+	return rounded === ZERO_AT_PLACES ? null : rounded;
+}
+
 /**
  * Rule 1, else rule 2: "13.125", "1,024"; "8/3 ≈ 2.6667"; "1/131072, under 0.0001". Reduces again, because a hand-built
  * BoardNumber literal skips exactNumber. A negative value that rounds to 0 throws, as a signed float does (rule 4).
@@ -71,10 +78,15 @@ function exactText(value: Fraction): string {
 	const exact = reduced(value, 'exactText');
 	if (terminatesWithin(exact, EXACT_DECIMAL_PLACES)) return groupedDecimal(decimalText(exact, EXACT_DECIMAL_PLACES));
 	assertPrintableDenominator(exact, 'exactText');
-	const rounded = roundedDecimalText(exact, FLOAT_DECIMAL_PLACES);
-	if (rounded !== ZERO_AT_PLACES) return `${fractionText(exact)} ≈ ${groupedDecimal(rounded)}`;
+	const rounded = roundedExactDigits(exact);
+	if (rounded !== null) return `${fractionText(exact)} ≈ ${groupedDecimal(rounded)}`;
 	if (exact.numerator < 0) throw new Error(`numbers.exactText: ${formatFraction(exact)} rounds to 0`);
 	return `${fractionText(exact)}, ${UNDER_LAST_PLACE}`;
+}
+
+/** True for an exact value printed "p/q ≈ d" (rule 2), the one number form a table cell may wrap inside. */
+export function isRoundedExact(n: BoardNumber): boolean {
+	return n.kind === 'exact' && roundedExactDigits(reduced(n.value, 'isRoundedExact')) !== null;
 }
 
 /** A float's 4-place digits with no "≈": "9.9658", "−0.2212". Throws near a rounding boundary or when it rounds to 0. */

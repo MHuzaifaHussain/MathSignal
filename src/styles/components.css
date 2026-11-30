@@ -2608,9 +2608,11 @@
 	color: var(--ms-board-ink-muted);
 }
 
-/* Three columns with the row header holding only h, so the widest rows (−0.001 | −0.006754501 | 6.754501 and
- * −0.001 | 6.754501 | 0.004501 above) fit the tray's 255px inner width at 320px without scrolling sideways: the row
- * header wraps " (shown)" under h, the gaps are 0.75rem, and the last column has none. */
+/* Every table fits the tray's 254px inner width at 320px without scrolling sideways. The ruler table has three
+ * columns with the row header holding only h, which wraps " (shown)" under h; the gaps are 0.75rem, and the last
+ * column has none. Every other cell keeps to one line, except a long week-3 cell marked ms-fncurve-wrap, which breaks
+ * only before the "≈" of a "p/q ≈ d" value or before the "above" or "below" ending a Miss cell: "−2/27" over
+ * "≈ −0.0741", "under 0.0001" over "above". Its pieces (.ms-fncurve-piece) never break inside. */
 .ms-fncurve-table {
 	margin: 0;
 	border-collapse: collapse;
@@ -2646,6 +2648,11 @@
 /* A table cell that may wrap (a long week-3 value); every other cell keeps to one line. */
 td.ms-fncurve-wrap {
 	white-space: normal;
+}
+
+/* A piece of a wrapping cell, between its break points: "−2/27", "≈ −0.0741", "under 0.0001", "above". */
+.ms-fncurve-piece {
+	white-space: nowrap;
 }
 
 /* Week 3 marks (decision 0026). A strip's outline is dashed longer than the ruler, so the two read apart. */

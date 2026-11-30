@@ -7,7 +7,7 @@ import { toNumber, type Fraction } from '../boardMath.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import type { FloatCurveId } from './floatCurves.ts';
-import type { CurveTable } from './curveTable.ts';
+import { numberCell, tableCell, type CurveTable } from './curveTable.ts';
 import type { CurveFunction } from './functions.ts';
 import { asFloat, curveMiss, curveRuler, curveSlope, curveValue } from './model.ts';
 import { floatNumber, listLine, numberLine, positionLine, type BoardNumber } from './numbers.ts';
@@ -161,8 +161,8 @@ export function valueTable(state: CurveState): CurveTable {
 		columns: [line(f.variable), line('Value'), line('Slope')],
 		rows: rows.map((x) => {
 			const slope = curveSlope(f, x);
-			const slopeCell = slope.kind === 'value' ? numberLine(slope.value) : line('none');
-			return { key: positionLine(x).visible, header: positionLine(x), cells: [{ line: numberLine(curveValue(f, x)) }, { line: slopeCell }] };
+			const slopeCell = slope.kind === 'value' ? numberCell(slope.value) : tableCell(line('none'), false);
+			return { key: positionLine(x).visible, header: positionLine(x), cells: [numberCell(curveValue(f, x)), slopeCell] };
 		}),
 	};
 }
