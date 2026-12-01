@@ -13718,4 +13718,154 @@ function oncePerState(make) {
 	for (const rule of publishedRules) assert.equal(css.split(rule).length - 1, 1, `components.css holds this published rule exactly once:\n${rule}`);
 }
 
+// DistributionBoard week 3 (decision 0027): helpers the count, sums and hats blocks below share. Every spoken line a
+// new setup's full sweep reaches, as { setupId, line }, for the board-wide scans that follow the setup blocks.
+const distributionWeek3SpokenLines = [];
+/** The spec's strict scan (Accessibility, "The scan"): what a week-3 spoken line may never hold. */
+const STRICT_SPOKEN_BANS = [
+	[/[≈÷×·√μσλ≥≤|^!\[\]()]/u, 'a symbol'],
+	[/−/u, 'a real minus sign'],
+	[/-\d/u, 'a hyphen-minus before a digit'],
+	[/P\(|Var\[|Cov\[/u, 'notation'],
+	[/\bP\b|\bVar\b|\bCov\b/u, 'a bare P, Var or Cov'],
+	[/\d\s*\/\s*\d/u, 'a "/" between digits'],
+	[SUPERSCRIPT_OR_SUBSCRIPT, 'a superscript or subscript'],
+];
+function assertStrictSpoken(line, where) {
+	assert.equal(typeof line, 'string', `${where}: a spoken line is a string`);
+	for (const [ban, what] of STRICT_SPOKEN_BANS) assert.ok(!ban.test(line), `${where}: a spoken line holds ${what}: "${line}"`);
+}
+/** Scans the spoken lines a setup's sweep collected and keeps them, tagged, for the board-wide scans. */
+function collectBoardLines(setupId, lines) {
+	for (const line of lines) {
+		assertStrictSpoken(line, setupId);
+		distributionWeek3SpokenLines.push({ setupId, line });
+	}
+}
+
+// ---- DistributionBoard week 3: the chance formatter (decision 0027) ----
+// Spec "Number formatting" rules 1 to 14, "Spoken powers" and the table's cell rule, through chanceNumbers.ts.
+{
+	// The strict scan itself: words pass, symbols and notation throw.
+	for (const line of ['the chance that X is 3, about 0.2240', 'Coin, p equals 1 over 2', '2 n p squared']) assertStrictSpoken(line, 'strict scan self-test');
+	for (const line of ['≈ 0.2240', 'P(X = 3)', 'Var is 2', 'σ', '3/4', '(5/6)', 'x²', 'minus is −3', 'at -3']) {
+		assert.throws(() => assertStrictSpoken(line, 'strict scan self-test'), assert.AssertionError, `the strict scan bans "${line}"`);
+	}
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const F = fraction, ex = (n, d) => C.exactChance(F(n, d)), fl = C.floatChance, vis = (l) => l.visible;
+	// Rule 1
+	for (const [n, d, t] of [[1,6,'1/6 ≈ 0.1667'],[5,16,'5/16 = 0.3125'],[1,2,'1/2 = 0.5'],[125,1296,'125/1296 ≈ 0.0965'],[1,256,'1/256 ≈ 0.0039'],[3,64,'3/64 ≈ 0.0469'],[1,1,'1'],[0,1,'0']]) assert.equal(vis(C.chanceLine(ex(n, d))), t);
+	assert.equal(C.chanceLine(ex(125, 1296)).spoken, '125 over 1296, about 0.0965');
+	// Rule 2
+	assert.equal(vis(C.chanceLine(ex(30517578125, 470184984576), { named: true })), '≈ 0.0649');
+	assert.equal(vis(C.chanceLine(ex(531441, 16777216), { named: true })), '≈ 0.0317');
+	assert.throws(() => C.chanceLine(ex(30517578125, 470184984576)), /30517578125\/470184984576/);
+	assert.deepEqual(C.powerLine(F(5, 6), 15), { visible: '(5/6)¹⁵', spoken: 'the quantity 5 over 6, all to the power 15' });
+	// Rule 3
+	assert.equal(vis(C.chanceLine(fl(0.2240418077))), '≈ 0.2240');
+	assert.equal(vis(C.chanceLine(fl(7.14e-5))), '≈ 0.0001');
+	// Rule 4
+	assert.equal(vis(C.chanceClause(fl(3.6e-5))), 'is under 0.0001');
+	assert.equal(vis(C.chanceTableCell(fl(3.6e-5))), 'under 0.0001');
+	assert.equal(vis(C.chanceTableCell(ex(1, 32768))), 'under 0.0001');
+	// Cell rule (spec Table view, lines 860–863: a non-terminating exact chance prints "≈ d.dddd", the fraction stays in the read line)
+	// and cell breaks (lines 883–885): "≈" is held to its number by a no-break space; "under" is a named break point, an ordinary space
+	assert.equal(vis(C.chanceTableCell(fl(0.2240418077))), '≈ 0.2240');
+	assert.equal(vis(C.floatTableCell(0.2240418077)), '≈ 0.2240');
+	assert.equal(vis(C.chanceTableCell(ex(1, 6))), '≈ 0.1667');
+	assert.equal(vis(C.chanceTableCell(ex(5, 16))), '0.3125');
+	assert.equal(vis(C.floatTableCell(3.6e-5)), 'under 0.0001');   // an ordinary U+0020 after "under"
+	assert.equal(vis(C.chanceClause(ex(0, 1))), '= 0');
+	assert.equal(vis(C.chanceClause(ex(27, 64))), '= 27/64 ≈ 0.4219');
+	// Rules 5 and 6
+	assert.equal(vis(C.amountLine(F(11, 2))), '5.5'); assert.equal(vis(C.amountLine(F(1, 200))), '0.005'); assert.equal(vis(C.amountLine(F(35, 6))), '35/6 ≈ 5.8333');
+	assert.equal(vis(C.rootLine(F(4, 1))), '√4 = 2'); assert.equal(vis(C.rootLine(F(30, 1))), '√30 ≈ 5.4772');
+	assert.deepEqual(C.rootLine(F(35, 6)), { visible: '√(35/6) ≈ 2.4152', spoken: 'the square root of 35 over 6, about 2.4152' });
+	// Rule 7
+	assert.deepEqual([[6,36],[1,36],[6,6],[0,36]].map(([c, t]) => vis(C.countChanceLine(c, t))), ['6/36 = 1/6', '1/36', '6/6 = 1', '0']);
+	assert.equal(C.countChanceLine(6, 36).spoken, '6 over 36 equals 1 over 6');
+	// Spoken powers
+	assert.deepEqual(C.powerLine({ visible: '1 − 3/3600', spoken: '1 minus 3 over 3600' }, 3600), { visible: '(1 − 3/3600)³⁶⁰⁰', spoken: 'the quantity 1 minus 3 over 3600, all to the power 3600' });
+	assert.deepEqual(C.powerLine(F(3, 1), 3), { visible: '3³', spoken: '3 to the power 3' });
+	assert.deepEqual(C.powerLine(F(11, 2), 3), { visible: '5.5³', spoken: '5.5 to the power 3' });
+	assert.deepEqual(C.expLine(F(3, 1)), { visible: 'e^(−3)', spoken: 'e to the minus 3' });
+	assert.deepEqual(C.expLine(F(11, 2)), { visible: 'e^(−5.5)', spoken: 'e to the minus 5.5' });
+	assert.deepEqual(C.factorialLine(3), { visible: '3!', spoken: '3 factorial' });
+	assert.deepEqual(C.LE_CAM_BOUND_LINE, { visible: '2np²', spoken: '2 n p squared' });
+	// Guard (rule 10) and floats
+	assert.throws(() => C.chanceLine(fl(0.12345)), /rounding boundary/);
+	assert.throws(() => C.floatChance(NaN), /NaN is not a finite number/);
+	for (const v of [0.1 + 0.2, 1e-3, 0.99993]) { const t = vis(C.chanceLine(fl(v))); assert.ok(!/−0(?!\.)|e-|\d\.\d{5}|≈ 0\.0000|1\.0000/.test(t), t); }
+	assert.throws(() => C.chanceLine(fl(1 - 1e-9)), /rounds to 1/);   // "1.0000" never stands in for an exact 1
+	// Mark labels (rule 14)
+	assert.deepEqual([C.markLabel('mu', F(3, 1)), C.markLabel('mu', F(11, 2)), C.markLabel('sigma', F(3, 1)), C.markLabel('sigma', F(4, 1)), C.markLabel('sigma', F(1, 1)), C.markLabel('sigma', F(11, 2)), C.markLabel('ghost', F(2, 1))],
+	  ['μ = 3', 'μ = 5.5', 'σ ≈ 1.73', 'σ = 2', 'σ = 1', 'σ ≈ 2.35', 'Before: σ ≈ 1.41']);
+	// Places as a parameter (the 0028 hook)
+	assert.equal(vis(C.chanceLine(fl(Math.exp(-1)), { places: 2 })), '≈ 0.37');
+	assert.equal(vis(C.chanceTableCell(fl(0.0003), { places: 2 })), 'under 0.01');
+	assert.deepEqual(C.ROUNDED_TABLE_SENTENCE, { visible: 'Values with ≈ are rounded to 4 decimal places.', spoken: 'Values said with about are rounded to 4 decimal places.' });
+	// Spoken halves: built from the parts, "≈" said "about", "=" said "equals", fractions "p over q".
+	assert.equal(C.chanceLine(ex(5, 16)).spoken, '5 over 16 equals 0.3125');
+	assert.deepEqual(C.chanceClause(ex(27, 64)), { visible: '= 27/64 ≈ 0.4219', spoken: 'equals 27 over 64, about 0.4219' });
+	assert.deepEqual(C.chanceClause(fl(0.2240418077)), { visible: '≈ 0.2240', spoken: 'about 0.2240' });
+	assert.deepEqual(C.chanceClause(ex(30517578125, 470184984576)), { visible: '≈ 0.0649', spoken: 'about 0.0649' });   // after its expression
+	assert.deepEqual(C.chanceClause(ex(1, 1)), { visible: '= 1', spoken: 'equals 1' });
+	assert.equal(C.chanceClause(fl(3.6e-5)).spoken, 'is under 0.0001');
+	assert.equal(vis(C.chanceLine(fl(3.6e-5))), 'under 0.0001');
+	assert.equal(vis(C.chanceLine(ex(1, 32768), { named: true })), 'under 0.0001');
+	assert.deepEqual(C.chanceTableCell(ex(1, 6)), { visible: '≈ 0.1667', spoken: 'about 0.1667' });
+	assert.deepEqual(C.chanceTableCell(ex(30517578125, 470184984576)), { visible: '≈ 0.0649', spoken: 'about 0.0649' });
+	assert.deepEqual([C.chanceTableCell(ex(0, 1)), C.chanceTableCell(ex(1, 1)), C.chanceTableCell(ex(1, 2))].map(vis), ['0', '1', '0.5']);
+	assert.equal(C.amountLine(F(35, 6)).spoken, '35 over 6, about 5.8333');
+	assert.deepEqual(C.amountLine(F(3600, 1)), { visible: '3,600', spoken: '3,600' });
+	assert.equal(C.rootLine(F(4, 1)).spoken, 'the square root of 4 equals 2');
+	assert.equal(C.rootLine(F(30, 1)).spoken, 'the square root of 30, about 5.4772');
+	assert.deepEqual([C.countChanceLine(6, 6).spoken, C.countChanceLine(1, 36).spoken, C.countChanceLine(0, 36).spoken], ['6 over 6 equals 1', '1 over 36', '0']);
+	assert.deepEqual(C.powerLine(F(3, 1), 1), { visible: '3¹', spoken: '3 to the power 1' });
+	assert.equal(C.UNDER_TEXT, 'under 0.0001');
+	assert.deepEqual([C.CHANCE_PLACES, C.MARK_PLACES, C.MAX_SHOWN_DENOMINATOR, C.ROUNDING_GUARD], [4, 2, 10000, 1e-12]);
+	// Positions are never rounded; sizes and lists.
+	assert.deepEqual([C.positionText(F(1, 2)), C.positionText(F(1, 3)), C.positionText(F(-1, 3))], ['0.5', '1/3', '−1/3']);
+	assert.deepEqual(C.sizeLine(fl(0.0256)), { visible: '≈ 0.0256', spoken: 'about 0.0256' });
+	assert.equal(vis(C.sizeLine(fl(0.6924))), '≈ 0.6924');
+	assert.equal(vis(C.sizeLine(fl(1.5))), '≈ 1.5000');   // a gap runs up to 2, so a size may pass 1
+	assert.deepEqual([C.sizeLine(fl(2e-5)), C.sizeLine(ex(0, 1)), C.sizeLine(ex(3, 10))].map(vis), ['under 0.0001', '0', '0.3']);
+	assert.deepEqual(C.listLine([fl(0.1494), fl(0.2240418077), fl(0.2240418077)]), { visible: 'about 0.1494, 0.2240 and 0.2240', spoken: 'about 0.1494, 0.2240 and 0.2240' });
+	assert.equal(vis(C.listLine([ex(1, 6), ex(1, 4)])), '1/6 ≈ 0.1667 and 1/4 = 0.25');
+	// Loud failures: bad inputs name what is wrong.
+	assert.throws(() => C.floatChance(Infinity), /chanceNumbers\.floatChance: Infinity is not a finite number/);
+	assert.throws(() => C.floatChance(-0.1), /is negative/);
+	assert.throws(() => C.exactChance(F(-1, 6)), /is negative/);
+	assert.throws(() => C.chanceLine(ex(7, 6)), /a chance is at most 1/);
+	assert.throws(() => C.chanceLine(fl(0)), /rounds to 0/);
+	assert.throws(() => C.sizeLine(fl(0)), /rounds to 0/);
+	assert.throws(() => C.chanceLine(fl(0.5), { places: 0 }), /places must be a whole number from 1 up/);
+	assert.throws(() => C.countChanceLine(7, 6), /countChanceLine/);
+	assert.throws(() => C.countChanceLine(1.5, 6), /countChanceLine/);
+	assert.throws(() => C.listLine([]), /the list is empty/);
+	assert.throws(() => C.listLine([ex(1, 6), fl(0.2)]), /a mixed list/);
+	assert.throws(() => C.listLine([fl(2e-5)]), /write it on its own/);
+	assert.throws(() => C.powerLine(F(5, 6), -1), /the exponent must be a whole number/);
+	assert.throws(() => C.expLine(F(0, 1)), /the rate must be positive/);
+	assert.throws(() => C.factorialLine(-1), /factorialLine/);
+	assert.throws(() => C.amountLine(F(1, 10007)), /a denominator over 10,000/);
+	// Every spoken half the writers return passes the strict scan.
+	const writerLines = [
+		...[[1, 6], [5, 16], [1, 2], [125, 1296], [1, 256], [3, 64], [1, 1], [0, 1], [27, 64]].flatMap(([n, d]) => [C.chanceLine(ex(n, d)), C.chanceClause(ex(n, d)), C.chanceTableCell(ex(n, d))]),
+		C.chanceLine(ex(30517578125, 470184984576), { named: true }), C.chanceLine(ex(531441, 16777216), { named: true }), C.chanceLine(ex(1, 32768), { named: true }),
+		...[0.2240418077, 7.14e-5, 3.6e-5, 0.1 + 0.2, 1e-3, 0.99993].flatMap((v) => [C.chanceLine(fl(v)), C.chanceClause(fl(v)), C.floatTableCell(v), C.sizeLine(fl(v))]),
+		C.amountLine(F(11, 2)), C.amountLine(F(1, 200)), C.amountLine(F(35, 6)), C.amountLine(F(-7, 2)),
+		C.rootLine(F(4, 1)), C.rootLine(F(30, 1)), C.rootLine(F(35, 6)), C.rootLine(F(35, 12)),
+		...[[6, 36], [1, 36], [6, 6], [0, 36]].map(([c, t]) => C.countChanceLine(c, t)),
+		C.powerLine(F(5, 6), 15), C.powerLine({ visible: '1 − 3/3600', spoken: '1 minus 3 over 3600' }, 3600), C.powerLine(F(3, 1), 3), C.powerLine(F(11, 2), 3), C.powerLine(F(-3, 1), 2),
+		C.expLine(F(3, 1)), C.expLine(F(11, 2)), C.factorialLine(3), C.LE_CAM_BOUND_LINE, C.ROUNDED_TABLE_SENTENCE,
+		C.listLine([fl(0.1494), fl(0.2240418077)]), C.listLine([ex(1, 6), ex(1, 4)]),
+	];
+	for (const line of writerLines) assertStrictSpoken(line.spoken, `chanceNumbers: "${line.visible}"`);
+	// Cell breaks: "≈" holds its number with a no-break space; no other plain space but the one after "under".
+	for (const cell of [C.chanceTableCell(ex(1, 6)), C.floatTableCell(0.2240418077), C.floatTableCell(3.6e-5), C.chanceTableCell(ex(5, 16))]) {
+		assert.ok(!cell.visible.replace(/^under /, '').includes(' '), `a table cell breaks only after "under": "${cell.visible}"`);
+	}
+}
+
 console.log('Board check passed.');
