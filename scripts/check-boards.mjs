@@ -13685,4 +13685,37 @@ function oncePerState(make) {
 	}
 }
 
+// ---- DistributionBoard week 3: the published board is unchanged (decision 0027) ----
+// The eight published setups were frozen before the board grew its count and sums modes: every string, spoken form,
+// value, table cell, chart column and announcement over the week-2 states, compared record by record; the markup
+// fixtures hold the islands as built and hydrated; and the published column rules keep their exact text.
+{
+	const { gunzipSync } = await import('node:zlib');
+	const { week2DistributionSnapshot, compareWithFixture, SNAPSHOT_PATH } = await import('./fixtures/make-distribution-board-week2.mjs');
+	const { STRIPPED_ATTRIBUTES } = await import('./fixtures/capture-distribution-islands.mjs');
+	const fixture = JSON.parse(gunzipSync(readFileSync(SNAPSHOT_PATH)).toString('utf8'));
+	const actual = week2DistributionSnapshot();
+	// The counts the snapshot printed when it was written, so a fixture rewritten with fewer states can't pass.
+	assert.deepEqual(actual.counts, {
+		outcome: 1218,
+		family: 3217,
+		density: 962,
+		states: { 'candy-build': 181, 'coins-heads': 122, 'candy-balance': 846, 'candy-spread': 65, 'coins-binomial': 972, 'binomial-spread': 2243, 'sand-pour': 36, 'sand-interval': 924 },
+	});
+	compareWithFixture(actual, fixture);
+	// The server markup fixture holds the eight islands, without the attributes that name built chunks.
+	const ssr = readText('scripts/fixtures/distribution-islands-ssr.html');
+	assert.equal(ssr.match(/<astro-island\b/g)?.length, 8, 'the server markup fixture holds eight islands');
+	for (const attribute of STRIPPED_ATTRIBUTES) assert.ok(!ssr.includes(`${attribute}=`), `the server markup fixture has no ${attribute}`);
+	// The published column rules and their forced-colors twins, as they read at the batch-2 base.
+	const css = readText('src/styles/components.css');
+	const publishedRules = [
+		'.ms-cols-column {\n\tposition: absolute;\n\tbottom: 0;\n\tleft: calc(var(--left) + var(--ms-cols-gap) / 2);\n\tinline-size: calc(var(--width) - var(--ms-cols-gap));\n\tblock-size: max(var(--ms-cols-stub), var(--h));\n\tbackground-color: var(--ms-board-ink);\n}',
+		'.ms-cols-column.is-look {\n\tbox-sizing: border-box;\n\tborder: 0.125rem solid var(--ms-attention);\n\tbackground-color: var(--ms-highlight);\n}',
+		'\t.ms-cols-column {\n\t\tforced-color-adjust: none;\n\t\tbackground-color: CanvasText;\n\t}',
+		'\t.ms-cols-column.is-look {\n\t\tbackground-color: Canvas;\n\t\toutline: 3px solid Highlight;\n\t\tborder-color: CanvasText;\n\t}',
+	];
+	for (const rule of publishedRules) assert.equal(css.split(rule).length - 1, 1, `components.css holds this published rule exactly once:\n${rule}`);
+}
+
 console.log('Board check passed.');
