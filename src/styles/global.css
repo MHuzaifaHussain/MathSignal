@@ -4,6 +4,7 @@
  * Rules: docs/design-system/foundations.md
  */
 @import './tokens.css';
+@import './font-fallbacks.css';
 @import './components.css';
 
 /* ── Large screens (decision 0025) ──
@@ -13,6 +14,13 @@
  * Not CSS zoom: it breaks Mafs dragging. Unlayered, so it wins over Starlight's layers; check:boards pins the curve. */
 html {
 	font-size: clamp(100%, calc(100% + (100vw - 120rem) / 240), 150%);
+}
+
+/* ── Reading measure ──
+ * The width of Literata's "0", so calc(66 * var(--ms-serif-ch)) is 66ch in Literata. A real ch follows whichever font
+ * is showing, so columns would change width, and lines would rewrap, when Literata replaces its fallback. */
+:root {
+	--ms-serif-ch: 0.579em;
 }
 
 /* ── Starlight mapping ──
@@ -238,7 +246,7 @@ starlight-toc a[aria-current='true']:hover {
 }
 
 .sl-markdown-content :is(p, li, blockquote) {
-	max-inline-size: 66ch;
+	max-inline-size: calc(66 * var(--ms-serif-ch));
 }
 
 .sl-markdown-content :is(h2, h3, h4) {

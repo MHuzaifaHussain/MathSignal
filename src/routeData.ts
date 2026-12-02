@@ -5,8 +5,11 @@
 // - Keeps previous/next links inside the active subject, so a page never "continues" into another subject.
 // - Adds JSON-LD structured data: WebSite + Organization on the home page, breadcrumb + article on concept pages.
 // - Keeps the 404 page out of search results: no canonical URL (it would name /404/, which doesn't exist) and noindex.
+// - Preloads the reading font's Latin file, which every page uses, so it replaces its fallback sooner.
 // - Fails the build if a concept page is missing the frontmatter its components and checks rely on (decision 0009).
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data';
+// The same file the @font-face in customCss names, so the preload and the stylesheet share one hashed URL.
+import readingFontUrl from '@fontsource-variable/literata/files/literata-latin-wght-normal.woff2?url';
 import { DOMAINS } from './design/domains.mjs';
 import { filterSidebarToActiveDomain, getDomains } from './components/overrides/domains';
 import { conceptPageGraph, homeGraph, serializeJsonLd } from './seo/structuredData';
@@ -78,6 +81,12 @@ export const onRequest = defineRouteMiddleware((context) => {
 	route.sidebar = filterSidebarToActiveDomain(route.sidebar);
 
 	if (route.id === NOT_FOUND_ROUTE_ID) markNotFoundPage(route);
+
+	// Fonts are always fetched in CORS mode; without crossorigin the browser would download the file twice.
+	route.head.push({
+		tag: 'link',
+		attrs: { rel: 'preload', href: readingFontUrl, as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
+	});
 
 	const subject = subjectOf(route.id);
 	if (subject) assertConceptFrontmatter(route);

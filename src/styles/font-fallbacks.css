@@ -1,0 +1,79 @@
+/*
+ * System serifs resized to match Literata, so the text barely moves when the web font replaces them.
+ * Used through --ms-font-serif (src/design/palette.mjs). A face whose local() fonts are missing is skipped.
+ *
+ * size-adjust:      Literata's text width over the system font's, measured on the prose (400) and headings (600) of
+ *                   four published pages.
+ * ascent, descent:  Literata's own 1.177em and 0.308em, divided by size-adjust.
+ * unicode-range:    Latin text only, so symbols Literata doesn't have keep their normal system font and size.
+ * Measure again if the reading font changes.
+ */
+
+/* Windows, macOS, iOS. Gelasio has Georgia's widths. */
+@font-face {
+	font-family: 'Literata Fallback Georgia';
+	font-weight: 200 599;
+	src: local('Georgia'), local('Gelasio');
+	size-adjust: 105.37%;
+	ascent-override: 111.7%;
+	descent-override: 29.23%;
+	line-gap-override: 0%;
+	unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2027;
+}
+
+@font-face {
+	font-family: 'Literata Fallback Georgia';
+	font-weight: 600 900;
+	src: local('Georgia Bold'), local('Georgia-Bold'), local('Gelasio Bold');
+	size-adjust: 95.3%;
+	ascent-override: 123.5%;
+	descent-override: 32.32%;
+	line-gap-override: 0%;
+	unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2027;
+}
+
+/* Linux, mostly. Liberation Serif and Tinos have Times New Roman's widths. */
+@font-face {
+	font-family: 'Literata Fallback Times';
+	font-weight: 200 599;
+	src: local('Times New Roman'), local('Liberation Serif'), local('Tinos');
+	size-adjust: 115.6%;
+	ascent-override: 101.82%;
+	descent-override: 26.64%;
+	line-gap-override: 0%;
+	unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2027;
+}
+
+@font-face {
+	font-family: 'Literata Fallback Times';
+	font-weight: 600 900;
+	src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Tinos Bold');
+	size-adjust: 114.37%;
+	ascent-override: 102.91%;
+	descent-override: 26.93%;
+	line-gap-override: 0%;
+	unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2027;
+}
+
+/* Android */
+@font-face {
+	font-family: 'Literata Fallback Noto';
+	font-weight: 200 599;
+	src: local('Noto Serif'), local('NotoSerif');
+	size-adjust: 98.33%;
+	ascent-override: 119.7%;
+	descent-override: 31.32%;
+	line-gap-override: 0%;
+	unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2027;
+}
+
+@font-face {
+	font-family: 'Literata Fallback Noto';
+	font-weight: 600 900;
+	src: local('Noto Serif Bold'), local('NotoSerif-Bold');
+	size-adjust: 96.83%;
+	ascent-override: 121.55%;
+	descent-override: 31.81%;
+	line-gap-override: 0%;
+	unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2027;
+}

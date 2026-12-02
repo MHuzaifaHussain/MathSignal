@@ -97,8 +97,10 @@ export const palette = {
 };
 
 // Typography tokens. Families are loaded through the @fontsource entries in astro.config.mjs customCss.
+// The 'Literata Fallback' families are system serifs resized to match Literata: src/styles/font-fallbacks.css.
 export const fonts = {
-	serif: "'Literata Variable', Literata, Georgia, serif",
+	serif:
+		"'Literata Variable', Literata, 'Literata Fallback Georgia', 'Literata Fallback Times', 'Literata Fallback Noto', Georgia, serif",
 	ui: "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, sans-serif",
 	mono: "'Atkinson Hyperlegible Mono Variable', 'Atkinson Hyperlegible Mono', ui-monospace, monospace",
 	hand: "Kalam, 'Segoe Print', cursive",

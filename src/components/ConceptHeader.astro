@@ -109,7 +109,7 @@ const separatorBefore = (index: number, count: number) => {
 
 	.one-liner {
 		margin: 0;
-		max-inline-size: 60ch;
+		max-inline-size: calc(60 * var(--ms-serif-ch));
 		font-family: var(--ms-font-serif);
 		font-size: 1.2rem;
 		line-height: 1.55;
@@ -125,7 +125,7 @@ const separatorBefore = (index: number, count: number) => {
 
 	.block {
 		margin-block-start: 1.25rem;
-		max-inline-size: 66ch;
+		max-inline-size: calc(66 * var(--ms-serif-ch));
 	}
 
 	ul {

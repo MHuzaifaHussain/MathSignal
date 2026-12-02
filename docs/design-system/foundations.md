@@ -65,6 +65,8 @@ Sizes below are at the base size, on screens up to 1920px wide; above that every
 
 Fonts are self-hosted from Fontsource packages listed in Starlight's `customCss` (`astro.config.mjs`), Latin and other subsets split by `unicode-range`. A font file downloads only when text on the page uses it, so Kalam loads only on pages with a board note.
 
+Literata's Latin file is preloaded on every page (`src/routeData.ts`). Until it arrives, readers see a system serif resized to match it (`src/styles/font-fallbacks.css`), so the text barely moves when Literata replaces it. For the same reason, give serif text its measure as `calc(66 * var(--ms-serif-ch))`, not `66ch`: a real `ch` changes with the font that is showing.
+
 Typographic rules:
 - Sentence case everywhere. No all-caps labels and no tracked-out eyebrows.
 - Never put a single word of a heading in a different color or style.
