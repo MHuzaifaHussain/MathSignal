@@ -12,6 +12,12 @@ export interface ChartColumn {
 	nonzero: boolean;
 	/** The board's one ochre "look here" column. */
 	look?: boolean;
+	/** The "K or more" column, hatched because it gathers every value from K on. */
+	lump?: true;
+	/** A value that can't happen: a dotted outline with no fill, drawn even at no height. */
+	impossible?: true;
+	/** Percent of the plot, as `height`; set only with `impossible`. */
+	outlineHeight?: number;
 }
 
 export interface ChartTick {
@@ -22,6 +28,12 @@ export interface ChartTick {
 	label: string;
 	/** Labeled only where the columns are wide enough (every second value on a narrow chart). */
 	thin?: boolean;
+	/** Never thinned: the "K or more" label. */
+	keep?: true;
+	/** Hidden on the narrowest charts, where it would touch the "K or more" label: 1 is next to it, 2 the one before. */
+	nearLump?: 1 | 2;
+	/** Ends at the column area's right edge instead of centering on `x`. */
+	end?: true;
 }
 
 export interface ChartGridline {
@@ -35,4 +47,6 @@ export interface ChartMarks {
 	mu?: { x: number; label: string } | null;
 	sigma?: { from: number; to: number; label: string } | null;
 	ghost?: { from: number; to: number; label: string } | null;
+	/** Keeps each label inside the chart (ClampedMarkRow.tsx); without it, labels place as the shared marks do. */
+	placement?: 'clamped';
 }

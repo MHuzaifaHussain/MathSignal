@@ -1573,6 +1573,127 @@
 	color: var(--ms-board-ink-muted);
 }
 
+/* ---- DistributionBoard week 3 (decision 0027) ---- */
+/* Charts of 13, 16 and 17 columns label every second value sooner than the 11-column ones above (24px a column plus
+ * the gutter). On the narrowest, the labels next to the "K or more" label hide too, since it never does.
+ * check-boards ties every width here to supportAxis.ts. */
+@container ms-cols (max-width: 21.25rem) {
+	.ms-cols.is-c13 .ms-cols-tick.is-thin {
+		visibility: hidden;
+	}
+}
+
+@container ms-cols (max-width: 25.75rem) {
+	.ms-cols.is-c16 .ms-cols-tick.is-thin {
+		visibility: hidden;
+	}
+}
+
+@container ms-cols (max-width: 27.25rem) {
+	.ms-cols.is-c17 .ms-cols-tick.is-thin {
+		visibility: hidden;
+	}
+}
+
+@container ms-cols (max-width: 12.75rem) {
+	.ms-cols.is-c13 .ms-cols-tick.is-near-lump {
+		visibility: hidden;
+	}
+}
+
+@container ms-cols (max-width: 11.25rem) {
+	.ms-cols.is-c16 .ms-cols-tick.is-near-lump {
+		visibility: hidden;
+	}
+}
+
+@container ms-cols (max-width: 16rem) {
+	.ms-cols.is-c17 .ms-cols-tick.is-near-lump {
+		visibility: hidden;
+	}
+}
+
+@container ms-cols (max-width: 11.25rem) {
+	.ms-cols.is-c17 .ms-cols-tick.is-near-lump-2 {
+		visibility: hidden;
+	}
+}
+
+/* The "K or more" label ends at the last column's edge, so it never runs past the chart. */
+.ms-cols-tick.is-end {
+	left: 100%;
+	transform: translateX(-100%);
+}
+
+/* The "K or more" column is hatched: it stands for many values, not one. */
+.ms-cols-column.is-lump {
+	box-sizing: border-box;
+	border: 0.0625rem solid var(--ms-board-ink);
+	background-color: var(--ms-board);
+	background-image: repeating-linear-gradient(45deg, var(--ms-board-ink) 0 0.125rem, transparent 0.125rem 0.375rem);
+}
+
+.ms-cols-column.is-look.is-lump {
+	border: 0.125rem solid var(--ms-attention);
+	background-color: var(--ms-highlight);
+}
+
+/* A value that can't happen keeps its place as a dotted outline. */
+.ms-cols-column.is-impossible {
+	box-sizing: border-box;
+	border: 0.125rem dotted var(--ms-board-ink);
+	background-color: transparent;
+}
+
+.ms-cols-column.is-look.is-impossible {
+	border: 0.125rem dotted var(--ms-attention);
+	background-color: transparent;
+}
+
+/* A second distribution as a dashed skyline (OutlinePath.tsx), raised so its tops clear the columns they match. */
+.ms-cols-outline {
+	--ms-cols-outline-raise: 0.125rem;
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: visible;
+	transform: translateY(calc(-1 * var(--ms-cols-outline-raise)));
+}
+
+.ms-cols-outline-casing {
+	fill: none;
+	stroke: var(--ms-board);
+	stroke-width: 0.25rem;
+	vector-effect: non-scaling-stroke;
+}
+
+.ms-cols-outline-dash {
+	fill: none;
+	stroke: var(--ms-board-ink);
+	stroke-width: 0.125rem;
+	stroke-dasharray: 0.375rem 0.25rem;
+	vector-effect: non-scaling-stroke;
+}
+
+/* A mark's label kept inside its row (ClampedMarkRow.tsx; supportAxis.markLabelBox is the same clamp). */
+.ms-mark-label.is-clamped {
+	position: absolute;
+	inset-block-end: 0.625rem;
+	left: clamp(0rem, calc(var(--middle) - var(--label-width) / 2), calc(100% - var(--label-width)));
+	inline-size: var(--label-width);
+	text-align: center;
+}
+
+.ms-mark-label.is-mu {
+	color: var(--ms-mu);
+}
+
+.ms-mark-label.is-sigma {
+	color: var(--ms-sigma);
+}
+/* ---- end DistributionBoard week 3 ---- */
+
 /* The density curve and the shaded stretch, an SVG stretched over the column area; its labels are HTML. */
 .ms-curve {
 	position: absolute;
@@ -2736,4 +2857,42 @@ td.ms-fncurve-wrap {
 	.ms-fncurve-hatch-line {
 		stroke: Highlight;
 	}
+
+	/* ---- DistributionBoard week 3 forced colors (decision 0027) ---- */
+	/* The "K or more" column keeps its hatch, under the read column's Highlight ring too; an impossible column stays an
+	 * unfilled dotted box, in Highlight when it is the one being read. */
+	.ms-cols-column.is-lump {
+		border-color: CanvasText;
+		background-color: Canvas;
+		background-image: repeating-linear-gradient(45deg, CanvasText 0 0.125rem, transparent 0.125rem 0.375rem);
+	}
+
+	.ms-cols-column.is-look.is-lump {
+		border-color: CanvasText;
+		background-color: Canvas;
+	}
+
+	.ms-cols-column.is-impossible {
+		border-color: CanvasText;
+		background-color: transparent;
+	}
+
+	.ms-cols-column.is-look.is-impossible {
+		border-color: Highlight;
+		background-color: transparent;
+		outline: 3px dotted Highlight;
+	}
+
+	.ms-cols-outline {
+		forced-color-adjust: none;
+	}
+
+	.ms-cols-outline-casing {
+		stroke: Canvas;
+	}
+
+	.ms-cols-outline-dash {
+		stroke: CanvasText;
+	}
+	/* ---- end DistributionBoard week 3 forced colors ---- */
 }

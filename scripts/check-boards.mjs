@@ -14050,4 +14050,147 @@ function collectBoardLines(setupId, lines) {
 	assert.throws(() => M.missedView(covered, 0, false), /already impossible/);
 }
 
+// ---- DistributionBoard week 3: shared chart pieces (decision 0027) ----
+// Spec Components (ColumnChart, OutlinePath, ValueTable, CSS), Tests "Drawing" and "CSS ties", Color "Blends" and
+// Accessibility "Forced colors", plus ruling 9's clamped mark labels.
+{
+	const K = await import('../src/components/react/distributionBoard/chartClasses.ts');
+	const { outlinePathData } = await import('../src/components/react/distributionBoard/outlinePath.ts');
+	const { keyOf } = await import('../src/components/react/distributionBoard/tableCell.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const { contrastRatio } = await import('./lib/color.mjs');
+	const { palette } = await import('../src/design/palette.mjs');
+
+	// Class rules: a column or tick with no new field set renders exactly what the published chart computed inline.
+	const at = { key: '3', left: 0, width: 10, height: 40 };
+	for (const look of [undefined, false, true]) for (const nonzero of [false, true]) for (const lump of [undefined, true]) for (const impossible of [undefined, true]) for (const outlineHeight of impossible ? [undefined, 0, 25] : [undefined]) {
+		const column = { ...at, look, nonzero, lump, impossible, outlineHeight };
+		const where = JSON.stringify(column);
+		assert.equal(K.columnClassName(column), ['ms-cols-column', look && 'is-look', lump && 'is-lump', impossible && 'is-impossible'].filter(Boolean).join(' '), where);
+		assert.equal(K.columnHidden(column), !nonzero && !impossible, where);
+		assert.equal(K.columnHeight(column), impossible ? (outlineHeight ?? 0) : 40, where);
+		if (!lump && !impossible) {
+			assert.equal(K.columnClassName(column), look ? 'ms-cols-column is-look' : 'ms-cols-column');
+			assert.equal(K.columnHidden(column), !nonzero);
+			assert.equal(K.columnHeight(column), 40);
+		}
+	}
+	const tick = { key: '3', x: 5, label: '3' };
+	assert.equal(K.tickClassName(tick), 'ms-cols-tick');
+	assert.equal(K.tickClassName({ ...tick, thin: false }), 'ms-cols-tick');
+	assert.equal(K.tickClassName({ ...tick, thin: true }), 'ms-cols-tick is-thin');
+	assert.equal(K.tickClassName({ ...tick, thin: true, keep: true }), 'ms-cols-tick', 'a kept tick never thins');
+	assert.equal(K.tickClassName({ ...tick, nearLump: 1 }), 'ms-cols-tick is-near-lump');
+	assert.equal(K.tickClassName({ ...tick, nearLump: 2 }), 'ms-cols-tick is-near-lump-2');
+	assert.equal(K.tickClassName({ ...tick, keep: true, end: true }), 'ms-cols-tick is-end');
+	assert.equal(K.tickClassName({ ...tick, thin: true, nearLump: 2, end: true }), 'ms-cols-tick is-thin is-near-lump-2 is-end');
+	assert.equal(K.chartClassName(false), 'ms-cols');
+	assert.equal(K.chartClassName(true), 'ms-cols is-touching');
+	assert.equal(K.chartClassName(false, 'is-c17'), 'ms-cols is-c17');
+
+	// The outline: one skyline over the full slots, risers at the slot edges, every slot covered, the lump included.
+	const steps = Array.from({ length: 16 }, (_, i) => ({ left: (i / 16) * 100, width: 100 / 16, height: [50, 0, 12.5, 100][i % 4] }));
+	const points = [];
+	let pen = null;
+	for (const [, command, args] of outlinePathData(steps).matchAll(/([MHV])([^MHV]*)/g)) {
+		const numbers = args.trim().split(/[\s,]+/).map(Number);
+		assert.ok(numbers.every(Number.isFinite), `finite path numbers in ${command}${args}`);
+		if (command === 'M') pen = { x: numbers[0], y: numbers[1] };
+		else pen = command === 'H' ? { x: numbers[0], y: pen.y } : { x: pen.x, y: numbers[0] };
+		points.push({ command, ...pen });
+	}
+	const near = (a, b) => Math.abs(a - b) < 1e-9;
+	assert.deepEqual(points[0], { command: 'M', x: 0, y: 100 }, 'the skyline starts on the baseline');
+	assert.ok(near(points.at(-1).x, 100) && points.at(-1).y === 100, 'and ends on it');
+	const tops = points.flatMap((point, i) => (point.command === 'H' ? [{ from: points[i - 1].x, to: point.x, y: point.y }] : []));
+	assert.equal(tops.length, steps.length, 'one top per slot');
+	tops.forEach((top, i) => assert.ok(near(top.from, steps[i].left) && near(top.to, steps[i].left + steps[i].width) && near(top.y, 100 - steps[i].height), `slot ${i}: its top spans the slot at its height`));
+	const edges = steps.flatMap((step) => [step.left, step.left + step.width]);
+	for (const point of points.filter(({ command }) => command === 'V')) assert.ok(edges.some((edge) => near(edge, point.x)), `a riser at ${point.x} is a slot edge`);
+	assert.equal(outlinePathData([]), '');
+	assert.throws(() => outlinePathData([steps[0], steps[2]]), /slot 1 starts at 12.5, not where slot 0 ends/);
+
+	// Table cells: string keys are the strings themselves, spoken cells key by what they show.
+	assert.equal(keyOf('Stars'), 'Stars');
+	assert.equal(keyOf({ visible: 'Chance', spoken: 'chance' }), 'Chance');
+
+	// The component wiring Node can't render: the chart goes through the pure rules, and swaps one mark row for one.
+	const chart = readText('src/components/react/distributionBoard/ColumnChart.tsx');
+	for (const call of ['chartClassName(touching, columnsClass)', 'columnClassName(column)', 'columnHidden(column)', 'columnHeight(column)', 'tickClassName(tick)']) assert.ok(chart.includes(call), `ColumnChart.tsx calls ${call}`);
+	assert.ok(!/useId/.test(readText('src/components/react/distributionBoard/OutlinePath.tsx')), 'the outline takes no id');
+
+	// CSS: the week-3 rules sit between their markers, once each.
+	const css = readText('src/styles/components.css');
+	const MARKERS = ['/* ---- DistributionBoard week 3 (decision 0027) ---- */', '/* ---- end DistributionBoard week 3 ---- */', '/* ---- DistributionBoard week 3 forced colors (decision 0027) ---- */', '/* ---- end DistributionBoard week 3 forced colors ---- */'];
+	const [open, close, forcedOpen, forcedClose] = MARKERS.map((marker) => {
+		assert.equal(css.split(marker).length - 1, 1, `components.css holds this marker once: ${marker}`);
+		return css.indexOf(marker);
+	});
+	const thinningRule = css.indexOf('@container ms-cols (max-width: 18.25rem)');
+	assert.ok(thinningRule >= 0 && thinningRule === css.indexOf('@container ms-cols'), 'the 18.25rem rule is the first ms-cols query');
+	assert.ok(css.indexOf('.ms-cols-height-unit {') < open && thinningRule < open && open < close, 'the week-3 rules follow the .ms-cols block');
+	const forcedBlocks = [...css.matchAll(/^@media \(forced-colors: active\) \{$/gm)].map(({ index }) => [index, css.indexOf('\n}\n', index)]);
+	for (const [start, end] of forcedBlocks) assert.ok(close < start || open > end, 'the main week-3 rules are outside every forced-colors block');
+	const [lastStart, lastEnd] = forcedBlocks.at(-1);
+	assert.ok(lastStart < forcedOpen && forcedOpen < forcedClose && forcedClose < lastEnd, 'the forced-colors rules sit inside the last block');
+	const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '');
+	const main = withoutComments(css.slice(open, close));
+	const forced = withoutComments(css.slice(forcedOpen, forcedClose));
+
+	// Container queries follow the width model.
+	const lump = (from) => ({ from, relation: '≥', short: `${from}+`, words: `${from} or more` });
+	const axisOf = (first, last) => ({ first, last, lump: lump(last + 1), variable: { visible: 'X', spoken: 'X' }, unit: { one: 'star', many: 'stars' } });
+	const modifiers = { 'is-c13': axisOf(0, 11), 'is-c16': axisOf(1, 15), 'is-c17': axisOf(0, 15) };
+	const expectedQueries = Object.entries(modifiers).flatMap(([name, axis]) => [
+		[S.thinningQueryRem(S.columnsOf(axis)), `.ms-cols.${name} .ms-cols-tick.is-thin`],
+		[S.nearLumpQueryRem(axis, 1), `.ms-cols.${name} .ms-cols-tick.is-near-lump`],
+		...(name === 'is-c17' ? [[S.nearLumpQueryRem(axis, 2), `.ms-cols.${name} .ms-cols-tick.is-near-lump-2`]] : []),
+	]);
+	const queries = [...main.matchAll(/@container ms-cols \(max-width: ([\d.]+)rem\) \{\s*([^{}]+?)\s*\{\s*visibility: hidden;\s*\}\s*\}/g)].map(([, rem, selector]) => [Number(rem), selector]);
+	const sorted = (list) => list.map(([rem, selector]) => `${selector} ${rem}`).sort();
+	assert.deepEqual(sorted(queries), sorted(expectedQueries));
+	assert.equal(main.match(/@container/g).length, expectedQueries.length, 'no other container query');
+
+	const rulesOf = (text) => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body: body.trim() }));
+	const ruleFor = (text, selector) => {
+		const found = rulesOf(text).filter((rule) => rule.selector === selector);
+		assert.equal(found.length, 1, `one rule for ${selector}`);
+		return found[0].body;
+	};
+	assert.match(ruleFor(main, '.ms-cols-tick.is-end'), /^left: 100%;\s*transform: translateX\(-100%\);$/);
+	assert.ok(/^\.ms-cols-tick\.is-end \{$/m.test(main), 'the end-aligned rule sits outside any query');
+	assert.match(css, /--ms-cols-gap: 0\.25rem;/);
+	assert.match(ruleFor(main, '.ms-cols-outline'), /--ms-cols-outline-raise: 0\.125rem;[\s\S]*transform: translateY\(calc\(-1 \* var\(--ms-cols-outline-raise\)\)\);/);
+	for (const [selector, stroke, width] of [['.ms-cols-outline-casing', '--ms-board', '0.25rem'], ['.ms-cols-outline-dash', '--ms-board-ink', '0.125rem']]) {
+		const body = ruleFor(main, selector);
+		for (const declaration of [`stroke: var(${stroke});`, `stroke-width: ${width};`, 'fill: none;', 'vector-effect: non-scaling-stroke;']) assert.ok(body.includes(declaration), `${selector} sets ${declaration}`);
+	}
+	assert.match(ruleFor(main, '.ms-cols-column.is-impossible'), /background-color: transparent;/);
+
+	// The mark label's clamp in CSS is markLabelBox: centered on --middle, kept inside its row.
+	const clampRule = ruleFor(main, '.ms-mark-label.is-clamped');
+	assert.ok(clampRule.includes('left: clamp(0rem, calc(var(--middle) - var(--label-width) / 2), calc(100% - var(--label-width)));'), clampRule);
+	assert.ok(clampRule.includes('inline-size: var(--label-width);') && clampRule.includes('text-align: center;'), clampRule);
+
+	// Every mark in the forced-colors table, the pair grid aside, has its rule.
+	for (const selector of ['.ms-cols-column.is-lump', '.ms-cols-column.is-look.is-lump', '.ms-cols-column.is-impossible', '.ms-cols-column.is-look.is-impossible', '.ms-cols-outline', '.ms-cols-outline-casing', '.ms-cols-outline-dash']) ruleFor(forced, selector);
+	assert.match(ruleFor(forced, '.ms-cols-column.is-look.is-impossible'), /outline: 3px dotted Highlight;/);
+
+	// Sizes: hairlines only in the main rules, and only the 3px outlines in the forced-colors ones.
+	const pxLines = (text) => text.split('\n').map((line) => line.trim()).filter((line) => /\dpx\b/.test(line));
+	assert.deepEqual(pxLines(main).filter((line) => !/^border(-[a-z-]+)?: 1px (solid|dotted|dashed) /.test(line)), []);
+	assert.deepEqual(pxLines(forced).filter((line) => !/^outline: 3px (solid|dotted) Highlight;$/.test(line)), []);
+
+	// Blends, in both themes; every new ochre rule draws its line with --ms-attention.
+	for (const [theme, colors] of Object.entries(palette)) {
+		for (const [line, behind] of [['boardInk', 'board'], ['boardInk', 'highlight'], ['attention', 'board']]) {
+			const ratio = contrastRatio(colors[line], colors[behind]);
+			assert.ok(ratio >= 3, `${theme}: ${line} on ${behind} is ${ratio.toFixed(2)}:1`);
+		}
+	}
+	const ochreRules = rulesOf(main).filter(({ selector }) => selector.includes('.is-look'));
+	assert.ok(ochreRules.length >= 2, 'the read lump and the read impossible column have rules');
+	for (const { selector, body } of ochreRules) assert.match(body, /(border|outline)(-color)?: [^;]*var\(--ms-attention\)/, `${selector} draws its line with --ms-attention`);
+}
+
 console.log('Board check passed.');

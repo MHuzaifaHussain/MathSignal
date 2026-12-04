@@ -25,16 +25,6 @@ export interface SupportAxis {
 	unit: { one: string; many: string };
 }
 
-/**
- * A tick as the count and sums charts plan it. `keep` exempts the lump label from thinning, `end` aligns it to the
- * column area's right edge, and `nearLump` names the near-lump query that hides the label next to it.
- */
-export interface PlannedTick extends ChartTick {
-	keep?: true;
-	nearLump?: 1 | 2;
-	end?: true;
-}
-
 export type LabelKind = 'tick' | 'mark' | 'pair';
 export type NearLumpRank = 1 | 2;
 
@@ -182,10 +172,10 @@ export function nearLumpQueryRem(axis: SupportAxis, rank: NearLumpRank): number 
 }
 
 /** Every value's tick, then the lump's: kept, end-aligned and labeled with its short form. */
-export function tickPlan(axis: SupportAxis): PlannedTick[] {
+export function tickPlan(axis: SupportAxis): ChartTick[] {
 	const ranks = nearLumpRanks(axis);
-	const ticks: PlannedTick[] = thinnedValues(axis).map(({ value, thin }) => {
-		const tick: PlannedTick = { key: String(value), x: columnCenter(axis, value), label: String(value), thin };
+	const ticks: ChartTick[] = thinnedValues(axis).map(({ value, thin }) => {
+		const tick: ChartTick = { key: String(value), x: columnCenter(axis, value), label: String(value), thin };
 		const rank = ranks.get(value);
 		return rank ? { ...tick, nearLump: rank } : tick;
 	});
@@ -194,7 +184,7 @@ export function tickPlan(axis: SupportAxis): PlannedTick[] {
 }
 
 /** Whether the CSS hides this tick's label at this column area (scale 1; a scale enters as area ÷ scale). */
-function tickHidden(axis: SupportAxis, tick: PlannedTick, areaPx: number): boolean {
+function tickHidden(axis: SupportAxis, tick: ChartTick, areaPx: number): boolean {
 	if (tick.keep) return false;
 	if (tick.thin && areaPx <= queryAreaPx(thinningQueryRem(columnsOf(axis)))) return true;
 	return tick.nearLump !== undefined && areaPx <= queryAreaPx(nearLumpQueryRem(axis, tick.nearLump));

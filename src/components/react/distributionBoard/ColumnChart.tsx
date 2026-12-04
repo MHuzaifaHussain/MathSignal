@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { MeanGuide, MeanMark, SigmaSpan, type Position } from "../chartMarks.tsx";
+import { chartClassName, columnClassName, columnHeight, columnHidden, tickClassName, type ColumnsClass } from "./chartClasses.ts";
 import type { ChartColumn, ChartGridline, ChartMarks, ChartTick } from "./chartTypes.ts";
+import ClampedMarkRow from "./ClampedMarkRow.tsx";
 
 interface ColumnChartProps {
   columns: readonly ChartColumn[];
@@ -9,7 +11,9 @@ interface ColumnChartProps {
   marks?: ChartMarks;
   /** Value columns leave a gap between neighbors; histogram bins touch, as a histogram's bars do. */
   touching?: boolean;
-  /** Drawn over the columns in the same coordinates, such as the density curve. */
+  /** Picks the label-thinning queries for a chart of 13, 16 or 17 columns. */
+  columnsClass?: ColumnsClass;
+  /** Drawn over the columns in the same coordinates, such as the density curve or a dashed outline. */
   overlay?: ReactNode;
   unit: string;
   /** The vertical unit, shown above the plot when the gridline labels are bare numbers ("Height (per cm)"). */
@@ -19,31 +23,40 @@ interface ColumnChartProps {
 const percent = (value: number) => `${value}%`;
 
 /**
- * DistributionBoard's plain column chart for the family and density modes (decision 0018): ink columns on a fixed
+ * DistributionBoard's plain column chart for every mode but outcomes (decisions 0018 and 0027): ink columns on a fixed
  * scale, labeled gridlines in a gutter on the left, at most one ochre column, and the shared μ and σ marks. It is
  * aria-hidden: the readouts and the table behind Table view carry every number. Styles: .ms-cols.
  */
-export default function ColumnChart({ columns, ticks, gridlines, marks, touching = false, overlay, unit, heightUnit }: ColumnChartProps) {
+export default function ColumnChart({ columns, ticks, gridlines, marks, touching = false, columnsClass, overlay, unit, heightUnit }: ColumnChartProps) {
   const hasMarks = Boolean(marks?.mu || marks?.sigma || marks?.ghost);
   return (
-    <div className={touching ? "ms-cols is-touching" : "ms-cols"} aria-hidden="true">
+    <div className={chartClassName(touching, columnsClass)} aria-hidden="true">
       {hasMarks && (
         <div className="ms-cols-marks">
-          {marks?.mu && (
-            <div className="ms-mark-row">
-              <MeanMark x={marks.mu.x} label={marks.mu.label} />
-            </div>
-          )}
-          {marks?.sigma && (
-            <div className="ms-mark-row">
-              <SigmaSpan kind="sigma" from={marks.sigma.from} to={marks.sigma.to} label={marks.sigma.label} />
-            </div>
-          )}
-          {marks?.ghost && (
-            <div className="ms-mark-row">
-              <SigmaSpan kind="ghost" from={marks.ghost.from} to={marks.ghost.to} label={marks.ghost.label} />
-            </div>
-          )}
+          {marks?.mu &&
+            (marks.placement ? (
+              <ClampedMarkRow mark={{ kind: "mu", ...marks.mu }} />
+            ) : (
+              <div className="ms-mark-row">
+                <MeanMark x={marks.mu.x} label={marks.mu.label} />
+              </div>
+            ))}
+          {marks?.sigma &&
+            (marks.placement ? (
+              <ClampedMarkRow mark={{ kind: "sigma", ...marks.sigma }} />
+            ) : (
+              <div className="ms-mark-row">
+                <SigmaSpan kind="sigma" from={marks.sigma.from} to={marks.sigma.to} label={marks.sigma.label} />
+              </div>
+            ))}
+          {marks?.ghost &&
+            (marks.placement ? (
+              <ClampedMarkRow mark={{ kind: "ghost", ...marks.ghost }} />
+            ) : (
+              <div className="ms-mark-row">
+                <SigmaSpan kind="ghost" from={marks.ghost.from} to={marks.ghost.to} label={marks.ghost.label} />
+              </div>
+            ))}
         </div>
       )}
       {heightUnit && <p className="ms-cols-height-unit">{heightUnit}</p>}
@@ -57,9 +70,9 @@ export default function ColumnChart({ columns, ticks, gridlines, marks, touching
           {columns.map((column) => (
             <span
               key={column.key}
-              className={column.look ? "ms-cols-column is-look" : "ms-cols-column"}
-              hidden={!column.nonzero}
-              style={{ "--left": percent(column.left), "--width": percent(column.width), "--h": percent(column.height) } as Position}
+              className={columnClassName(column)}
+              hidden={columnHidden(column)}
+              style={{ "--left": percent(column.left), "--width": percent(column.width), "--h": percent(columnHeight(column)) } as Position}
             />
           ))}
           {overlay}
@@ -68,7 +81,7 @@ export default function ColumnChart({ columns, ticks, gridlines, marks, touching
       </div>
       <div className="ms-cols-ticks">
         {ticks.map((tick) => (
-          <span key={tick.key} className={tick.thin ? "ms-cols-tick is-thin" : "ms-cols-tick"} style={{ "--x": percent(tick.x) } as Position}>
+          <span key={tick.key} className={tickClassName(tick)} style={{ "--x": percent(tick.x) } as Position}>
             {tick.label}
           </span>
         ))}

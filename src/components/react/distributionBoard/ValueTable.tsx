@@ -1,36 +1,41 @@
+import SpokenText from "../guided/SpokenText.tsx";
+import { keyOf, type TableCell } from "./tableCell.ts";
+
 export interface ValueTableData {
-  caption: string;
-  headers: readonly string[];
+  caption: TableCell;
+  headers: readonly TableCell[];
   /** The first cell of each row is its row header. */
-  rows: readonly (readonly string[])[];
+  rows: readonly (readonly TableCell[])[];
   /** One closing row: a label over the first two columns and a value over the rest. */
   footer?: { label: string; value: string } | null;
 }
 
+const cellContent = (cell: TableCell) => (typeof cell === "string" ? cell : <SpokenText line={cell} />);
+
 /**
- * A board's numbers as a native table, for the family and density modes' Table view (decision 0017). Read-only, so
+ * A board's numbers as a native table, for the Table view of every mode but outcomes (decision 0017). Read-only, so
  * it may sit inside TableFold. With no rows it renders nothing. Styles: .ms-dist-table.
  */
 export default function ValueTable({ caption, headers, rows, footer }: ValueTableData) {
   if (rows.length === 0) return null;
   return (
     <table className="ms-dist-table">
-      <caption>{caption}</caption>
+      <caption>{cellContent(caption)}</caption>
       <thead>
         <tr>
           {headers.map((header) => (
-            <th key={header} scope="col">
-              {header}
+            <th key={keyOf(header)} scope="col">
+              {cellContent(header)}
             </th>
           ))}
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row[0]}>
-            <th scope="row">{row[0]}</th>
+          <tr key={keyOf(row[0])}>
+            <th scope="row">{cellContent(row[0])}</th>
             {row.slice(1).map((cell, index) => (
-              <td key={index}>{cell}</td>
+              <td key={index}>{cellContent(cell)}</td>
             ))}
           </tr>
         ))}
