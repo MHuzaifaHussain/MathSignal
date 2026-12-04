@@ -13898,11 +13898,15 @@ function collectBoardLines(setupId, lines) {
 	assert.throws(() => S.columnCenter(axes.sums, 'lump'), /no lump/);
 	assert.throws(() => S.columnCenter(axes['first-six'], 0), /not a value from 1 to 15/);
 	// The width model, and the reachable areas it is tested at
-	assert.ok(Math.abs(S.labelWidthPx('16+', 'tick') - 23.4) < 1e-9);
-	assert.ok(Math.abs(S.labelWidthPx('2,5', 'pair') - 18.24) < 1e-9);
-	assert.ok(Math.abs(S.labelWidthPx('16+', 'tick', 1.5) - 35.1) < 1e-9);
+	assert.ok(Math.abs(S.labelWidthPx('16+', 'tick') - 24.96) < 1e-9);
+	assert.ok(Math.abs(S.labelWidthPx('2,5', 'pair') - 18.48) < 1e-9);
+	assert.ok(Math.abs(S.labelWidthPx('16+', 'tick', 1.5) - 37.44) < 1e-9);
 	for (const text of ['Before: σ ≈ 1.58', markLabel('ghost', fraction(5, 2)), markLabel('mu', fraction(11, 2)), markLabel('sigma', fraction(35, 6))]) assert.ok(S.labelWidthPx(text, 'mark') > 0, text);
 	assert.throws(() => S.labelWidthPx('50%', 'mark'), /no width class for "%"/);
+	assert.throws(() => S.labelWidthPx('2 5', 'pair'), /no width class for " " in the pair "2 5"/);
+	// The advances measured in the browser (the site's own fonts, 600 weight for the marks, tabular digits for the axis and
+	// the pairs), in em. A constant below one of these would let labels touch that the checks call clear.
+	for (const [bound, measured] of [[S.TICK_GLYPH_EM, 0.632], [S.MARK_EM.digit, 0.656], [S.MARK_EM.letter, 0.634], [S.MARK_EM.space, 0.303], [S.MARK_EM.symbol, 0.6953], [S.MARK_EM.punctuation, 0.324], [S.PAIR_EM.digit, 0.632], [S.PAIR_EM.comma, 0.252]]) assert.ok(bound >= measured, `${bound}em covers the measured ${measured}em`);
 	assert.throws(() => S.labelWidthPx('1', 'tick', 0), /scale must be positive/);
 	assert.deepEqual(S.AREAS, [242, 297, 372]);
 	for (const [scale, area] of [[1.25, S.SCALED_CHROME_AREAS[0]], [1.5, S.SCALED_CHROME_AREAS[1]]]) assert.ok(Math.abs((320 - 78 * scale) / scale - area) < 0.05, `scaled chrome at ${scale}`);
@@ -13933,31 +13937,33 @@ function collectBoardLines(setupId, lines) {
 		while (high - low > 1e-9) { const middle = (low + high) / 2; if (gap(middle) >= S.MIN_LABEL_GAP_PX) high = middle; else low = middle; }
 		return high;
 	};
-	for (const [id, rank, value, before, pinnedPx, pinnedRem] of [['poisson-rate', 1, 14, 12, 225.8, 16], ['stars-slices', 1, 10, 8, 172.6, 12.75], ['first-six', 1, 13, 11, 151.8, 11.25], ['poisson-rate', 2, 12, 10, 149.6, 11.25]]) {
+	for (const [id, rank, value, before, pinnedPx, pinnedRem] of [['poisson-rate', 1, 14, 12, 239.9, 16.75], ['stars-slices', 1, 10, 8, 183.5, 13.25], ['first-six', 1, 13, 11, 161.3, 12], ['poisson-rate', 2, 12, 10, 158.4, 11.75]]) {
 		const threshold = overlapStart(axes[id], value, before);
 		assert.ok(Math.abs(threshold - pinnedPx) < 0.1, `${id} rank ${rank}: overlap starts at ${threshold}, pinned ${pinnedPx}`);
 		assert.ok(Math.abs(S.nearLumpAreaPx(axes[id], rank) - threshold) < 1e-6, `${id} rank ${rank}: supportAxis agrees with the bisection`);
 		assert.equal(S.nearLumpQueryRem(axes[id], rank), Math.ceil(((threshold + S.GUTTER_PX) / 16) * 4) / 4);
 		assert.equal(S.nearLumpQueryRem(axes[id], rank), pinnedRem);
 	}
-	assert.equal(S.nearLumpQueryRem(axes['geometric-memory'], 1), 11.25);
+	assert.equal(S.nearLumpQueryRem(axes['geometric-memory'], 1), 12);
 	assert.throws(() => S.nearLumpQueryRem(axes.sums, 1), /no near-lump rank 1/);
 	assert.throws(() => S.nearLumpQueryRem(axes['stars-slices'], 2), /no near-lump rank 2/);
-	// Non-overlap from the worst reachable area to 372 px, in 0.1 px steps, with every query applied. Every box stays
-	// inside the column area, but one: the sums axis's centered "12" overhangs the right edge below 171.6 px, by at most
-	// 1.65 px at 135.3 px, into the board's padding. The published 11-column family charts ("10" on coins-binomial) have
-	// the same geometry; pinned here so any growth fails.
+	// Non-overlap from the worst reachable area to 700 px (past the widest thinning query, where every label shows), in
+	// 0.1 px steps, with every query applied. Every box stays inside the column area but two. The sums axis's centered
+	// "12" overhangs the right edge below 183.0 px, by at most 2.17 px at 135.3 px, into the board's padding, as "10" does
+	// on the published 11-column family charts. The 17-column "0" starts at most 0.18 px inside the 28 px gridline gutter.
+	// Both are pinned here, so any growth fails.
 	const smallestArea = Math.min(...S.SCALED_CHROME_AREAS);
 	const sumsOverhangFrom = ((1 - S.columnCenter(axes.sums, 12) / 100) ** -1) * (tickWidth('12') / 2);
-	assert.ok(Math.abs(sumsOverhangFrom - 171.6) < 0.05, `the sums "12" overhangs below ${sumsOverhangFrom}`);
+	assert.ok(Math.abs(sumsOverhangFrom - 183.04) < 0.05, `the sums "12" overhangs below ${sumsOverhangFrom}`);
 	for (const [id, axis] of Object.entries(axes)) {
 		let smallestGap = Infinity;
-		for (let step = Math.round(smallestArea * 10); step <= 3720; step += 1) {
+		for (let step = Math.round(smallestArea * 10); step <= 7000; step += 1) {
 			const area = step / 10;
 			const boxes = S.tickBoxes(axis, area);
 			for (const box of boxes) {
-				const overhang = id === 'sums' && box.label === '12' && area < sumsOverhangFrom ? 1.66 : 0;
-				assert.ok(box.left >= -1e-9 && box.right <= area + overhang + 1e-9, `${id} at ${area}: "${box.label}" stays inside the column area`);
+				const overhang = id === 'sums' && box.label === '12' && area < sumsOverhangFrom ? 2.18 : 0;
+				const gutter = id === 'poisson-rate' && box.label === '0' ? 0.19 : 0;
+				assert.ok(box.left >= -gutter - 1e-9 && box.right <= area + overhang + 1e-9, `${id} at ${area}: "${box.label}" stays inside the column area`);
 			}
 			for (let i = 1; i < boxes.length; i += 1) {
 				const gap = boxes[i].left - boxes[i - 1].right;

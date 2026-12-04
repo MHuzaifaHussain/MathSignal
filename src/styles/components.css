@@ -1595,25 +1595,25 @@
 	}
 }
 
-@container ms-cols (max-width: 12.75rem) {
+@container ms-cols (max-width: 13.25rem) {
 	.ms-cols.is-c13 .ms-cols-tick.is-near-lump {
 		visibility: hidden;
 	}
 }
 
-@container ms-cols (max-width: 11.25rem) {
+@container ms-cols (max-width: 12rem) {
 	.ms-cols.is-c16 .ms-cols-tick.is-near-lump {
 		visibility: hidden;
 	}
 }
 
-@container ms-cols (max-width: 16rem) {
+@container ms-cols (max-width: 16.75rem) {
 	.ms-cols.is-c17 .ms-cols-tick.is-near-lump {
 		visibility: hidden;
 	}
 }
 
-@container ms-cols (max-width: 11.25rem) {
+@container ms-cols (max-width: 11.75rem) {
 	.ms-cols.is-c17 .ms-cols-tick.is-near-lump-2 {
 		visibility: hidden;
 	}
