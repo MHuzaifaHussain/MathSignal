@@ -13868,4 +13868,186 @@ function collectBoardLines(setupId, lines) {
 	}
 }
 
+// ---- DistributionBoard week 3: support axis, gate and missed view (decision 0027) ----
+// Spec "Supports, scales and the 'K or more' column", Architecture guessGate.ts and missedView.ts, and ruling 9's
+// mark-label clamp. Every threshold is derived here from the width model, independently of supportAxis.ts.
+{
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const G = await import('../src/components/react/distributionBoard/guessGate.ts');
+	const M = await import('../src/components/react/distributionBoard/missedView.ts');
+	const { markLabel } = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const X = { visible: 'X', spoken: 'X' }, T = { visible: 'T', spoken: 'T' };
+	const lump = (from) => ({ from, relation: '≥', short: `${from}+`, words: `${from} or more` });
+	const axes = {
+		'stars-slices': { first: 0, last: 11, lump: lump(12), variable: X, unit: { one: 'star', many: 'stars' } },
+		'poisson-rate': { first: 0, last: 15, lump: lump(16), variable: X, unit: { one: 'star', many: 'stars' } },
+		'first-six': { first: 1, last: 15, lump: lump(16), variable: T, unit: { one: 'roll', many: 'rolls' } },
+		'geometric-memory': { first: 1, last: 15, lump: lump(16), variable: T, unit: { one: 'roll', many: 'rolls' } },
+		sums: { first: 2, last: 12, lump: null, variable: { visible: 'X + Y', spoken: 'X plus Y' }, unit: { one: 'total', many: 'totals' } },
+	};
+	// Axes
+	assert.deepEqual(Object.values(axes).map(S.columnsOf), [13, 17, 16, 16, 11]);
+	assert.deepEqual([13, 17, 16, 11].map(S.thinningQueryRem), [21.25, 27.25, 25.75, 18.25]);
+	for (const [id, axis] of Object.entries(axes)) assert.doesNotThrow(() => S.validateAxis(axis, id));
+	assert.throws(() => S.validateAxis({ ...axes['stars-slices'], lump: lump(13) }, 'stars-slices'), /setup "stars-slices" has its lump at 13; it must come right after the last value, 11/);
+	assert.throws(() => S.validateAxis({ ...axes['poisson-rate'], last: 16, lump: lump(17) }, 'too-wide'), /setup "too-wide" has 18 columns, more than fit at 320 px/);
+	assert.throws(() => S.validateAxis({ ...axes.sums, first: 12, last: 2 }, 'backward'), /first up to last/);
+	assert.equal(S.columnCenter(axes['poisson-rate'], 'lump'), (16.5 / 17) * 100);
+	assert.equal(S.columnCenter(axes['first-six'], 1), (0.5 / 16) * 100);
+	assert.equal(S.columnCenter(axes.sums, 12), (10.5 / 11) * 100);
+	assert.throws(() => S.columnCenter(axes.sums, 'lump'), /no lump/);
+	assert.throws(() => S.columnCenter(axes['first-six'], 0), /not a value from 1 to 15/);
+	// The width model, and the reachable areas it is tested at
+	assert.ok(Math.abs(S.labelWidthPx('16+', 'tick') - 23.4) < 1e-9);
+	assert.ok(Math.abs(S.labelWidthPx('2,5', 'pair') - 18.24) < 1e-9);
+	assert.ok(Math.abs(S.labelWidthPx('16+', 'tick', 1.5) - 35.1) < 1e-9);
+	for (const text of ['Before: σ ≈ 1.58', markLabel('ghost', fraction(5, 2)), markLabel('mu', fraction(11, 2)), markLabel('sigma', fraction(35, 6))]) assert.ok(S.labelWidthPx(text, 'mark') > 0, text);
+	assert.throws(() => S.labelWidthPx('50%', 'mark'), /no width class for "%"/);
+	assert.throws(() => S.labelWidthPx('1', 'tick', 0), /scale must be positive/);
+	assert.deepEqual(S.AREAS, [242, 297, 372]);
+	for (const [scale, area] of [[1.25, S.SCALED_CHROME_AREAS[0]], [1.5, S.SCALED_CHROME_AREAS[1]]]) assert.ok(Math.abs((320 - 78 * scale) / scale - area) < 0.05, `scaled chrome at ${scale}`);
+	// Ticks: labels kept when thinned, the lump always kept and end-aligned, near-lump ranks where the model needs them
+	const keptWhenThinned = (axis) => S.tickPlan(axis).filter((tick) => !tick.thin).map((tick) => tick.label);
+	const evens = (from, to) => Array.from({ length: (to - from) / 2 + 1 }, (_, i) => String(from + 2 * i));
+	assert.deepEqual(keptWhenThinned(axes['poisson-rate']), [...evens(0, 14), '16+']);
+	assert.deepEqual(keptWhenThinned(axes['first-six']), [...evens(1, 13), '16+']);
+	assert.deepEqual(keptWhenThinned(axes['stars-slices']), [...evens(0, 10), '12+']);
+	assert.deepEqual(keptWhenThinned(axes.sums), evens(2, 12));
+	assert.equal(S.tickPlan(axes['first-six']).find((tick) => tick.label === '15').thin, true, 'the geometric axis drops 15 when thinning');
+	for (const [id, axis] of Object.entries(axes)) {
+		const plan = S.tickPlan(axis);
+		assert.deepEqual(plan.map((tick) => tick.x), [...Array.from({ length: axis.last - axis.first + 1 }, (_, i) => S.columnCenter(axis, axis.first + i)), ...(axis.lump ? [S.columnCenter(axis, 'lump')] : [])], `${id}: one tick per column`);
+		assert.deepEqual(plan.filter((tick) => tick.keep || tick.end).map((tick) => [tick.label, tick.keep, tick.end]), axis.lump ? [[axis.lump.short, true, true]] : [], `${id}: the lump tick alone is kept and end-aligned`);
+	}
+	const nearLumpLabels = (axis) => S.tickPlan(axis).filter((tick) => tick.nearLump).map((tick) => [tick.label, tick.nearLump]);
+	assert.deepEqual(nearLumpLabels(axes['poisson-rate']), [['12', 2], ['14', 1]]);
+	assert.deepEqual(nearLumpLabels(axes['first-six']), [['13', 1]]);
+	assert.deepEqual(nearLumpLabels(axes['stars-slices']), [['10', 1]]);
+	assert.deepEqual(nearLumpLabels(axes.sums), []);
+	// Thresholds from the width model, by bisection on the gaps to the end-aligned lump label and the kept label before
+	const tickWidth = (label) => S.labelWidthPx(label, 'tick');
+	const overlapStart = (axis, value, before) => {
+		const at = (v) => S.columnCenter(axis, v) / 100;
+		const gap = (area) => Math.min(area - tickWidth(axis.lump.short) - (at(value) * area + tickWidth(String(value)) / 2), (at(value) - at(before)) * area - tickWidth(String(value)) / 2 - tickWidth(String(before)) / 2);
+		let low = 50, high = 500;
+		while (high - low > 1e-9) { const middle = (low + high) / 2; if (gap(middle) >= S.MIN_LABEL_GAP_PX) high = middle; else low = middle; }
+		return high;
+	};
+	for (const [id, rank, value, before, pinnedPx, pinnedRem] of [['poisson-rate', 1, 14, 12, 225.8, 16], ['stars-slices', 1, 10, 8, 172.6, 12.75], ['first-six', 1, 13, 11, 151.8, 11.25], ['poisson-rate', 2, 12, 10, 149.6, 11.25]]) {
+		const threshold = overlapStart(axes[id], value, before);
+		assert.ok(Math.abs(threshold - pinnedPx) < 0.1, `${id} rank ${rank}: overlap starts at ${threshold}, pinned ${pinnedPx}`);
+		assert.ok(Math.abs(S.nearLumpAreaPx(axes[id], rank) - threshold) < 1e-6, `${id} rank ${rank}: supportAxis agrees with the bisection`);
+		assert.equal(S.nearLumpQueryRem(axes[id], rank), Math.ceil(((threshold + S.GUTTER_PX) / 16) * 4) / 4);
+		assert.equal(S.nearLumpQueryRem(axes[id], rank), pinnedRem);
+	}
+	assert.equal(S.nearLumpQueryRem(axes['geometric-memory'], 1), 11.25);
+	assert.throws(() => S.nearLumpQueryRem(axes.sums, 1), /no near-lump rank 1/);
+	assert.throws(() => S.nearLumpQueryRem(axes['stars-slices'], 2), /no near-lump rank 2/);
+	// Non-overlap from the worst reachable area to 372 px, in 0.1 px steps, with every query applied. Every box stays
+	// inside the column area, but one: the sums axis's centered "12" overhangs the right edge below 171.6 px, by at most
+	// 1.65 px at 135.3 px, into the board's padding. The published 11-column family charts ("10" on coins-binomial) have
+	// the same geometry; pinned here so any growth fails.
+	const smallestArea = Math.min(...S.SCALED_CHROME_AREAS);
+	const sumsOverhangFrom = ((1 - S.columnCenter(axes.sums, 12) / 100) ** -1) * (tickWidth('12') / 2);
+	assert.ok(Math.abs(sumsOverhangFrom - 171.6) < 0.05, `the sums "12" overhangs below ${sumsOverhangFrom}`);
+	for (const [id, axis] of Object.entries(axes)) {
+		let smallestGap = Infinity;
+		for (let step = Math.round(smallestArea * 10); step <= 3720; step += 1) {
+			const area = step / 10;
+			const boxes = S.tickBoxes(axis, area);
+			for (const box of boxes) {
+				const overhang = id === 'sums' && box.label === '12' && area < sumsOverhangFrom ? 1.66 : 0;
+				assert.ok(box.left >= -1e-9 && box.right <= area + overhang + 1e-9, `${id} at ${area}: "${box.label}" stays inside the column area`);
+			}
+			for (let i = 1; i < boxes.length; i += 1) {
+				const gap = boxes[i].left - boxes[i - 1].right;
+				smallestGap = Math.min(smallestGap, gap);
+				assert.ok(gap >= S.MIN_LABEL_GAP_PX - 1e-9, `${id} at ${area}: "${boxes[i - 1].label}" and "${boxes[i].label}" are ${gap} px apart`);
+			}
+		}
+		assert.ok(smallestGap >= 2.0, `${id}: the smallest gap is ${smallestGap}`);
+	}
+	const labelsAt = (axis, area) => S.tickBoxes(axis, area).map((box) => box.label);
+	assert.deepEqual(labelsAt(axes['poisson-rate'], 135.3), [...evens(0, 10), '16+']);
+	assert.deepEqual(labelsAt(axes['first-six'], 135.3), [...evens(1, 11), '16+']);
+	assert.deepEqual(labelsAt(axes['stars-slices'], 135.3), [...evens(0, 8), '12+']);
+	assert.deepEqual(labelsAt(axes['stars-slices'], 372), [...Array.from({ length: 12 }, (_, i) => String(i)), '12+']);
+	assert.deepEqual(labelsAt(axes['poisson-rate'], 242), [...evens(0, 14), '16+']);
+	const lumpBox = S.tickBoxes(axes['poisson-rate'], 242).at(-1);
+	assert.deepEqual([lumpBox.label, lumpBox.right], ['16+', 242], 'the lump label is end-aligned');
+	// Mark labels clamp inside their row (ruling 9) and center when they fit
+	for (const rowPx of [135.3, 178.0, 242, 297, 372]) {
+		for (const labelPx of [0, 10, S.labelWidthPx('Before: σ ≈ 5.48', 'mark'), rowPx / 2, rowPx]) {
+			for (let middle = 0; middle <= 100; middle += 0.5) {
+				const left = (S.markLabelBox(middle, labelPx, rowPx).leftPercent / 100) * rowPx;
+				assert.ok(left >= -1e-9 && left + labelPx <= rowPx + 1e-9, `a ${labelPx} px label at ${middle} % stays inside a ${rowPx} px row`);
+				const centered = (middle / 100) * rowPx - labelPx / 2;
+				if (centered >= 0 && centered + labelPx <= rowPx) assert.ok(Math.abs(left - centered) < 1e-9, `a ${labelPx} px label at ${middle} % is centered`);
+			}
+		}
+	}
+	assert.throws(() => S.markLabelBox(50, 101, 100), /does not fit a 100 px row/);
+	assert.throws(() => S.markLabelBox(101, 10, 100), /0 to 100 %/);
+	// Gate: one synthetic gate per cover kind
+	const option = (id, visible, spoken = visible) => ({ id, label: { visible, spoken } });
+	const gateWith = (cover, options, answer) => ({ question: { visible: 'Your guess', spoken: 'Your guess' }, options, answer, cover, onCheck: {} });
+	const abc = [option('a', 'Roll 1'), option('b', 'Roll 3'), option('c', 'Roll 6')];
+	const fresh = { checked: false, failedChecks: 0, guess: null, read: 2 };
+	for (const cover of [{ kind: 'all' }, { kind: 'dial-from', index: 1 }, { kind: 'conditional' }, { kind: 'marks' }]) {
+		const gate = gateWith(cover, abc, 'a');
+		const before = { ...fresh, guess: 'b', dialIndex: 3 };
+		assert.equal(G.isCovered(gate, before), true, `${cover.kind}: covered before Check`);
+		const after = G.applyGateCheck(before, before.guess, gate);
+		assert.deepEqual(after, { ...before, checked: true, failedChecks: 1 }, `${cover.kind}: a wrong pick reveals at once and keeps the rest`);
+		assert.equal(G.isCovered(gate, after), false, `${cover.kind}: uncovered after Check`);
+		assert.equal(G.applyGateCheck(after, 'a', gate), after, `${cover.kind}: a second Check is ignored`);
+		assert.deepEqual(G.applyGateCheck(before, 'a', gate), { ...before, checked: true, failedChecks: 0 });
+		for (const { id } of abc) assert.equal(G.gateVerdictLead(gate, id).visible.startsWith('Yes'), id === 'a', `${cover.kind}: only the answer's lead says Yes`);
+	}
+	const dialGate = gateWith({ kind: 'dial-from', index: 1 }, abc, 'a');
+	assert.equal(G.isCovered(dialGate, { ...fresh, dialIndex: 0 }), false, 'dial-from: below its position the chart shows');
+	assert.equal(G.isCovered(dialGate, { ...fresh, dialIndex: 1 }), true);
+	assert.throws(() => G.isCovered(dialGate, fresh), /needs the state's dial position/);
+	assert.equal(G.checkRefusal(fresh), 'Pick a guess first.');
+	assert.equal(G.checkRefusal({ ...fresh, guess: 'a' }), null);
+	assert.equal(G.checkRefusal({ ...fresh, checked: true }), null);
+	assert.equal(G.applyGateCheck(fresh, null, dialGate), fresh, 'a refused Check changes nothing');
+	assert.throws(() => G.applyGateCheck(fresh, 'z', dialGate), /"z" is not one of the options/);
+	assert.throws(() => G.gateVerdictLead(dialGate, 'z'), /"z" is not one of the options/);
+	// The right leads of the five gated setups, from their option labels (spec Reader experience)
+	for (const [label, lead] of [
+		[['It rises, then settles'], ['Yes, it rises, then settles.']],
+		[['Roll 1'], ['Yes, roll 1.']],
+		[['Exactly 1/6', 'Exactly 1 over 6'], ['Yes, exactly 1/6.', 'Yes, exactly 1 over 6.']],
+		[['7 alone, six times as likely as 12'], ['Yes, 7 alone, six times as likely as 12.']],
+		[['About 2.4'], ['Yes, about 2.4.']],
+	]) {
+		const gate = gateWith({ kind: 'all' }, [option('right', ...label), option('wrong', 'Something else')], 'right');
+		const [visible, spoken = visible] = lead;
+		assert.deepEqual(G.gateVerdictLead(gate, 'right'), { visible, spoken });
+		assert.deepEqual(G.gateVerdictLead(gate, 'wrong'), { visible: 'Not quite:', spoken: 'Not quite:' });
+		assertStrictSpoken(G.gateVerdictLead(gate, 'right').spoken, `gate lead "${visible}"`);
+	}
+	// Missed view on geometric(1/6), heights as percents of a 1/2 scale
+	const percent = (chance) => (toNumber(chance) / 0.5) * 100;
+	const start = [...Array.from({ length: 15 }, (_, i) => ({ value: i + 1, height: percent(fraction(5 ** i, 6 ** (i + 1))) })), { value: 'lump', height: percent(fraction(5 ** 15, 6 ** 15)) }];
+	assert.deepEqual(M.missedView(start, 0, false), start);
+	assert.deepEqual(M.missedView(start, 0, true), start);
+	const covered = M.missedView(start, 2, false);
+	covered.forEach((column, i) => assert.deepEqual(column, i < 2 ? { value: i + 1, height: 0, impossible: true, outlineHeight: start[i].height } : start[i], `before reveal, column ${String(column.value)}`));
+	const revealed = M.missedView(start, 2, true);
+	revealed.slice(2, 15).forEach((column, i) => assert.deepEqual(column, { value: i + 3, height: start[i].height }, `after reveal, roll ${i + 3} has roll ${i + 1}'s starting height`));
+	assert.ok(Math.abs(revealed[15].height - percent(fraction(5 ** 13, 6 ** 13))) < 1e-9, 'the conditional lump is P(T ≥ 14)');
+	assert.deepEqual(M.startingOutline(start, 2), revealed.map((column) => ({ value: column.value, height: column.height })));
+	for (let r = 0; r <= 5; r += 1) {
+		const total = M.missedView(start, r, true).reduce((sum, column) => sum + column.height, 0);
+		assert.ok(Math.abs(total - 200) < 1e-9, `r = ${r}: the conditional chances still add up to 1`);
+	}
+	assert.throws(() => M.missedView(start, 15, true), /15 tries missed is not 0 to 14/);
+	assert.throws(() => M.missedView(start, -1, false), /-1 tries missed/);
+	assert.throws(() => M.missedView([start[0], start[2]], 0, false), /consecutive whole numbers/);
+	assert.throws(() => M.missedView([start[15], start[0]], 0, false), /the lump must be the one last column/);
+	assert.throws(() => M.missedView(covered, 0, false), /already impossible/);
+}
+
 console.log('Board check passed.');
