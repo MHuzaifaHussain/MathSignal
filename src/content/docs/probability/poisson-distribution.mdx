@@ -1,0 +1,663 @@
+---
+title: "Poisson distribution and the binomial limit"
+description: "The Poisson distribution counts events that happen at a steady average rate. Slice an hour of shooting stars ever finer and watch the binomial turn into it."
+draft: true
+sidebar:
+  order: 19
+topic: probability/poisson-distribution
+type: B
+objectives:
+  - Recognize a Poisson setting, events that happen independently at a steady average rate in a fixed stretch of time or space, and say when it fails (a rate that changes, events that cluster).
+  - Compute the chance of exactly k events from the expected count λ, after scaling λ to the length of the window.
+  - Derive the Poisson by cutting a window into ever finer binomial slices, and judge when it can stand in for a binomial with the gap bound 2np².
+  - Use the Poisson negative log-likelihood as a loss for count targets, and check whether real counts spread too much for it.
+takeaways:
+  - "The Poisson distribution gives the chance of k events when λ are expected and they happen independently at a steady rate: P(X = k) = e^(−λ) λᵏ / k!. At 3 shooting stars an hour, an hour with none still happens about 1 time in 20 (e^(−3) ≈ 0.0498)."
+  - Its mean and its variance are both λ, so σ = √λ. Four times the rate gives twice the spread. λ = 2 has σ ≈ 1.41, and λ = 8 has σ ≈ 2.83.
+  - Cut a window into n slices, each with chance λ/n of an event, and Bin(n, λ/n) closes in on the Poisson as n grows. The chance of no event, (1 − λ/n)ⁿ, settles at e^(−λ).
+  - Use the Poisson for a binomial with many trials and a small chance. Their probabilities differ by at most 2np² in total (Le Cam), which is 0.02 for n = 100 and p = 0.01.
+  - For count targets, the Poisson negative log-likelihood λ − k log λ + log k! is the loss, smallest when λ equals the mean count. Real counts are often more spread out than a Poisson allows, and a negative binomial model makes room for that.
+references:
+  - grinstead2003
+  - lecam1960
+  - openstax-introstat-poisson
+  - rodriguez-glm-poisson
+  - rodriguez-overdispersion
+  - pytorch-poissonnllloss
+  - sklearn-glm
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-12-04
+aiAssisted: true
+primaryQuery: poisson distribution
+searchIntent: learn
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PropertiesTable from "../../../components/PropertiesTable.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import Simpler from "../../../components/Simpler.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import Var from "../../../components/Var.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import DistributionBoard from "../../../components/react/DistributionBoard.tsx";
+
+<ConceptHeader
+  oneLiner="The Poisson distribution gives the chance of each number of events, 0, 1, 2 and so on, in a fixed window of time or space when the events happen independently at a steady average rate."
+  difficulty="beginner"
+/>
+
+## In everyday terms
+
+<Analogy breaks="Real meteor showers peak on some nights and at some hours, so the rate is not steady, and this kind of count is only right while the rate holds. Events that set each other off, like aftershocks or retweets, come in clumps, and their counts swing more widely.">
+
+You lie on a blanket on a dark night and count shooting stars for one hour. Say this sky gives 3 an hour on average. One hour brings 5, the next only 1. Nobody can say how many "tries" the sky had, as you can with coin flips. All you have is an average rate and a stretch of time, and that is enough to work out how likely each count is.
+
+The window can also be a piece of space. Bake raisins into a large cake, cut a slice, and count the raisins in it. Or count the typos on a page. What the three have in common is how the events fall: one at a time, at the same average rate everywhere, and without any event making another more or less likely.
+
+</Analogy>
+
+<WhyThisMatters>
+Clicks on an ad in a day, insurance claims in a year and requests to a server in a second are counts with no natural upper limit. A model for such a count usually predicts its rate and is trained with the Poisson loss, which PyTorch and scikit-learn both provide <Cite id="pytorch-poissonnllloss" /> <Cite id="sklearn-glm" />. The same distribution describes rare events in large data sets, such as the mislabeled examples in a big test set. It has a single number to set, λ ("lambda"), the expected count.
+</WhyThisMatters>
+
+## Slice the hour into smaller and smaller chances
+
+An hour of sky can be treated as a row of short slices, each a yes-or-no trial: a star, or no star. Keep the average at 3 stars an hour, cut the hour into n equal slices, and pretend that each holds at most one star, with chance 3/n. The expected total stays n × 3/n = 3 however finely you cut, and the number of stars is a [binomial count](/probability/binomial-distribution/#count-the-sequences-the-formula) with n trials.
+
+Before you touch the board: as you cut finer slices, what happens to the chance of seeing no star at all in the hour? Does it keep falling toward 0, rise and then settle, or stay the same?
+
+<GoDeeper label="a sharper question before you start">
+
+Put a number on your guess. With 3,600 one-second slices, each with chance 3/3600 of a star, what is the chance that the whole hour has none?
+
+</GoDeeper>
+
+The board opens on "4 slices, one every 15 minutes, each with chance 3/4 of a star." and draws a bar for each number of stars, with 12 or more gathered in the last column. "Read the bar for" starts at "0 stars: P(X = 0) = (1 − 3/4)⁴ = 1/256 ≈ 0.0039." and steps with Fewer stars and More stars. The "Slices in the hour" slider goes from 4 slices up to 6, 12, 60, 600 and 3,600. From 6 slices on, the chart stays covered until you lock in a guess.
+
+Your task: pick an answer under Your guess for no stars in an hour, as the slices get finer, and press Check. Then move the slider back through the slice counts and read the bar for 0 stars at each one.
+
+<div class="not-content">
+  <DistributionBoard client:visible setup="stars-slices" />
+</div>
+
+It rises, then settles. Check moves the board to 3,600 slices and says "Yes, it rises, then settles. With 3,600 one-second slices, P(X = 0) = (1 − 3/3600)³⁶⁰⁰ ≈ 0.0497, and it settles at e^(−3) ≈ 0.0498, about 1 hour in 20." A different pick starts with "Not quite:" and gives the same numbers. Here is the whole climb:
+
+| Slices | Chance of no star | Total gap from the dashed outline |
+| --- | --- | --- |
+| 4 | (1 − 3/4)⁴ ≈ 0.0039 | ≈ 0.6924 |
+| 6 | (1 − 3/6)⁶ ≈ 0.0156 | ≈ 0.3303 |
+| 12 | (1 − 3/12)¹² ≈ 0.0317 | ≈ 0.1406 |
+| 60 | (1 − 3/60)⁶⁰ ≈ 0.0461 | ≈ 0.0256 |
+| 600 | (1 − 3/600)⁶⁰⁰ ≈ 0.0494 | ≈ 0.0025 |
+| 3,600 | (1 − 3/3600)³⁶⁰⁰ ≈ 0.0497 | ≈ 0.0004 |
+
+After Check the board also draws a dashed outline that stays put while the bars move. At 3,600 slices the bars fill it almost exactly. The outline is the Poisson distribution for 3 expected stars. The table's last column adds up how far all the bars are from it, the board's "Total gap from the Poisson". Le Cam's bound, on the same line, is explained under [Binomial or Poisson?](#binomial-or-poisson)
+
+<Simpler label="why finer slices make a starless hour more likely">
+
+Look at one quarter of an hour, where 0.75 stars are expected. As a single slice it can hold only one star, so it has a star with chance 3/4 and is empty with chance 1/4. Now cut it into 15 one-minute slices with chance 1/20 each. It can now hold two or three stars, and since the average is still 0.75, the quarters with several stars are made up for by more quarters with none. The chance that this one is empty goes up to 0.95¹⁵ ≈ 0.4633. An empty hour needs four empty quarters, and 0.4633⁴ is about 0.046 where (1/4)⁴ was about 0.004.
+
+The climb stops because two stars almost never fall within the same very short stretch, so cutting it again changes next to nothing.
+
+</Simpler>
+
+## Where the Poisson formula comes from
+
+Hold the expected count at λ, cut the window into n slices with chance λ/n each, and let n grow: the binomial chances close in on P(X = k) = e^(−λ) λᵏ / k!. First comes the bar at 0, then the ratio from each bar to the next (Grinstead and Snell, §5.1, pp. 188–189) <Cite id="grinstead2003" />.
+
+### The chance of no stars, slice by slice
+
+No events means that every slice is empty, so P(X = 0) = (1 − λ/n)ⁿ. On the logarithms page, [(1 + 1/m)ᵐ closes in on e](/calculus/logarithms-and-exponentials/#e-the-natural-base) as m grows. With −λ in place of the 1, the same kind of product closes in on e^(−λ). For 3 stars an hour that is e^(−3) ≈ 0.0498, the number the board settled at.
+
+<GoDeeper label="from (1 + 1/m)ᵐ to (1 − λ/n)ⁿ" id="limit-with-minus-lambda">
+
+Choose m so that n = λ(m + 1). Then 1 − λ/n = 1 − 1/(m + 1) = m/(m + 1), which is 1 divided by (1 + 1/m). Raise it to the power n = λm + λ:
+
+(1 − λ/n)ⁿ = 1 / [((1 + 1/m)ᵐ)^λ × (1 + 1/m)^λ].
+
+As n grows, so does m. The first factor in the bracket closes in on e^λ and the second on 1, so the whole thing closes in on 1/e^λ = e^(−λ).
+
+</GoDeeper>
+
+### Each bar is the one before it times λ/k
+
+On the binomial page, [neighboring bars have a simple ratio](/probability/binomial-distribution/#tallest-bar): P(X = k) is P(X = k − 1) times (n − k + 1)/k × p/(1 − p). Put p = λ/n. When n is large and k stays fixed, (n − k + 1) × λ/n is close to λ and 1 − p is close to 1, so the ratio is close to λ/k (p. 189) <Cite id="grinstead2003" />.
+
+Start from e^(−λ) and multiply along: P(X = 1) = λ e^(−λ), then P(X = 2) = λ/2 × λ e^(−λ) = λ²/2 × e^(−λ). After k steps the top has k factors of λ and the bottom has 1 × 2 × ⋯ × k = k!, so
+
+P(X = k) = e^(−λ) λᵏ / k!, for k = 0, 1, 2, … with no last value.
+
+At λ = 3, with 0! = 1, to four decimal places:
+
+| k | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| P(X = k) | 0.0498 | 0.1494 | 0.2240 | 0.2240 | 0.1680 | 0.1008 | 0.0504 |
+
+The ratio also explains the shape. Bars rise while k is below λ, because λ/k is above 1, and they fall once k is past λ. When λ is a whole number, the ratio at k = λ is exactly 1 and two bars tie: here 2 and 3 stars, at about 0.2240 each.
+
+<GoDeeper label="why the bars add up to 1" id="bars-add-to-one">
+
+Adding every bar gives e^(−λ) × (1 + λ + λ²/2! + λ³/3! + ⋯). The sum in parentheses is the power series of e^λ, so the total is e^(−λ) × e^λ = 1 (Grinstead and Snell, Exercise 12, p. 199) <Cite id="grinstead2003" />. At λ = 3 the bars from 0 to 11 already add up to 0.99993, and the board's column for 12 or more holds the remaining 0.00007.
+
+</GoDeeper>
+
+<CheckYourself level="intuition" question="At 2.5 stars an hour, which is more likely in an hour: exactly 2 stars or exactly 3?">
+Exactly 2. The bar at 3 is the bar at 2 times λ/3 = 2.5/3, which is below 1. The chances are P(X = 2) ≈ 0.2565 and P(X = 3) ≈ 0.2138. The average, 2.5, lies halfway between the two counts, but the ratio decides.
+</CheckYourself>
+
+### Only the rate matters
+
+The formula has no n and no p in it. You need only the number of events to expect. Grinstead and Snell's example is the white blood cells in a blood sample: n and p are hard to measure, but their product, an average of 40, is easy (Example 5.5, p. 191) <Cite id="grinstead2003" />.
+
+λ belongs to a window, so it changes with the window: λ = rate × length. Under the same sky of 3 stars an hour:
+
+- 20 minutes has λ = 1, and at least one star comes with chance 1 − e^(−1) ≈ 0.632.
+- 2 hours has λ = 6, and no star comes with chance e^(−6) ≈ 0.0025.
+
+The slicing argument needs three things (p. 188) <Cite id="grinstead2003" />: the same average rate throughout the window, independence between stretches that don't overlap, and slices short enough to hold at most one event. How many slices go by until the first star is a different question, answered by the [geometric distribution](/probability/waiting-times-geometric-distribution/).
+
+## Change the rate
+
+A higher rate moves the bars to the right and changes how far they spread.
+
+Before you look: compare a sky with 8 shooting stars an hour to one with 2. The mean is 4 times bigger. How many times bigger is the standard deviation <Var name="sigma" />: 4 times, 2 times, or the same?
+
+<GoDeeper label="the variance too">
+
+How many times bigger is the variance? Decide that as well before you turn on the spread.
+
+</GoDeeper>
+
+The "Average count λ" slider runs from 1 to 8 and opens at 3. The pink triangle marks the mean <Var name="mu" />. Show the spread draws one <Var name="sigma" /> on each side of it in blue and adds a line with the variance. With it on, going from one preset to another leaves a dashed span at the previous <Var name="sigma" />.
+
+Your task: press Two an hour, turn on Show the spread, then press Eight an hour and compare the two values of <Var name="sigma" />.
+
+<div class="not-content">
+  <DistributionBoard client:visible setup="poisson-rate" />
+</div>
+
+Twice as big. Two an hour reads "Variance: λ = 2. Standard deviation: σ = √2 ≈ 1.4142 stars." and Eight an hour reads "Variance: λ = 8. Standard deviation: σ = √8 ≈ 2.8284 stars." The board puts them side by side: "Before: σ ≈ 1.4142 (Two an hour). Now: σ ≈ 2.8284 (Eight an hour)." The variance is 4 times bigger, like the mean, so its square root is 2 times bigger.
+
+Now press Two hours of stars. The board says "Stars at 3 an hour on average, counted for two hours: λ = 6." The sky is the same, and only the window is longer. For other values, drag the average count λ.
+
+### Mean and spread of a Poisson count
+
+A Poisson count has mean λ and variance λ, so <Var name="sigma" /> = √λ.
+
+The slices suggest both. A binomial has mean np and variance np(1 − p). With p = λ/n the mean is λ for every n, and the variance is λ(1 − λ/n), which climbs to λ as the slices shrink: 0.75 at 4 slices of our hour and 2.9975 at 3,600. The formal definition below derives both from the formula.
+
+So the mean and the variance can't move separately: whatever changes one changes the other (Rodríguez, §4.1.2, p. 2) <Cite id="rodriguez-glm-poisson" />. And relative to their mean, larger counts are steadier, because <Var name="sigma" />/<Var name="mu" /> = √λ/λ = 1/√λ. That is 0.71 at 2 stars an hour and 0.35 at 8.
+
+<Simpler label="spread in stars, not formulas">
+
+At 3 stars an hour, <Var name="sigma" /> ≈ 1.73, so the counts within one <Var name="sigma" /> of the mean are 2, 3 and 4. About 3 hours in 5 bring one of them: P(2 ≤ X ≤ 4) ≈ 0.6161. Widen it to between 1 and 4 stars and it is about 3 hours in 4, P(1 ≤ X ≤ 4) ≈ 0.7655. These shares belong to λ = 3 and change with λ.
+
+</Simpler>
+
+### Binomial or Poisson?
+
+Use the binomial when you know the number of trials and the chance of each. Use the Poisson when there are many trials with a small chance each, or when you know only the average count.
+
+| Property | Binomial Bin(n, p) | Poisson(λ) |
+| --- | --- | --- |
+| Counts | successes in n trials | events in a window |
+| Values | 0 to n | 0, 1, 2, … with no top |
+| You need | n and p | λ only |
+| Mean | np | λ |
+| Variance | np(1 − p), below the mean | λ, equal to the mean |
+
+When n is large and p is small, the two nearly agree if you set λ = np. Here they are for n = 100 and p = 0.01, so λ = 1 (Grinstead and Snell, Table 5.1, p. 190) <Cite id="grinstead2003" />:
+
+| k | 0 | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Poisson | 0.3679 | 0.3679 | 0.1839 | 0.0613 | 0.0153 | 0.0031 |
+| Binomial | 0.3660 | 0.3697 | 0.1849 | 0.0610 | 0.0149 | 0.0029 |
+
+How close is that? Take the gap between the two chances at every k, ignore the signs, and add the gaps up. The total can't pass 2, because each list of chances adds up to 1. Le Cam proved that for a binomial and its Poisson it is at most 2np² (Theorem 1 and Proposition 1, pp. 1183–1184) <Cite id="lecam1960" />. For n = 100 and p = 0.01 the bound is 0.02, and the actual total gap is about 0.0056. The bound is often generous, but n and p are all it needs.
+
+Since np = λ, the bound is 2λp, so what has to be small is p. The number of heads in 10 fair flips has mean 5 and variance 2.5, while a Poisson with mean 5 has variance 5. Their bars at 5 are 0.2461 and 0.1755, and the bound, 2 × 10 × 0.25 = 5, promises nothing. OpenStax expects a good match when n is above 20 and p below 0.05 (§4.6, Example 4.32) <Cite id="openstax-introstat-poisson" />. Use that as a rough guide and 2np² as the guarantee.
+
+<GoDeeper label="when every trial has its own chance" id="different-chances">
+
+Le Cam's theorem covers more than the binomial. Take independent yes-or-no trials with chances p₁, p₂, …, pₙ that may all differ, and let λ be their sum. The total gap between the count and Poisson(λ) is at most 2(p₁² + p₂² + ⋯ + pₙ²) <Cite id="lecam1960" />.
+
+Say 500 test examples are each mislabeled with chance 0.002 and 500 others with chance 0.004. Then λ = 1 + 2 = 3, and the bound is 2 × (500 × 0.002² + 500 × 0.004²) = 0.02. The code below computes the exact distribution of the count and finds a total gap of about 0.0017.
+
+</GoDeeper>
+
+### When a count isn't Poisson
+
+Each of the three conditions can fail.
+
+- **The rate changes.** A police station gets more calls in the early evening than before dawn (Grinstead and Snell, p. 188) <Cite id="grinstead2003" />. Give each period its own λ.
+- **Events set each other off.** One aftershock makes the next more likely, so some windows overflow and others stay empty.
+- **Events arrive in groups.** A bus brings 40 museum visitors at once. Count the groups, not the people.
+
+All three tend to push the variance above the mean, so compare the two on real data first. The second worked example has a data set that passes.
+
+## Notation
+
+<NotationKey symbols={["random-variable", "poisson", "rate", "event-count", "euler-number", "factorial", "pmf", "distributed-as", "expectation", "variance", "mu", "sigma", "binomial", "number-of-trials", "success-probability", "limit-n-infinity", "sum", "independent", "log", "exp"]} />
+
+<PreciseStatement>
+
+In plain words: count the events in a window when they happen one at a time, independently, at a steady average rate.
+
+Let $\lambda > 0$. A random variable $X$ with values in $\{0, 1, 2, \ldots\}$ has the Poisson distribution with rate $\lambda$, written $X \sim \operatorname{Poisson}(\lambda)$, when
+
+$$
+P(X = k) = \frac{e^{-\lambda} \lambda^k}{k!} \quad \text{for every whole number } k \ge 0.
+$$
+
+Then $\mathbb{E}[X] = \vmu = \lambda$ and $\operatorname{Var}[X] = \vsigma^2 = \lambda$, so $\vsigma = \sqrt{\lambda}$.
+
+Binomial limit. For fixed $\lambda$ and each fixed $k$,
+
+$$
+\lim_{n \to \infty} \binom{n}{k} \left(\frac{\lambda}{n}\right)^{k} \left(1 - \frac{\lambda}{n}\right)^{n - k} = \frac{e^{-\lambda} \lambda^k}{k!}.
+$$
+
+Approximation bound (Le Cam, Theorem 1 and Proposition 1, pp. 1183–1184) <Cite id="lecam1960" />. If $S$ is a sum of independent variables that are 1 with chances $p_1, \ldots, p_n$ and 0 otherwise, and $\lambda = \sum_j p_j$, then
+
+$$
+\sum_{k=0}^{\infty} \left\lvert P(S = k) - \frac{e^{-\lambda} \lambda^k}{k!} \right\rvert \le 2 \sum_{j=1}^{n} p_j^2.
+$$
+
+For $\operatorname{Bin}(n, p)$ the right side is $2np^2$.
+
+Boundary cases and facts. Since $0! = 1$ and $\lambda^0 = 1$, $P(X = 0) = e^{-\lambda}$. With $\lambda = 0$ the count is always 0; the family is usually stated for $\lambda > 0$. The tallest bar is at $\lfloor \lambda \rfloor$, tied with $\lambda - 1$ when $\lambda$ is a whole number. A rate of $r$ events per unit over a window of length $t$ gives $\lambda = rt$. If $X \sim \operatorname{Poisson}(\lambda_1)$ and $Y \sim \operatorname{Poisson}(\lambda_2)$ are independent, then $X + Y \sim \operatorname{Poisson}(\lambda_1 + \lambda_2)$. The code checks $\lambda_1 = 1$, $\lambda_2 = 2$, and the page on [sums of random variables](/probability/sums-of-random-variables/) shows how to add two distributions.
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="From Bin(n, λ/n) to the Poisson" rigor="full">
+
+1. Fix $\lambda > 0$ and a whole number $k \ge 0$, and take $n > \lambda$ and $n \ge k$. Writing out $\binom{n}{k}$ and grouping the factors,
+
+   $$
+   \binom{n}{k} \left(\frac{\lambda}{n}\right)^{k} \left(1 - \frac{\lambda}{n}\right)^{n - k} = \frac{\lambda^k}{k!} \cdot \frac{n(n - 1) \cdots (n - k + 1)}{n^k} \cdot \left(1 - \frac{\lambda}{n}\right)^{n} \cdot \left(1 - \frac{\lambda}{n}\right)^{-k}.
+   $$
+
+2. The second fraction is a product of $k$ factors, $1 \cdot (1 - \frac{1}{n}) \cdots (1 - \frac{k - 1}{n})$. Each tends to 1 and their number $k$ doesn't grow, so the product tends to 1.
+3. $(1 - \lambda/n)^n \to e^{-\lambda}$, by the limit that defines $e$ (the fold "from (1 + 1/m)ᵐ to (1 − λ/n)ⁿ" has the algebra).
+4. $(1 - \lambda/n)^{-k} \to 1$, because the base tends to 1 and $k$ is fixed.
+5. So the product tends to $\frac{\lambda^k}{k!} \cdot 1 \cdot e^{-\lambda} \cdot 1 = e^{-\lambda} \lambda^k / k!$. Board check at $\lambda = 3$, $k = 0$: $\approx 0.0497$ with 3,600 slices against $e^{-3} \approx 0.0498$. Grinstead and Snell argue through the ratio of neighboring bars instead (pp. 188–189) <Cite id="grinstead2003" />.
+
+</StepThrough>
+
+<StepThrough title="The mean and the variance are λ" rigor="full">
+
+1. By definition, $\mathbb{E}[X] = \sum_{k=0}^{\infty} k\, e^{-\lambda} \lambda^k / k!$. The $k = 0$ term is 0, and for $k \ge 1$, $k/k! = 1/(k - 1)!$.
+2. Factor out $\lambda$ and write $j = k - 1$: $\mathbb{E}[X] = \lambda e^{-\lambda} \sum_{j=0}^{\infty} \lambda^j / j! = \lambda e^{-\lambda} e^{\lambda} = \lambda$. So $\vmu = \lambda$.
+3. In the same way, $k(k - 1)/k! = 1/(k - 2)!$ for $k \ge 2$, so $\mathbb{E}[X(X - 1)] = \lambda^2 e^{-\lambda} \sum_{j=0}^{\infty} \lambda^j / j! = \lambda^2$.
+4. Then $\mathbb{E}[X^2] = \mathbb{E}[X(X - 1)] + \mathbb{E}[X] = \lambda^2 + \lambda$, and the [shortcut](/probability/expectation-and-variance/#the-shortcut-mean-of-the-square-minus-square-of-the-mean) gives $\vsigma^2 = \mathbb{E}[X^2] - \vmu^2 = \lambda^2 + \lambda - \lambda^2 = \lambda$. Board check: Eight an hour has $\vsigma^2 = 8$.
+
+</StepThrough>
+
+<PropertiesTable family="poisson" examplesHeading="On this page" examples={{
+  pmf: "3 stars at $\\lambda = 3$: about 0.2240",
+  total: "At $\\lambda = 3$, 0 to 11 hold 0.99993",
+  mean: "3 stars an hour: $\\vmu = 3$",
+  variance: "Two an hour $\\vsigma^2 = 2$; Eight an hour $\\vsigma^2 = 8$",
+  tallest: "$\\lambda = 3$: 2 and 3 stars",
+  limit: "3,600 slices: $P(X = 0) \\approx 0.0497$",
+  gap: "$n = 100$, $p = 0.01$: at most 0.02",
+  window: "Two hours of stars: $\\lambda = 6$",
+  sums: "Checked in the code below",
+  needs: "Evening calls and calls before dawn each need their own $\\lambda$",
+}} />
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="Shooting stars in 20 minutes">
+
+The sky gives 3 stars an hour and you have 20 minutes. First scale the rate to the window: λ = 3 × 20/60 = 1. Then no star has chance e^(−1) ≈ 0.368, so at least one has chance 1 − 0.368 ≈ 0.632. Exactly two have chance e^(−1) × 1²/2! ≈ 0.184. All three numbers assume that the rate holds for the whole 20 minutes.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="Did flying bombs land at random?">
+
+In the Second World War, 537 flying bombs hit an area of London that was later divided into 576 equal squares (Rodríguez, p. 3; Grinstead and Snell, Exercise 26, p. 201) <Cite id="rodriguez-glm-poisson" /> <Cite id="grinstead2003" />. If they fell independently and evenly, the hits in a square are a Poisson count with λ = 537/576 ≈ 0.9323, and 576 × e^(−λ) λᵏ / k! squares should have k hits:
+
+| Hits | 0 | 1 | 2 | 3 | 4 | 5 or more |
+| --- | --- | --- | --- | --- | --- | --- |
+| Squares observed | 229 | 211 | 93 | 35 | 7 | 1 |
+| Squares expected | 226.7 | 211.4 | 98.5 | 30.6 | 7.1 | 1.6 |
+
+The rows are close, and so are the mean and the variance. The first five columns account for 530 hits, so the last square took the other 7, and the sample variance of the 576 counts is s² ≈ 0.97 against a mean of 0.93. Chance alone can leave 229 squares untouched while 8 others take four hits or more.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="A clean test run" faded>
+
+A model makes no mistakes on 1,000 independent test examples. How large could its true error rate p be, if a clean run like this should still happen at least 1 time in 20? The number of mistakes is binomial with many trials and a small p, so it is close to a Poisson with λ = 1000p. Set the chance of no mistakes equal to 0.05 and solve for p with the natural log, written log on this site and ln on most calculators.
+
+<div slot="solution">
+
+The chance of no mistakes is about e^(−1000p). Setting e^(−1000p) = 0.05 and taking logs gives 1000p = log 20 ≈ 2.996, so p ≈ 0.0030. The exact binomial equation (1 − p)¹⁰⁰⁰ = 0.05 gives p ≈ 0.002991, so the Poisson answer is good to the digits we kept.
+
+A clean run of 1,000 is therefore still compatible with a true error rate of about 3 in 1,000. The same steps with any other n give p ≈ 3/n.
+
+</div>
+
+</WorkedExample>
+
+## The Poisson distribution in machine learning
+
+### The Poisson loss for count targets
+
+A model for counts predicts a rate λ for each input, and its loss on an observed count k is the negative log of the chance it gave to k:
+
+−log P(X = k) = λ − k log λ + log k!.
+
+The last term doesn't depend on the prediction, so it is usually dropped. Rodríguez drops it and lets log λ be a linear function of the inputs (§4.2.1, p. 6) <Cite id="rodriguez-glm-poisson" />, so that λ = exp(z) is positive for every model output z. PyTorch's `PoissonNLLLoss` reads the model's output the same way by default: it computes exp(z) − k z, without log k! <Cite id="pytorch-poissonnllloss" />.
+
+The slope of that loss in z is exp(z) − k = λ − k, the prediction minus the observed count, so it is zero when they agree. If several examples must share one rate, the best λ is their mean. Counts of 1, 2 and 6 clicks give λ = 3.
+
+<Simpler label="why PyTorch's loss can be negative">
+
+For k = 3 and λ = 3 the full loss is −log 0.2240 ≈ 1.4959. PyTorch's default gives 3 − 3 log 3 ≈ −0.2958, smaller by the dropped log 3! = log 6 ≈ 1.7918. Nothing is wrong: a dropped constant has no effect on the slope, and training uses only the slope.
+
+</Simpler>
+
+scikit-learn's `PoissonRegressor` fits the same kind of model with a log link, and its user guide suggests it for counts such as insurance claims per policyholder a year <Cite id="sklearn-glm" />. For yes-or-no labels, the same recipe gives [binary cross-entropy](/probability/binomial-distribution/#binary-cross-entropy-is-a-bernoulli-log-likelihood).
+
+<GoDeeper label="the Poisson deviance" id="poisson-deviance">
+
+scikit-learn writes its loss as the deviance 2(y log(y/ŷ) − y + ŷ) for an observed count y and a prediction ŷ <Cite id="sklearn-glm" />. It is twice the gap between the loss at ŷ and the smallest loss possible for that y, so it is never negative and is 0 for a perfect prediction.
+
+</GoDeeper>
+
+### Rare events in large data sets
+
+When each of many independent cases fails with a small chance, the number of failures is nearly Poisson with λ = np. If 100 training runs each crash with chance 0.01, then λ = 1, and the chance that none crashes is about e^(−1) ≈ 0.3679, where the exact binomial gives 0.99¹⁰⁰ ≈ 0.3660.
+
+The cases have to be independent. One bad machine that takes down ten runs at once breaks the model.
+
+### When real counts spread too much
+
+Real counts often have a variance larger than their mean, which is called over-dispersion. In Rodríguez's example, the articles published by Ph.D. biochemists, it is about 1.8 times the mean (§1, p. 1) <Cite id="rodriguez-overdispersion" />. A Poisson model fitted to such data reports standard errors that are too small.
+
+The same notes give two repairs <Cite id="rodriguez-overdispersion" />. One keeps the Poisson mean and lets the variance be φ times the mean (§1). The other lets each person have their own rate, spread around the predicted λ. With a gamma distribution for that spread, the counts follow a negative binomial distribution with mean λ and variance λ(1 + αλ), where α says how much the rates differ (§2, pp. 2–3).
+
+## Check the Poisson in code
+
+This runs in your browser with only the Python standard library, and stops with an error if a number on this page is off.
+
+<PyRunner
+  title="poisson.py"
+  code={`
+import math
+import random
+from fractions import Fraction
+from math import exp, factorial, log, sqrt
+from statistics import mean, variance as sample_variance
+
+# Floats almost everywhere: e^(-lambda) is irrational. Values that are exact fractions are checked as fractions.
+
+
+def poisson(lam, k):
+    """P(X = k) = e^(-lam) lam^k / k!."""
+    return exp(-lam) * lam**k / factorial(k)
+
+
+def poisson_list(lam, top):
+    """P(X = 0), ..., P(X = top), each bar the one before it times lam / k."""
+    bars = [exp(-lam)]
+    for k in range(1, top + 1):
+        bars.append(bars[-1] * lam / k)
+    return bars
+
+
+def binomial_list(n, p):
+    """The bars of Bin(n, p), from the ratio of neighboring bars, so n = 3,600 needs no huge C(n, k)."""
+    bars = [(1 - p) ** n]
+    for k in range(1, n + 1):
+        bars.append(bars[-1] * (n - k + 1) / k * p / (1 - p))
+    return bars
+
+
+def total_gap(bars, lam):
+    """The sum over every k of |bar - Poisson|, with the Poisson's chances past the last bar added."""
+    model = poisson_list(lam, len(bars) - 1)
+    beyond = max(0.0, 1 - sum(model))
+    return sum(abs(b - q) for b, q in zip(bars, model)) + beyond
+
+
+def rounded(values, places=4):
+    return [round(value, places) for value in values]
+
+
+# Board 1: an hour with 3 stars expected, cut into n slices.
+assert Fraction(1, 4) ** 4 == Fraction(1, 256)
+assert Fraction(1, 2) ** 6 == Fraction(1, 64)
+assert Fraction(3, 4) ** 12 == Fraction(531441, 16777216)
+slices = [4, 6, 12, 60, 600, 3600]
+charts = {n: binomial_list(n, 3 / n) for n in slices}
+no_star = [charts[n][0] for n in slices]
+assert rounded(no_star) == [0.0039, 0.0156, 0.0317, 0.0461, 0.0494, 0.0497]
+assert no_star == sorted(no_star) and no_star[-1] < exp(-3)
+assert round(exp(-3), 4) == 0.0498 and round(1 / exp(-3)) == 20
+assert rounded(charts[n][3] for n in slices) == [0.4219, 0.3125, 0.2581, 0.2298, 0.2246, 0.2241]
+gaps = [total_gap(charts[n], 3) for n in slices]
+assert rounded(gaps) == [0.6924, 0.3303, 0.1406, 0.0256, 0.0025, 0.0004]
+assert all(gap <= 18 / n for gap, n in zip(gaps, slices))
+assert all(abs(2 * n * (3 / n) ** 2 - 18 / n) < 1e-12 for n in slices) and 18 / 60 == 0.3
+assert all(abs(sum(charts[n]) - 1) < 1e-9 for n in slices)
+assert all(max(range(n + 1), key=charts[n].__getitem__) == 3 for n in slices)
+print("P(no star) by slices:", [f"{chance:.4f}" for chance in no_star], f"  e^-3 = {exp(-3):.4f}")
+
+# A quarter of an hour with no star: one slice, then 15 one-minute slices, then the limit.
+assert Fraction(3, 4) / 15 == Fraction(1, 20)
+assert round(0.95**15, 4) == 0.4633 and round(exp(-0.75), 4) == 0.4724
+assert abs((0.95**15) ** 4 - charts[60][0]) < 1e-12 and round(0.95**60, 3) == 0.046 and round(0.25**4, 3) == 0.004
+
+# The bars of Poisson(3), and the ratio lam / k.
+three = poisson_list(3, 60)
+assert rounded(three[:7]) == [0.0498, 0.1494, 0.2240, 0.2240, 0.1680, 0.1008, 0.0504]
+assert all(abs(three[k] - poisson(3, k)) < 1e-15 for k in range(31))
+assert abs(three[2] - three[3]) < 1e-15
+assert all(abs(charts[3600][k] / charts[3600][k - 1] - 3 / k) < 0.003 for k in range(1, 7))
+assert round(sum(three[:12]), 5) == 0.99993 and round(1 - sum(three[:12]), 5) == 0.00007
+assert abs(sum(three[1:5]) - exp(-3) * 15.375) < 1e-15 and round(sum(three[1:5]), 4) == 0.7655
+assert round(sum(three[2:5]), 4) == 0.6161 and 3 - sqrt(3) > 1 and 3 + sqrt(3) < 5
+assert round(1 - three[3], 3) == 0.776
+assert round(poisson(2.5, 2), 4) == 0.2565 and round(poisson(2.5, 3), 4) == 0.2138
+
+# The window sets lambda: 20 minutes, one hour, two hours of the same sky.
+assert 3 * Fraction(20, 60) == 1 and 3 * 2 == 6
+assert round(exp(-1), 3) == 0.368 and round(1 - exp(-1), 3) == 0.632 and round(poisson(1, 2), 3) == 0.184
+assert round(exp(-6), 4) == 0.0025
+
+# Board 2: every lambda on the slider, 1 to 8 in steps of 0.5.
+for half_steps in range(2, 17):
+    lam = half_steps / 2
+    bars = poisson_list(lam, 80)
+    mu = sum(k * chance for k, chance in enumerate(bars))
+    var = sum((k - mu) ** 2 * chance for k, chance in enumerate(bars))
+    assert abs(sum(bars) - 1) < 1e-12 and abs(mu - lam) < 1e-10 and abs(var - lam) < 1e-10
+    tallest = {k for k, chance in enumerate(bars) if max(bars) - chance < 1e-12}
+    assert tallest == ({half_steps // 2 - 1, half_steps // 2} if half_steps % 2 == 0 else {math.floor(lam)}), lam
+assert rounded(map(sqrt, (2, 3, 6, 8)), 2) == [1.41, 1.73, 2.45, 2.83]
+assert rounded(map(sqrt, (2, 8))) == [1.4142, 2.8284]
+assert abs(sqrt(8) / sqrt(2) - 2) < 1e-12
+assert round(1 / sqrt(2), 2) == 0.71 and round(1 / sqrt(8), 2) == 0.35
+
+# The slices' variance np(1 - p) = 3(1 - 3/n) climbs to 3.
+assert 4 * Fraction(3, 4) * Fraction(1, 4) == Fraction(3, 4)
+assert 3600 * Fraction(1, 1200) * Fraction(1199, 1200) == Fraction(1199, 400) and 1199 / 400 == 2.9975
+
+# Grinstead and Snell, Table 5.1: Bin(100, 0.01) against Poisson(1).
+hundred = binomial_list(100, 0.01)
+assert rounded(poisson(1, k) for k in range(6)) == [0.3679, 0.3679, 0.1839, 0.0613, 0.0153, 0.0031]
+assert rounded(hundred[:6]) == [0.3660, 0.3697, 0.1849, 0.0610, 0.0149, 0.0029]
+assert 2 * 100 * Fraction(1, 100) ** 2 == Fraction(1, 50)
+assert round(total_gap(hundred, 1), 4) == 0.0056
+print(f"Bin(100, 0.01) against Poisson(1): total gap {total_gap(hundred, 1):.4f}, at most 0.02")
+
+# Ten fair coins are not close to Poisson(5).
+coins = binomial_list(10, 0.5)
+assert abs(coins[5] - 252 / 1024) < 1e-15 and round(252 / 1024, 4) == 0.2461
+assert round(total_gap(coins, 5), 2) == 0.34
+assert round(poisson(5, 5), 4) == 0.1755 and 10 * 0.5 * 0.5 == 2.5 and 2 * 10 * 0.5**2 == 5
+
+# Le Cam's setting: 1,000 trials, half with chance 0.002 and half with chance 0.004.
+chances = [0.002] * 500 + [0.004] * 500
+count = [1.0]
+for p in chances:
+    count = [a * (1 - p) + b * p for a, b in zip(count + [0.0], [0.0] + count)]
+bound = 2 * sum(p * p for p in chances)
+assert abs(sum(chances) - 3) < 1e-12 and abs(bound - 0.02) < 1e-12
+assert round(total_gap(count, 3), 4) == 0.0017
+
+# Worked example 2: 576 squares and 537 flying-bomb hits.
+squares = [229, 211, 93, 35, 7, 1]
+rate = 537 / 576
+assert sum(squares) == 576 and round(rate, 4) == 0.9323
+expected = [576 * poisson(rate, k) for k in range(5)]
+assert rounded(expected, 1) == [226.7, 211.4, 98.5, 30.6, 7.1] and round(576 - sum(expected), 1) == 1.6
+last_square = 537 - sum(k * squares[k] for k in range(5))
+assert last_square == 7 and 537 - last_square == 530 and sum(squares[4:]) == 8
+hits = [k for k in range(5) for _ in range(squares[k])] + [last_square]
+assert sum(hits) == 537 and round(sample_variance(hits), 2) == 0.97
+
+# Worked example 3: 1,000 clean trials.
+assert round(log(20), 3) == 2.996 and round(log(20) / 1000, 4) == 0.0030
+assert round(1 - 0.05 ** (1 / 1000), 6) == 0.002991
+
+# The Poisson loss.
+assert abs(-log(poisson(3, 3)) - (3 - 3 * log(3) + log(6))) < 1e-12
+assert round(-log(poisson(3, 3)), 4) == 1.4959 and round(3 - 3 * log(3), 4) == -0.2958 and round(log(6), 4) == 1.7918
+z = log(3)
+assert abs((exp(z + 1e-5) - exp(z - 1e-5)) / 2e-5 - 3) < 1e-6  # the slope of e^z is e^z, so at k = 3 the loss is flat
+clicks = [1, 2, 6]
+assert min(range(1, 1001), key=lambda i: sum(i / 100 - k * log(i / 100) for k in clicks)) == 300 and mean(clicks) == 3
+
+
+def loss(lam, k):
+    return lam - k * log(lam)
+
+
+def deviance(y, y_hat):
+    return 2 * (y * log(y / y_hat) - y + y_hat)
+
+
+assert all(abs(deviance(y, y_hat) - 2 * (loss(y_hat, y) - loss(y, y))) < 1e-12 for y in (1, 2, 6) for y_hat in (0.5, 3, 4))
+
+# 100 runs that each crash with chance 0.01.
+assert round(0.99**100, 4) == 0.3660 and round(exp(-1), 4) == 0.3679
+
+# Check yourself.
+assert rounded([exp(-0.3), 0.3 * exp(-0.3), 1 - 1.3 * exp(-0.3)]) == [0.7408, 0.2222, 0.0369]
+corps = [144, 91, 32, 11, 2]
+deaths = [k for k, years in enumerate(corps) for _ in range(years)]
+assert len(deaths) == 280 and sum(deaths) == 196 and Fraction(196, 280) == Fraction(7, 10)
+assert rounded((280 * poisson(0.7, k) for k in range(4)), 1) == [139.0, 97.3, 34.1, 7.9]
+assert round(sample_variance(deaths), 2) == 0.76
+
+# Sums: independent Poisson(1) and Poisson(2) counts add to Poisson(3).
+one, two = poisson_list(1, 7), poisson_list(2, 7)
+assert all(abs(sum(one[i] * two[k - i] for i in range(k + 1)) - three[k]) < 1e-15 for k in range(8))
+
+# Simulation, seeded: 100,000 hours at 3 stars an hour, each built from random gaps between stars.
+rng = random.Random(0)
+hours = 100_000
+
+
+def stars_in_an_hour():
+    stars, clock = 0, rng.expovariate(3)
+    while clock < 1:
+        stars += 1
+        clock += rng.expovariate(3)
+    return stars
+
+
+counts = [stars_in_an_hour() for _ in range(hours)]
+starless = counts.count(0) / hours
+print(f"share of starless hours: {starless:.4f} (e^-3 = {exp(-3):.4f})")
+print(f"mean {mean(counts):.3f} and s^2 {sample_variance(counts):.3f} (both 3 for the model)")
+assert abs(starless - exp(-3)) < 0.003
+assert abs(mean(counts) - 3) < 0.02 and abs(sample_variance(counts) - 3) < 0.05
+`}
+/>
+
+The last part simulates 100,000 hours of sky without the formula. It draws random gaps between stars, with a mean of 20 minutes, until the hour is full, and counts the stars. The gaps follow the exponential distribution (Grinstead and Snell, §5.2, pp. 207–208) <Cite id="grinstead2003" />. The mean and the sample variance both come out near 3.
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-11-28">
+
+Where this goes next: the gaps between Poisson events follow the exponential distribution, and counts that spread more than their mean lead to the negative binomial and to generalized linear models for counts.
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="standard" question="X has a Poisson distribution with λ = 0.3. Find P(X = 0), P(X = 1) and P(X > 1).">
+P(X = 0) = e^(−0.3) ≈ 0.7408. Multiply by λ/1 for the next bar: P(X = 1) = 0.3 × e^(−0.3) ≈ 0.2222. Everything else is P(X > 1) = 1 − 1.3 × e^(−0.3) ≈ 0.0369. This is Grinstead and Snell's Exercise 13 (p. 199) <Cite id="grinstead2003" />.
+</CheckYourself>
+
+<CheckYourself level="standard" question="Over 280 corps-years, the Prussian army recorded 196 deaths from horse and mule kicks. Fit a Poisson and predict in how many corps-years nobody died.">
+The mean is λ = 196/280 = 0.7 deaths per corps-year, so the prediction is 280 × e^(−0.7) ≈ 139.0 corps-years without a death. The records show 144. For 1, 2 and 3 deaths the predictions are 97.3, 34.1 and 7.9 against 91, 32 and 11 observed, and the sample variance is s² ≈ 0.76 against the mean of 0.70, so a Poisson fits well. The data are in Grinstead and Snell's Table 5.5 (Exercise 31, p. 201) <Cite id="grinstead2003" />.
+</CheckYourself>
+
+<CheckYourself level="intuition" question="Is the number of heads in 10 fair coin flips close to a Poisson with λ = 5?">
+No. The means agree, but p = 1/2 is not small. The binomial's variance is 2.5 and the Poisson's is 5, and P(5 heads) is 0.2461 against the Poisson's 0.1755. A Poisson also gives some chance to 11 or more, which 10 flips can't produce.
+</CheckYourself>
+
+<CheckYourself level="proof" question="Show that the Poisson probabilities add up to 1 and that their mean is λ.">
+The power series of the exponential is $\sum_{k \ge 0} \lambda^k / k! = e^{\lambda}$, so $\sum_k e^{-\lambda} \lambda^k / k! = e^{-\lambda} e^{\lambda} = 1$. In the mean, the $k = 0$ term is 0 and $k/k! = 1/(k - 1)!$ for the rest, so $\sum_{k \ge 1} k\, e^{-\lambda} \lambda^k / k! = \lambda e^{-\lambda} \sum_{k \ge 1} \lambda^{k - 1}/(k - 1)! = \lambda e^{-\lambda} e^{\lambda} = \lambda$.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="An average of 3 means that 3 is what you usually see.">
+    At λ = 3, exactly 3 has chance about 0.224, the same as exactly 2. More than 3 hours in 4 bring some other count.
+  </Mistake>
+  <Mistake wrong="A Poisson count needs a number of trials.">
+    It needs only the expected count λ.
+  </Mistake>
+  <Mistake wrong="λ is the hourly rate, whatever the window.">
+    λ = rate × length. 3 an hour over 2 hours is λ = 6, and the chance of no star drops from 0.0498 to 0.0025.
+  </Mistake>
+  <Mistake wrong="The standard deviation is λ.">
+    The variance is λ, so <Var name="sigma" /> = √λ. Eight stars an hour have <Var name="sigma" /> ≈ 2.83, not 8.
+  </Mistake>
+  <Mistake wrong="Any binomial is close to a Poisson with the same mean.">
+    Only when p is small. For 10 fair coins the bars at 5 are 0.2461 and 0.1755.
+  </Mistake>
+  <Mistake wrong="Any count data is Poisson.">
+    Compare the variance with the mean first. The biochemists' counts, with a variance 1.8 times their mean, need a model with more room, such as a negative binomial.
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
