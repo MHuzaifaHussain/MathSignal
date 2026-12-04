@@ -14314,4 +14314,261 @@ function collectBoardLines(setupId, lines) {
 	for (const n of C.SLICE_COUNTS) assert.doesNotThrow(() => N.sizeLine(N.floatChance(C.slicesGap(n))), `the gap at ${n} slices`);
 }
 
+// ---- DistributionBoard week 3: count mode and poisson-rate (decision 0027) ----
+// Spec "Setup poisson-rate" and the setup checklist: every string over every reachable state, the drawing, the labels'
+// room, the table's breaks, the reducer contract and the validation.
+
+/** Every column area a reader can reach, at scale 1: the three viewports at each text size, and 320 px with the chrome scaled. */
+const labelAreas = (S) => [...S.AREAS.flatMap((area) => [1, 1.25, 1.5].map((scale) => area / scale)), ...S.SCALED_CHROME_AREAS];
+/** A table's cells, caption and headers, each as a visible and a spoken half. */
+const tableCells = (table) => [table.caption, ...table.headers, ...table.rows.flat()].map((cell) => (typeof cell === 'string' ? { visible: cell, spoken: cell } : cell));
+
+/** No cell breaks except at a named point, and no header or row header is wider than the family tables' (Table view). */
+function assertTableBreaks(table, where) {
+	const NAMED_BREAKS = [/ (?=or\u00a0more$)/gu, /(?<=^under) /gu, /(?<=^can't) /gu, /(?<=\),) /gu, / (?==\u00a0)/gu];
+	const visible = (cell) => (typeof cell === 'string' ? cell : cell.visible);
+	for (const cell of [...table.headers, ...table.rows.flat()]) {
+		const rest = NAMED_BREAKS.reduce((text, point) => text.replace(point, ''), visible(cell));
+		assert.ok(!rest.includes(' '), `${where}: the table cell "${visible(cell)}" may break only at a named point`);
+	}
+	for (const head of [...table.headers, ...table.rows.map((row) => row[0])]) assert.ok(visible(head).length <= 14, `${where}: the header "${visible(head)}" is at most 14 characters`);
+}
+
+/**
+ * A count or sums chart in one state: exactly one ochre column unless the state is a named exception, heights on the
+ * scale, μ ± σ over the value columns, and every label clear of its neighbors and inside its row at every reachable area.
+ */
+function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
+	const { columns, ticks, gridlines, marks } = chart;
+	assert.equal(columns.filter((column) => column.look).length, ochre, `${where}: ${ochre} ochre column`);
+	for (const column of columns) {
+		assert.ok(column.height >= 0 && column.height <= 100, `${where}: column ${column.key} is on the scale`);
+		if (column.look) assert.ok(column.nonzero || column.impossible, `${where}: the ochre column ${column.key} is drawn`);
+	}
+	if (columns.length > 0) assert.deepEqual(ticks, S.tickPlan(axis), `${where}: the ticks follow the plan the spacing checks read`);
+	for (const line of gridlines) assert.ok(line.y > 0 && line.y <= 100, `${where}: gridline ${line.label}`);
+	const widest = S.labelWidthPx('Before: σ ≈ 1.58', 'mark');
+	const valueEdge = ((axis.last - axis.first + 1) / S.columnsOf(axis)) * 100;
+	if (marks.sigma) assert.ok(marks.sigma.from >= -1e-9 && marks.sigma.to <= valueEdge + 1e-9, `${where}: μ ± σ stays over the value columns`);
+	// An earlier σ around a new, smaller mean can start left of the first column; the shared mark stops it at the chart's
+	// edge, as it does on binomial-spread. It never reaches the last column.
+	if (marks.ghost) assert.ok(marks.ghost.to <= valueEdge + 1e-9, `${where}: the ghost stays off the last column`);
+	const labels = [marks.mu && { middle: marks.mu.x, label: marks.mu.label }, ...[marks.sigma, marks.ghost].map((span) => span && { middle: (span.from + span.to) / 2, label: span.label })].filter(Boolean);
+	if (labels.length > 0) assert.equal(marks.placement, 'clamped', `${where}: the marks keep their labels inside the chart`);
+	for (const { middle, label } of labels) {
+		const width = S.labelWidthPx(label, 'mark');
+		assert.ok(width <= widest, `${where}: the mark label "${label}" is no wider than the widest published one`);
+		for (const area of labelAreas(S)) {
+			const left = (S.markLabelBox(middle, width, area).leftPercent / 100) * area;
+			assert.ok(left >= -1e-9 && left + width <= area + 1e-9, `${where}: "${label}" stays in its row at ${area} px`);
+		}
+	}
+}
+
+{
+	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
+	const board = await import('../src/components/react/distributionBoard/boardSetups.ts');
+	const setups = await import('../src/components/react/distributionBoard/countSetups.ts');
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const say = await import('../src/components/react/distributionBoard/countDescribe.ts');
+	const { countChart } = await import('../src/components/react/distributionBoard/countChart.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const { NOTATION } = await import('../src/data/notation.mjs');
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const start = st.initialCountState('poisson-rate');
+	const run = (...actions) => actions.reduce(st.countReducer, start);
+	const setup = st.countSetupOf(start);
+	const dialAt = (rate) => setup.dial.values.findIndex((value) => toNumber(value) === rate);
+	const at = (rate, read = 3, more = {}) => ({ ...start, dial: dialAt(rate), read, ...more });
+
+	// Wiring: the id belongs to the count mode, once, and the published ids keep theirs.
+	assert.ok(ids.COUNT_SETUP_IDS.includes('poisson-rate'));
+	assert.equal(board.boardModeOf('poisson-rate'), 'count');
+	for (const [id, mode] of [['candy-build', 'outcomes'], ['coins-heads', 'outcomes'], ['candy-balance', 'outcomes'], ['candy-spread', 'outcomes'], ['coins-binomial', 'family'], ['binomial-spread', 'family'], ['sand-pour', 'density'], ['sand-interval', 'density']]) assert.equal(board.boardModeOf(id), mode);
+	assert.equal(new Set(board.allBoardSetupIds()).size, board.allBoardSetupIds().length);
+	assert.throws(() => board.boardModeOf('nope'), /unknown setup "nope". Known setups: candy-build, .*coins-binomial, binomial-spread/);
+	assert.doesNotThrow(() => setups.assertCountSetupId('poisson-rate'));
+	assert.throws(() => setups.assertCountSetupId('coins-binomial'), (error) => error.message === 'CountBoard: setup "coins-binomial" belongs to the family mode');
+	assert.throws(() => setups.assertCountSetupId('nope'), /^Error: DistributionBoard: unknown setup "nope"/);
+	assert.throws(() => setups.getCountSetup('nope'), (error) => error.message === 'CountBoard: unknown setup "nope"');
+	assert.equal(setups.getCountSetup('poisson-rate'), setups.getCountSetup('poisson-rate'), 'a setup is validated once');
+	const island = readText('src/components/react/distributionBoard/CountBoard.tsx');
+	assert.ok(island.includes('useGuidedBoard(') && !/useReducer|useCommittedSlider|useAnnouncer/.test(island), 'CountBoard takes its wiring from the shared hook (ruling 20)');
+	assert.ok(island.indexOf('assertCountSetupId(setupId);') < island.indexOf('useGuidedBoard('), 'the registry guard runs first');
+	assert.ok(island.includes('controlsFor(state)'));
+
+	// Controls and names
+	assert.deepEqual(st.controlsFor(start), ['dial', 'read', 'spread', 'presets', 'table'], 'no guess and no Check');
+	const { label } = setup.dial;
+	assert.deepEqual(label, pair('Average count λ', 'Average count lambda'));
+	const dialName = `${label.visible}, ${label.spoken}`;
+	assert.ok(dialName.startsWith(label.visible));
+	assert.deepEqual(nameTokens(dialName).slice(0, nameTokens(label.visible).length), nameTokens(label.visible));
+	assert.deepEqual(setup.dial.values.map(setup.dial.format), ['1', '1.5', '2', '2.5', '3', '3.5', '4', '4.5', '5', '5.5', '6', '6.5', '7', '7.5', '8']);
+	const described = setup.dial.values.map(setup.dial.describe);
+	assert.equal(described[dialAt(3)], 'lambda 3, so 3 stars expected');
+	assert.equal(described[dialAt(5.5)], 'lambda 5.5, so 5.5 stars expected');
+	assert.equal(described[dialAt(1)], 'lambda 1, so 1 star expected');
+	assert.deepEqual(setup.presets.map((preset) => preset.label), ['Two an hour', 'Shooting stars: 3 an hour', 'Two hours of stars', 'Eight an hour'].map((name) => pair(name)));
+	assert.deepEqual(setup.presets.map((preset) => toNumber(setup.dial.values[preset.dial])), [2, 3, 6, 8]);
+	assert.deepEqual([say.readButtonName(start, -1), say.readButtonName(start, 1), say.COUNT_LABELS.read, say.COUNT_LABELS.spread], ['Fewer stars', 'More stars', 'Read the bar for', 'Show the spread']);
+
+	// The notation page names what the board shows.
+	const notation = Object.fromEntries(NOTATION.map((entry) => [entry.key, entry]));
+	assert.ok(notation.poisson.tex.includes('Poisson') && notation.poisson.tex.includes('\\lambda'));
+	assert.equal(notation.rate.say, '"lambda"');
+	assert.equal(notation['event-count'].tex, 'k');
+
+	// Opening
+	assert.deepEqual([toNumber(st.parameterOf(start)), start.read, start.spreadShown, start.tableOpen, st.activePreset(start).id], [3, 3, false, false, 'shooting-stars']);
+
+	// Status and board label
+	for (const [rate, text] of [
+		[2, 'Stars at 2 an hour on average, counted for one hour: λ = 2.'],
+		[3, 'Stars at 3 an hour on average, counted for one hour: λ = 3.'],
+		[6, 'Stars at 3 an hour on average, counted for two hours: λ = 6.'],
+		[8, 'Stars at 8 an hour on average, counted for one hour: λ = 8.'],
+		[5.5, 'λ = 5.5: on average 5.5 stars in the count.'],
+		[1, 'λ = 1: on average 1 star in the count.'],
+	]) assert.deepEqual(say.statusLine(at(rate)), pair(text, text.replace('λ =', 'lambda equals')));
+	assert.equal(say.boardLabel(start), 'Star counts with an average count lambda you set, with the mean marked and the 16-or-more column hatched. Set it with the Average count lambda slider, turn on the spread, and switch presets to compare how far the count spreads.');
+
+	// Mean, spread, ghost
+	assert.deepEqual(say.meanLine(start), pair('Mean: μ = λ = 3 stars.', 'Mean: mu equals lambda equals 3 stars.'));
+	assert.equal(say.meanLine(at(1)).visible, 'Mean: μ = λ = 1 star.');
+	assert.equal(say.spreadLine(start), null);
+	const spread = { spreadShown: true };
+	assert.deepEqual(say.spreadLine(at(3, 3, spread)), pair('Variance: λ = 3. Standard deviation: σ = √3 ≈ 1.7321 stars.', 'Variance: lambda equals 3. Standard deviation: sigma equals the square root of 3, about 1.7321 stars.'));
+	for (const [rate, tail] of [[4, 'σ = √4 = 2 stars.'], [1, 'σ = √1 = 1 star.'], [5.5, 'σ = √5.5 ≈ 2.3452 stars.']]) assert.ok(say.spreadLine(at(rate, 3, spread)).visible.endsWith(`Standard deviation: ${tail}`), tail);
+	const compared = run({ type: 'preset', id: 'two-an-hour' }, { type: 'spread', on: true }, { type: 'preset', id: 'eight-an-hour' });
+	assert.deepEqual(say.ghostLine(compared), pair('Before: σ ≈ 1.4142 (Two an hour). Now: σ ≈ 2.8284 (Eight an hour).', 'Before: sigma about 1.4142, Two an hour. Now: sigma about 2.8284, Eight an hour.'));
+	const moved = st.countReducer(compared, { type: 'dial', index: dialAt(5.5) });
+	assert.deepEqual(say.ghostLine(moved), pair('Before: σ ≈ 1.4142 (Two an hour). Now: σ ≈ 2.3452 (λ = 5.5).', 'Before: sigma about 1.4142, Two an hour. Now: sigma about 2.3452, lambda 5.5.'));
+	assert.ok(say.ghostLine(st.countReducer(compared, { type: 'dial', index: dialAt(4) })).visible.endsWith('Now: σ = 2 (λ = 4).'));
+
+	// Tallest
+	assert.deepEqual(say.tallestLine(start), pair('Tallest bars: 2 and 3 stars, each P ≈ 0.2240.', 'Tallest bars: 2 and 3 stars, each with a chance of about 0.2240.'));
+	assert.deepEqual(say.tallestLine(at(2.5)), pair('Tallest bar: 2 stars, P(X = 2) ≈ 0.2565.', 'Tallest bar: 2 stars, the chance that X is 2, about 0.2565.'));
+	assert.equal(say.tallestLine(at(1)).visible, 'Tallest bars: 0 and 1 stars, each P ≈ 0.3679.');
+
+	// Read line, and the read pair's output and ends
+	for (const [rate, read, text] of [
+		[3, 0, '0 stars: P(X = 0) = e^(−3) ≈ 0.0498.'],
+		[3, 1, '1 star: P(X = 1) = e^(−3) × 3¹/1! ≈ 0.1494.'],
+		[3, 3, '3 stars: P(X = 3) = e^(−3) × 3³/3! ≈ 0.2240.'],
+		[5.5, 3, '3 stars: P(X = 3) = e^(−5.5) × 5.5³/3! ≈ 0.1133.'],
+		[8, 16, '16 or more stars: P(X ≥ 16) ≈ 0.0082.'],
+		[6, 16, '16 or more stars: P(X ≥ 16) ≈ 0.0005.'],
+		[3, 16, '16 or more stars: P(X ≥ 16) is under 0.0001.'],
+	]) assert.equal(say.readLine(at(rate, read)).visible, text);
+	assert.equal(say.readLine(at(3, 3)).spoken, '3 stars: the chance that X is 3 equals e to the minus 3, times 3 to the power 3, over 3 factorial, about 0.2240.');
+	assert.equal(say.readLine(at(3, 0)).spoken, '0 stars: the chance that X is 0 equals e to the minus 3, about 0.0498.');
+	assert.equal(say.readLine(at(8, 16)).spoken, '16 or more stars: the chance that X is at least 16, about 0.0082.');
+	assert.equal(say.readLine(at(3, 16)).spoken, '16 or more stars: the chance that X is at least 16 is under 0.0001.');
+	for (const rate of [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5]) assert.ok(say.readLine(at(rate, 16)).visible.endsWith('is under 0.0001.'), `the last column at λ = ${rate}`);
+	assert.deepEqual([3, 16, 1].map((read) => say.readOutput(at(3, read))), ['Reading the bar for 3 stars.', 'Reading the bar for 16 or more stars.', 'Reading the bar for 1 star.']);
+	const first = st.countReducer(at(3, 0), { type: 'read', direction: -1 });
+	assert.deepEqual([first.read, say.refusalText(first, first.refusal)], [0, 'This is the first bar.']);
+	const last = st.countReducer(at(3, 16), { type: 'read', direction: 1 });
+	assert.deepEqual([last.read, say.refusalText(last, last.refusal)], [16, 'This is the last bar: 16 or more stars.']);
+	assert.deepEqual([st.readBlocked(at(3, 0), 1), st.readBlocked(at(3, 15), 1), st.readBlocked(at(3, 16), -1)], [null, null, null]);
+
+	// Table
+	const table = say.tableOf(start);
+	assert.deepEqual(table.caption, pair('Chances of each star count, λ = 3', 'Chances of each star count, lambda equals 3'));
+	assert.deepEqual(table.headers, ['Stars', 'Chance']);
+	assert.equal(table.rows.length, 17);
+	assert.deepEqual(table.rows[3], ['3', pair('≈\u00a00.2240', 'about 0.2240')]);
+	assert.deepEqual(table.rows.at(-1), [pair('16 or\u00a0more', '16 or more'), pair('under 0.0001')]);
+	assert.deepEqual(say.tableFoldBody(start), pair(
+		'It lists the chances of 0 to 15 stars and of 16 or more; together they add up to 1. Values with ≈ are rounded to 4 decimal places.',
+		'It lists the chances of 0 to 15 stars and of 16 or more; together they add up to 1. Values said with about are rounded to 4 decimal places.',
+	));
+
+	// In-chart mark labels
+	const marksAt = (state) => countChart(state).marks;
+	assert.deepEqual([3, 5.5].map((rate) => marksAt(at(rate)).mu.label), ['μ = 3', 'μ = 5.5']);
+	assert.deepEqual([3, 4, 1, 5.5].map((rate) => marksAt(at(rate, 3, spread)).sigma.label), ['σ ≈ 1.73', 'σ = 2', 'σ = 1', 'σ ≈ 2.35']);
+	assert.deepEqual([marksAt(compared).ghost.label, marksAt(start).sigma, marksAt(start).ghost], ['Before: σ ≈ 1.41', null, null]);
+	assert.equal(countChart(start).columnsClass, 'is-c17');
+	assert.deepEqual(countChart(start).columns.filter((column) => column.lump).map((column) => column.key), ['lump']);
+	assert.ok(Math.abs(marksAt(start).mu.x - (3.5 / 17) * 100) < 1e-9, 'μ sits over the middle of column 3');
+
+	// Labels never touch, at every area a reader can reach and every text size.
+	for (const area of labelAreas(S)) {
+		const boxes = S.tickBoxes(setup.axis, area);
+		for (let i = 1; i < boxes.length; i += 1) assert.ok(boxes[i].left - boxes[i - 1].right >= S.MIN_LABEL_GAP_PX - 1e-9, `poisson-rate at ${area} px: "${boxes[i - 1].label}" and "${boxes[i].label}"`);
+	}
+
+	// Full sweep: every rate and read, the spread off, on, and with each preset's ghost; every action's announcement.
+	const ghosts = [null, ...setup.presets.map((preset) => ({ variance: setup.dial.values[preset.dial], preset: preset.id }))];
+	const looks = [{ spreadShown: false, ghost: null }, ...ghosts.map((ghost) => ({ spreadShown: true, ghost }))];
+	const spokenLines = new Set([say.boardLabel(start), label.spoken, ...described, ...setup.presets.map((preset) => preset.label.spoken), say.readButtonName(start, -1), say.readButtonName(start, 1), ...Object.values(say.COUNT_LABELS)]);
+	for (const dial of setup.dial.values.keys()) {
+		for (let read = 0; read <= 16; read += 1) {
+			for (const look of looks) {
+				const state = { ...start, dial, read, ...look };
+				const where = `poisson-rate, λ = ${toNumber(setup.dial.values[dial])}, read ${read}, ${JSON.stringify(look)}`;
+				assertCountDrawing({ chart: countChart(state), axis: setup.axis, where, S });
+				assert.equal(new Set(say.readoutLines(state).map((readout) => readout.visible)).size, say.readoutLines(state).length, `${where}: readout keys`);
+				for (const readout of [say.statusLine(state), ...say.readoutLines(state)]) spokenLines.add(readout.spoken);
+				spokenLines.add(say.readOutput(state));
+				const actions = [{ type: 'dial', index: dial }, { type: 'read', direction: 1 }, { type: 'read', direction: -1 }, { type: 'spread', on: true }, { type: 'spread', on: false }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }, ...setup.presets.map((preset) => ({ type: 'preset', id: preset.id }))];
+				for (const action of actions) {
+					const said = say.countAnnouncement(st.countReducer(state, action), action);
+					assert.ok(said.length > 0, `${where}: ${action.type} says something`);
+					spokenLines.add(said);
+				}
+			}
+		}
+		const state = { ...start, dial };
+		assertTableBreaks(say.tableOf(state), `poisson-rate, dial ${dial}`);
+		for (const cell of tableCells(say.tableOf(state))) spokenLines.add(cell.spoken);
+		for (const preset of setup.presets) spokenLines.add(say.alreadyShowingLine(state, preset.id));
+	}
+	collectBoardLines('poisson-rate', [...spokenLines]);
+
+	// What each action says
+	assert.equal(say.countAnnouncement(moved, { type: 'dial', index: moved.dial }), `${say.statusLine(moved).spoken} ${say.readLine(moved).spoken}`);
+	assert.equal(say.countAnnouncement(compared, { type: 'preset', id: 'eight-an-hour' }), [say.statusLine(compared), say.meanLine(compared), say.ghostLine(compared)].map((found) => found.spoken).join(' '));
+	assert.equal(say.countAnnouncement(start, { type: 'spread', on: false }), 'Spread hidden.');
+	assert.ok(say.countAnnouncement(start, { type: 'table', open: true }).startsWith('Table shown under the switch. It lists the chances'));
+	assert.equal(say.alreadyShowingLine(start, 'shooting-stars'), 'Shooting stars: 3 an hour is already showing.');
+
+	// Reducer contract
+	assert.equal(run({ type: 'dial', index: start.dial }), start, 'a dial move to the same place is a no-op');
+	assert.equal(run({ type: 'preset', id: 'shooting-stars' }), start);
+	assert.equal(run({ type: 'spread', on: false }), start);
+	assert.equal(run({ type: 'table', open: false }), start);
+	assert.notEqual(st.countReducer(last, { type: 'read', direction: 1 }), last, 'each refused press is said');
+	for (const action of [{ type: 'dial', index: 0 }, { type: 'read', direction: -1 }, { type: 'spread', on: true }, { type: 'preset', id: 'two-an-hour' }, { type: 'table', open: true }]) assert.equal(st.countReducer(last, action).refusal, null, `${action.type} clears a stale refusal`);
+	assert.deepEqual(run({ type: 'dial', index: 99 }).dial, 14);
+	assert.deepEqual(run({ type: 'dial', index: -5 }).dial, 0);
+	const busy = run({ type: 'spread', on: true }, { type: 'table', open: true }, { type: 'preset', id: 'two-hours' }, { type: 'read', direction: 1 });
+	assert.deepEqual([busy.tableOpen, busy.read, busy.ghost.preset], [true, 4, 'shooting-stars'], 'a preset keeps the read bar and the table');
+	assert.deepEqual(st.countReducer(busy, { type: 'reset' }), start);
+	// The ghost needs the spread, two named presets, and a different preset showing now (0018 item 7).
+	assert.equal(run({ type: 'preset', id: 'two-hours' }).ghost, null);
+	assert.equal(run({ type: 'spread', on: true }, { type: 'dial', index: 0 }, { type: 'preset', id: 'two-hours' }).ghost, null);
+	assert.equal(st.visibleGhost(st.countReducer(compared, { type: 'dial', index: dialAt(2) })), null, 'back at the ghost\'s own preset it compares nothing');
+	assert.equal(st.countReducer(compared, { type: 'spread', on: false }).ghost, null);
+	assert.throws(() => run({ type: 'preset', id: 'nope' }), /has no preset "nope"/);
+
+	// Validation, on synthetic setups
+	const fails = (changes, message) => assert.throws(() => setups.validateCountSetup({ ...setup, ...changes }), message);
+	const dialOf = (...values) => ({ dial: { ...setup.dial, values, opening: 0 }, presets: [] });
+	const orMore = (from) => ({ from, relation: '≥', short: `${from}+`, words: `${from} or more` });
+	fails(dialOf(fraction(1, 2)), /^Error: CountBoard: setup "poisson-rate" draws a column above its scale at dial value 0\.5\.$/);
+	fails({ ...dialOf(fraction(12, 1)), axis: { ...setup.axis, last: 14, lump: orMore(15) } }, /draws μ ± σ past the value columns at dial value 12\./);
+	fails({ presets: [0, 1, 2, 3, 4].map((dial) => ({ ...setup.presets[0], id: String(dial), dial })) }, /has 5 presets, more than 4/);
+	fails({ presets: [setup.presets[0], { ...setup.presets[0], id: 'twin' }] }, /has two presets at the same dial position/);
+	fails({ presets: [setup.presets[0], { ...setup.presets[1], id: setup.presets[0].id }] }, /has two presets with the same id/);
+	fails({ presets: [{ ...setup.presets[0], dial: 15 }] }, /has preset "two-an-hour" off the dial/);
+	fails({ dial: { ...setup.dial, opening: 15 } }, /opens at dial position 15, which is off the dial/);
+	fails({ readOpening: 17 }, /opens reading 17, outside 0 to 16/);
+	fails({ axis: { ...setup.axis, lump: orMore(17) } }, /has its lump at 17; it must come right after the last value, 15/);
+	fails({ axis: { ...setup.axis, last: 16, lump: orMore(17) } }, /has 18 columns, more than fit at 320 px/);
+	fails({ axis: { ...setup.axis, last: 13, lump: orMore(14) } }, /no label-thinning class for 15 columns/);
+}
+
 console.log('Board check passed.');

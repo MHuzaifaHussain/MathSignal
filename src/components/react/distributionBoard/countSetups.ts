@@ -1,0 +1,160 @@
+// The count-mode setups (decision 0027): distributions of a count with no upper end, on a fixed axis whose last column
+// gathers "K or more" and on a fixed scale. Every setup is validated over every position of its dial before it renders.
+import { compareFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
+import type { SpokenLine } from '../guided/spokenLine.ts';
+import { boardModeOf } from './boardSetups.ts';
+import { amountLine, positionText, type ChanceValue } from './chanceNumbers.ts';
+import type { ColumnsClass } from './chartClasses.ts';
+import { poisson, RATE_GRID, type CountModel } from './countFamilies.ts';
+import type { Gridline } from './familySetups.ts';
+import { isCountSetupId, type CountSetupId } from './setupIds.ts';
+import { line } from './spokenParts.ts';
+import { columnsOf, validateAxis, type Lump, type SupportAxis } from './supportAxis.ts';
+
+export { isCountSetupId, type CountSetupId };
+
+/** The slider that sets the family's parameter: λ on `poisson-rate`. */
+export interface CountDial {
+	values: readonly Fraction[];
+	/** The position in `values` the board opens on. */
+	opening: number;
+	label: SpokenLine;
+	/** The readout beside the slider, and what a screen reader hears instead. */
+	format: (value: Fraction) => string;
+	describe: (value: Fraction) => string;
+}
+
+export interface CountPreset {
+	id: string;
+	label: SpokenLine;
+	/** The dial position it sets. */
+	dial: number;
+}
+
+export interface CountSetup {
+	id: CountSetupId;
+	family: 'poisson';
+	dial: CountDial;
+	axis: SupportAxis;
+	/** The fixed top of the scale. Every reachable column fits under it, so the scale never moves. */
+	yMax: Fraction;
+	gridlines: readonly Gridline[];
+	/** The value "Read the bar for" opens on. */
+	readOpening: number;
+	/** Whether the board marks μ and offers the "Show the spread" switch. */
+	spread: boolean;
+	presets: readonly CountPreset[];
+}
+
+const MAX_PRESETS = 4;
+const HALF = fraction(1, 2);
+/** Every reachable chance on these boards is at most 1/2. */
+const HALF_SCALE: Pick<CountSetup, 'yMax' | 'gridlines'> = {
+	yMax: HALF,
+	gridlines: [
+		{ value: fraction(1, 4), label: '0.25', solid: false },
+		{ value: HALF, label: '0.5', solid: false },
+	],
+};
+
+/** The column right after the last value: "16+" on the axis, "16 or more" in a sentence. */
+const orMore = (from: number): Lump => ({ from, relation: '≥', short: `${from}+`, words: `${from} or more` });
+
+const plain = (text: string): SpokenLine => ({ visible: text, spoken: text });
+
+/** The position of a rate on the λ dial. */
+function rateIndex(rate: number): number {
+	const index = RATE_GRID.findIndex((value) => toNumber(value) === rate);
+	if (index < 0) throw new Error(`countSetups: ${rate} is not on the rate dial`);
+	return index;
+}
+
+export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
+	'poisson-rate': {
+		id: 'poisson-rate',
+		family: 'poisson',
+		dial: {
+			values: RATE_GRID,
+			opening: rateIndex(3),
+			label: { visible: 'Average count λ', spoken: 'Average count lambda' },
+			format: positionText,
+			describe: (rate) => line('lambda ', amountLine(rate), ', so ', amountLine(rate), rate.numerator === rate.denominator ? ' star expected' : ' stars expected').spoken,
+		},
+		axis: { first: 0, last: 15, lump: orMore(16), variable: plain('X'), unit: { one: 'star', many: 'stars' } },
+		...HALF_SCALE,
+		readOpening: 3,
+		spread: true,
+		presets: [
+			{ id: 'two-an-hour', label: plain('Two an hour'), dial: rateIndex(2) },
+			{ id: 'shooting-stars', label: plain('Shooting stars: 3 an hour'), dial: rateIndex(3) },
+			{ id: 'two-hours', label: plain('Two hours of stars'), dial: rateIndex(6) },
+			{ id: 'eight-an-hour', label: plain('Eight an hour'), dial: rateIndex(8) },
+		],
+	},
+};
+
+/** The chances at one dial position. */
+export const countModelAt = (setup: CountSetup, dial: number): CountModel => poisson(setup.dial.values[dial], setup.axis);
+
+export const chanceNumber = (chance: ChanceValue): number => (chance.kind === 'exact' ? toNumber(chance.value) : chance.value);
+
+const COLUMNS_CLASSES: Readonly<Record<number, ColumnsClass>> = { 13: 'is-c13', 16: 'is-c16', 17: 'is-c17' };
+
+/** The class whose container queries thin this chart's labels. */
+export function columnsClassOf(axis: SupportAxis): ColumnsClass {
+	const found = COLUMNS_CLASSES[columnsOf(axis)];
+	if (!found) throw new Error(`countSetups: no label-thinning class for ${columnsOf(axis)} columns`);
+	return found;
+}
+
+/** The last value the read pair reaches: the "K or more" column's, when the axis has one. */
+export const lastRead = (axis: SupportAxis): number => axis.lump?.from ?? axis.last;
+
+/** True when μ ± σ stays over the value columns, [first − 1/2, last + 1/2], never the lump; compared exactly by σ². */
+function spreadFits({ mean, variance }: CountModel, { first, last }: SupportAxis): boolean {
+	const room = [subtractFractions(mean, fraction(2 * first - 1, 2)), subtractFractions(fraction(2 * last + 1, 2), mean)];
+	return room.every((distance) => distance.numerator >= 0 && compareFractions(variance, multiplyFractions(distance, distance)) <= 0);
+}
+
+/** Throws, naming the setup and the first problem, so a bad setup fails before the board renders. */
+export function validateCountSetup(setup: CountSetup): CountSetup {
+	const fail = (problem: string) => {
+		throw new Error(`CountBoard: setup "${setup.id}" ${problem}.`);
+	};
+	const { dial, axis, presets, readOpening } = setup;
+	validateAxis(axis, setup.id);
+	columnsClassOf(axis);
+	const onDial = (position: number) => Number.isInteger(position) && position >= 0 && position < dial.values.length;
+	if (!onDial(dial.opening)) fail(`opens at dial position ${dial.opening}, which is off the dial`);
+	if (!Number.isInteger(readOpening) || readOpening < axis.first || readOpening > lastRead(axis)) fail(`opens reading ${readOpening}, outside ${axis.first} to ${lastRead(axis)}`);
+	if (presets.length > MAX_PRESETS) fail(`has ${presets.length} presets, more than ${MAX_PRESETS}`);
+	for (const preset of presets) if (!onDial(preset.dial)) fail(`has preset "${preset.id}" off the dial`);
+	if (new Set(presets.map((preset) => preset.dial)).size !== presets.length) fail('has two presets at the same dial position');
+	if (new Set(presets.map((preset) => preset.id)).size !== presets.length) fail('has two presets with the same id');
+	const top = toNumber(setup.yMax);
+	dial.values.forEach((value, position) => {
+		const model = countModelAt(setup, position);
+		const at = `at dial value ${positionText(value)}`;
+		const drawn = model.lump ? [...model.bars, model.lump] : model.bars;
+		if (drawn.some((chance) => chanceNumber(chance) > top)) fail(`draws a column above its scale ${at}`);
+		if (setup.spread && !spreadFits(model, axis)) fail(`draws μ ± σ past the value columns ${at}`);
+	});
+	return setup;
+}
+
+/** Returns for a count setup's id; throws the unknown-id message, or names the mode a known id belongs to. */
+export function assertCountSetupId(id: string): asserts id is CountSetupId {
+	if (isCountSetupId(id)) return;
+	throw new Error(`CountBoard: setup "${id}" belongs to the ${boardModeOf(id)} mode`);
+}
+
+const validated = new Map<CountSetupId, CountSetup>();
+
+export function getCountSetup(id: CountSetupId): CountSetup {
+	const known = validated.get(id);
+	if (known) return known;
+	if (!isCountSetupId(id)) throw new Error(`CountBoard: unknown setup "${String(id)}"`);
+	const setup = validateCountSetup(COUNT_SETUPS[id]);
+	validated.set(id, setup);
+	return setup;
+}

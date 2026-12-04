@@ -17,6 +17,11 @@ export interface GuidedBoardWiring<S extends CheckProgress, A extends { type: st
   sliderHolds: (state: S, key: K, value: number) => boolean;
   /** The island's own bookkeeping for a non-slider action, such as ending a drag. */
   onSend?: () => void;
+  /**
+   * How long to wait before saying a non-slider action, so a run of − or + presses is said once. A board that sets it
+   * also drops a line still waiting whenever a later action has nothing to say.
+   */
+  announceDelay?: (state: S, action: A) => number;
   /** Why Check is refused now (a one-shot choice not made yet), or null. */
   checkRefusal?: (state: S) => string | null;
 }
@@ -104,7 +109,8 @@ export default function useGuidedBoard<S extends CheckProgress & Refusable, A ex
     const action = lastAction.current;
     if (!action) return;
     const said = wiring.announcementFor(state, action);
-    if (said) announce(said);
+    const delay = wiring.announceDelay?.(state, action);
+    if (said || delay !== undefined) announce(said ?? "", delay);
     // Check and "Show the answer" disappear once they've answered, so keyboard focus moves to the verdict.
     if ((action.type === "check" || action.type === "show-answer") && state.checked) feedbackRef.current?.focus();
   }, [state, announce, wiring]);
