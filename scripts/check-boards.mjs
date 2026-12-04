@@ -14193,4 +14193,119 @@ function collectBoardLines(setupId, lines) {
 	for (const { selector, body } of ochreRules) assert.match(body, /(border|outline)(-color)?: [^;]*var\(--ms-attention\)/, `${selector} draws its line with --ms-attention`);
 }
 
+// ---- DistributionBoard week 3: count families (decision 0027) ----
+// Spec "Family catalog" and Tests "Catalog and model": the Poisson, geometric and sliced-binomial models against exact
+// BigInt arithmetic, closed forms and the pinned values, through countFamilies.ts.
+{
+	const C = await import('../src/components/react/distributionBoard/countFamilies.ts');
+	const N = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const lump = (from) => ({ from, relation: '≥', short: `${from}+`, words: `${from} or more` });
+	const axisOf = (first, last) => ({ first, last, lump: lump(last + 1), variable: { visible: 'X', spoken: 'X' }, unit: { one: 'star', many: 'stars' } });
+	const slicesAxis = axisOf(0, 11), poissonAxis = axisOf(0, 15), geometricAxis = axisOf(1, 15);
+	const asNumber = (chance) => (chance.kind === 'exact' ? toNumber(chance.value) : chance.value);
+	const cells = (model) => [...model.bars, model.lump];
+	const models = [];
+	const choose = (n, k) => { let count = 1n; for (let i = 1n; i <= BigInt(k); i += 1n) count = (count * (BigInt(n) - i + 1n)) / i; return count; };
+	// A ratio of BigInts as a double, through 40 decimal places.
+	const ratio = (top, bottom) => Number((top * 10n ** 40n) / bottom) / 1e40;
+	const argmax = (model) => {
+		const heights = model.bars.map(asNumber), top = Math.max(...heights);
+		return heights.flatMap((height, i) => (top - height < 1e-9 ? [i] : []));
+	};
+
+	// Slices: 3 stars an hour cut into n slices
+	assert.deepEqual(C.SLICE_COUNTS, [4, 6, 12, 60, 600, 3600]);
+	let previousNone = 0;
+	for (const [index, n] of C.SLICE_COUNTS.entries()) {
+		const model = C.binomialSlices(n, slicesAxis);
+		models.push([`${n} slices`, model]);
+		assert.equal(model.bars.length, 12);
+		const top = (k) => (k > n ? 0n : choose(n, k) * 3n ** BigInt(k) * BigInt(n - 3) ** BigInt(n - k)), bottom = BigInt(n) ** BigInt(n);
+		const tail = bottom - Array.from({ length: 12 }, (_, k) => top(k)).reduce((sum, part) => sum + part, 0n);
+		for (const [k, chance] of cells(model).entries()) {
+			const expected = k < 12 ? top(k) : tail, where = `${n} slices, column ${k}`;
+			assert.equal(chance.kind, n <= 12 ? 'exact' : 'float', where);
+			if (chance.kind === 'exact') assert.ok(BigInt(chance.value.numerator) * bottom === expected * BigInt(chance.value.denominator), `${where} is exact`);
+			else assert.ok(Math.abs(chance.value - ratio(expected, bottom)) < 1e-12, `${where}: ${chance.value} against ${ratio(expected, bottom)}`);
+		}
+		if (n < 12) assert.deepEqual(model.lump, N.exactChance(fraction(0, 1)), `${n} slices can't hold 12 stars`);
+		assert.deepEqual(model.mean, fraction(3, 1));
+		assert.deepEqual(model.variance, fraction(3 * (n - 3), n));
+		assert.deepEqual(model.tallest, [3]);
+		assert.deepEqual(argmax(model), [3]);
+		const none = asNumber(model.bars[0]);
+		assert.ok(none > previousNone && none < Math.exp(-3), `${n} slices: P(0) rises toward e^(−3)`);
+		previousNone = none;
+		const gap = C.slicesGap(n);
+		assert.equal(gap.toFixed(4), ['0.6924', '0.3303', '0.1406', '0.0256', '0.0025', '0.0004'][index]);
+		assert.ok(gap <= 18 / n, `${n} slices: the gap is within 2np²`);
+	}
+	for (const n of [3, 5, 2.5, 7200]) assert.throws(() => C.binomialSlices(n, slicesAxis), /binomialSlices: .* is not one of 4, 6, 12, 60, 600, 3600/);
+
+	// Poisson
+	assert.deepEqual(C.RATE_GRID, Array.from({ length: 15 }, (_, i) => fraction(i + 2, 2)));
+	for (const rate of C.RATE_GRID) {
+		const model = C.poisson(rate, poissonAxis), lambda = toNumber(rate), where = `Poisson(${lambda})`;
+		models.push([where, model]);
+		assert.equal(model.bars.length, 16);
+		assert.ok(cells(model).every((chance) => chance.kind === 'float'), `${where} is float`);
+		const total = cells(model).map(asNumber).reduce((sum, part) => sum + part, 0);
+		assert.ok(Math.abs(total - 1) < 1e-12, `${where} adds up to ${total}`);
+		assert.ok(model.lump.value > 0, `${where}: the tail is summed, never 1 − Σ`);
+		const expected = Number.isInteger(lambda) ? [lambda - 1, lambda] : [Math.floor(lambda)];
+		assert.deepEqual(model.tallest, expected, where);
+		assert.deepEqual(C.tallestByRule('poisson', rate), expected, where);
+		assert.deepEqual(argmax(model), expected, where);
+		assert.deepEqual([model.mean, model.variance], [rate, rate]);
+	}
+	assert.deepEqual(C.poisson(fraction(3, 1), poissonAxis).bars.slice(0, 7).map((chance) => N.chanceLine(chance).visible), ['≈ 0.0498', '≈ 0.1494', '≈ 0.2240', '≈ 0.2240', '≈ 0.1680', '≈ 0.1008', '≈ 0.0504']);
+	assert.throws(() => C.poisson(fraction(0, 1), poissonAxis), /the rate must be positive/);
+	assert.throws(() => C.poisson(fraction(3, 1), geometricAxis), /starts at 0/);
+	assert.throws(() => C.poisson(fraction(3, 1), { ...poissonAxis, lump: null }), /needs a lump/);
+
+	// Geometric, exact: every combination of two values over m¹⁵ goes through BigFraction
+	assert.deepEqual(C.GEOMETRIC_DENOMINATORS, [2, 3, 4, 5, 6, 8]);
+	for (const m of C.GEOMETRIC_DENOMINATORS) {
+		assert.ok(Number.isSafeInteger(m ** 15), `${m}¹⁵ is a safe integer`);
+		const model = C.geometric(fraction(1, m), geometricAxis), where = `geometric(1/${m})`;
+		models.push([where, model]);
+		assert.equal(model.bars.length, 15);
+		const big = cells(model).map((chance) => C.bigFraction(chance.value));
+		assert.deepEqual(C.toFraction(C.bigSum(big)), fraction(1, 1), `${where} adds up to 1 exactly`);
+		assert.deepEqual([model.mean, model.variance], [fraction(m, 1), fraction(m * (m - 1), 1)]);
+		assert.deepEqual([model.tallest, C.tallestByRule('geometric', fraction(1, m))], [[1], [1]]);
+		assert.ok(big.slice(1, 15).every((chance) => C.bigCompare(chance, big[0]) < 0), `${where}: roll 1 is the tallest bar`);
+		// Memoryless: tail(j) = P(T > j), pmf(k) = P(T = k)
+		const tail = (j) => C.bigSum(big.slice(j)), pmf = (k) => big[k - 1];
+		for (let r = 0; r <= 5; r += 1) {
+			for (let k = 1; r + k <= 15; k += 1) {
+				assert.equal(C.bigCompare(C.bigQuotient(tail(r + k), tail(r)), tail(k)), 0, `${where}: tail(${r} + ${k})`);
+				assert.equal(C.bigCompare(C.bigQuotient(pmf(r + k), tail(r)), pmf(k)), 0, `${where}: pmf(${r} + ${k})`);
+			}
+		}
+		if (m === 6) {
+			for (const [k, top, bottom] of [[1, 1, 6], [2, 5, 36], [3, 25, 216], [4, 125, 1296], [6, 3125, 46656]]) assert.deepEqual(model.bars[k - 1], N.exactChance(fraction(top, bottom)), `P(T = ${k})`);
+			for (const [j, top, bottom] of [[3, 125, 216], [4, 625, 1296], [5, 3125, 7776], [6, 15625, 46656], [10, 9765625, 60466176]]) assert.deepEqual(C.toFraction(tail(j)), fraction(top, bottom), `P(T > ${j})`);
+		}
+		if (m === 8) assert.deepEqual(model.lump, N.exactChance(fraction(4747561509943, 35184372088832)));
+	}
+	assert.doesNotThrow(() => C.geometric(fraction(1, 9), geometricAxis), 'm = 9 is a valid model; the setup validator refuses it');
+	assert.throws(() => C.geometric(fraction(1, 20), geometricAxis), /20 to the power 15 is past the safe integers/);
+	assert.throws(() => C.geometric(fraction(2, 3), geometricAxis), /needs p = 1\/m/);
+	assert.throws(() => C.geometric(fraction(1, 1), geometricAxis), /needs p = 1\/m/);
+	assert.throws(() => C.geometric(fraction(1, 6), poissonAxis), /starts at 1/);
+
+	// BigFraction: reduced, exact, and back to a Fraction only when both parts are safe
+	assert.deepEqual(C.bigFraction(fraction(1, 6)), { numerator: 1n, denominator: 6n });
+	assert.deepEqual(C.bigProduct({ numerator: 2n, denominator: 3n }, { numerator: 3n, denominator: 4n }), { numerator: 1n, denominator: 2n });
+	assert.deepEqual(C.bigQuotient({ numerator: 1n, denominator: 3n }, { numerator: 2n, denominator: 3n }), { numerator: 1n, denominator: 2n });
+	assert.deepEqual(C.bigSum([]), { numerator: 0n, denominator: 1n });
+	assert.throws(() => C.bigQuotient({ numerator: 1n, denominator: 3n }, { numerator: 0n, denominator: 1n }), /divide by zero/);
+	assert.throws(() => C.toFraction({ numerator: 1n, denominator: 2n ** 53n }), /past the safe integers/);
+
+	// Every float prints: none sits within 1e-12 of a 4-place boundary
+	for (const [where, model] of models) for (const chance of cells(model)) assert.doesNotThrow(() => N.chanceLine(chance, { named: true }), where);
+	for (const n of C.SLICE_COUNTS) assert.doesNotThrow(() => N.sizeLine(N.floatChance(C.slicesGap(n))), `the gap at ${n} slices`);
+}
+
 console.log('Board check passed.');
