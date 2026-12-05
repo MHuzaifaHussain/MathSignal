@@ -6,7 +6,7 @@ import type { ColumnsClass } from './chartClasses.ts';
 import type { ChartColumn, ChartGridline, ChartMarks, ChartTick } from './chartTypes.ts';
 import { across, columnHeight } from './columnAxis.ts';
 import { chanceNumber, columnsClassOf } from './countSetups.ts';
-import { countModelOf, countSetupOf, visibleGhost, type CountState } from './countState.ts';
+import { chartCovered, countModelOf, countSetupOf, visibleGhost, type CountState } from './countState.ts';
 import { columnCenter, columnsOf, tickPlan } from './supportAxis.ts';
 
 export interface CountChart {
@@ -19,8 +19,8 @@ export interface CountChart {
 
 /** μ, σ and the earlier σ, placed over the value columns; a label near an edge stays inside the chart. */
 function marksOf(state: CountState): ChartMarks {
-	const { axis, spread } = countSetupOf(state);
-	if (!spread) return {};
+	const { axis, mean: marksMean } = countSetupOf(state);
+	if (!marksMean) return {};
 	const { mean, variance } = countModelOf(state);
 	const center = toNumber(mean);
 	const lastColumn = axis.first + columnsOf(axis) - 1;
@@ -35,8 +35,10 @@ function marksOf(state: CountState): ChartMarks {
 	};
 }
 
+/** Empty while the gate covers the chart: nothing of it may reach the page. */
 export function countChart(state: CountState): CountChart {
 	const { axis, yMax, gridlines } = countSetupOf(state);
+	if (chartCovered(state)) return { columns: [], ticks: [], gridlines: [], marks: {}, columnsClass: columnsClassOf(axis) };
 	const { bars, lump } = countModelOf(state);
 	const top = toNumber(yMax);
 	const width = 100 / columnsOf(axis);

@@ -1,12 +1,14 @@
 // The count mode's state and every transition, as a pure reducer (decision 0027). The rules (where the read pair stops,
 // when a ghost is made) live here, so scripts/check-boards.mjs checks them.
 import type { Fraction } from '../boardMath.ts';
+import { KEYBOARD_COMMIT_DELAY_MS } from '../boardTiming.ts';
 import type { CheckProgress } from '../guided/guided.ts';
 import type { CountModel } from './countFamilies.ts';
-import { countModelAt, getCountSetup, lastRead, type CountPreset, type CountSetup, type CountSetupId } from './countSetups.ts';
+import { countModelAt, getCountSetup, lastRead, tailReaches, type CountPreset, type CountSetup, type CountSetupId } from './countSetups.ts';
+import { applyGateCheck, checkRefusal, isCovered } from './guessGate.ts';
 
 /** Why a press was refused; the board says the matching sentence. */
-export type CountRefusal = 'read-first' | 'read-last';
+export type CountRefusal = 'read-first' | 'read-last' | 'tail-first' | 'tail-last' | 'locked' | 'no-guess';
 
 export interface CountState extends CheckProgress {
 	readonly setupId: CountSetupId;
@@ -14,6 +16,10 @@ export interface CountState extends CheckProgress {
 	readonly dial: number;
 	/** The value "Read the bar for" points at; the lump's first value stands for the lump. */
 	readonly read: number;
+	/** The tries "More than" counts; 0 on a board without that pair. */
+	readonly tail: number;
+	/** The guess picked so far, by id. */
+	readonly guess: string | null;
 	readonly spreadShown: boolean;
 	/** The previous preset's variance, kept exact so its σ reads like the live one (0018 item 7). */
 	readonly ghost: { readonly variance: Fraction; readonly preset: string } | null;
@@ -25,12 +31,15 @@ export interface CountState extends CheckProgress {
 export type CountAction =
 	| { type: 'dial'; index: number }
 	| { type: 'read'; direction: 1 | -1 }
+	| { type: 'tail'; direction: 1 | -1 }
+	| { type: 'guess'; id: string }
+	| { type: 'check' }
 	| { type: 'spread'; on: boolean }
 	| { type: 'preset'; id: string }
 	| { type: 'table'; open: boolean }
 	| { type: 'reset' };
 
-export type CountControlId = 'dial' | 'read' | 'spread' | 'presets' | 'table';
+export type CountControlId = 'dial' | 'guess' | 'check' | 'read' | 'tail' | 'spread' | 'presets' | 'table';
 
 export const countSetupOf = (state: CountState): CountSetup => getCountSetup(state.setupId);
 export const countModelOf = (state: CountState): CountModel => countModelAt(countSetupOf(state), state.dial);
@@ -44,6 +53,8 @@ export function initialCountState(setupId: CountSetupId): CountState {
 		setupId,
 		dial: setup.dial.opening,
 		read: setup.readOpening,
+		tail: setup.tailOpening ?? 0,
+		guess: null,
 		checked: false,
 		failedChecks: 0,
 		spreadShown: false,
@@ -53,10 +64,26 @@ export function initialCountState(setupId: CountSetupId): CountState {
 	};
 }
 
-/** The controls the tray draws now, in order. */
+/** Whether the gate hides the whole chart now, and with it the readouts, the table and what the read pairs say. */
+export function chartCovered(state: CountState): boolean {
+	const { gate } = countSetupOf(state);
+	return gate !== null && isCovered(gate, state);
+}
+
+/** The controls the tray draws now, in order. The guess comes before the read pairs it unlocks, and leaves with Check. */
 export function controlsFor(state: CountState): readonly CountControlId[] {
-	const { spread, presets } = countSetupOf(state);
-	const controls: readonly (CountControlId | false)[] = ['dial', 'read', spread && 'spread', presets.length > 0 && 'presets', 'table'];
+	const { dial, gate, tailOpening, spread, presets } = countSetupOf(state);
+	const asks = gate !== null && !state.checked;
+	const controls: readonly (CountControlId | false)[] = [
+		dial.kind === 'slider' && 'dial',
+		asks && 'guess',
+		asks && 'check',
+		'read',
+		tailOpening !== null && 'tail',
+		spread && 'spread',
+		presets.length > 0 && !asks && 'presets',
+		!chartCovered(state) && 'table',
+	];
 	return controls.filter((control) => control !== false);
 }
 
@@ -73,9 +100,25 @@ export function visibleGhost(state: CountState): CountState['ghost'] {
 
 /** Why a read press in this direction would be refused now, or null. */
 export function readBlocked(state: CountState, direction: 1 | -1): CountRefusal | null {
+	if (chartCovered(state)) return 'locked';
 	const { axis } = countSetupOf(state);
 	if (state.read + direction < axis.first) return 'read-first';
 	return state.read + direction > lastRead(axis) ? 'read-last' : null;
+}
+
+/** Why a "More than" press in this direction would be refused now, or null. */
+export function tailBlocked(state: CountState, direction: 1 | -1): CountRefusal | null {
+	if (chartCovered(state)) return 'locked';
+	if (tailReaches(countSetupOf(state).axis, state.tail + direction)) return null;
+	return direction < 0 ? 'tail-first' : 'tail-last';
+}
+
+/**
+ * How long to wait before saying an action: a run of − or + presses is said once, after its last press, and everything
+ * else at once, a refusal included.
+ */
+export function announceDelay(state: CountState, action: CountAction): number {
+	return (action.type === 'read' || action.type === 'tail') && !state.refusal ? KEYBOARD_COMMIT_DELAY_MS : 0;
 }
 
 /** The new values with any stale refusal cleared, or the same object when nothing changes. */
@@ -88,10 +131,26 @@ function change(state: CountState, values: Partial<CountState>): CountState {
 function applyPreset(state: CountState, id: string): CountState {
 	const preset = countSetupOf(state).presets.find((candidate) => candidate.id === id);
 	if (!preset) throw new Error(`CountBoard: setup "${state.setupId}" has no preset "${id}"`);
+	if (countSetupOf(state).gate && !state.checked) return state;
 	const before = activePreset(state);
 	// Decision 0012's ghost: only a change from one named preset to another, while the spread shows.
 	const ghosted = state.spreadShown && before !== null && before.id !== id;
 	return change(state, { dial: preset.dial, ghost: ghosted ? { variance: countModelOf(state).variance, preset: before.id } : state.ghost });
+}
+
+/** A refused Check is a new state every time, so each press says why. */
+function applyCheck(state: CountState): CountState {
+	const { gate } = countSetupOf(state);
+	if (!gate) throw new Error(`CountBoard: setup "${state.setupId}" has no guess to check`);
+	if (state.checked) return state;
+	if (checkRefusal(state)) return { ...state, refusal: 'no-guess' };
+	return { ...applyGateCheck(state, state.guess, gate), ...gate.onCheck, refusal: null };
+}
+
+function pickGuess(state: CountState, id: string): CountState {
+	const { gate } = countSetupOf(state);
+	if (!gate?.options.some((option) => option.id === id)) throw new Error(`CountBoard: setup "${state.setupId}" has no guess "${id}"`);
+	return state.checked ? state : change(state, { guess: id });
 }
 
 export function countReducer(state: CountState, action: CountAction): CountState {
@@ -105,13 +164,23 @@ export function countReducer(state: CountState, action: CountAction): CountState
 			// A refused press is a new state every time, so each press says its reason.
 			return blocked ? { ...state, refusal: blocked } : change(state, { read: state.read + action.direction });
 		}
+		case 'tail': {
+			if (countSetupOf(state).tailOpening === null) throw new Error(`CountBoard: setup "${state.setupId}" has no More than pair`);
+			const blocked = tailBlocked(state, action.direction);
+			return blocked ? { ...state, refusal: blocked } : change(state, { tail: state.tail + action.direction });
+		}
+		case 'guess':
+			return pickGuess(state, action.id);
+		case 'check':
+			return applyCheck(state);
 		case 'spread':
 			if (!countSetupOf(state).spread) throw new Error(`CountBoard: setup "${state.setupId}" has no spread switch`);
 			return change(state, action.on ? { spreadShown: true } : { spreadShown: false, ghost: null });
 		case 'preset':
 			return applyPreset(state, action.id);
 		case 'table':
-			return change(state, { tableOpen: action.open });
+			// A covered board draws no table and so no switch.
+			return chartCovered(state) ? state : change(state, { tableOpen: action.open });
 		case 'reset':
 			return initialCountState(state.setupId);
 	}

@@ -1,190 +1,101 @@
 // Every sentence the count mode shows or speaks, as { visible, spoken } pairs built from state (decision 0027), so the
-// visible text and the live region can't drift. Every number goes through chanceNumbers.ts. Plain Unicode, no KaTeX:
-// "e^(−3) × 3³/3!" / "e to the minus 3, times 3 to the power 3, over 3 factorial".
-import { squareRoot, type Fraction } from '../boardMath.ts';
-import { plural } from '../boardText.ts';
+// visible text and the live region can't drift. Each setup's own wording is its copy object; this module picks it and
+// adds what every setup shares: control names, refusals and announcements. Plain Unicode, no KaTeX.
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
-import { amountLine, chanceClause, chanceLine, chanceTableCell, expLine, factorialLine, floatChance, powerLine, rootLine, ROUNDED_TABLE_SENTENCE, sizeLine, type ChanceValue } from './chanceNumbers.ts';
-import type { CountPreset, CountSetupId } from './countSetups.ts';
-import { activePreset, countModelOf, countSetupOf, parameterOf, readsLump, visibleGhost, type CountAction, type CountRefusal, type CountState } from './countState.ts';
-import { aside, chanceOf, EQUALS, LAMBDA, line, MU, OVER, SIGMA, TIMES, withValue } from './spokenParts.ts';
-import type { Lump } from './supportAxis.ts';
-import type { TableCell } from './tableCell.ts';
+import { countOf, ghostLine, lumpColumn, lumpWords, presetNamed, type CountCopy, type CountTable } from './countCopy.ts';
+import type { CountSetupId } from './countSetups.ts';
+import { chartCovered, countSetupOf, type CountAction, type CountRefusal, type CountState } from './countState.ts';
+import { firstSixCopy } from './geometricCopy.ts';
+import { PICK_A_GUESS } from './guessGate.ts';
+import { poissonRateCopy } from './poissonCopy.ts';
+
+export { ghostLine, type CountTable };
 
 /** The board's control names. Sentences that name a control quote these. */
 export const COUNT_LABELS = {
 	read: 'Read the bar for',
+	tail: 'More than',
 	spread: 'Show the spread',
 	presets: 'Presets',
+	check: 'Check',
+	showAnswer: 'Show the answer',
 } as const;
 
-/** Spoken only: the figure's name, which calls each control what a screen reader hears. */
-const BOARD_LABELS: Readonly<Record<CountSetupId, string>> = {
-	'poisson-rate':
-		'Star counts with an average count lambda you set, with the mean marked and the 16-or-more column hatched. Set it with the Average count lambda slider, turn on the spread, and switch presets to compare how far the count spreads.',
+/** Said by a covered read pair, and drawn once for both. */
+export const LOCKED_TEXT = 'Lock in your guess first.';
+
+const COPY: Readonly<Record<CountSetupId, CountCopy>> = {
+	'poisson-rate': poissonRateCopy,
+	'first-six': firstSixCopy,
 };
 
-/** What each `poisson-rate` preset counts: stars at an hourly rate, over a window. */
-const PRESET_WINDOWS: Readonly<Record<string, { hourly: number; window: string }>> = {
-	'two-an-hour': { hourly: 2, window: 'one hour' },
-	'shooting-stars': { hourly: 3, window: 'one hour' },
-	'two-hours': { hourly: 3, window: 'two hours' },
-	'eight-an-hour': { hourly: 8, window: 'one hour' },
-};
+const copyOf = (state: CountState): CountCopy => COPY[state.setupId];
 
-const NO_BREAK_SPACE = '\u00a0';
+export const statusLine = (state: CountState): SpokenLine => copyOf(state).status(state);
+export const boardLabel = (state: CountState): string => copyOf(state).boardLabel(state);
+export const axisCaption = (state: CountState): string => copyOf(state).axisCaption(state);
 
-/** The unit's singular for an amount of exactly 1 ("1 star"), else its plural ("5.5 stars"). */
-function unitFor(state: CountState, value: Fraction): string {
-	const { unit } = countSetupOf(state).axis;
-	return value.numerator === value.denominator ? unit.one : unit.many;
+/** What stands in the chart's place while the gate covers it. */
+export function coveredText(state: CountState): string {
+	const { coveredPanel } = copyOf(state);
+	if (coveredPanel === null) throw new Error(`CountBoard: setup "${state.setupId}" covers its chart but has no panel text`);
+	return coveredPanel;
 }
 
-const amountOf = (state: CountState, value: Fraction): SpokenLine => line(amountLine(value), ' ', unitFor(state, value));
+// ---- Read pairs ----
 
-function countOf(state: CountState, value: number): string {
-	const { unit } = countSetupOf(state).axis;
-	return plural(value, unit.one, unit.many);
-}
-
-function lumpOf(state: CountState): { lump: Lump; chance: ChanceValue } {
-	const { lump } = countSetupOf(state).axis;
-	const { lump: chance } = countModelOf(state);
-	if (!lump || !chance) throw new Error(`CountBoard: setup "${state.setupId}" has no "or more" column`);
-	return { lump, chance };
-}
-
-/** "16 or more stars". */
-const lumpWords = (state: CountState): string => `${lumpOf(state).lump.words} ${countSetupOf(state).axis.unit.many}`;
-
-/** What the read pair points at: "3 stars", or "16 or more stars". */
-const readTarget = (state: CountState): string => (readsLump(state) ? lumpWords(state) : countOf(state, state.read));
-
-// ---- Status and board label ----
-
-const lambdaEquals = (state: CountState): SpokenLine => line(LAMBDA, EQUALS, amountLine(parameterOf(state)));
-
-export function statusLine(state: CountState): SpokenLine {
-	const preset = activePreset(state);
-	if (!preset) return line(lambdaEquals(state), ': on average ', amountOf(state, parameterOf(state)), ' in the count.');
-	const { hourly, window } = PRESET_WINDOWS[preset.id];
-	return line(`Stars at ${hourly} an hour on average, counted for ${window}: `, lambdaEquals(state), '.');
-}
-
-export const boardLabel = (state: CountState): string => BOARD_LABELS[state.setupId];
-
-// ---- Read pair ----
-
-export const readOutput = (state: CountState): string => `Reading the bar for ${readTarget(state)}.`;
+export const readOutput = (state: CountState): string => `Reading the bar for ${copyOf(state).readTarget(state)}.`;
 
 export function readButtonName(state: CountState, direction: 1 | -1): string {
-	return `${direction < 0 ? 'Fewer' : 'More'} ${countSetupOf(state).axis.unit.many}`;
+	const { fewer, more } = copyOf(state).readButtons(state);
+	return direction < 0 ? fewer : more;
 }
 
+export const tailOutput = (state: CountState): string => `More than ${countOf(state, state.tail)}.`;
+export const tailButtonName = (state: CountState, direction: 1 | -1): string => `${direction < 0 ? 'Fewer' : 'More'} ${countSetupOf(state).axis.unit.many}`;
+
 export function refusalText(state: CountState, refusal: CountRefusal): string {
+	const { axis } = countSetupOf(state);
 	switch (refusal) {
 		case 'read-first':
 			return 'This is the first bar.';
 		case 'read-last':
 			return `This is the last bar: ${lumpWords(state)}.`;
+		case 'tail-first':
+			return `More than 0 ${axis.unit.many} is the shortest wait.`;
+		case 'tail-last':
+			return `More than ${axis.last} ${axis.unit.many} is the last one shown; ${lumpColumn(state)} holds the rest.`;
+		case 'locked':
+			return LOCKED_TEXT;
+		case 'no-guess':
+			return PICK_A_GUESS;
 	}
-}
-
-/** "e^(−3) × 3³/3!"; at 0 the factors after e are 1, so only "e^(−3)" is written. */
-function poissonFormula(rate: Fraction, k: number): SpokenLine {
-	return k === 0 ? expLine(rate) : line(expLine(rate), TIMES, powerLine(rate, k), OVER, factorialLine(k));
-}
-
-export function readLine(state: CountState): SpokenLine {
-	const { axis } = countSetupOf(state);
-	if (readsLump(state)) {
-		const { lump, chance } = lumpOf(state);
-		return line(readTarget(state), ': ', withValue(chanceOf(axis.variable, lump.relation, lump.from), chanceClause(chance)), '.');
-	}
-	const formula = line(chanceOf(axis.variable, '=', state.read), EQUALS, poissonFormula(parameterOf(state), state.read));
-	return line(readTarget(state), ': ', withValue(formula, chanceClause(countModelOf(state).bars[state.read - axis.first])), '.');
 }
 
 // ---- Readouts ----
 
-export function meanLine(state: CountState): SpokenLine {
-	return line('Mean: ', MU, EQUALS, LAMBDA, EQUALS, amountOf(state, countModelOf(state).mean), '.');
-}
+export const readLine = (state: CountState): SpokenLine => copyOf(state).read(state);
+export const meanLine = (state: CountState): SpokenLine | null => copyOf(state).mean(state);
+export const spreadLine = (state: CountState): SpokenLine | null => (state.spreadShown ? copyOf(state).spread(state) : null);
+export const tallestLine = (state: CountState): SpokenLine | null => copyOf(state).tallest(state);
+export const closingLine = (state: CountState): SpokenLine | null => copyOf(state).closing(state);
 
-export function spreadLine(state: CountState): SpokenLine | null {
-	if (!state.spreadShown) return null;
-	const { variance } = countModelOf(state);
-	return line('Variance: ', LAMBDA, EQUALS, amountLine(variance), '. Standard deviation: ', SIGMA, EQUALS, rootLine(variance), ' ', unitFor(state, variance), '.');
-}
-
-/** "σ ≈ 1.4142" / "sigma about 1.4142", "σ = 2" / "sigma equals 2". */
-function sigmaValue(variance: Fraction): SpokenLine {
-	const root = squareRoot(variance);
-	return root.exact ? line(SIGMA, EQUALS, amountLine(root.value)) : line(SIGMA, ' ', sizeLine(floatChance(root.value)));
-}
-
-function presetNamed(state: CountState, id: string): CountPreset {
-	const found = countSetupOf(state).presets.find((preset) => preset.id === id);
-	if (!found) throw new Error(`CountBoard: setup "${state.setupId}" has no preset "${id}"`);
-	return found;
-}
-
-/** The state's name in a comparison: its preset, or "λ = 5.5", spoken as the dial says it. */
-function stateName(state: CountState): SpokenLine {
-	const preset = activePreset(state);
-	return preset ? preset.label : line(LAMBDA, { visible: ' = ', spoken: ' ' }, amountLine(parameterOf(state)));
-}
-
-export function ghostLine(state: CountState): SpokenLine | null {
-	const ghost = visibleGhost(state);
-	if (!ghost) return null;
-	const now = countModelOf(state).variance;
-	return line('Before: ', sigmaValue(ghost.variance), aside(presetNamed(state, ghost.preset).label), '. Now: ', sigmaValue(now), aside(stateName(state)), '.');
-}
-
-export function tallestLine(state: CountState): SpokenLine {
-	const { axis } = countSetupOf(state);
-	const { bars, tallest } = countModelOf(state);
-	const chance = bars[tallest[0] - axis.first];
-	if (tallest.length === 1) return line(`Tallest bar: ${countOf(state, tallest[0])}, `, withValue(chanceOf(axis.variable, '=', tallest[0]), chanceClause(chance)), '.');
-	const each: SpokenLine = { visible: `each P ${chanceClause(chance).visible}`, spoken: `each with a chance of ${chanceLine(chance).spoken}` };
-	return line(`Tallest bars: ${tallest[0]} and ${tallest[1]} ${axis.unit.many}, `, each, '.');
-}
-
-/** The readouts under the chart, in 0018's order for a spread board: mean, spread, ghost, tallest, read. */
+/** The readouts under the chart, in 0018's order: mean, spread, ghost, tallest, read; then the setup's closing line. */
 export function readoutLines(state: CountState): SpokenLine[] {
-	return [meanLine(state), spreadLine(state), ghostLine(state), tallestLine(state), readLine(state)].filter((found) => found !== null);
+	if (chartCovered(state)) return [];
+	return [meanLine(state), spreadLine(state), ghostLine(state), tallestLine(state), readLine(state), closingLine(state)].filter((found) => found !== null);
 }
 
-/** The text under the axis. */
-export const axisCaption = (state: CountState): string => `Number of ${countSetupOf(state).axis.unit.many}`;
+/** The answer to the guess, once Check has passed. */
+export const verdictLine = (state: CountState): SpokenLine | null => (state.checked ? (copyOf(state).verdict?.(state) ?? null) : null);
 
 // ---- Table ----
 
-export interface CountTable {
-	caption: SpokenLine;
-	headers: readonly TableCell[];
-	rows: readonly (readonly TableCell[])[];
-}
+/** Null while the gate covers the chart: the table and its switch arrive with the chart. */
+export const tableOf = (state: CountState): CountTable | null => (chartCovered(state) ? null : copyOf(state).table(state));
 
-export function tableOf(state: CountState): CountTable {
-	const { axis } = countSetupOf(state);
-	const { lump, chance } = lumpOf(state);
-	// On a narrow screen "16 or more" may break before "or" only.
-	const lumpHeader: SpokenLine = { visible: lump.words.replace('or more', `or${NO_BREAK_SPACE}more`), spoken: lump.words };
-	return {
-		caption: line('Chances of each star count, ', lambdaEquals(state)),
-		headers: ['Stars', 'Chance'],
-		rows: [...countModelOf(state).bars.map((bar, index) => [String(axis.first + index), chanceTableCell(bar)]), [lumpHeader, chanceTableCell(chance)]],
-	};
-}
-
-/** The Table view announcement after its fixed opening. */
-export function tableFoldBody(state: CountState): SpokenLine {
-	const { axis } = countSetupOf(state);
-	return line(`It lists the chances of ${axis.first} to ${axis.last} ${axis.unit.many} and of ${lumpOf(state).lump.words}; together they add up to 1. `, ROUNDED_TABLE_SENTENCE);
-}
+export const tableFoldBody = (state: CountState): SpokenLine => copyOf(state).tableBody(state);
 
 // ---- Announcements ----
 
@@ -192,17 +103,25 @@ export const alreadyShowingLine = (state: CountState, presetId: string): string 
 
 const spokenSentences = (...lines: readonly (SpokenLine | null)[]): string => lines.flatMap((found) => (found ? [found.spoken] : [])).join(' ');
 
-/** What the live region says once `action` has led to `state`. */
-export function countAnnouncement(state: CountState, action: CountAction): string {
+/** What the live region says once `action` has led to `state`; null when something else says it. */
+export function countAnnouncement(state: CountState, action: CountAction): string | null {
 	switch (action.type) {
 		case 'dial':
 			return spokenSentences(statusLine(state), readLine(state));
 		case 'read':
 			return state.refusal ? refusalText(state, state.refusal) : readLine(state).spoken;
+		case 'tail':
+			return state.refusal ? refusalText(state, state.refusal) : spokenSentences(closingLine(state));
 		case 'spread':
 			return spreadLine(state)?.spoken ?? 'Spread hidden.';
 		case 'preset':
 			return spokenSentences(statusLine(state), meanLine(state), ghostLine(state));
+		case 'guess':
+			// The radio says its own name and state.
+			return null;
+		case 'check':
+			// A passed Check moves focus to the verdict, which is read there (decision 0019).
+			return state.refusal ? refusalText(state, state.refusal) : null;
 		case 'table':
 			return tableFoldAnnouncement(action.open, tableFoldBody(state).spoken);
 		case 'reset':

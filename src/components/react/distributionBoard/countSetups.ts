@@ -5,23 +5,43 @@ import type { SpokenLine } from '../guided/spokenLine.ts';
 import { boardModeOf } from './boardSetups.ts';
 import { amountLine, positionText, type ChanceValue } from './chanceNumbers.ts';
 import type { ColumnsClass } from './chartClasses.ts';
-import { poisson, RATE_GRID, type CountModel } from './countFamilies.ts';
+import { geometric, poisson, RATE_GRID, type CountModel } from './countFamilies.ts';
 import type { Gridline } from './familySetups.ts';
+import type { GuessGate } from './guessGate.ts';
 import { isCountSetupId, type CountSetupId } from './setupIds.ts';
 import { line } from './spokenParts.ts';
 import { columnsOf, validateAxis, type Lump, type SupportAxis } from './supportAxis.ts';
 
 export { isCountSetupId, type CountSetupId };
 
-/** The slider that sets the family's parameter: λ on `poisson-rate`. */
-export interface CountDial {
+interface DialValues {
+	/** The family's parameter at each position. */
 	values: readonly Fraction[];
 	/** The position in `values` the board opens on. */
 	opening: number;
+}
+
+/** The slider that sets the family's parameter: λ on `poisson-rate`. */
+export interface SliderDial extends DialValues {
+	kind: 'slider';
 	label: SpokenLine;
 	/** The readout beside the slider, and what a screen reader hears instead. */
 	format: (value: Fraction) => string;
 	describe: (value: Fraction) => string;
+}
+
+/** A parameter the reader never slides: p is 1/6 on `first-six`. */
+export interface HiddenDial extends DialValues {
+	kind: 'hidden';
+}
+
+export type CountDial = SliderDial | HiddenDial;
+
+/** The state fields Check may set. */
+export type CountCheckEffect = Readonly<{ read: number; tail?: number }>;
+
+export interface CountGate extends GuessGate {
+	onCheck: CountCheckEffect;
 }
 
 export interface CountPreset {
@@ -33,7 +53,7 @@ export interface CountPreset {
 
 export interface CountSetup {
 	id: CountSetupId;
-	family: 'poisson';
+	family: 'poisson' | 'geometric';
 	dial: CountDial;
 	axis: SupportAxis;
 	/** The fixed top of the scale. Every reachable column fits under it, so the scale never moves. */
@@ -41,8 +61,14 @@ export interface CountSetup {
 	gridlines: readonly Gridline[];
 	/** The value "Read the bar for" opens on. */
 	readOpening: number;
-	/** Whether the board marks μ and offers the "Show the spread" switch. */
+	/** The tries the "More than" pair opens on; null when the board has no such pair. */
+	tailOpening: number | null;
+	/** Whether the chart marks μ. */
+	mean: boolean;
+	/** Whether the board offers the "Show the spread" switch. */
 	spread: boolean;
+	/** The guess the reader locks in first, and what it holds back. */
+	gate: CountGate | null;
 	presets: readonly CountPreset[];
 }
 
@@ -74,6 +100,7 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		id: 'poisson-rate',
 		family: 'poisson',
 		dial: {
+			kind: 'slider',
 			values: RATE_GRID,
 			opening: rateIndex(3),
 			label: { visible: 'Average count λ', spoken: 'Average count lambda' },
@@ -83,7 +110,10 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		axis: { first: 0, last: 15, lump: orMore(16), variable: plain('X'), unit: { one: 'star', many: 'stars' } },
 		...HALF_SCALE,
 		readOpening: 3,
+		tailOpening: null,
+		mean: true,
 		spread: true,
+		gate: null,
 		presets: [
 			{ id: 'two-an-hour', label: plain('Two an hour'), dial: rateIndex(2) },
 			{ id: 'shooting-stars', label: plain('Shooting stars: 3 an hour'), dial: rateIndex(3) },
@@ -91,10 +121,41 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 			{ id: 'eight-an-hour', label: plain('Eight an hour'), dial: rateIndex(8) },
 		],
 	},
+	'first-six': {
+		id: 'first-six',
+		family: 'geometric',
+		dial: { kind: 'hidden', values: [fraction(1, 6)], opening: 0 },
+		axis: { first: 1, last: 15, lump: orMore(16), variable: plain('T'), unit: { one: 'roll', many: 'rolls' } },
+		...HALF_SCALE,
+		// Not roll 1: the pair says which bar it reads before Check, and roll 1 is the answer.
+		readOpening: 2,
+		tailOpening: 3,
+		mean: true,
+		spread: false,
+		gate: {
+			question: plain('Your guess for the most likely roll'),
+			options: [
+				{ id: 'roll-1', label: plain('Roll 1') },
+				{ id: 'roll-3', label: plain('Roll 3') },
+				{ id: 'roll-6', label: plain('Roll 6') },
+			],
+			answer: 'roll-1',
+			cover: { kind: 'all' },
+			onCheck: { read: 1, tail: 3 },
+		},
+		presets: [],
+	},
 };
 
 /** The chances at one dial position. */
-export const countModelAt = (setup: CountSetup, dial: number): CountModel => poisson(setup.dial.values[dial], setup.axis);
+export function countModelAt({ family, dial: { values }, axis }: CountSetup, dial: number): CountModel {
+	switch (family) {
+		case 'poisson':
+			return poisson(values[dial], axis);
+		case 'geometric':
+			return geometric(values[dial], axis);
+	}
+}
 
 export const chanceNumber = (chance: ChanceValue): number => (chance.kind === 'exact' ? toNumber(chance.value) : chance.value);
 
@@ -110,10 +171,27 @@ export function columnsClassOf(axis: SupportAxis): ColumnsClass {
 /** The last value the read pair reaches: the "K or more" column's, when the axis has one. */
 export const lastRead = (axis: SupportAxis): number => axis.lump?.from ?? axis.last;
 
+const readable = (axis: SupportAxis, value: number): boolean => Number.isInteger(value) && value >= axis.first && value <= lastRead(axis);
+
+/** "More than" runs from 0 tries to the last value: past it, the "K or more" column holds the rest. */
+export const tailReaches = (axis: SupportAxis, tries: number): boolean => Number.isInteger(tries) && tries >= 0 && tries <= axis.last;
+
 /** True when μ ± σ stays over the value columns, [first − 1/2, last + 1/2], never the lump; compared exactly by σ². */
 function spreadFits({ mean, variance }: CountModel, { first, last }: SupportAxis): boolean {
 	const room = [subtractFractions(mean, fraction(2 * first - 1, 2)), subtractFractions(fraction(2 * last + 1, 2), mean)];
 	return room.every((distance) => distance.numerator >= 0 && compareFractions(variance, multiplyFractions(distance, distance)) <= 0);
+}
+
+/** The gate's first problem, or null: the answer is an option, and Check sets only values its controls can reach. */
+function gateProblem({ axis, gate, readOpening, tailOpening }: CountSetup): string | null {
+	if (!gate) return null;
+	const { answer, cover, onCheck, options } = gate;
+	if (new Set(options.map((option) => option.id)).size !== options.length) return 'has two guesses with the same id';
+	if (!options.some((option) => option.id === answer)) return `has the answer "${answer}", which is not one of its guesses`;
+	if (!readable(axis, onCheck.read)) return `has Check read ${onCheck.read}, outside ${axis.first} to ${lastRead(axis)}`;
+	if (onCheck.tail !== undefined && (tailOpening === null || !tailReaches(axis, onCheck.tail))) return `has Check set More than ${onCheck.tail}, which its pair can't reach`;
+	if (cover.kind === 'all' && readOpening === onCheck.read) return `opens reading ${readOpening}, the bar Check reveals as the answer`;
+	return null;
 }
 
 /** Throws, naming the setup and the first problem, so a bad setup fails before the board renders. */
@@ -121,12 +199,15 @@ export function validateCountSetup(setup: CountSetup): CountSetup {
 	const fail = (problem: string) => {
 		throw new Error(`CountBoard: setup "${setup.id}" ${problem}.`);
 	};
-	const { dial, axis, presets, readOpening } = setup;
+	const { dial, axis, presets, readOpening, tailOpening } = setup;
 	validateAxis(axis, setup.id);
 	columnsClassOf(axis);
 	const onDial = (position: number) => Number.isInteger(position) && position >= 0 && position < dial.values.length;
 	if (!onDial(dial.opening)) fail(`opens at dial position ${dial.opening}, which is off the dial`);
-	if (!Number.isInteger(readOpening) || readOpening < axis.first || readOpening > lastRead(axis)) fail(`opens reading ${readOpening}, outside ${axis.first} to ${lastRead(axis)}`);
+	if (!readable(axis, readOpening)) fail(`opens reading ${readOpening}, outside ${axis.first} to ${lastRead(axis)}`);
+	if (tailOpening !== null && !tailReaches(axis, tailOpening)) fail(`opens at More than ${tailOpening}, outside 0 to ${axis.last}`);
+	const badGate = gateProblem(setup);
+	if (badGate) fail(badGate);
 	if (presets.length > MAX_PRESETS) fail(`has ${presets.length} presets, more than ${MAX_PRESETS}`);
 	for (const preset of presets) if (!onDial(preset.dial)) fail(`has preset "${preset.id}" off the dial`);
 	if (new Set(presets.map((preset) => preset.dial)).size !== presets.length) fail('has two presets at the same dial position');
