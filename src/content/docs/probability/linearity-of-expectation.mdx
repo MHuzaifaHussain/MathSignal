@@ -1,0 +1,557 @@
+---
+title: "Linearity of expectation: puzzles and proofs"
+description: "Linearity of expectation says the average of a sum is the sum of the averages, even for dependent parts. Use it on jumbled hats, coin runs and minibatches."
+draft: true
+sidebar:
+  order: 20
+topic: probability/linearity-of-expectation
+type: C
+objectives:
+  - State linearity of expectation, 𝔼[X + Y] = 𝔼[X] + 𝔼[Y] and 𝔼[cX] = c𝔼[X], and explain why it needs no independence.
+  - Find the expected value of a count by writing it as a sum of indicators and adding their probabilities.
+  - "Tell what linearity does not give: the chance of a particular count, the expected value of a product, or the variance of a sum."
+  - Show that a minibatch average gradient is right on average, and find how many distinct examples a bootstrap sample holds on average.
+takeaways:
+  - The expected value of a sum is the sum of the expected values, 𝔼[X₁ + ⋯ + Xₙ] = 𝔼[X₁] + ⋯ + 𝔼[Xₙ], whether or not the pieces depend on each other.
+  - "To average a count, split it into yes-or-no pieces: each indicator averages its own probability, so the count averages the sum of the probabilities."
+  - "Jumble n hats: each kid gets their own back with chance 1/n, so on average exactly 1 kid does, for any n, though the chance that nobody does is about 0.37 for large n."
+  - "Linearity is about sums. It says nothing on its own about products, variances or the chance of a given count: if Y = 1 − X for a fair coin's indicator X, 𝔼[XY] = 0, not 1/4."
+  - A minibatch drawn at random, fresh at each step, has an average gradient whose expected value is the full training-set gradient, even when it is drawn without replacement and its examples depend on each other.
+references:
+  - grinstead2003
+  - goodfellow2016opt
+  - raschka2018
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-12-04
+aiAssisted: true
+primaryQuery: linearity of expectation
+searchIntent: solve
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import DistributionBoard from "../../../components/react/DistributionBoard.tsx";
+
+<ConceptHeader
+  oneLiner="Linearity of expectation says that the expected value of a sum is the sum of the expected values, 𝔼[X + Y] = 𝔼[X] + 𝔼[Y], whether or not X and Y depend on each other."
+  difficulty="intermediate"
+/>
+
+## In everyday terms
+
+<Analogy breaks="Adding works for averages. It doesn't say how likely it is that nobody gets their own hat back, and it doesn't carry over to multiplying: the average of bread times butter isn't the average bread times the average butter when the two go together. Sums that never end need extra care too.">
+
+Ana, Ben and Cy leave their hats in a pile, and the hats are handed back at random. How many kids get their own hat back, on average? You could list every way the hats can go round. There is a shortcut: ask how likely each kid is to get their own hat back, then add those chances.
+
+Shopping baskets add the same way. The average bill for bread and butter is the average spent on bread plus the average spent on butter, even if people who buy one usually buy the other.
+
+</Analogy>
+
+<WhyThisMatters>
+Many quantities in machine learning are sums: a loss over examples, a count of errors, the number of different examples in a resampled training set. Linearity gives their averages without working out how the pieces depend on each other. It is why a random minibatch's gradient is right on average.
+</WhyThisMatters>
+
+## Find where the hats balance
+
+The average number of hats returned is the point [where the bars balance](/probability/expectation-and-variance/#why-it-is-the-balance-point), and here you can find it by hand. Before you touch the board: three kids, three jumbled hats, all six ways equally likely. On average, do fewer than 1, exactly 1 or more than 1 kid get their own hat back?
+
+Now picture 30 kids. Does the average go up, go down or stay the same? Decide on both before you read on.
+
+Each outcome is one way the hats can go round: acb means Ana gets hat a, Ben gets hat c and Cy gets hat b. The bars show how many kids get their own hat back. Move the pencil with the Pencil position slider, which takes the arrow keys, or by dragging along the strip under the axis.
+
+Your task: with Hats returned showing, slide the pencil to where you think the bars balance, then press Balance it.
+
+<div class="not-content">
+  <DistributionBoard client:visible setup="hats-balance" />
+</div>
+
+The bars balance at exactly 1. One way returns all three hats, three ways return one and two return none, so the average is $(3 + 1 + 1 + 0 + 0 + 1)/6 = 1$.
+
+Now press Ana's hat, which counts Ana alone and sends the pencil back to the start. Slide it to your guess and press Balance it again. The board says "Ana's hat balances at 1/3. Ana's + Ben's + Cy's: 1/3 + 1/3 + 1/3 = 1, the balance point of Hats returned." Ana gets her own hat in two of the six ways, abc and acb. Ben's hat and Cy's hat balance at 1/3 too.
+
+Go back to Hats returned and look at the empty slot at 2. The board explains it: "No outcome returns exactly 2 hats: if two kids have their own, so does the third." The pieces lean on each other, and still add. The answer for 30 kids comes below.
+
+## Add the pieces, outcome by outcome
+
+The expected value of a sum is the sum of the expected values, because on every single outcome the sum's value is the pieces' values added. In this table of the six ways, a 1 means that kid has their own hat:
+
+| Outcome | Ana | Ben | Cy | Hats returned |
+| --- | --- | --- | --- | --- |
+| abc | 1 | 1 | 1 | 3 |
+| acb | 1 | 0 | 0 | 1 |
+| bac | 0 | 0 | 1 | 1 |
+| bca | 0 | 0 | 0 | 0 |
+| cab | 0 | 0 | 0 | 0 |
+| cba | 0 | 1 | 0 | 1 |
+| Average | 1/3 | 1/3 | 1/3 | 1 |
+
+Each row adds across to its last number. Count the 1s row by row or column by column and you get the same total, 6, so the three column averages must add up to the last one.
+
+The general argument is the same table with any numbers in it. The sum's value on an outcome $\omega$ is $(X + Y)(\omega) = X(\omega) + Y(\omega)$. Weight every row by its chance and add down the rows: the $X$ parts make $\mathbb{E}[X]$ and the $Y$ parts make $\mathbb{E}[Y]$. A constant that multiplies every value comes out in front. These two rules are linearity:
+
+$$
+\mathbb{E}[X + Y] = \mathbb{E}[X] + \mathbb{E}[Y], \qquad \mathbb{E}[cX] = c\,\mathbb{E}[X].
+$$
+
+They are Grinstead and Snell's Theorem 6.2 (p. 231), and adding one piece at a time extends the first to any finite number of pieces (p. 232) <Cite id="grinstead2003" />. The only condition is that every piece has a finite expected value. The [St. Petersburg prize](/probability/expectation-and-variance/#no-expected-value) is one random variable that has none.
+
+### Dependence doesn't matter, but only for sums
+
+Linearity needs no independence, as Grinstead and Snell point out (p. 232) <Cite id="grinstead2003" />: nothing in the table asked how one column is related to another. Pair two dice in three ways. They can be independent, the second can copy the first, or the second can show 7 minus the first.
+
+| Pairing | Totals that can happen | Chance of a total of 7 | Average total |
+| --- | --- | --- | --- |
+| Two dice (independent) | 2 to 12 | 1/6 | 7 |
+| Copy | 2, 4, 6, 8, 10, 12 | 0 | 7 |
+| Mirror | 7 only | 1 | 7 |
+
+Each die alone averages $7/2$ every time, so the total averages $7/2 + 7/2 = 7$, even on Copy, where a total of 7 never happens.
+
+Products do depend on how the pieces are related. Toss one fair coin, let $X$ be 1 for heads, and let $Y = 1 - X$, so $Y$ is 1 for tails. One of the two is always 0, so $XY$ is always 0 and $\mathbb{E}[XY] = 0$, while $\mathbb{E}[X]\,\mathbb{E}[Y] = 1/2 \times 1/2 = 1/4$ (Example 6.10, p. 234) <Cite id="grinstead2003" />. Averages multiply when $X$ and $Y$ are independent (Theorem 6.4, pp. 233–234) <Cite id="grinstead2003" />. The spread of a total depends on the pairing too, and the page on [sums of random variables](/probability/sums-of-random-variables/) measures it.
+
+### The indicator method: count by adding chances
+
+To find the average of a count, write the count as a sum of [indicators](/probability/random-variables-and-distributions/#equally-likely-outcomes-unequal-values), one for each thing that might happen, and add their probabilities. The indicator $\mathbf{1}_A$ is 1 when the event $A$ happens and 0 when it doesn't, so it averages $1 \times P(A) + 0 \times (1 - P(A)) = P(A)$.
+
+<StepThrough title="Four steps, on n jumbled hats" rigor="full">
+
+1. Name the count. Let $F$ be the number of kids who get their own hat back.
+2. Split it into yes-or-no pieces: $F = X_1 + X_2 + \cdots + X_n$, where $X_i$ is 1 when kid $i$ gets their own hat and 0 otherwise.
+3. Find the chance of each piece. Kid $i$ is equally likely to be handed any of the $n$ hats, and one of them is their own, so $\mathbb{E}[X_i] = P(X_i = 1) = 1/n$.
+4. Your turn: add the $n$ chances.
+
+</StepThrough>
+
+<CheckYourself level="standard" question="Finish step 4. What is the average number of hats returned for 3 kids, and for 30?">
+$\mathbb{E}[F] = n \times 1/n = 1$, whatever $n$ is. With 30 kids the average is still exactly 1. Each kid is less likely to get their own hat, 1/30 instead of 1/3, but there are ten times as many kids, and the two changes cancel. Grinstead and Snell solve the hats the same way in Example 6.8 (p. 232) <Cite id="grinstead2003" />.
+</CheckYourself>
+
+Two other pages use the same four steps: the [mean of the binomial distribution](/probability/binomial-distribution/#sum-of-indicators) adds one indicator per trial, and the [expected number of matching birthdays](/probability/birthday-problem/#expected-pairs) adds one per pair of people.
+
+<GoDeeper label="why each kid's chance is exactly 1/n" id="why-symmetry">
+
+The hats can be [lined up](/probability/counting-for-probability/#when-order-matters-permutations) in front of the kids in $n!$ ways. If Ana has her own, the other hats can go round in $(n - 1)!$ ways. So her chance is $(n - 1)!/n! = 1/n$, and so is everyone else's. With 3 kids that is 2 of the 6 ways.
+
+</GoDeeper>
+
+<GoDeeper label="the average says little about the chance of none" id="none-at-all">
+
+The average stays at 1, but the chance that nobody gets their own hat back changes with $n$. It is $2/6 = 1/3$ for 3 kids, $9/24 = 3/8$ for 4 and $44/120 = 11/30$ for 5. In larger groups it is near $1/e$ (Grinstead and Snell, p. 82) <Cite id="grinstead2003" />, with [e ≈ 2.7183](/calculus/logarithms-and-exponentials/#e-the-natural-base): from 10 kids on, the two agree to six decimal places, 0.367879. Linearity can't show that. It takes a count of the ways in which every hat goes astray.
+
+</GoDeeper>
+
+## Notation
+
+<NotationKey symbols={["random-variable", "expectation", "indicator", "sum", "scalar", "group-size", "harmonic-number", "dataset-size", "batch-size", "example-gradient"]} />
+
+<PreciseStatement>
+
+Let $X_1, \ldots, X_n$ be random variables on the same sample space $\Omega$, each with a finite expected value, and let $c_1, \ldots, c_n$ be numbers. Then
+
+$$
+\mathbb{E}[c_1 X_1 + \cdots + c_n X_n] = c_1\,\mathbb{E}[X_1] + \cdots + c_n\,\mathbb{E}[X_n].
+$$
+
+No independence is assumed. For events $A_1, \ldots, A_n$ and the count $F = \mathbf{1}_{A_1} + \cdots + \mathbf{1}_{A_n}$ of those that happen,
+
+$$
+\mathbb{E}[F] = P(A_1) + \cdots + P(A_n).
+$$
+
+Boundary cases: a constant piece $c$ has $\mathbb{E}[c] = c$. If $\mathbb{E}[X]$ is infinite, the rule can fail: $X + (-X)$ is always 0, but $\infty - \infty$ has no value. A sum of infinitely many pieces needs an extra condition, and it is enough that no piece is ever negative (stated, not proved).
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="From two pieces to n, and the rule for counts" rigor="full">
+
+1. Two pieces, over the outcomes of a countable sample space: $\mathbb{E}[X + Y] = \sum_{\omega} \big(X(\omega) + Y(\omega)\big) P(\{\omega\}) = \sum_{\omega} X(\omega) P(\{\omega\}) + \sum_{\omega} Y(\omega) P(\{\omega\}) = \mathbb{E}[X] + \mathbb{E}[Y]$. If there are infinitely many outcomes, the finite expected values are what allow the split.
+2. Constants: $\mathbb{E}[cX] = \sum_{\omega} c\,X(\omega) P(\{\omega\}) = c\,\mathbb{E}[X]$.
+3. More pieces: treat $X_1 + \cdots + X_{n-1}$ as one random variable and use step 1, so $\mathbb{E}[X_1 + \cdots + X_n] = \mathbb{E}[X_1 + \cdots + X_{n-1}] + \mathbb{E}[X_n]$. Repeat until single pieces are left.
+4. Counts: $\mathbb{E}[\mathbf{1}_{A_i}] = P(A_i)$, so step 3 gives $\mathbb{E}\big[\sum_{i=1}^{n} \mathbf{1}_{A_i}\big] = \sum_{i=1}^{n} P(A_i)$.
+5. No step used independence. Step 1 never splits the chance $P(\{\omega\})$ into a part for $X$ and a part for $Y$.
+
+</StepThrough>
+
+| Rule | Holds when | Example on this page |
+| --- | --- | --- |
+| $\mathbb{E}[X + Y] = \mathbb{E}[X] + \mathbb{E}[Y]$ | always, for finite expected values | hats: $1/3 + 1/3 + 1/3 = 1$ |
+| $\mathbb{E}[cX] = c\,\mathbb{E}[X]$ | always, for a finite expected value | the $1/m$ in front of a minibatch's sum |
+| $\mathbb{E}[F] = \sum_i P(A_i)$ | always, for a count of $n$ events | $n$ hats: $n \times 1/n = 1$ |
+| $\mathbb{E}[XY] = \mathbb{E}[X]\,\mathbb{E}[Y]$ | for independent $X$ and $Y$, not in general | $Y = 1 - X$: 0 against $1/4$ |
+| The variance of a sum is the sum of the variances | for independent pieces, not in general | Mirror: the total never varies |
+| The chance of a given count | does not follow from the average alone | $P(F = 0)$ is $1/3$ for 3 kids and $3/8$ for 4, and both average 1 |
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="Runs in coin tosses">
+
+A run is a block of equal tosses: HHT has two, HH and T. How many runs do three fair tosses have on average? Listing the 8 outcomes from HHH to TTT gives 1, 2, 3, 2, 2, 3, 2 and 1 runs, so the average is $16/8 = 2$, as Grinstead and Snell find (Example 6.6, pp. 229–230) <Cite id="grinstead2003" />.
+
+With indicators, there is no list. The first toss starts a run, and each of the other two starts a new one when it differs from the toss before, with chance $1/2$. The average is $1 + 2 \times 1/2 = 2$. Ten tosses average $1 + 9 \times 1/2 = 11/2$ runs, where a list would have 1,024 outcomes.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="Four kids, checked by listing">
+
+The method says 4 kids get $4 \times 1/4 = 1$ hat back on average. Listing all 24 ways gives these chances:
+
+| Hats returned | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| Chance | 3/8 | 1/3 | 1/4 | 0 | 1/24 |
+
+Weight each count by its chance: $0 \times 3/8 + 1 \times 1/3 + 2 \times 1/4 + 4 \times 1/24 = 1$. The 0 under 3 is there because if three kids have their own hats, so does the fourth.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="Find the slip: multiplying averages">
+
+A student writes: "$X$ is 1 for heads and $Y = 1 - X$ is 1 for tails. Averages pass straight through, so $\mathbb{E}[XY] = 1/2 \times 1/2 = 1/4$." The slip: averages pass through sums and constant multiples, and a product is neither. Here $XY$ is 0 on heads and on tails, so $\mathbb{E}[XY] = 0$. The sum is fine: $X + Y$ is always 1, and $1/2 + 1/2 = 1$.
+
+</WorkedExample>
+
+<WorkedExample number={4} title="How many rolls until you have seen all six faces?">
+
+A student answers: "Six faces, so 6 rolls." That is the luckiest case, when no face repeats. For the average, split the wait into stages, one per new face.
+
+When $k$ different faces have shown, a roll brings a new one with chance $(6 - k)/6$. Waiting for something with chance $p$ takes $1/p$ rolls on average (Example 6.4, p. 228) <Cite id="grinstead2003" />, as the page on [waiting times](/probability/waiting-times-geometric-distribution/) shows, so this stage averages $6/(6 - k)$ rolls. The stages add:
+
+$$
+\frac{6}{6} + \frac{6}{5} + \frac{6}{4} + \frac{6}{3} + \frac{6}{2} + \frac{6}{1} = 6 H_6 = 6 \times \frac{49}{20} = 14.7.
+$$
+
+Here $H_6 = 1 + 1/2 + \cdots + 1/6$. The last face alone takes 6 of those 14.7 rolls.
+
+</WorkedExample>
+
+<WorkedExample number={5} title="Record snowfalls">
+
+How many record snowfalls should a town expect in 10 years, if no two years tie and every order of the years is equally likely? Year $j$ sets a record when it has the most snow of the first $j$ years, which has chance $1/j$. Adding the chances gives $H_{10} = 1 + 1/2 + \cdots + 1/10 = 7381/2520 \approx 2.93$ records, counting the first year (Example 6.11, pp. 234–235) <Cite id="grinstead2003" />.
+
+$H_n$ grows about as slowly as [the logarithm](/calculus/logarithms-and-exponentials/) of $n$: 1,000 years average only about 7.49 records.
+
+</WorkedExample>
+
+<WorkedExample number={6} title="Distinct examples in a bootstrap sample" faded>
+
+Draw 4 times with replacement from a training set of 4 examples. A given example is missed by one draw with chance $3/4$, and the draws are independent, so it is never drawn with chance $(3/4)^4 = 81/256$. How many different examples does the sample hold on average? Then do 10 draws from 10 examples.
+
+<div slot="solution">
+
+Use one indicator per example, 1 when it is drawn at least once. Each has chance $1 - 81/256 = 175/256$, so the average is $4 \times 175/256 = 175/64 \approx 2.73$ different examples. For 10 examples it is $10 \times (1 - 0.9^{10}) \approx 6.51$. The share drawn falls from about 0.68 to about 0.65.
+
+</div>
+
+</WorkedExample>
+
+## Linearity of expectation in machine learning
+
+### A random minibatch gradient is right on average
+
+A minibatch drawn at random has, on average, exactly the gradient of the whole training set. Take a model with one weight. Example $i$'s loss has the slope $g_i$ at the current weight, and the full gradient is the average of all $N$ slopes, the gradient of the [empirical risk](/probability/expectation-and-variance/#training-minimizes-an-expected-loss). A minibatch averages the slopes of only $m$ examples, drawn at random without replacement.
+
+Let $B_i$ be the event that example $i$ is in the batch. The draw picks $m$ of the $N$ examples and favors none, so $P(B_i) = m/N$, and linearity gives
+
+$$
+\mathbb{E}\Big[\frac{1}{m} \sum_{i=1}^{N} \mathbf{1}_{B_i}\, g_i\Big] = \frac{1}{m} \sum_{i=1}^{N} \frac{m}{N}\, g_i = \frac{1}{N} \sum_{i=1}^{N} g_i.
+$$
+
+The indicators depend on each other, because the batch always has exactly $m$ members, and linearity holds anyway. With many weights, the same line holds for each weight's slope.
+
+Take four examples $x = 1, 4, 5, 6$ with losses $(w - x)^2$. At $w = 7$ the [slopes](/calculus/derivatives/#which-way-to-move-a-weight) $2(w - x)$ are 12, 6, 4 and 2, so the full gradient is $24/4 = 6$. The six possible batches of two average 9, 8, 7, 5, 4 and 3. None of them is 6, yet their average is $36/6 = 6$. How far a single batch strays is a question about [variance](/probability/expectation-and-variance/#noisy-gradients-why-variance-costs-compute).
+
+This argument covers a batch drawn afresh from the whole training set at each step. Batches taken in turn from one shuffle are different. Given the batches already used, the next one averages to the gradient of the examples that are left: after slopes 12 and 6, that is 3.
+
+What you want in the end is the gradient of the expected loss on new data. Goodfellow and coauthors show that a minibatch gives an unbiased estimate of that too, one that is right on average, as long as no example is reused. Later passes are biased for it (§8.1.3, pp. 277–279, equations (8.7)–(8.9)) <Cite id="goodfellow2016opt" />.
+
+### How many distinct examples a bootstrap sample holds
+
+A bootstrap sample of a large training set holds about 63.2% of its examples. It draws $N$ times with replacement from the $N$ examples, so some come up more than once and some not at all (Raschka, pp. 16–18) <Cite id="raschka2018" />. Each example is missed with chance $(1 - 1/N)^N$. Adding the chances of being drawn, as in worked example 6, gives an average of
+
+$$
+N \left(1 - \Big(1 - \frac{1}{N}\Big)^N\right)
+$$
+
+distinct examples. For $N = 1{,}000$ that is about 632.3. As $N$ grows, the chance of being missed approaches $1/e \approx 0.368$, which leaves about 0.632 for being drawn (equations (32)–(33), p. 19) <Cite id="raschka2018" />. The examples left out, called out-of-bag, can serve as a test set (pp. 16–18) <Cite id="raschka2018" />.
+
+## Check every answer in code
+
+This recomputes the numbers on the page, most of them twice: by listing every outcome and by adding the pieces' averages.
+
+<PyRunner
+  title="linearity_of_expectation.py"
+  code={`
+import math
+from fractions import Fraction
+from itertools import combinations, permutations, product
+
+
+def average(values):
+    """The expected value when every listed outcome is equally likely."""
+    values = list(values)
+    if not values:
+        raise ValueError("the average of an empty list is undefined")
+    return Fraction(sum(values), len(values))
+
+
+def chance(values, k):
+    """The share of equally likely outcomes whose value is k."""
+    return average(int(value == k) for value in values)
+
+
+def own_hats(order):
+    """One indicator per kid: 1 when kid i holds hat i."""
+    return [int(hat == kid) for kid, hat in enumerate(order)]
+
+
+def swapped_pairs(order):
+    """How many pairs of kids hold each other's hats."""
+    return sum(order[i] == j and order[j] == i for i, j in combinations(range(len(order)), 2))
+
+
+def harmonic(n):
+    """1 + 1/2 + ... + 1/n, exactly."""
+    return sum((Fraction(1, k) for k in range(1, n + 1)), Fraction(0))
+
+
+def shows(value, text):
+    """Check a decimal printed on the page: value rounds to text, exactly."""
+    places = len(text.split(".")[1])
+    return abs(value - Fraction(text)) <= Fraction(5, 10 ** (places + 1))
+
+
+try:
+    average([])
+    raise AssertionError("an empty list should fail")
+except ValueError:
+    pass
+
+# Three kids: the six ways in the board's order, and one indicator per kid.
+ways = ["".join(order) for order in permutations("abc")]
+assert ways == ["abc", "acb", "bac", "bca", "cab", "cba"]
+pieces = [own_hats(order) for order in permutations(range(3))]
+returned = [sum(row) for row in pieces]
+ana, ben, cy = (list(column) for column in zip(*pieces))
+assert returned == [3, 1, 1, 0, 0, 1] and sum(returned) == 6
+assert (ana, ben, cy) == ([1, 1, 0, 0, 0, 0], [1, 0, 0, 0, 0, 1], [1, 0, 1, 0, 0, 0])
+assert average(ana) == average(ben) == average(cy) == Fraction(2, 6) == Fraction(1, 3)
+assert average(returned) == 1 == average(ana) + average(ben) + average(cy)
+assert [chance(returned, k) for k in range(4)] == [Fraction(1, 3), Fraction(1, 2), 0, Fraction(1, 6)]
+assert all(sum(row) != 2 for row in pieces)  # two own hats force the third
+print("hat order  Ana Ben Cy  returned")
+for way, row in zip(ways, pieces):
+    print(f"{way:>9}  {row[0]:>3} {row[1]:>3} {row[2]:>2}  {sum(row):>8}")
+print("averages:", average(ana), "+", average(ben), "+", average(cy), "=", average(returned))
+
+# More kids: the average stays 1, and the chance of no hat at all does not.
+nobody = {}
+for n in range(2, 8):
+    rows = [own_hats(order) for order in permutations(range(n))]
+    counts = [sum(row) for row in rows]
+    assert len(rows) == math.factorial(n)
+    assert sum(row[0] for row in rows) == math.factorial(n - 1)  # Ana has her own hat
+    assert average(row[0] for row in rows) == Fraction(1, n)
+    assert average(counts) == n * Fraction(1, n) == 1
+    nobody[n] = chance(counts, 0)
+    print(f"{n} kids: average {average(counts)}, chance of none {nobody[n]}")
+assert 30 * Fraction(1, 30) == 1
+assert nobody[3] == Fraction(2, 6) and nobody[4] == Fraction(9, 24) == Fraction(3, 8)
+assert nobody[5] == Fraction(44, 120) == Fraction(11, 30)
+
+four = [sum(own_hats(order)) for order in permutations(range(4))]
+assert len(four) == 24
+assert [chance(four, k) for k in range(5)] == [Fraction(3, 8), Fraction(1, 3), Fraction(1, 4), 0, Fraction(1, 24)]
+assert 0 * Fraction(3, 8) + 1 * Fraction(1, 3) + 2 * Fraction(1, 4) + 4 * Fraction(1, 24) == 1
+
+# The chance of none for any n: d(n) = (n - 1)(d(n - 1) + d(n - 2)) ways return no hat.
+none = [1, 0]
+for n in range(2, 31):
+    none.append((n - 1) * (none[n - 1] + none[n - 2]))
+assert all(Fraction(none[n], math.factorial(n)) == nobody[n] for n in nobody)
+for n in range(10, 31):
+    share = Fraction(none[n], math.factorial(n))
+    assert shows(share, "0.367879") and shows(share, "0.37") and share > Fraction(1, 3)
+assert shows(Fraction(1 / math.e), "0.367879") and shows(Fraction(math.e), "2.7183")
+
+# Check yourself: pairs of kids who hold each other's hats.
+assert [swapped_pairs(order) for order in permutations(range(3))] == [0, 1, 1, 0, 0, 1]
+for n in range(2, 7):
+    assert average(swapped_pairs(order) for order in permutations(range(n))) == Fraction(1, 2)
+    assert Fraction(math.factorial(n - 2), math.factorial(n)) == Fraction(1, n * (n - 1))
+
+# Two dice paired three ways: the average total is 7 each time.
+faces = range(1, 7)
+pairings = {
+    "Two dice": list(product(faces, repeat=2)),
+    "Copy": [(x, x) for x in faces],
+    "Mirror": [(x, 7 - x) for x in faces],
+}
+possible = {"Two dice": set(range(2, 13)), "Copy": {2, 4, 6, 8, 10, 12}, "Mirror": {7}}
+seven = {"Two dice": Fraction(1, 6), "Copy": 0, "Mirror": 1}
+for name, pairs in pairings.items():
+    totals = [x + y for x, y in pairs]
+    assert average(x for x, _ in pairs) == average(y for _, y in pairs) == Fraction(7, 2)
+    assert average(totals) == 7 and set(totals) == possible[name] and chance(totals, 7) == seven[name]
+    print(f"{name}: average total {average(totals)}, chance of a 7 is {chance(totals, 7)}")
+
+# Two coins: X counts heads and Y is 1 when the coins match, so X settles Y. Their averages still add.
+heads, match = [2, 1, 1, 0], [1, 0, 0, 1]  # on HH, HT, TH, TT
+assert all((y == 1) == (x != 1) for x, y in zip(heads, match))
+assert average(x + y for x, y in zip(heads, match)) == Fraction(3, 2) == average(heads) + average(match)
+
+# Products are different: X is 1 for heads, Y = 1 - X.
+X, Y = [1, 0], [0, 1]
+assert average(x * y for x, y in zip(X, Y)) == 0
+assert average(X) * average(Y) == Fraction(1, 4) and average(x + y for x, y in zip(X, Y)) == 1
+
+
+def runs(tosses):
+    """Blocks of equal tosses: 1 plus the places where a toss differs from the one before."""
+    return 1 + sum(a != b for a, b in zip(tosses, tosses[1:]))
+
+
+# Worked example 1: runs in 3 and in 10 tosses.
+assert runs("HHT") == 2
+assert [runs(tosses) for tosses in product("HT", repeat=3)] == [1, 2, 3, 2, 2, 3, 2, 1]
+assert average(runs(tosses) for tosses in product("HT", repeat=3)) == Fraction(16, 8) == 2 == 1 + 2 * Fraction(1, 2)
+assert 2**10 == 1024
+assert average(runs(tosses) for tosses in product("HT", repeat=10)) == 1 + 9 * Fraction(1, 2) == Fraction(11, 2)
+
+# Worked example 4: rolls until all six faces have shown.
+stages = [Fraction(6, 6 - k) for k in range(6)]
+assert harmonic(6) == Fraction(49, 20) and stages[-1] == 6
+assert sum(stages) == 6 * harmonic(6) == Fraction(147, 10)
+# The same wait from one equation per stage: with k faces seen, one roll either keeps k or makes it k + 1.
+wait = Fraction(0)
+for k in reversed(range(6)):
+    new = Fraction(6 - k, 6)
+    wait = (1 + new * wait) / new
+assert wait == Fraction(147, 10)
+print("rolls to see all six faces:", float(sum(stages)))
+
+
+def records(order):
+    """How many years beat every year before them, counting the first."""
+    return sum(order[j] == max(order[: j + 1]) for j in range(len(order)))
+
+
+# Worked example 5: records.
+for n in range(1, 7):
+    assert average(records(order) for order in permutations(range(n))) == harmonic(n)
+assert harmonic(10) == Fraction(7381, 2520) and shows(harmonic(10), "2.93")
+assert shows(harmonic(1000), "7.49")
+# H_n stays within 1 of log n, so the two grow at the same pace.
+assert all(0.57 < float(harmonic(n)) - math.log(n) <= 1 for n in (1, 10, 100, 1000))
+
+
+def distinct(N):
+    """The average number of different examples in N draws with replacement from N."""
+    return N * (1 - (1 - Fraction(1, N)) ** N)
+
+
+# Worked example 6 and the bootstrap section.
+assert Fraction(3, 4) ** 4 == Fraction(81, 256) and 1 - Fraction(81, 256) == Fraction(175, 256)
+assert distinct(4) == Fraction(175, 64) and shows(distinct(4), "2.73")
+assert average(len(set(sample)) for sample in product(range(4), repeat=4)) == Fraction(175, 64)
+assert shows(distinct(10), "6.51") and shows(distinct(4) / 4, "0.68") and shows(distinct(10) / 10, "0.65")
+assert shows(distinct(1000), "632.3")
+assert all(distinct(N) / N > distinct(N + 1) / (N + 1) for N in range(1, 50))
+assert shows(Fraction(1 / math.e), "0.368") and shows(Fraction(1 - 1 / math.e), "0.632")
+assert abs((1 - 1 / 10**6) ** 10**6 - 1 / math.e) < 1e-6
+print("distinct examples in a bootstrap sample of 1,000:", round(float(distinct(1000)), 1))
+
+# Minibatch gradients: losses (w - x)^2 at w = 7.
+slopes = [2 * (7 - x) for x in (1, 4, 5, 6)]
+full = average(slopes)
+assert slopes == [12, 6, 4, 2] and sum(slopes) == 24 and full == 6
+batches = [average(batch) for batch in combinations(slopes, 2)]
+assert batches == [9, 8, 7, 5, 4, 3] and sum(batches) == 36 and average(batches) == full and full not in batches
+assert average([4, 2]) == 3  # what is left of a shuffle that used 12 and 6 first
+for g in slopes:
+    assert average(int(g in batch) for batch in combinations(slopes, 2)) == Fraction(2, 4)  # m/N
+five = (12, 6, 4, 2, 1)
+for m in range(1, 6):
+    assert average(average(batch) for batch in combinations(five, m)) == average(five)
+print("batch gradients:", *batches, " average:", average(batches), " full gradient:", full)
+
+# Check yourself: stickers when Ben shares Ana's coin, and a six straight after a six.
+stickers = [sum(coins) + coins[0] for coins in product((0, 1), repeat=9)]
+assert average(stickers) == 5 == 10 * Fraction(1, 2)
+
+
+def double_sixes(rolls):
+    return sum(a == b == 6 for a, b in zip(rolls, rolls[1:]))
+
+
+assert average(double_sixes(rolls) for rolls in product(faces, repeat=4)) == 3 * Fraction(1, 36)
+assert 11 * Fraction(1, 36) == Fraction(11, 36) and shows(Fraction(11, 36), "0.31")
+assert chance(returned, 1) == Fraction(3, 6) == Fraction(1, 2) and chance(four, 1) == Fraction(1, 3)
+print("every number checks out")
+`}
+/>
+
+## Check yourself
+
+<CheckYourself level="intuition" question="Ten kids each flip a fair coin and win a sticker on heads. Ana and Ben share one coin, so their results always match. What is the average number of stickers?">
+$10 \times 1/2 = 5$, the same as with ten separate coins. Each kid wins with chance 1/2, and the averages add whether or not two of the kids share a coin. Sharing changes how far the count spreads, because Ana and Ben now win together or lose together.
+</CheckYourself>
+
+<CheckYourself level="standard" question="Roll a die 12 times. On average, how many times does a six come straight after a six?">
+$11/36 \approx 0.31$. There are 11 pairs of neighboring rolls, and each is a double six with chance $1/6 \times 1/6 = 1/36$. Neighboring pairs share a roll, so their indicators depend on each other, but the chances add anyway.
+</CheckYourself>
+
+<CheckYourself level="standard" question="With 3 kids, 1 hat comes back on average. What is the chance that exactly 1 does, and why can't linearity tell you?">
+$3/6 = 1/2$: acb, bac and cba return exactly one hat. Linearity gives only the average, and many different sets of chances share the average 1. To find the chance of one count you need the distribution, which here means listing the six ways.
+</CheckYourself>
+
+<CheckYourself level="proof" question="n kids get their hats back at random, with n at least 2. Show that the average number of pairs who hold each other's hats is 1/2.">
+Give each pair of kids an indicator, 1 when they hold each other's hats. If kids $i$ and $j$ have swapped, the other hats can go round in $(n-2)!$ ways, so the chance of that swap is $\frac{(n-2)!}{n!} = \frac{1}{n(n-1)}$. There are $\frac{n(n-1)}{2}$ pairs, and adding their chances gives $1/2$. Two pairs that share a kid can't both swap, so the indicators depend on each other, and linearity holds anyway. With 3 kids you can check it by hand: acb, bac and cba hold one swap each and the other three ways hold none, so the average is $3/6 = 1/2$.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="Linearity needs the pieces to be independent.">
+    With 3 kids, two own hats force the third, and the averages still add: 1/3 + 1/3 + 1/3 = 1.
+  </Mistake>
+  <Mistake wrong="Averages multiply the same way they add.">
+    They multiply when $X$ and $Y$ are independent. For $Y = 1 - X$ on a fair coin, the two sides are 0 and $1/4$.
+  </Mistake>
+  <Mistake wrong="One hat comes back on average, so exactly one comes back most of the time.">
+    With 4 kids that happens one time in three, and [no hat at all](#none-at-all) is more likely, with chance 3/8.
+  </Mistake>
+  <Mistake wrong="A minibatch gradient is right on average only if its examples are independent.">
+    Examples drawn without replacement depend on each other, and the average is still right. What matters is that each batch is drawn afresh from the whole training set.
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
