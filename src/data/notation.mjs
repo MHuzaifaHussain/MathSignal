@@ -1039,7 +1039,7 @@ export const NOTATION = [
 		tex: '\\lim_{n \\to \\infty}',
 		say: '"the limit as n goes to infinity"',
 		meaning: 'The value the expression after it closes in on as n grows without bound',
-		note: 'The derivatives page\'s limit lets a run h shrink to 0; here the number of strips n grows instead, which makes each strip shrink.',
+		note: 'The derivatives page\'s limit lets a run h shrink to 0; here n grows without bound instead.',
 	},
 	{
 		key: 'antiderivative',
