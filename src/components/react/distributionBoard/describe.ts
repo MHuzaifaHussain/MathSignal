@@ -75,6 +75,11 @@ const WINS: WordPair = { one: 'wins', many: 'win' };
 const agree = (verb: WordPair, count: number) => (count === 1 ? verb.one : verb.many);
 const numberWord = (count: number) => NUMBER_WORDS[count] ?? String(count);
 
+/** The hats board has no goal and no steppers, so nothing asks for these sentences; asking is a bug. */
+const noSuchSentence = (): never => {
+	throw new Error('DistributionBoard: the three-hats source has no goal or stepper sentences.');
+};
+
 const SOURCE_COPY: Readonly<Record<SourceId, SourceCopy>> = {
 	'one-die': {
 		unit: CANDIES,
@@ -119,6 +124,21 @@ const SOURCE_COPY: Readonly<Record<SourceId, SourceCopy>> = {
 			);
 		},
 		answerGroup: (bar, labels) => `X = ${bar.value} for ${joinWords(labels)}`,
+	},
+	'three-hats': {
+		unit: { one: 'hat', many: 'hats' },
+		variable: 'a count of hats back',
+		valueHeader: 'X',
+		verb: { one: 'has', many: 'have' },
+		name: joinWords,
+		assigned: noSuchSentence,
+		barName: noSuchSentence,
+		coveredStatus: noSuchSentence,
+		coveredText: '',
+		oneWrong: noSuchSentence,
+		severalWrong: noSuchSentence,
+		matched: noSuchSentence,
+		answerGroup: noSuchSentence,
 	},
 };
 

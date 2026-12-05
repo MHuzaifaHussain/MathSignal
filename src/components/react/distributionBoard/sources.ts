@@ -1,20 +1,34 @@
-// The outcome lists DistributionBoard maps to numbers. They come from EventSpace's scenarios so a die face or a
-// coin outcome is spelled the same on both boards; this is the only DistributionBoard module that imports them.
+// The outcome lists DistributionBoard maps to numbers. A die face or a coin outcome comes from EventSpace's scenarios,
+// so it is spelled the same on both boards; this is the only DistributionBoard module that imports them. A list no
+// scenario holds, such as the three hats, is defined here (decision 0027).
 import { COIN_FACES, SCENARIOS } from '../eventSpace/scenarios.ts';
 import type { WeightedOutcome } from './model.ts';
 
-export type SourceId = 'one-die' | 'two-coins';
+type ScenarioSourceId = 'one-die' | 'two-coins';
+export type SourceId = ScenarioSourceId | 'three-hats';
 
 /** Every source is a fair one for now, so each outcome carries the same weight. */
 const EQUAL_WEIGHT = 1;
 
-function equallyLikely(source: SourceId): readonly WeightedOutcome[] {
+function equallyLikely(source: ScenarioSourceId): readonly WeightedOutcome[] {
 	return SCENARIOS[source].outcomes.map(({ id, label, spoken }) => ({ id, label, spoken, weight: EQUAL_WEIGHT }));
 }
+
+const KIDS = ['Ana', 'Ben', 'Cy'] as const;
+/** The six ways to hand back hats a, b and c, in Grinstead and Snell's order: the hat Ana gets, then Ben, then Cy. */
+const HAT_ORDERS = ['abc', 'acb', 'bac', 'bca', 'cab', 'cba'] as const;
+
+const THREE_HATS: readonly WeightedOutcome[] = HAT_ORDERS.map((order) => ({
+	id: order,
+	label: order,
+	spoken: KIDS.map((kid, index) => `${kid} gets hat ${order[index]}`).join(', '),
+	weight: EQUAL_WEIGHT,
+}));
 
 const SOURCES: Readonly<Record<SourceId, readonly WeightedOutcome[]>> = {
 	'one-die': equallyLikely('one-die'),
 	'two-coins': equallyLikely('two-coins'),
+	'three-hats': THREE_HATS,
 };
 
 /** An outcome that can't happen would draw a tile with no chance behind it, so every weight is at least 1. */

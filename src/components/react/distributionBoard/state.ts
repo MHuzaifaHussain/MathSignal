@@ -43,6 +43,11 @@ export interface DistributionState {
 	refusal: Refusal | null;
 	/** "Table view": the bars table open under the switch. Off at the start and after Reset (decision 0017). */
 	tableOpen: boolean;
+	/**
+	 * Set once the reader has balanced the setup's wholePreset, and kept until Reset: the parts' lines may then add up to
+	 * its balance point. Absent on every setup without a wholePreset.
+	 */
+	wholeBalanced?: true;
 }
 
 export type Action =
@@ -216,7 +221,8 @@ export function reducer(state: DistributionState, action: Action): DistributionS
 			// Once revealed, the guess is in; pressing again must not swap it for the explored pencil.
 			if (setup.kind !== 'balance' || state.revealed) return state;
 			if (state.pencil === parkedPencil(setup)) return { ...state, refusal: { kind: 'parked' } };
-			return { ...state, revealed: true, guess: state.pencil, refusal: null };
+			const balancesWhole = setup.wholePreset !== undefined && state.activePreset === setup.wholePreset;
+			return { ...state, revealed: true, guess: state.pencil, refusal: null, ...(balancesWhole ? { wholeBalanced: true } : {}) };
 		}
 		case 'spread': {
 			if (setup.kind !== 'spread') return state;

@@ -14571,4 +14571,344 @@ function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
 	fails({ axis: { ...setup.axis, last: 13, lump: orMore(14) } }, /no label-thinning class for 15 columns/);
 }
 
+// ---- DistributionBoard week 3: hats-balance model and copy (decision 0027) ----
+// The linearity page's setup runs on the published outcome mode through a second registry. This block pins its source,
+// presets and every string, before and after Balance it, at all 22 pencil positions, and proves the four published
+// outcome setups never reach the new branches.
+{
+	const { execFileSync } = await import('node:child_process');
+	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
+	const setups = await import('../src/components/react/distributionBoard/setups.ts');
+	const sources = await import('../src/components/react/distributionBoard/sources.ts');
+	const st = await import('../src/components/react/distributionBoard/state.ts');
+	const say = await import('../src/components/react/distributionBoard/describe.ts');
+	const hats = await import('../src/components/react/distributionBoard/hatsDescribe.ts');
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+
+	// Registry and model
+	const WEEK2_IDS = ['candy-build', 'coins-heads', 'candy-balance', 'candy-spread'];
+	assert.deepEqual([...setups.OUTCOME_SETUP_IDS], WEEK2_IDS, 'the week-2 outcome list is unchanged');
+	assert.deepEqual([...ids.WEEK3_OUTCOME_SETUP_IDS], ['hats-balance']);
+	assert.equal(ids.isWeek3OutcomeSetupId('hats-balance'), true);
+	for (const id of [...WEEK2_IDS, 'toString']) assert.equal(ids.isWeek3OutcomeSetupId(id), false, id);
+	assert.equal(setups.isOutcomeSetupId('hats-balance'), false, 'the two outcome registries never both claim an id');
+	assert.throws(() => setups.getSetup('hats-balanced'), (error) => error.message === 'DistributionBoard: unknown setup "hats-balanced". Known setups: candy-build, coins-heads, candy-balance, candy-spread, hats-balance.');
+	for (const id of [...WEEK2_IDS, 'hats-balance']) assert.equal(setups.getSetup(id), setups.getSetup(id), `${id} is one validated object`);
+	for (const id of WEEK2_IDS) {
+		for (const field of ['presetTable', 'steppers', 'wholePreset']) assert.ok(!(field in setups.getSetup(id)), `${id} has no ${field}`);
+	}
+
+	const setup = setups.getSetup('hats-balance');
+	const WHOLE = 'Hats returned';
+	const KIDS = ["Ana's hat", "Ben's hat", "Cy's hat"];
+	const PRESETS = [WHOLE, ...KIDS];
+	const LABELS = ['abc', 'acb', 'bac', 'bca', 'cab', 'cba'];
+	const outcomes = sources.outcomesOf('three-hats');
+	assert.deepEqual(outcomes.map((outcome) => outcome.label), LABELS);
+	assert.deepEqual(outcomes.map((outcome) => outcome.id), LABELS);
+	assert.deepEqual(outcomes.map((outcome) => outcome.spoken), [
+		'Ana gets hat a, Ben gets hat b, Cy gets hat c',
+		'Ana gets hat a, Ben gets hat c, Cy gets hat b',
+		'Ana gets hat b, Ben gets hat a, Cy gets hat c',
+		'Ana gets hat b, Ben gets hat c, Cy gets hat a',
+		'Ana gets hat c, Ben gets hat a, Cy gets hat b',
+		'Ana gets hat c, Ben gets hat b, Cy gets hat a',
+	]);
+	assert.ok(outcomes.every((outcome) => outcome.weight === 1));
+	assert.deepEqual({ ...setups.HATS_PRESETS }, { [WHOLE]: [3, 1, 1, 0, 0, 1], "Ana's hat": [1, 1, 0, 0, 0, 0], "Ben's hat": [1, 0, 0, 0, 0, 1], "Cy's hat": [1, 0, 1, 0, 0, 0] });
+	assert.deepEqual(
+		[setup.kind, setup.source, setup.range, setup.stepDenominator, setup.stages, setup.editing, setup.steppers, setup.wholePreset, setup.presets],
+		['balance', 'three-hats', [0, 3], 6, false, 'never', false, WHOLE, PRESETS],
+	);
+	assert.deepEqual([setup.wording.outcomeWord, setup.wording.valueText(1), setup.wording.raiseName('abc'), setup.wording.lowerName('abc')], ['outcome', 'X = 1', 'Raise X for abc', 'Lower X for abc']);
+	assert.equal(setup.presetTable, setups.HATS_PRESETS);
+	assert.equal(setups.validateSetup(setup, setups.HATS_PRESETS), setup);
+	assert.throws(() => setups.validateSetup({ ...setup, stepDenominator: 4 }, setups.HATS_PRESETS), /"hats-balance".*"Ana's hat" has mean 1\/3, which the pencil can't reach/);
+	assert.throws(() => setups.presetValues(setup, 'Plain die'), /"hats-balance" uses preset "Plain die"/, 'the hats board reads its own preset table');
+
+	const start = st.initialState('hats-balance');
+	const run = (...actions) => actions.reduce(st.reducer, start);
+	const onPreset = (name) => run({ type: 'preset', name });
+	assert.equal(start.activePreset, WHOLE);
+	assert.deepEqual([start.pencil, start.revealed, start.tableOpen, 'wholeBalanced' in start], [-3, false, false, false]);
+	for (const name of PRESETS) {
+		const now = st.distributionNow(onPreset(name));
+		assert.deepEqual(mean(now), name === WHOLE ? fraction(1, 1) : fraction(1, 3), `${name}: the mean`);
+		assert.ok(now.bars.every((bar) => bar.value !== 2), `${name}: X is never 2`);
+		// With no stepper rows, the tiles and the table are where each outcome's X can be read.
+		assert.deepEqual(now.bars.flatMap((bar) => bar.members).sort(), LABELS, `${name}: the tiles carry each outcome once`);
+		const members = hats.hatsTableRows(onPreset(name)).rows.map((row) => row.cells[1]);
+		assert.deepEqual(members.flatMap((cell) => cell.visible.match(/[abc]{3}/g)).sort(), LABELS, `${name}: the table names each outcome once`);
+		for (const outcome of outcomes) assert.equal(members.filter((cell) => cell.spoken.includes(outcome.spoken)).length, 1, `${name}: the table speaks "${outcome.spoken}" once`);
+	}
+	// The kids' hats add up to the hats returned, outcome by outcome.
+	assert.deepEqual(LABELS.map((_, index) => KIDS.reduce((total, name) => total + setups.HATS_PRESETS[name][index], 0)), setups.HATS_PRESETS[WHOLE]);
+
+	// Import order: getSetup must work whichever module loads first, so each order gets a process of its own.
+	const FOLDER = './src/components/react/distributionBoard';
+	const modulesLoad = (modules) => {
+		const imports = modules.map((name) => `await import('${FOLDER}/${name}');`).join('\n');
+		const script = `${imports}\nconst { getSetup } = await import('${FOLDER}/setups.ts');\nif (getSetup('hats-balance').id !== 'hats-balance') process.exit(1);`;
+		execFileSync(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'ignore', 'pipe'] });
+	};
+	modulesLoad(['setups.ts', 'state.ts']);
+	// BarChart.tsx is the first thing OutcomeBoard.tsx loads, and it names the modules in this order.
+	modulesLoad(['describe.ts', 'model.ts', 'setups.ts', 'sources.ts', 'state.ts', 'hatsDescribe.ts']);
+
+	// wholeBalanced
+	const PENCILS = Array.from({ length: 22 }, (_, index) => index - 3);
+	const balanceAt = (state, k) => [{ type: 'pencil', k }, { type: 'balance' }].reduce(st.reducer, state);
+	const parked = run({ type: 'balance' });
+	assert.deepEqual([parked.refusal, parked.revealed, 'wholeBalanced' in parked], [{ kind: 'parked' }, false, false], 'a refused Balance it sets nothing');
+	for (const k of PENCILS.slice(1)) assert.equal(balanceAt(start, k).wholeBalanced, true, `balancing Hats returned at k = ${k}, right or wrong, sets the flag`);
+	for (const name of KIDS) assert.ok(!('wholeBalanced' in balanceAt(onPreset(name), 2)), `balancing ${name} does not`);
+	const whole = balanceAt(start, 6);
+	for (const name of PRESETS) {
+		const after = st.reducer(whole, { type: 'preset', name });
+		assert.deepEqual([after.wholeBalanced, after.revealed, after.guess, after.pencil], [true, false, null, -3], `${name}: a preset keeps the flag and parks the pencil`);
+		assert.equal(balanceAt(after, 2).wholeBalanced, true);
+	}
+	assert.deepEqual(st.reducer(whole, { type: 'reset' }), start, 'Reset clears the flag');
+	for (const action of [{ type: 'balance' }, { type: 'check' }, { type: 'show-answer' }, { type: 'spread', on: true }, { type: 'preset', name: 'Plain die' }]) assert.equal(st.reducer(whole, action), whole, `${action.type}: a no-op returns the same object`);
+	for (const direction of [1, -1]) assert.deepEqual(st.reducer(start, { type: 'step', id: 'abc', direction }).refusal, { kind: 'not-editable', id: 'abc' });
+	for (const id of WEEK2_IDS) {
+		const week2 = setups.getSetup(id);
+		const opening = st.initialState(id);
+		const walks = [[{ type: 'pencil', k: 6 }, { type: 'balance' }], [{ type: 'check' }, { type: 'check' }, { type: 'show-answer' }], [{ type: 'spread', on: true }, { type: 'table', open: true }]];
+		const reached = [opening, ...week2.presets.flatMap((name) => walks.map((walk) => [{ type: 'preset', name }, ...walk].reduce(st.reducer, opening)))];
+		for (const state of reached) {
+			assert.ok(!('wholeBalanced' in state), `${id} states never carry the flag`);
+			assert.deepEqual([hats.hatsLines(state), hats.presetNote(state), hats.hatsReadoutLines(state), hats.hatsTableRows(state)], [[], null, [], null], `${id} gets nothing from the hats copy`);
+		}
+	}
+
+	// week3Spoken: its five rules, on spokenMath's output
+	for (const [input, output] of [
+		['Pencil at −0.33: the bars pull 1 − (−0.33) ≈ 1.33 hats from it, so the plank tips right.', 'Pencil at minus 0.33: the bars pull 1 minus minus 0.33, about 1.33 hats from it, so the plank tips right.'],
+		['Pencil at 0.67: the bars pull 1 over 3 − 0.67 ≈ −0.33 hats from it, so the plank tips left.', 'Pencil at 0.67: the bars pull 1 over 3 minus 0.67, about minus 0.33 hats from it, so the plank tips left.'],
+		['Average over the outcomes: (3 + 1 + 1 + 0 + 0 + 1) divided by 6 = 1 hat.', 'Average over the outcomes: 3 plus 1 plus 1 plus 0 plus 0 plus 1, all divided by 6 = 1 hat.'],
+		['6 equally likely outcomes. X = a count of hats back. The mean is mu = 1 over 3 ≈ 0.33 hats.', '6 equally likely outcomes. X = a count of hats back. The mean is mu = 1 over 3, about 0.33 hats.'],
+		['pencil at −0.33 hats', 'pencil at minus 0.33 hats'],
+	]) assert.equal(hats.week3Spoken(input), output);
+
+	// Strings before Balance it
+	assert.equal(say.boardLabel(setup), 'The six ways three kids can get their hats back, with a pencil under the chart. Slide the pencil to where the bars balance.');
+	const NOTES = {
+		[WHOLE]: 'Hats returned: X counts every kid who gets their own hat back.',
+		"Ana's hat": "Ana's hat: X is 1 when Ana gets hat a back, and 0 otherwise.",
+		"Ben's hat": "Ben's hat: X is 1 when Ben gets hat b back, and 0 otherwise.",
+		"Cy's hat": "Cy's hat: X is 1 when Cy gets hat c back, and 0 otherwise.",
+	};
+	const STATUS_OPEN = pair('6 equally likely outcomes. X = a count of hats back. Slide the pencil to where you think the bars balance, then press Balance it.');
+	const STATUS_DONE = {
+		whole: pair('6 equally likely outcomes. X = a count of hats back. The mean is μ = 1 hat.', '6 equally likely outcomes. X = a count of hats back. The mean is mu = 1 hat.'),
+		kid: pair('6 equally likely outcomes. X = a count of hats back. The mean is μ = 1/3 ≈ 0.33 hats.', '6 equally likely outcomes. X = a count of hats back. The mean is mu = 1 over 3, about 0.33 hats.'),
+	};
+	const BARS_ADD_UP = pair('The bars add up to 6/6 = 1.', 'The bars add up to 6 over 6 = 1.');
+	const FOUR_OF_SIX = pair('4 of 6 outcomes, so P(X = 0) = 4/6 = 2/3 ≈ 0.67.', '4 of 6 outcomes, so the chance that X is 0 = 4 over 6 = 2 over 3, about 0.67.');
+	const TWO_OF_SIX = pair('2 of 6 outcomes, so P(X = 1) = 2/6 = 1/3 ≈ 0.33.', '2 of 6 outcomes, so the chance that X is 1 = 2 over 6 = 1 over 3, about 0.33.');
+	const named = (value, labels, spoken, chance) => pair(`X = ${value}: ${labels}. ${chance.visible}`, `X = ${value}: ${spoken}. ${chance.spoken}`);
+	const READOUTS = {
+		[WHOLE]: [
+			pair('X = 0: bca and cab. 2 of 6 outcomes, so P(X = 0) = 2/6 = 1/3 ≈ 0.33.', 'X = 0: Ana gets hat b, Ben gets hat c, Cy gets hat a; and Ana gets hat c, Ben gets hat a, Cy gets hat b. 2 of 6 outcomes, so the chance that X is 0 = 2 over 6 = 1 over 3, about 0.33.'),
+			pair('X = 1: acb, bac and cba. 3 of 6 outcomes, so P(X = 1) = 3/6 = 1/2 = 0.50.', 'X = 1: Ana gets hat a, Ben gets hat c, Cy gets hat b; Ana gets hat b, Ben gets hat a, Cy gets hat c; and Ana gets hat c, Ben gets hat b, Cy gets hat a. 3 of 6 outcomes, so the chance that X is 1 = 3 over 6 = 1 over 2 = 0.50.'),
+			pair('X = 3: abc. 1 of 6 outcomes, so P(X = 3) = 1/6 ≈ 0.17.', 'X = 3: Ana gets hat a, Ben gets hat b, Cy gets hat c. 1 of 6 outcomes, so the chance that X is 3 = 1 over 6, about 0.17.'),
+			BARS_ADD_UP,
+		],
+		"Ana's hat": [
+			named(0, 'bac, bca, cab and cba', 'Ana gets hat b, Ben gets hat a, Cy gets hat c; Ana gets hat b, Ben gets hat c, Cy gets hat a; Ana gets hat c, Ben gets hat a, Cy gets hat b; and Ana gets hat c, Ben gets hat b, Cy gets hat a', FOUR_OF_SIX),
+			named(1, 'abc and acb', 'Ana gets hat a, Ben gets hat b, Cy gets hat c; and Ana gets hat a, Ben gets hat c, Cy gets hat b', TWO_OF_SIX),
+			BARS_ADD_UP,
+		],
+		"Ben's hat": [
+			named(0, 'acb, bac, bca and cab', 'Ana gets hat a, Ben gets hat c, Cy gets hat b; Ana gets hat b, Ben gets hat a, Cy gets hat c; Ana gets hat b, Ben gets hat c, Cy gets hat a; and Ana gets hat c, Ben gets hat a, Cy gets hat b', FOUR_OF_SIX),
+			named(1, 'abc and cba', 'Ana gets hat a, Ben gets hat b, Cy gets hat c; and Ana gets hat c, Ben gets hat b, Cy gets hat a', TWO_OF_SIX),
+			BARS_ADD_UP,
+		],
+		"Cy's hat": [
+			named(0, 'acb, bca, cab and cba', 'Ana gets hat a, Ben gets hat c, Cy gets hat b; Ana gets hat b, Ben gets hat c, Cy gets hat a; Ana gets hat c, Ben gets hat a, Cy gets hat b; and Ana gets hat c, Ben gets hat b, Cy gets hat a', FOUR_OF_SIX),
+			named(1, 'abc and bac', 'Ana gets hat a, Ben gets hat b, Cy gets hat c; and Ana gets hat b, Ben gets hat a, Cy gets hat c', TWO_OF_SIX),
+			BARS_ADD_UP,
+		],
+	};
+
+	// Strings after Balance it
+	const FROM_THE_BARS = {
+		whole: pair('The same from the bars: 0 × 1/3 + 1 × 1/2 + 3 × 1/6 = 1.', 'The same from the bars: 0 times 1 over 3 + 1 times 1 over 2 + 3 times 1 over 6 = 1.'),
+		kid: pair('The same from the bars: 0 × 2/3 + 1 × 1/3 = 1/3 ≈ 0.33.', 'The same from the bars: 0 times 2 over 3 + 1 times 1 over 3 = 1 over 3, about 0.33.'),
+	};
+	const kidAverage = (values) => pair(`Average over the outcomes: (${values}) / 6 = 2/6 = 1/3 ≈ 0.33 hats.`, `Average over the outcomes: ${values.replaceAll('+', 'plus')}, all divided by 6 = 2 over 6 = 1 over 3, about 0.33 hats.`);
+	const MEANS = {
+		[WHOLE]: [pair('Average over the outcomes: (3 + 1 + 1 + 0 + 0 + 1) / 6 = 1 hat.', 'Average over the outcomes: 3 plus 1 plus 1 plus 0 plus 0 plus 1, all divided by 6 = 1 hat.'), FROM_THE_BARS.whole],
+		"Ana's hat": [kidAverage('1 + 1 + 0 + 0 + 0 + 0'), FROM_THE_BARS.kid],
+		"Ben's hat": [kidAverage('1 + 0 + 0 + 0 + 0 + 1'), FROM_THE_BARS.kid],
+		"Cy's hat": [kidAverage('1 + 0 + 1 + 0 + 0 + 0'), FROM_THE_BARS.kid],
+	};
+	const NO_TWO = pair('No outcome returns exactly 2 hats: if two kids have their own, so does the third.');
+	const WHOLE_PARTS = pair("Hats returned balances at 1 = 1/3 + 1/3 + 1/3: Ana's, Ben's and Cy's hats, each 1/3.", "Hats returned balances at 1, which equals 1 over 3 plus 1 over 3 plus 1 over 3: Ana's, Ben's and Cy's hats, each 1 over 3.");
+	const kidPart = (name) => pair(`${name} balances at 1/3.`, `${name} balances at 1 over 3.`);
+	const PARTS_SUM = pair(" Ana's + Ben's + Cy's: 1/3 + 1/3 + 1/3 = 1, the balance point of Hats returned.", " Ana's plus Ben's plus Cy's: 1 over 3 plus 1 over 3 plus 1 over 3 equals 1, the balance point of Hats returned.");
+	const kidPartAndSum = (name) => pair(kidPart(name).visible + PARTS_SUM.visible, kidPart(name).spoken + PARTS_SUM.spoken);
+
+	// The 22 pencil positions, k = −3 to 18, and how hard the bars pull at each: null at the mean.
+	const AT = ['−0.50', '−0.33', '−0.17', '0.00', '0.17', '0.33', '0.50', '0.67', '0.83', '1.00', '1.17', '1.33', '1.50', '1.67', '1.83', '2.00', '2.17', '2.33', '2.50', '2.67', '2.83', '3.00'];
+	const PULLS = {
+		whole: ['= 1.50', '≈ 1.33', '≈ 1.17', '= 1.00', '≈ 0.83', '≈ 0.67', '= 0.50', '≈ 0.33', '≈ 0.17', null, '≈ −0.17', '≈ −0.33', '= −0.50', '≈ −0.67', '≈ −0.83', '= −1.00', '≈ −1.17', '≈ −1.33', '= −1.50', '≈ −1.67', '≈ −1.83', '= −2.00'],
+		kid: ['≈ 0.83', '≈ 0.67', '= 0.50', '≈ 0.33', '≈ 0.17', null, '≈ −0.17', '≈ −0.33', '= −0.50', '≈ −0.67', '≈ −0.83', '= −1.00', '≈ −1.17', '≈ −1.33', '= −1.50', '≈ −1.67', '≈ −1.83', '= −2.00', '≈ −2.17', '≈ −2.33', '= −2.50', '≈ −2.67'],
+	};
+	assert.deepEqual([AT.length, PULLS.whole.length, PULLS.kid.length], [22, 22, 22]);
+	const saidNumber = (text) => text.replace('−', 'minus ');
+	const CENTER = { whole: pair('1'), kid: pair('1/3', '1 over 3') };
+	const LEVEL = { whole: pair('Level: the pencil is at the mean, 1.'), kid: pair('Level: the pencil is at the mean, 1/3 ≈ 0.33.', 'Level: the pencil is at the mean, 1 over 3, about 0.33.') };
+	const pencilPin = (group, index) => {
+		const pull = PULLS[group][index];
+		if (pull === null) return LEVEL[group];
+		const [relation, size] = pull.split(' ');
+		const at = AT[index];
+		const side = size.startsWith('−') ? 'left' : 'right';
+		return pair(
+			`Pencil at ${at}: the bars pull ${CENTER[group].visible} − ${at.startsWith('−') ? `(${at})` : at} ${pull} hats from it, so the plank tips ${side}.`,
+			`Pencil at ${saidNumber(at)}: the bars pull ${CENTER[group].spoken} minus ${saidNumber(at)}${relation === '≈' ? ', about' : ' ='} ${saidNumber(size)} hats from it, so the plank tips ${side}.`,
+		);
+	};
+	// The template above, checked on whole sentences, the negative pencils and pulls included.
+	for (const [group, k, expected] of [
+		['whole', 2, pair('Pencil at 0.33: the bars pull 1 − 0.33 ≈ 0.67 hats from it, so the plank tips right.', 'Pencil at 0.33: the bars pull 1 minus 0.33, about 0.67 hats from it, so the plank tips right.')],
+		['whole', -2, pair('Pencil at −0.33: the bars pull 1 − (−0.33) ≈ 1.33 hats from it, so the plank tips right.', 'Pencil at minus 0.33: the bars pull 1 minus minus 0.33, about 1.33 hats from it, so the plank tips right.')],
+		['whole', 0, pair('Pencil at 0.00: the bars pull 1 − 0.00 = 1.00 hats from it, so the plank tips right.', 'Pencil at 0.00: the bars pull 1 minus 0.00 = 1.00 hats from it, so the plank tips right.')],
+		['whole', 12, pair('Pencil at 2.00: the bars pull 1 − 2.00 = −1.00 hats from it, so the plank tips left.', 'Pencil at 2.00: the bars pull 1 minus 2.00 = minus 1.00 hats from it, so the plank tips left.')],
+		['kid', 4, pair('Pencil at 0.67: the bars pull 1/3 − 0.67 ≈ −0.33 hats from it, so the plank tips left.', 'Pencil at 0.67: the bars pull 1 over 3 minus 0.67, about minus 0.33 hats from it, so the plank tips left.')],
+		['kid', -2, pair('Pencil at −0.33: the bars pull 1/3 − (−0.33) ≈ 0.67 hats from it, so the plank tips right.', 'Pencil at minus 0.33: the bars pull 1 over 3 minus minus 0.33, about 0.67 hats from it, so the plank tips right.')],
+	]) assert.deepEqual(pencilPin(group, k + 3), expected);
+
+	// The verdict on each guess: balanced, halfway between the ends, under the tallest bar, or anywhere else.
+	const MU = { whole: pair('μ = 1 hat', 'mu = 1 hat'), kid: pair('μ = 1/3 ≈ 0.33 hats', 'mu = 1 over 3, about 0.33 hats') };
+	const BALANCED_AT = { whole: 6, kid: 2 };
+	const SPECIAL_VERDICTS = {
+		whole: {
+			6: 'Balanced: your pencil at 1.00 is right under the mean, ',
+			9: 'The plank tips down on the left. You put the pencil halfway between the smallest and largest amounts, at 1.5, but 5 of the 6 outcomes sit at or below 1. The balance point is ',
+		},
+		kid: {
+			0: 'The plank tips down on the right. You put the pencil under the tallest bar, at 0, but the bar out at 1 sits far from the pencil and pulls harder. The balance point is ',
+			2: 'Balanced: your pencil at 0.33 is right under the mean, ',
+			3: 'The plank tips down on the left. You put the pencil halfway between the smallest and largest amounts, at 0.5, but 4 of the 6 outcomes sit at 0. The balance point is ',
+		},
+	};
+	const verdictPin = (group, k) => {
+		const mu = MU[group];
+		const special = SPECIAL_VERDICTS[group][k];
+		if (special) return pair(`${special}${mu.visible}.`, `${special}${mu.spoken}.`);
+		const side = k < BALANCED_AT[group] ? 'right' : 'left';
+		const lead = `The plank tips down on the ${side}, so the balance point is farther ${side}. The mean is `;
+		const at = AT[k + 3];
+		return pair(`${lead}${mu.visible}; your pencil was at ${at}.`, `${lead}${mu.spoken}; your pencil was at ${saidNumber(at)}.`);
+	};
+
+	// Full sweep
+	const speak = (text) => pair(text, hats.hatsSpoken(text));
+	/** Every line the board shows in a state, with the spoken half it gives a screen reader. */
+	const linesOf = (state) => {
+		const pencil = say.pencilLine(state);
+		const verdict = say.balanceLine(state);
+		return {
+			status: speak(say.statusLine(state)),
+			note: hats.presetNote(state),
+			readouts: hats.hatsReadoutLines(state),
+			means: say.meanLines(state).map(speak),
+			hats: hats.hatsLines(state),
+			pencil: pencil && speak(pencil),
+			verdict: verdict && speak(verdict),
+		};
+	};
+	const flat = (lines) => [lines.status, lines.note, ...lines.readouts, ...lines.means, ...lines.hats, lines.pencil, lines.verdict].filter(Boolean);
+	const spokenLines = new Set([say.boardLabel(setup), say.CONTROL_LABELS.pencil, say.CONTROL_LABELS.balance, say.CONTROL_LABELS.presets, ...PRESETS, say.refusalText(setup, { kind: 'parked' }), say.refusalText(setup, { kind: 'not-editable' })]);
+	const keep = (lines) => lines.filter((text) => text !== '').forEach((text) => spokenLines.add(text));
+	const ACTIONS = [...PENCILS.map((k) => ({ type: 'pencil', k })), ...PRESETS.map((name) => ({ type: 'preset', name })), { type: 'table', open: true }, { type: 'table', open: false }, { type: 'step', id: 'abc', direction: 1 }, { type: 'reset' }];
+	const announcements = (state, actions) => actions.map((action) => hats.hatsAnnouncement(st.reducer(state, action), action));
+	/** A state after Balance it, with the guess and the pencil set apart. Only a parked guess can't be reached by hand. */
+	const balancedState = (name, guess, pencil, wholeBalanced) => ({ ...onPreset(name), revealed: true, guess, pencil, ...(wholeBalanced ? { wholeBalanced: true } : {}) });
+	for (const k of PENCILS.slice(1)) assert.deepEqual(st.reducer(balanceAt(onPreset("Ana's hat"), k), { type: 'pencil', k: 18 }), balancedState("Ana's hat", k, 18, false), 'the swept states are the ones the reducer reaches');
+
+	const PRE_BALANCE_BANS = [/balances at/, /μ|\bmu\b/, /1\/3 \+ |1 over 3 plus /, /Average over/];
+	for (const name of PRESETS) {
+		const group = name === WHOLE ? 'whole' : 'kid';
+		for (const wholeBalanced of [false, true]) {
+			// Before Balance it: nothing gives the balance point away, at any pencil position.
+			const opening = wholeBalanced ? st.reducer(whole, { type: 'preset', name }) : onPreset(name);
+			for (const [index, k] of PENCILS.entries()) {
+				const state = st.reducer(opening, { type: 'pencil', k });
+				const where = `${name}, pencil k = ${k}, Hats returned ${wholeBalanced ? 'balanced earlier' : 'not balanced yet'}`;
+				const lines = linesOf(state);
+				assert.deepEqual(lines, { status: STATUS_OPEN, note: pair(NOTES[name]), readouts: READOUTS[name], means: [], hats: group === 'whole' && wholeBalanced ? [NO_TWO] : [], pencil: null, verdict: null }, where);
+				assert.deepEqual(lines.readouts.map((found) => found.visible), say.readoutLines(state), `${where}: the published readouts, word for word`);
+				const chart = say.chartLabels(state);
+				assert.deepEqual([chart.axis, chart.pencil, chart.mu, chart.sigma, chart.ghost, chart.arms], ['hats', 'your pencil', null, null, null, []], `${where}: the pencil is marked, and no mean is drawn`);
+				const described = say.describePencil(setup, k);
+				assert.equal(described, `pencil at ${AT[index]} hats`);
+				assert.equal(hats.hatsSpoken(described), `pencil at ${saidNumber(AT[index])} hats`);
+				const moved = hats.hatsAnnouncement(state, { type: 'pencil', k });
+				assert.equal(moved, `Pencil at ${saidNumber(AT[index])} hats.`);
+				const table = hats.hatsTableRows(state);
+				const said = [...flat(lines).map((found) => found.spoken), moved, hats.hatsSpoken(described), say.tableFoldSentence(state), ...announcements(state, ACTIONS), ...[...table.headers, ...table.rows.flatMap((row) => row.cells)].map((cell) => cell.spoken)];
+				for (const ban of PRE_BALANCE_BANS) for (const text of [...said, ...flat(lines).map((found) => found.visible)]) assert.ok(!ban.test(text), `${where}: "${text}" gives the balance point away`);
+				keep([...said, ...announcements(state, [{ type: 'balance' }])]);
+			}
+			// After Balance it: every guess, and every place the pencil goes afterward.
+			if (group === 'whole' && !wholeBalanced) continue; // Balance it on Hats returned sets the flag.
+			const expectedHats = group === 'whole' ? [WHOLE_PARTS, NO_TWO] : [wholeBalanced ? kidPartAndSum(name) : kidPart(name)];
+			for (const guess of PENCILS) {
+				for (const [index, pencil] of PENCILS.entries()) {
+					const state = balancedState(name, guess, pencil, wholeBalanced);
+					const where = `${name}, guess k = ${guess}, pencil k = ${pencil}, Hats returned ${wholeBalanced ? 'balanced' : 'not balanced yet'}`;
+					const lines = linesOf(state);
+					assert.deepEqual(lines, { status: STATUS_DONE[group], note: pair(NOTES[name]), readouts: READOUTS[name], means: MEANS[name], hats: expectedHats, pencil: pencilPin(group, index), verdict: verdictPin(group, guess) }, where);
+					assert.equal(new Set(flat(lines).map((found) => found.visible)).size, flat(lines).length, `${where}: every line is different, so its visible text can key it`);
+					const chart = say.chartLabels(state);
+					assert.deepEqual([chart.pencil, chart.mu, chart.sigma, chart.ghost], ['your pencil', group === 'whole' ? 'μ = 1' : 'μ = 1/3', null, null], where);
+					assert.equal(hats.hatsAnnouncement(state, { type: 'pencil', k: pencil }), lines.pencil.spoken, `${where}: a pencil move says the pencil line`);
+					keep(flat(lines).map((found) => found.spoken));
+					if (group === 'whole' || wholeBalanced) continue;
+					// Balancing one kid's hat must not hand over the balance point of the whole.
+					for (const { visible, spoken } of [...lines.hats, ...lines.means, lines.verdict, lines.pencil]) {
+						assert.doesNotMatch(visible, /= 1(?!\d|\/|\.\d)/, where);
+						for (const ban of [/= 1(?!\d|\/|\.\d| over )/, /equals 1(?!\d|\.\d| over )/]) assert.doesNotMatch(spoken, ban, where);
+						for (const half of [visible, spoken]) assert.doesNotMatch(half, /balance point of Hats returned|Hats returned balances at|No outcome returns/, where);
+					}
+				}
+			}
+			keep(announcements(balancedState(name, 2, 2, wholeBalanced), ACTIONS));
+		}
+	}
+	// The scan above can fail: the lines it exists to catch all hit it.
+	for (const text of [PARTS_SUM.visible, 'The mean is μ = 1 hat.', FROM_THE_BARS.whole.visible]) assert.match(text, /= 1(?!\d|\/|\.\d)/);
+	for (const text of ['The mean is mu = 1 hat.', FROM_THE_BARS.whole.spoken]) assert.match(text, /= 1(?!\d|\/|\.\d| over )/);
+	assert.match(PARTS_SUM.spoken, /equals 1(?!\d|\.\d| over )/);
+
+	// What each action says. A preset changes what X counts, so the note that says so is heard before the new game.
+	for (const name of PRESETS) assert.equal(hats.hatsAnnouncement(onPreset(name), { type: 'preset', name }), `${NOTES[name]} New game. Slide the pencil and press Balance it.`);
+	assert.equal(hats.hatsAnnouncement(parked, { type: 'balance' }), 'Move the pencil under the bars first.');
+	assert.equal(hats.hatsAnnouncement(whole, { type: 'balance' }), '', 'focus moves to the verdict, which is read there');
+	assert.equal(hats.hatsAnnouncement(start, { type: 'table', open: true }), 'Table shown under the switch. It lists 3 bars, each with its outcomes and its chance.');
+	assert.equal(hats.hatsAnnouncement(start, { type: 'reset' }), 'Board reset.');
+
+	// Table
+	const wholeTable = hats.hatsTableRows(start);
+	assert.deepEqual(wholeTable.headers, [pair('X'), pair('Outcomes'), pair('P(X = x)', 'the chance that X is x')]);
+	assert.deepEqual(wholeTable.rows.map((row) => row.key), ['0', '1', '3']);
+	assert.deepEqual(wholeTable.rows[2].cells, [pair('3'), pair('abc', 'Ana gets hat a, Ben gets hat b, Cy gets hat c'), pair('1/6 ≈ 0.17', '1 over 6, about 0.17')]);
+	assert.deepEqual(wholeTable.rows[0].cells.map((cell) => cell.spoken), ['0', 'Ana gets hat b, Ben gets hat c, Cy gets hat a; and Ana gets hat c, Ben gets hat a, Cy gets hat b', '2 over 6 = 1 over 3, about 0.33']);
+	assert.equal(say.tableHeaders(setup).caption, 'The bars as a table.');
+	for (const name of PRESETS) {
+		const state = onPreset(name);
+		const { rows } = hats.hatsTableRows(state);
+		assert.deepEqual(rows.map((row) => row.cells.map((cell) => cell.visible.replaceAll(' ', ' '))), say.tableRows(state).map((row) => [row.value, row.members, row.probability]), `${name}: the text of the published table`);
+		// A cell breaks only between outcomes and before "=", so "≈ 0.67" never splits.
+		for (const cell of rows.flatMap((row) => row.cells)) assert.doesNotMatch(cell.visible.replace(/(?<=,) | (?=and )| (?== )/g, ''), / /, `${name}: "${cell.visible}" may break only at a named point`);
+	}
+
+	collectBoardLines('hats-balance', [...spokenLines]);
+	for (const text of spokenLines) assert.doesNotMatch(text, /\b(?:abc|acb|bac|bca|cab|cba)\b/, `an outcome is spoken as who gets which hat, never as a word: "${text}"`);
+}
+
 console.log('Board check passed.');
