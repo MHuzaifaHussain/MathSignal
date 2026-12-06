@@ -57,7 +57,7 @@ import DistributionBoard from "../../../components/react/DistributionBoard.tsx";
 
 <Analogy breaks="Adding works for averages. It doesn't say how likely it is that nobody gets their own hat back, and it doesn't carry over to multiplying: the average of bread times butter isn't the average bread times the average butter when the two go together. Sums that never end need extra care too.">
 
-Ana, Ben and Cy leave their hats in a pile, and the hats are handed back at random. How many kids get their own hat back, on average? You could list every way the hats can go round. There is a shortcut: ask how likely each kid is to get their own hat back, then add those chances.
+Ana, Ben and Cy leave their hats in a pile, and the hats are handed back at random. How many kids get their own hat back, on average? You could list every way the hats can go round. Or ask how likely each kid is to get their own hat back, then add those chances.
 
 Shopping baskets add the same way. The average bill for bread and butter is the average spent on bread plus the average spent on butter, even if people who buy one usually buy the other.
 
@@ -85,7 +85,7 @@ The bars balance at exactly 1. One way returns all three hats, three ways return
 
 Now press Ana's hat, which counts Ana alone and sends the pencil back to the start. Slide it to your guess and press Balance it again. The board says "Ana's hat balances at 1/3. Ana's + Ben's + Cy's: 1/3 + 1/3 + 1/3 = 1, the balance point of Hats returned." Ana gets her own hat in two of the six ways, abc and acb. Ben's hat and Cy's hat balance at 1/3 too.
 
-Go back to Hats returned and look at the empty slot at 2. The board explains it: "No outcome returns exactly 2 hats: if two kids have their own, so does the third." The pieces lean on each other, and still add. The answer for 30 kids comes below.
+Go back to Hats returned and look at the empty slot at 2. The board explains it: "No outcome returns exactly 2 hats: if two kids have their own, so does the third." The pieces lean on each other and still add. The answer for 30 kids comes further down.
 
 ## Add the pieces, outcome by outcome
 
@@ -123,7 +123,7 @@ Linearity needs no independence, as Grinstead and Snell point out (p. 232) <Cite
 
 Each die alone averages $7/2$ every time, so the total averages $7/2 + 7/2 = 7$, even on Copy, where a total of 7 never happens.
 
-Products do depend on how the pieces are related. Toss one fair coin, let $X$ be 1 for heads, and let $Y = 1 - X$, so $Y$ is 1 for tails. One of the two is always 0, so $XY$ is always 0 and $\mathbb{E}[XY] = 0$, while $\mathbb{E}[X]\,\mathbb{E}[Y] = 1/2 \times 1/2 = 1/4$ (Example 6.10, p. 234) <Cite id="grinstead2003" />. Averages multiply when $X$ and $Y$ are independent (Theorem 6.4, pp. 233–234) <Cite id="grinstead2003" />. The spread of a total depends on the pairing too, and the page on [sums of random variables](/probability/sums-of-random-variables/) measures it.
+Products do depend on how the pieces are related: averages multiply when $X$ and $Y$ are independent (Theorem 6.4, pp. 233–234) <Cite id="grinstead2003" />, and worked example 3 has a pair for which they don't. The spread of a total depends on the pairing too, and the page on [sums of random variables](/probability/sums-of-random-variables/) measures it.
 
 ### The indicator method: count by adding chances
 
@@ -152,7 +152,7 @@ The hats can be [lined up](/probability/counting-for-probability/#when-order-mat
 
 <GoDeeper label="the average says little about the chance of none" id="none-at-all">
 
-The average stays at 1, but the chance that nobody gets their own hat back changes with $n$. It is $2/6 = 1/3$ for 3 kids, $9/24 = 3/8$ for 4 and $44/120 = 11/30$ for 5. In larger groups it is near $1/e$ (Grinstead and Snell, p. 82) <Cite id="grinstead2003" />, with [e ≈ 2.7183](/calculus/logarithms-and-exponentials/#e-the-natural-base): from 10 kids on, the two agree to six decimal places, 0.367879. Linearity can't show that. It takes a count of the ways in which every hat goes astray.
+The average stays at 1, but the chance that nobody gets their own hat back changes with $n$. It is $2/6 = 1/3$ for 3 kids, $9/24 = 3/8$ for 4 and $44/120 = 11/30$ for 5. In larger groups it is near $1/e$ (Grinstead and Snell, p. 82) <Cite id="grinstead2003" />, with [e ≈ 2.7183](/calculus/logarithms-and-exponentials/#e-the-natural-base): from 10 kids on, the two agree to six decimal places, 0.367879. Linearity can't show that; it takes a count of the ways in which every hat goes astray.
 
 </GoDeeper>
 
@@ -174,7 +174,7 @@ $$
 \mathbb{E}[F] = P(A_1) + \cdots + P(A_n).
 $$
 
-Boundary cases: a constant piece $c$ has $\mathbb{E}[c] = c$. If $\mathbb{E}[X]$ is infinite, the rule can fail: $X + (-X)$ is always 0, but $\infty - \infty$ has no value. A sum of infinitely many pieces needs an extra condition, and it is enough that no piece is ever negative (stated, not proved).
+Boundary cases: a constant piece $c$ has $\mathbb{E}[c] = c$. If $X$ has no finite expected value, the rule can fail: $X + (-X)$ is always 0, but $\infty - \infty$ has no value. A sum of infinitely many pieces needs an extra condition, and it is enough that no piece is ever negative and the averages have a finite total (stated, not proved).
 
 </PreciseStatement>
 
@@ -182,7 +182,7 @@ Boundary cases: a constant piece $c$ has $\mathbb{E}[c] = c$. If $\mathbb{E}[X]$
 
 <StepThrough title="From two pieces to n, and the rule for counts" rigor="full">
 
-1. Two pieces, over the outcomes of a countable sample space: $\mathbb{E}[X + Y] = \sum_{\omega} \big(X(\omega) + Y(\omega)\big) P(\{\omega\}) = \sum_{\omega} X(\omega) P(\{\omega\}) + \sum_{\omega} Y(\omega) P(\{\omega\}) = \mathbb{E}[X] + \mathbb{E}[Y]$. If there are infinitely many outcomes, the finite expected values are what allow the split.
+1. Two pieces, over the outcomes of a countable sample space: $\mathbb{E}[X + Y] = \sum_{\omega} \big(X(\omega) + Y(\omega)\big) P(\{\omega\}) = \sum_{\omega} X(\omega) P(\{\omega\}) + \sum_{\omega} Y(\omega) P(\{\omega\}) = \mathbb{E}[X] + \mathbb{E}[Y]$. If there are infinitely many outcomes, the finite expected values are what allow the split. Other sample spaces, such as endless rolls, need the proof over pairs of values (p. 231) <Cite id="grinstead2003" />.
 2. Constants: $\mathbb{E}[cX] = \sum_{\omega} c\,X(\omega) P(\{\omega\}) = c\,\mathbb{E}[X]$.
 3. More pieces: treat $X_1 + \cdots + X_{n-1}$ as one random variable and use step 1, so $\mathbb{E}[X_1 + \cdots + X_n] = \mathbb{E}[X_1 + \cdots + X_{n-1}] + \mathbb{E}[X_n]$. Repeat until single pieces are left.
 4. Counts: $\mathbb{E}[\mathbf{1}_{A_i}] = P(A_i)$, so step 3 gives $\mathbb{E}\big[\sum_{i=1}^{n} \mathbf{1}_{A_i}\big] = \sum_{i=1}^{n} P(A_i)$.
@@ -207,7 +207,7 @@ Boundary cases: a constant piece $c$ has $\mathbb{E}[c] = c$. If $\mathbb{E}[X]$
 
 A run is a block of equal tosses: HHT has two, HH and T. How many runs do three fair tosses have on average? Listing the 8 outcomes from HHH to TTT gives 1, 2, 3, 2, 2, 3, 2 and 1 runs, so the average is $16/8 = 2$, as Grinstead and Snell find (Example 6.6, pp. 229–230) <Cite id="grinstead2003" />.
 
-With indicators, there is no list. The first toss starts a run, and each of the other two starts a new one when it differs from the toss before, with chance $1/2$. The average is $1 + 2 \times 1/2 = 2$. Ten tosses average $1 + 9 \times 1/2 = 11/2$ runs, where a list would have 1,024 outcomes.
+Indicators need no list. The first toss starts a run, and each of the other two starts a new one when it differs from the toss before, with chance $1/2$. The average is $1 + 2 \times 1/2 = 2$. Ten tosses average $1 + 9 \times 1/2 = 11/2$ runs, where a list would have 1,024 outcomes.
 
 </WorkedExample>
 
@@ -225,7 +225,7 @@ Weight each count by its chance: $0 \times 3/8 + 1 \times 1/3 + 2 \times 1/4 + 4
 
 <WorkedExample number={3} title="Find the slip: multiplying averages">
 
-A student writes: "$X$ is 1 for heads and $Y = 1 - X$ is 1 for tails. Averages pass straight through, so $\mathbb{E}[XY] = 1/2 \times 1/2 = 1/4$." The slip: averages pass through sums and constant multiples, and a product is neither. Here $XY$ is 0 on heads and on tails, so $\mathbb{E}[XY] = 0$. The sum is fine: $X + Y$ is always 1, and $1/2 + 1/2 = 1$.
+A student writes: "$X$ is 1 for heads and $Y = 1 - X$ is 1 for tails. Averages pass straight through, so $\mathbb{E}[XY] = 1/2 \times 1/2 = 1/4$." The slip: averages pass through sums and constant multiples, and a product is neither. Here $XY$ is 0 on heads and on tails, so $\mathbb{E}[XY] = 0$ (Example 6.10, p. 234) <Cite id="grinstead2003" />.
 
 </WorkedExample>
 
@@ -239,15 +239,13 @@ $$
 \frac{6}{6} + \frac{6}{5} + \frac{6}{4} + \frac{6}{3} + \frac{6}{2} + \frac{6}{1} = 6 H_6 = 6 \times \frac{49}{20} = 14.7.
 $$
 
-Here $H_6 = 1 + 1/2 + \cdots + 1/6$. The last face alone takes 6 of those 14.7 rolls.
+Here $H_6 = 1 + 1/2 + \cdots + 1/6$. The last face alone averages 6 of those 14.7 rolls.
 
 </WorkedExample>
 
 <WorkedExample number={5} title="Record snowfalls">
 
 How many record snowfalls should a town expect in 10 years, if no two years tie and every order of the years is equally likely? Year $j$ sets a record when it has the most snow of the first $j$ years, which has chance $1/j$. Adding the chances gives $H_{10} = 1 + 1/2 + \cdots + 1/10 = 7381/2520 \approx 2.93$ records, counting the first year (Example 6.11, pp. 234–235) <Cite id="grinstead2003" />.
-
-$H_n$ grows about as slowly as [the logarithm](/calculus/logarithms-and-exponentials/) of $n$: 1,000 years average only about 7.49 records.
 
 </WorkedExample>
 
@@ -275,23 +273,23 @@ $$
 \mathbb{E}\Big[\frac{1}{m} \sum_{i=1}^{N} \mathbf{1}_{B_i}\, g_i\Big] = \frac{1}{m} \sum_{i=1}^{N} \frac{m}{N}\, g_i = \frac{1}{N} \sum_{i=1}^{N} g_i.
 $$
 
-The indicators depend on each other, because the batch always has exactly $m$ members, and linearity holds anyway. With many weights, the same line holds for each weight's slope.
+The indicators depend on each other, because the batch always has exactly $m$ members, and nothing in the derivation used independence. With many weights, the same line holds for each weight's slope.
 
 Take four examples $x = 1, 4, 5, 6$ with losses $(w - x)^2$. At $w = 7$ the [slopes](/calculus/derivatives/#which-way-to-move-a-weight) $2(w - x)$ are 12, 6, 4 and 2, so the full gradient is $24/4 = 6$. The six possible batches of two average 9, 8, 7, 5, 4 and 3. None of them is 6, yet their average is $36/6 = 6$. How far a single batch strays is a question about [variance](/probability/expectation-and-variance/#noisy-gradients-why-variance-costs-compute).
 
-This argument covers a batch drawn afresh from the whole training set at each step. Batches taken in turn from one shuffle are different. Given the batches already used, the next one averages to the gradient of the examples that are left: after slopes 12 and 6, that is 3.
+This argument covers a batch drawn afresh from the whole training set at each step. Batches taken in turn from one shuffle are different: given the batches already used, the next one averages to the gradient of the examples that are left. After slopes 12 and 6, that is 3 if $w$ is still 7, not 6.
 
-What you want in the end is the gradient of the expected loss on new data. Goodfellow and coauthors show that a minibatch gives an unbiased estimate of that too, one that is right on average, as long as no example is reused. Later passes are biased for it (§8.1.3, pp. 277–279, equations (8.7)–(8.9)) <Cite id="goodfellow2016opt" />.
+What you want in the end is the gradient of the expected loss on new data. Goodfellow and coauthors show that a minibatch gives an unbiased estimate of that too, one that is right on average, but only while no example is reused, as on the first pass through a shuffle. Later passes are biased for it, and so are fresh draws once an example comes up again (§8.1.3, pp. 277–279, equations (8.7)–(8.9)) <Cite id="goodfellow2016opt" />.
 
 ### How many distinct examples a bootstrap sample holds
 
-A bootstrap sample of a large training set holds about 63.2% of its examples. It draws $N$ times with replacement from the $N$ examples, so some come up more than once and some not at all (Raschka, pp. 16–18) <Cite id="raschka2018" />. Each example is missed with chance $(1 - 1/N)^N$. Adding the chances of being drawn, as in worked example 6, gives an average of
+A bootstrap sample of a large training set holds about 63.2% of its examples on average. It draws $N$ times with replacement from the $N$ examples, so some come up more than once and some not at all (Raschka, pp. 16–18) <Cite id="raschka2018" />. Each example is missed with chance $(1 - 1/N)^N$. Adding the chances of being drawn, as in worked example 6, gives an average of
 
 $$
 N \left(1 - \Big(1 - \frac{1}{N}\Big)^N\right)
 $$
 
-distinct examples. For $N = 1{,}000$ that is about 632.3. As $N$ grows, the chance of being missed approaches $1/e \approx 0.368$, which leaves about 0.632 for being drawn (equations (32)–(33), p. 19) <Cite id="raschka2018" />. The examples left out, called out-of-bag, can serve as a test set (pp. 16–18) <Cite id="raschka2018" />.
+distinct examples. For $N = 1{,}000$ that is about 632.3. As $N$ grows, the chance of being missed approaches $1/e \approx 0.368$, which leaves about 0.632 for being drawn (equations (32)–(33), p. 19) <Cite id="raschka2018" />. The examples left out, called out-of-bag, can serve as a test set.
 
 ## Check every answer in code
 
@@ -458,9 +456,6 @@ def records(order):
 for n in range(1, 7):
     assert average(records(order) for order in permutations(range(n))) == harmonic(n)
 assert harmonic(10) == Fraction(7381, 2520) and shows(harmonic(10), "2.93")
-assert shows(harmonic(1000), "7.49")
-# H_n stays within 1 of log n, so the two grow at the same pace.
-assert all(0.57 < float(harmonic(n)) - math.log(n) <= 1 for n in (1, 10, 100, 1000))
 
 
 def distinct(N):
@@ -516,7 +511,7 @@ $10 \times 1/2 = 5$, the same as with ten separate coins. Each kid wins with cha
 </CheckYourself>
 
 <CheckYourself level="standard" question="Roll a die 12 times. On average, how many times does a six come straight after a six?">
-$11/36 \approx 0.31$. There are 11 pairs of neighboring rolls, and each is a double six with chance $1/6 \times 1/6 = 1/36$. Neighboring pairs share a roll, so their indicators depend on each other, but the chances add anyway.
+$11/36 \approx 0.31$. There are 11 pairs of neighboring rolls, and each is a double six with chance $1/6 \times 1/6 = 1/36$. Neighboring pairs share a roll, so their indicators depend on each other; the chances still add.
 </CheckYourself>
 
 <CheckYourself level="standard" question="With 3 kids, 1 hat comes back on average. What is the chance that exactly 1 does, and why can't linearity tell you?">
@@ -540,7 +535,7 @@ Give each pair of kids an indicator, 1 when they hold each other's hats. If kids
     With 4 kids that happens one time in three, and [no hat at all](#none-at-all) is more likely, with chance 3/8.
   </Mistake>
   <Mistake wrong="A minibatch gradient is right on average only if its examples are independent.">
-    Examples drawn without replacement depend on each other, and the average is still right. What matters is that each batch is drawn afresh from the whole training set.
+    Examples drawn without replacement depend on each other, and the average is still right. What matters is that each batch is drawn afresh from the whole training set, with equal chances.
   </Mistake>
 </CommonMistakes>
 
