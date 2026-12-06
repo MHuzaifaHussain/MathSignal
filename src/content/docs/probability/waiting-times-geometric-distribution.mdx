@@ -25,7 +25,7 @@ references:
   - scipy-geom
   - pytorch-distributions
 author: Muhammad Huzaifa Hussain
-reviewedAt: 2026-12-04
+reviewedAt: 2026-12-05
 aiAssisted: true
 primaryQuery: geometric distribution
 searchIntent: solve
@@ -62,16 +62,16 @@ import DistributionBoard from "../../../components/react/DistributionBoard.tsx";
 
 ## In everyday terms
 
-<Analogy breaks="Many real waits change as they go on. A machine part that has run for years is more likely to fail this week than a new one. The geometric distribution needs the same chance on every try, and tries that don't affect each other.">
+<Analogy breaks="Many real waits change as they go on. A worn machine part is more likely to fail this week than a new one. The geometric distribution needs the same chance on every try, and tries that don't affect each other.">
 
-In some board games you can't leave the start until you roll a six. One player is off on the second roll, another needs five, and someone sits there for seventeen. The number of rolls each player needs is a waiting time.
+In some board games you can't leave the start until you roll a six. One player is off on the second roll, while another sits there for seventeen. The number of rolls each player needs is a waiting time.
 
-Now picture a raffle where you buy one ticket per draw and each ticket wins with chance 1/100. A few people win early. Many more are still buying tickets 50 draws later. When the chance per try is small, long waits are normal.
+Now picture a raffle where you buy one ticket per draw and each ticket wins with chance 1/100. A few people win early, but many more are still buying tickets 50 draws later. When the chance per try is small, long waits are normal.
 
 </Analogy>
 
 <WhyThisMatters>
-Some loops in machine learning run until something happens. A rejection sampler draws candidates until it keeps one, and a reinforcement-learning episode runs until some step ends it. If every pass has the same chance of being the last, the geometric distribution says how long the loop runs on average, and how often it runs much longer.
+Some loops in machine learning run until something happens. A rejection sampler draws candidates until it keeps one, and a reinforcement-learning episode runs until some step ends it. If each pass ends the loop with the same chance, whatever came before, the geometric distribution says how long the loop runs on average, and how often it runs much longer.
 </WhyThisMatters>
 
 ## Roll until the first six
@@ -88,7 +88,7 @@ Roll 1. If you picked it, the board says "Yes, roll 1. Every bar is 5/6 of the o
 
 The harder answer is roll 4. After 3 rolls more than half are still waiting: "More than 3 rolls: P(T > 3) = (5/6)³ = 125/216 ≈ 0.5787." One roll later it is fewer than half: "More than 4 rolls: P(T > 4) = (5/6)⁴ = 625/1296 ≈ 0.4823."
 
-The hatched last column holds every longer wait: "16 or more rolls: P(T ≥ 16) = P(T > 15) = (5/6)¹⁵ ≈ 0.0649." That is about 1 player in 15.
+The hatched last column holds every longer wait: "16 or more rolls: P(T ≥ 16) = P(T > 15) = (5/6)¹⁵ ≈ 0.0649."
 
 ## The chance the first success comes on try k
 
@@ -96,7 +96,7 @@ The first success comes on try k when the first k − 1 tries miss and try k suc
 
 <StepThrough title="The first six on roll 4" rigor="full">
 
-1. The rolls must go miss, miss, miss, six. No other order works.
+1. The rolls must go miss, miss, miss, six, in that order.
 2. The rolls are independent, so [their chances multiply](/probability/independence/#multiplying-is-a-rule-you-earn): $5/6 \times 5/6 \times 5/6 \times 1/6 = (5/6)^3 \times 1/6$.
 3. That is $125/1296 \approx 0.0965$, the board's bar for roll 4.
 4. For any p and k there are k − 1 misses and then one success: $P(T = k) = (1 - p)^{k-1} p$, for $k = 1, 2, 3, \ldots$.
@@ -127,7 +127,7 @@ Some books and libraries count only the misses before the first success, from 0.
 
 ## Does a run of misses make a six due?
 
-Suppose you have rolled 5 times with no six. On roll 6, is a six more likely than 1/6, exactly 1/6, or less likely? Write down a second guess too. Is the chance of waiting more than 5 *further* rolls now bigger than P(T > 5) was at the start, smaller or the same?
+Suppose you have rolled 5 times with no six. On roll 6, is a six more likely than 1/6, exactly 1/6, or less likely? Write down a second guess too: is the chance of waiting more than 5 *further* rolls bigger than P(T > 5) was at the start, smaller or the same?
 
 Tries already missed turns missed rolls into dotted outlines; the other bars keep their starting chances until you press Check. Your task: pick an answer under "Your guess: after 5 misses, a six on roll 6 is" and press Check. Then move Tries already missed and watch the bars.
 
@@ -165,7 +165,7 @@ $$
 \mathbb{E}[T] = 1 + (1 - p)\,\mathbb{E}[T].
 $$
 
-Subtract the last term from both sides: $p\,\mathbb{E}[T] = 1$, so $\mathbb{E}[T] = 1/p$. Grinstead and Snell get the same 6 rolls (Example 6.4, p. 228) <Cite id="grinstead2003" />. The argument assumes a finite average, which [has to be checked](/probability/expectation-and-variance/#no-expected-value) when there are infinitely many values. The fold below checks it.
+Subtract the last term from both sides: $p\,\mathbb{E}[T] = 1$, so $\mathbb{E}[T] = 1/p$. For a die that is 6 (Example 6.4, p. 228) <Cite id="grinstead2003" />. The argument assumes a finite average, which [has to be checked](/probability/expectation-and-variance/#no-expected-value) when there are infinitely many values; the fold below does that.
 
 <GoDeeper label="why the average is finite: add up the tails" id="tail-sum">
 
@@ -173,9 +173,9 @@ You always make try 1, you make try 2 if T > 1, try 3 if T > 2, and so on. So T 
 
 </GoDeeper>
 
-### The mean is not the typical wait
+### Three ways to describe a wait
 
-For the die, the most likely wait is 1 roll, just over half of all waits are over by roll 4, and the mean is 6. A few very long waits pull up the mean, which describes [the long run, not the likely](/probability/expectation-and-variance/#what-expected-means-the-long-run-not-the-likely).
+For the die, the most likely wait is 1 roll, the median is 4 (just over half of all waits are over by then), and the mean is 6. The long waits pull up the mean, which describes [the long run, not the likely](/probability/expectation-and-variance/#what-expected-means-the-long-run-not-the-likely).
 
 <GoDeeper label="the median wait in one formula" id="median-wait">
 
@@ -183,11 +183,11 @@ The median wait is the smallest $k$ with $(1 - p)^k \le 1/2$. [Take the natural 
 
 </GoDeeper>
 
-### The spread is almost as big as the mean
+### How much waits vary
 
 The variance of the wait is (1 − p)/p² (Example 6.19, p. 262) <Cite id="grinstead2003" />, derived below. So <Var name="sigma" /> = √(1 − p)/p, always less than the mean and close to it when p is small.
 
-On the second board, set Tries already missed to 0 and turn on Show the spread. For the die it says "Variance: (1 − p)/p² = (5/6)/(1/36) = 30. Standard deviation: σ = √30 ≈ 5.4772 rolls." Then press Rare, p = 1/8. The mean becomes 8 tries, <Var name="sigma" /> √56 ≈ 7.4833 and the hatched column (7/8)¹⁵ ≈ 0.1349.
+On the second board, set Tries already missed to 0 and turn on Show the spread. For the die it says "Variance: (1 − p)/p² = (5/6)/(1/36) = 30. Standard deviation: σ = √30 ≈ 5.4772 rolls." Then press Rare, p = 1/8. The mean becomes 8 tries, <Var name="sigma" /> grows to √56 ≈ 7.4833, and the hatched column grows to (7/8)¹⁵ ≈ 0.1349.
 
 ## Notation
 
@@ -209,7 +209,7 @@ $$
 
 We write $T \sim \operatorname{Geom}(p)$. For $p < 1$, $P(T > r + k \mid T > r) = P(T > k)$ for all whole numbers $r, k \ge 0$.
 
-Boundary cases. If $p = 1$, then $T = 1$ for sure and the variance is 0 (with $0^0 = 1$). At $p = 0$ no success ever comes, so it is excluded. For $p > 0$ the wait ends with probability 1, because $(1 - p)^k \to 0$.
+Boundary cases. If $p = 1$, then $T = 1$ for sure (with $0^0 = 1$) and the variance is 0. At $p = 0$ no success ever comes, so it is excluded. For $p > 0$ the wait ends with probability 1, because $(1 - p)^k \to 0$.
 
 Counting failures only gives $T - 1$, with $P(T - 1 = k) = (1 - p)^k p$ for $k = 0, 1, 2, \ldots$ and mean $(1 - p)/p$.
 
@@ -277,17 +277,17 @@ Chances add only for events that can't happen together, and two rolls can both b
 
 <WorkedExample number={4} title="Find the slip: ten misses in a row" faded>
 
-A student writes: "Only about 1 wait in 6 goes past 10 rolls. I have missed 10 times, so the next roll is very likely a six." What went wrong, and what is the chance of at least 5 more misses?
+A student writes: "Only about 16% of waits go past 10 rolls. I have missed 10 times, so the next roll is very likely a six." What went wrong, and what is the chance of at least 5 more misses?
 
 <div slot="solution">
 
-The 1 in 6 is $P(T > 10) \approx 0.1615$, a chance from before the first roll. Given the ten misses, $P(T = 11 \mid T > 10) = 1/6$. At least 5 more misses have chance $P(T > 15 \mid T > 10) = (5/6)^5 = 3125/7776 \approx 0.4019$, the same as from a fresh start.
+The 16% is $P(T > 10) \approx 0.1615$, a chance from before the first roll. Given the ten misses, $P(T = 11 \mid T > 10) = 1/6$. At least 5 more misses have chance $P(T > 15 \mid T > 10) = (5/6)^5 = 3125/7776 \approx 0.4019$, the same as from a fresh start.
 
 </div>
 
 </WorkedExample>
 
-<WorkedExample number={5} title="A fair five-sided die from a six-sided one">
+<WorkedExample number={5} title="A fair five-sided die by rejection">
 
 To get a fair number from 1 to 5, roll an ordinary die and roll again whenever it shows a 6. Each roll is kept with chance $5/6$, so the number of rolls is geometric with $p = 5/6$. The mean is $6/5 = 1.2$ rolls, and more than 2 rolls has chance $(1/6)^2 = 1/36$. The result is fair: given that a roll is kept, each face has chance $(1/6)/(5/6) = 1/5$.
 
@@ -309,19 +309,19 @@ The mean is $1/0.01 = 100$ steps. More than 100 steps has chance $0.99^{100} \ap
 
 ### Rejection sampling: proposals until one is kept
 
-Rejection sampling turns draws from an easy [density](/probability/probability-density-functions/) into draws from a hard one, the target. Multiply the easy density by a constant $c$ so that it is nowhere below the target. Draw a proposal from the easy density and keep it with chance target height over raised height. Otherwise draw again.
+Rejection sampling turns draws from an easy [density](/probability/probability-density-functions/) into draws from a hard one, the target. Multiply the easy density by a constant $c$ so that it is nowhere below the target. Draw a proposal from the easy density and keep it with a chance equal to the target's height there divided by the raised height. Otherwise draw again.
 
-The number of proposals per kept draw is geometric with parameter $1/c$ and mean $c$, so $c$ should be as small as possible (Ch. II, §3, pp. 42–43) <Cite id="devroye1986" />. The variance is $(1 - 1/c)/(1/c)^2 = c^2 - c$. With $c = 4$ the variance is 12, and more than 8 proposals has chance $(3/4)^8 \approx 0.1001$: about 1 draw in 10 costs more than twice the average. Worked example 5 is a small rejection sampler with $c = 6/5$.
+The target covers area 1 and the raised density area $c$, so a proposal is kept with overall chance $1/c$. The number of proposals per kept draw is geometric with mean $c$, so $c$ should be as small as possible (Ch. II, §3, p. 42) <Cite id="devroye1986" />. The variance is $(1 - 1/c)/(1/c)^2 = c^2 - c$. With $c = 4$ the variance is 12, and more than 8 proposals has chance $(3/4)^8 \approx 0.1001$: about 1 draw in 10 costs more than twice the average.
 
 ### Episode lengths and the discount factor
 
 In reinforcement learning, a reward $t$ steps ahead is usually weighted by $\gamma^t$, where the discount factor $\gamma$ is between 0 and 1. Fedus and coauthors show that a known, constant risk of the episode ending leads to this weight, with $\gamma$ as the chance of continuing for one more step (§3.1) <Cite id="fedus2019" />.
 
-Under that reading the episode length is geometric with $p = 1 - \gamma$, so its mean is $1/(1 - \gamma)$: 10 steps for $\gamma = 0.9$ and 100 for $\gamma = 0.99$, the robot of worked example 6. If the risk itself is uncertain, the same paper derives hyperbolic discounting instead (§3.2) <Cite id="fedus2019" />.
+Under that reading the episode length is geometric with $p = 1 - \gamma$, so its mean is $1/(1 - \gamma)$: 10 steps for $\gamma = 0.9$ and 100 for $\gamma = 0.99$, the robot of worked example 6. In practice $\gamma$ is often just a setting, whatever the real episode lengths. If the risk itself is uncertain, the weight is no longer a power of $\gamma$; one model of that uncertainty gives hyperbolic discounting (§3.2) <Cite id="fedus2019" />.
 
 ## Check every wait in code
 
-This runs in your browser with exact fractions and stops with an error if a number on this page is off. It ends with 100,000 simulated waits for a six.
+This runs in your browser with exact fractions and stops with an error if a number on this page is off.
 
 <PyRunner
   title="geometric_waits.py"
@@ -392,7 +392,7 @@ assert shows(pmf(1, die), "0.1667") and shows(pmf(4, die), "0.0965") and shows(p
 assert tail(3, die) == F(125, 216) > F(1, 2) and shows(tail(3, die), "0.5787")
 assert tail(4, die) == F(625, 1296) < F(1, 2) and shows(tail(4, die), "0.4823")
 assert tail(2, die) == F(25, 36) and shows(tail(2, die), "0.6944") and shows(pmf(3, die), "0.1157")
-assert shows(tail(15, die), "0.0649") and round(1 / tail(15, die)) == 15
+assert shows(tail(15, die), "0.0649")
 print("P(T = 4) =", pmf(4, die), "  P(T > 4) =", tail(4, die))
 
 # The bars fall by the factor 1 - p, and the first k bars add up to 1 - P(T > k).
@@ -410,7 +410,7 @@ for p in (coin, die, rare):
         assert all(pmf(r + k, p) / tail(r, p) == pmf(k, p) for k in range(1, 11))
 assert pmf(6, die) / tail(5, die) == F(1, 6) == pmf(1, die)
 assert tail(10, die) / tail(5, die) == F(3125, 7776) == tail(5, die) and shows(tail(5, die), "0.4019")
-assert shows(tail(10, die), "0.1615") and round(1 / tail(10, die)) == 6
+assert shows(tail(10, die), "0.1615") and shows(tail(10, die), "0.16")
 # A jar of 5 white and 1 red that is never refilled: red's chance climbs to certainty.
 assert [F(1, 6 - whites_out) for whites_out in range(6)] == [F(1, 6), F(1, 5), F(1, 4), F(1, 3), F(1, 2), 1]
 print("after 5 misses, a six on roll 6:", pmf(6, die) / tail(5, die))
@@ -466,11 +466,10 @@ assert shows(tail(68, F(1, 100)), "0.5049") and shows(tail(69, F(1, 100)), "0.49
 assert tail(68, F(1, 100)) > F(1, 2) > tail(69, F(1, 100))
 assert [mean(1 - gamma) for gamma in (F(9, 10), F(99, 100))] == [10, 100]
 
-# Rejection sampling with c = 4, and the bound for worked example 5.
+# Rejection sampling with c = 4.
 c = 4
 assert mean(F(1, c)) == c and variance(F(1, c)) == c**2 - c == 12
 assert tail(8, F(1, c)) == F(6561, 65536) and shows(F(6561, 65536), "0.1001") and 8 == 2 * c
-assert F(1, 5) / F(1, 6) == F(6, 5) == 1 / keep
 
 # Check yourself.
 assert pmf(5, coin) / tail(4, coin) == F(1, 2) and tail(4, coin) == F(1, 16)
@@ -518,13 +517,13 @@ Random guessing succeeds with chance 1/10,000 on every try, so the wait is geome
 
 <CommonMistakes>
   <Mistake wrong="The most likely wait for a six is the average, 6 rolls.">
-    The most likely wait is 1 roll, just over half of all waits are over by roll 4, and the mean is 6.
+    The most likely wait is 1 roll and the median is 4. Only the mean is 6.
   </Mistake>
   <Mistake wrong="After a run of misses, a success is due.">
     With independent tries the chance is p every time, whatever came before.
   </Mistake>
   <Mistake wrong="PyTorch's Geometric distribution with probs = 1/6 has mean 6.">
-    It counts failures from 0, so its mean is 5 <Cite id="pytorch-distributions" />. NumPy <Cite id="numpy-geometric" /> and SciPy <Cite id="scipy-geom" /> count tries from 1.
+    It counts failures from 0, so its mean is 5 <Cite id="pytorch-distributions" />. NumPy <Cite id="numpy-geometric" /> and SciPy <Cite id="scipy-geom" /> count tries from 1, as does PyTorch's tensor method `geometric_()`.
   </Mistake>
 </CommonMistakes>
 

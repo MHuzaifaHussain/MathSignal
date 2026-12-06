@@ -796,7 +796,7 @@ export const NOTATION = [
 		tex: '\\operatorname{Geom}(p)',
 		say: '"geometric with chance p"',
 		meaning: 'The distribution of the number of independent trials, each a success with chance p, up to and including the first success',
-		note: 'Some books and PyTorch count the failures before the first success instead, from 0; that variable is T − 1.',
+		note: 'Some books and PyTorch\'s Geometric distribution count the failures before the first success instead, from 0; that variable is T − 1.',
 	},
 	{
 		key: 'waiting-time',
@@ -809,7 +809,7 @@ export const NOTATION = [
 		key: 'trial-number',
 		tex: 'k',
 		say: '"k"',
-		meaning: 'A possible value of the waiting time: 1, 2, 3, …',
+		meaning: 'A number of tries: a value of T (1, 2, 3, …) in P(T = k), or a count from 0 in P(T > k)',
 		note: 'Not the binomial page\'s k, a number of successes from 0 to n.',
 	},
 	{
@@ -823,7 +823,7 @@ export const NOTATION = [
 		key: 'rejection-bound',
 		tex: 'c',
 		say: '"c"',
-		meaning: 'In rejection sampling, the constant that lifts the easy density above the target everywhere; each proposal is kept with chance 1/c',
+		meaning: 'In rejection sampling, the constant that lifts the easy density above the target everywhere; each proposal is kept with overall chance 1/c',
 		note: 'Devroye writes c (Ch. II §3). Used only in the ML section.',
 	},
 	{

@@ -1518,7 +1518,7 @@ export const REFERENCES = [
 		year: 2019,
 		title: 'Hyperbolic discounting and learning over multiple horizons',
 		url: 'https://arxiv.org/abs/1902.06865',
-		note: 'Version 3. Section 3.1, equations (4)–(5): a known hazard implies exponential discounting, s(t) = e^(−λt) = γᵗ, which interprets γ as the per-time-step probability of the episode continuing. Section 3.2: an uncertain hazard gives hyperbolic discounting, following Sozou (1998).',
+		note: 'Version 3. Section 3.1, equations (4)–(5): a known hazard implies exponential discounting, s(t) = e^(−λt) = γᵗ, which interprets γ as the per-time-step probability of the episode continuing. Section 3.2: an uncertain hazard gives non-exponential discounting; an exponential prior on the hazard gives the hyperbolic form (equation (7), following Sozou 1998).',
 		checked: '2026-11-28',
 	},
 	{
