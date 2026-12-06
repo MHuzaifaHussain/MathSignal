@@ -14651,7 +14651,8 @@ function assertCountGate(start, { say, st }, spoken) {
 	const { gate } = st.countSetupOf(start);
 	const where = start.setupId;
 	for (const { spoken: said } of [gate.question, ...gate.options.map((option) => option.label)]) spoken.add(said);
-	for (const { visible, spoken: said } of [gate.question, ...gate.options.map((option) => option.label)]) if (visible === said) assert.deepEqual(nameTokens(said), nameTokens(visible), where);
+	// A spoken name may add words ("1 over 6"), never drop or reorder the visible ones (WCAG 2.5.3).
+	for (const { visible, spoken: said } of [gate.question, ...gate.options.map((option) => option.label)]) if (visible !== said) assert.deepEqual(nameTokens(said).filter((token) => nameTokens(visible).includes(token)), nameTokens(visible), `${where}: "${said}" keeps the words of "${visible}"`);
 	assert.deepEqual([start.guess, start.checked, start.failedChecks], [null, false, 0], `${where} opens with no guess`);
 	const refused = st.countReducer(start, { type: 'check' });
 	assert.deepEqual(refused, { ...start, refusal: 'no-guess' }, `${where}: a refused Check sets the refusal and nothing else`);
@@ -14830,6 +14831,8 @@ function assertCountGate(start, { say, st }, spoken) {
 
 	// The reducer throws on a control this board doesn't have.
 	assert.throws(() => st.countReducer(open, { type: 'spread', on: true }), /setup "first-six" has no spread switch/);
+	assert.throws(() => st.countReducer(open, { type: 'dial', index: 0 }), /setup "first-six" has no dial slider/);
+	assert.throws(() => say.tailOutput(st.initialCountState('poisson-rate')), /setup "poisson-rate" has no More than pair/);
 	assert.throws(() => st.countReducer(st.initialCountState('poisson-rate'), { type: 'tail', direction: 1 }), /setup "poisson-rate" has no More than pair/);
 	assert.throws(() => st.countReducer(st.initialCountState('poisson-rate'), { type: 'check' }), /setup "poisson-rate" has no guess to check/);
 	assert.equal(st.countReducer(open, { type: 'table', open: false }), open);
@@ -15054,7 +15057,7 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 		for (const { visible, spoken: said } of [...now, ...countStateLines(state, modules)]) for (const text of [visible, said]) assert.ok(!BANNED.test(text), `${where}: "${text}"`);
 		sweepCountState(state, where, spoken, modules);
 		if (hidden) assert.deepEqual(st.countReducer(state, { type: 'read', direction: 1 }), { ...state, refusal: 'locked' });
-		assert.equal(st.countReducer(state, { type: 'preset', id: setup.presets[1].id }), state, 'presets wait for Check');
+		assert.throws(() => st.countReducer(state, { type: 'preset', id: setup.presets[1].id }), /setup "stars-slices" shows its presets only after Check/);
 	}
 	for (const slices of COUNTS) for (let k = 0; k <= 12; k += 1) sweepCountState(open(slices, k), `stars-slices, ${slices} slices, read ${k}`, spoken, modules);
 	for (const guess of ['falls', 'same']) sweepCountState(checkedWith(guess), `stars-slices, ${guess}`, spoken, modules);

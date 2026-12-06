@@ -2,9 +2,8 @@ import { useId } from "react";
 import Board from "../Board";
 import TrayChoice from "../TrayChoice";
 import TraySlider from "../TraySlider";
-import CheckButtons from "../guided/CheckButtons.tsx";
 import PresetButtons from "../guided/PresetButtons.tsx";
-import { RefusalNote } from "../guided/refusal.tsx";
+import { RefusalNote, refusedBy } from "../guided/refusal.tsx";
 import SpokenText from "../guided/SpokenText.tsx";
 import TableFold from "../guided/TableFold.tsx";
 import useGuidedBoard from "../guided/useGuidedBoard.ts";
@@ -104,14 +103,10 @@ export default function CountBoard({ setup: setupId }: { setup: string }) {
       )}
       {draws("check") && (
         <>
-          <CheckButtons
-            progress={state}
-            checkLabel={COUNT_LABELS.check}
-            showAnswerLabel={COUNT_LABELS.showAnswer}
-            checkRefusalId={state.guess ? null : ids.check}
-            onCheck={() => send({ type: "check" })}
-            onShowAnswer={() => send({ type: "check" })}
-          />
+          {/* One-shot: any pick reveals, so there is no "Show the answer". */}
+          <button type="button" className="ms-board-button ms-board-button-primary" {...refusedBy(state.guess ? null : ids.check)} onClick={() => send({ type: "check" })}>
+            {COUNT_LABELS.check}
+          </button>
           {!state.guess && <RefusalNote id={ids.check}>{PICK_A_GUESS}</RefusalNote>}
         </>
       )}

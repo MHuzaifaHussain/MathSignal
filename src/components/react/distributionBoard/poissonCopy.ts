@@ -71,6 +71,7 @@ export const poissonRateCopy: CountCopy = {
 	},
 	tallest,
 	read,
+	tail: null,
 	closing: () => null,
 	verdict: null,
 	table: (state) => ({ caption: line('Chances of each star count, ', lambdaEquals(state)), headers: ['Stars', 'Chance'], rows: chanceRows(state) }),

@@ -40,6 +40,13 @@ export interface CountCopy {
 	spread: Say<SpokenLine | null>;
 	tallest: Say<SpokenLine | null>;
 	read: Say<SpokenLine>;
+	/** The "More than" pair's words: its output, its buttons, and why it stops at each end. Null without the pair. */
+	tail: {
+		output: Say<string>;
+		buttons: Say<{ fewer: string; more: string }>;
+		first: Say<string>;
+		last: Say<string>;
+	} | null;
 	/** The line after the read line: the longer wait on `first-six`, the gap from the Poisson on `stars-slices`. */
 	closing: Say<SpokenLine | null>;
 	verdict: Say<SpokenLine> | null;

@@ -91,6 +91,12 @@ export const firstSixCopy: CountCopy = {
 	spread: () => null,
 	tallest: tallestFromStart,
 	read: (state) => line(readFromStart(state), '.'),
+	tail: {
+		output: (state) => `More than ${countOf(state, state.tail)}.`,
+		buttons: (state) => ({ fewer: `Fewer ${countSetupOf(state).axis.unit.many}`, more: `More ${countSetupOf(state).axis.unit.many}` }),
+		first: (state) => `More than 0 ${countSetupOf(state).axis.unit.many} is the shortest wait.`,
+		last: (state) => `More than ${countSetupOf(state).axis.last} ${countSetupOf(state).axis.unit.many} is the last one shown; ${lumpColumn(state)} holds the rest.`,
+	},
 	closing: longerWait,
 	verdict: (state) =>
 		verdictWith(

@@ -105,6 +105,7 @@ export const starsSlicesCopy: CountCopy = {
 	spread: () => null,
 	tallest,
 	read: (state) => line(starTarget(state), ': ', binomialHalf(state), '.', state.checked ? poissonHalf(state) : ''),
+	tail: null,
 	closing: gap,
 	verdict,
 	table: (state) => {

@@ -79,10 +79,13 @@ export function chartCovered(state: CountState): boolean {
 	return gate !== null && isCovered(gate, { ...state, dialIndex: state.dial });
 }
 
+/** True while the board asks its guess: the guess and Check are drawn, and the presets wait. */
+export const asksGuess = (state: CountState): boolean => countSetupOf(state).gate !== null && !state.checked;
+
 /** The controls the tray draws now, in order. The guess comes before the read pairs it unlocks, and leaves with Check. */
 export function controlsFor(state: CountState): readonly CountControlId[] {
-	const { dial, gate, tailOpening, spread, presets } = countSetupOf(state);
-	const asks = gate !== null && !state.checked;
+	const { dial, tailOpening, spread, presets } = countSetupOf(state);
+	const asks = asksGuess(state);
 	const controls: readonly (CountControlId | false)[] = [
 		dial.kind === 'slider' && 'dial',
 		asks && 'guess',
@@ -140,7 +143,8 @@ function change(state: CountState, values: Partial<CountState>): CountState {
 function applyPreset(state: CountState, id: string): CountState {
 	const preset = countSetupOf(state).presets.find((candidate) => candidate.id === id);
 	if (!preset) throw new Error(`CountBoard: setup "${state.setupId}" has no preset "${id}"`);
-	if (countSetupOf(state).gate && !state.checked) return state;
+	// The board draws no presets then, so a press can only come from a bug.
+	if (asksGuess(state)) throw new Error(`CountBoard: setup "${state.setupId}" shows its presets only after Check`);
 	const before = activePreset(state);
 	// Decision 0012's ghost: only a change from one named preset to another, while the spread shows.
 	const ghosted = state.spreadShown && before !== null && before.id !== id;
@@ -165,7 +169,9 @@ function pickGuess(state: CountState, id: string): CountState {
 export function countReducer(state: CountState, action: CountAction): CountState {
 	switch (action.type) {
 		case 'dial': {
-			const last = countSetupOf(state).dial.values.length - 1;
+			const { dial } = countSetupOf(state);
+			if (dial.kind !== 'slider') throw new Error(`CountBoard: setup "${state.setupId}" has no dial slider`);
+			const last = dial.values.length - 1;
 			return change(state, { dial: Math.min(Math.max(Math.round(action.index), 0), last) });
 		}
 		case 'read': {

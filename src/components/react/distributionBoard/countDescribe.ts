@@ -3,9 +3,9 @@
 // adds what every setup shares: control names, refusals and announcements. Plain Unicode, no KaTeX.
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
-import { countOf, ghostLine, lumpColumn, lumpWords, presetNamed, type CountCopy, type CountTable } from './countCopy.ts';
+import { ghostLine, lumpWords, presetNamed, type CountCopy, type CountTable } from './countCopy.ts';
 import type { CountSetupId } from './countSetups.ts';
-import { chartCovered, countSetupOf, type CountAction, type CountRefusal, type CountState } from './countState.ts';
+import { chartCovered, type CountAction, type CountRefusal, type CountState } from './countState.ts';
 import { firstSixCopy } from './geometricCopy.ts';
 import { PICK_A_GUESS } from './guessGate.ts';
 import { poissonRateCopy } from './poissonCopy.ts';
@@ -20,7 +20,6 @@ export const COUNT_LABELS = {
 	spread: 'Show the spread',
 	presets: 'Presets',
 	check: 'Check',
-	showAnswer: 'Show the answer',
 } as const;
 
 /** Said by a covered read pair, and drawn once for both. */
@@ -54,20 +53,29 @@ export function readButtonName(state: CountState, direction: 1 | -1): string {
 	return direction < 0 ? fewer : more;
 }
 
-export const tailOutput = (state: CountState): string => `More than ${countOf(state, state.tail)}.`;
-export const tailButtonName = (state: CountState, direction: 1 | -1): string => `${direction < 0 ? 'Fewer' : 'More'} ${countSetupOf(state).axis.unit.many}`;
+function tailCopy(state: CountState): NonNullable<CountCopy['tail']> {
+	const { tail } = copyOf(state);
+	if (!tail) throw new Error(`CountBoard: setup "${state.setupId}" has no More than pair`);
+	return tail;
+}
+
+export const tailOutput = (state: CountState): string => tailCopy(state).output(state);
+
+export function tailButtonName(state: CountState, direction: 1 | -1): string {
+	const { fewer, more } = tailCopy(state).buttons(state);
+	return direction < 0 ? fewer : more;
+}
 
 export function refusalText(state: CountState, refusal: CountRefusal): string {
-	const { axis } = countSetupOf(state);
 	switch (refusal) {
 		case 'read-first':
 			return 'This is the first bar.';
 		case 'read-last':
 			return `This is the last bar: ${lumpWords(state)}.`;
 		case 'tail-first':
-			return `More than 0 ${axis.unit.many} is the shortest wait.`;
+			return tailCopy(state).first(state);
 		case 'tail-last':
-			return `More than ${axis.last} ${axis.unit.many} is the last one shown; ${lumpColumn(state)} holds the rest.`;
+			return tailCopy(state).last(state);
 		case 'locked':
 			return LOCKED_TEXT;
 		case 'no-guess':
