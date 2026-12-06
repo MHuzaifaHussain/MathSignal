@@ -1574,6 +1574,11 @@
 }
 
 /* ---- DistributionBoard week 3 (decision 0027) ---- */
+/* Without stepper rows the chart is the body's only child, and takes the steppers' column too. */
+.ms-dist-view:only-child {
+	grid-column: 1 / -1;
+}
+
 /* Charts of 13, 16 and 17 columns label every second value sooner than the 11-column ones above (24px a column plus
  * the gutter). On the narrowest, the labels next to the "K or more" label hide too, since it never does.
  * check-boards ties every width here to supportAxis.ts. */

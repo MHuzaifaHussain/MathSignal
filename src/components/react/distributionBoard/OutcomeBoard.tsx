@@ -26,19 +26,37 @@ import {
   symbolLines,
   tableRows,
 } from "./describe.ts";
-import { getSetup, type SetupId } from "./setups.ts";
+import { hatsAnnouncement, hatsLines, hatsReadoutLines, hatsSpoken, hatsTableRows, presetNote } from "./hatsDescribe.ts";
+import { isWeek3OutcomeSetupId } from "./setupIds.ts";
+import { getSetup, type Setup, type SetupId } from "./setups.ts";
 import { spokenMathLine } from "../spokenMath.ts";
-import { initialState, isCovered, parkedPencil, reducer, stageAllowed, type Action, type Stage } from "./state.ts";
+import { initialState, isCovered, parkedPencil, reducer, stageAllowed, type Action, type DistributionState, type Stage } from "./state.ts";
 import CheckButtons from "../guided/CheckButtons.tsx";
 import PresetButtons from "../guided/PresetButtons.tsx";
 import { RefusalNote, refusedBy } from "../guided/refusal.tsx";
 import SpokenText from "../guided/SpokenText.tsx";
+import type { SpokenLine } from "../guided/spokenLine.ts";
 import StageChoice from "../guided/StageChoice.tsx";
 import TableFold from "../guided/TableFold.tsx";
 import useAnnouncer from "../guided/useAnnouncer.ts";
 import useCommittedSlider from "../guided/useCommittedSlider.ts";
 
 const STAGE_OPTIONS: readonly { value: Stage; label: string }[] = (["pictures", "numbers", "symbols"] as const).map((value) => ({ value, label: STAGE_LABELS[value] }));
+
+/** How a setup speaks its lines, readouts, pencil slider and announcements. Week-3 setups say "−" and "≈" in words too (decision 0027). */
+interface Speech {
+  line: (text: string) => SpokenLine;
+  readouts: (state: DistributionState) => readonly SpokenLine[];
+  pencil: (setup: Setup, k: number) => string;
+  announcement: (state: DistributionState, action: Action) => string;
+}
+const WEEK2_SPEECH: Speech = { line: spokenMathLine, readouts: (state) => readoutLines(state).map(spokenMathLine), pencil: describePencil, announcement: announcementFor };
+const WEEK3_SPEECH: Speech = {
+  line: (text) => ({ visible: text, spoken: hatsSpoken(text) }),
+  readouts: hatsReadoutLines,
+  pencil: (setup, k) => hatsSpoken(describePencil(setup, k)),
+  announcement: hatsAnnouncement,
+};
 
 interface OutcomeBoardProps {
   /** Which outcome setup to show; see setups.ts. */
@@ -52,6 +70,7 @@ interface OutcomeBoardProps {
  */
 export default function OutcomeBoard({ setup: setupId }: OutcomeBoardProps) {
   const setup = getSetup(setupId);
+  const speech = isWeek3OutcomeSetupId(setupId) ? WEEK3_SPEECH : WEEK2_SPEECH;
   const [state, dispatch] = useReducer(reducer, setupId, initialState);
   const [announcement, announce] = useAnnouncer();
   const [linkedId, setLinkedId] = useState<string | null>(null);
@@ -95,9 +114,9 @@ export default function OutcomeBoard({ setup: setupId }: OutcomeBoardProps) {
     (k: number) => {
       const current = stateRef.current;
       if (!sliderGuard.take("pencil", current.pencil === k)) return;
-      announce(announcementFor(current, { type: "pencil", k }));
+      announce(speech.announcement(current, { type: "pencil", k }));
     },
-    [announce, sliderGuard],
+    [announce, sliderGuard, speech],
   );
 
   // Announce when an interaction ends: at once for buttons, after a pause for a burst of − / + presses.
@@ -105,20 +124,26 @@ export default function OutcomeBoard({ setup: setupId }: OutcomeBoardProps) {
     const action = lastAction.current;
     if (!action) return;
     const burst = action.type === "step" && !state.refusal;
-    announce(announcementFor(state, action), burst ? KEYBOARD_COMMIT_DELAY_MS : 0);
+    announce(speech.announcement(state, action), burst ? KEYBOARD_COMMIT_DELAY_MS : 0);
     // Check, "Show the answer", "Balance it" and "Check goal" disappear once they've done their job, so keyboard
     // focus moves to the sentence that answers them.
     const answered = (action.type === "check" || action.type === "show-answer") && state.checked;
     if (answered || (action.type === "balance" && state.revealed)) feedbackRef.current?.focus();
     if (action.type === "check-goal" && state.goal === "passed") goalRef.current?.focus();
-  }, [state, announce]);
+  }, [state, announce, speech]);
 
   const covered = isCovered(state);
   const goal = goalLine(state);
   const verdict = feedbackLine(state) ?? balanceLine(state);
   const pencil = pencilLine(state);
   const ghost = ghostLine(state);
-  const readouts = [...readoutLines(state), ...meanLines(state), ...(pencil ? [pencil] : []), ...spreadLines(state), ...(ghost ? [ghost] : [])];
+  const note = presetNote(state);
+  const readouts = [
+    ...speech.readouts(state),
+    ...meanLines(state).map(speech.line),
+    ...hatsLines(state),
+    ...[...(pencil ? [pencil] : []), ...spreadLines(state), ...(ghost ? [ghost] : [])].map(speech.line),
+  ];
   const symbols = symbolLines(state);
   const parked = state.pencil === parkedPencil(setup);
 
@@ -150,7 +175,7 @@ export default function OutcomeBoard({ setup: setupId }: OutcomeBoardProps) {
           onValueChange={movePencil}
           onValueCommitted={commitPencil}
           format={(k) => formatPencil(setup, k)}
-          describe={(k) => describePencil(setup, k)}
+          describe={(k) => speech.pencil(setup, k)}
         />
       )}
       {setup.kind === "balance" && !state.revealed && (
@@ -189,7 +214,7 @@ export default function OutcomeBoard({ setup: setupId }: OutcomeBoardProps) {
       {/* No table while the chart is covered, so no switch either: it arrives with the chart when Check reveals it. */}
       {tableRows(state).length > 0 && (
         <TableFold open={state.tableOpen} onToggle={(open) => send({ type: "table", open })}>
-          <DistributionTable state={state} />
+          <DistributionTable state={state} table={hatsTableRows(state)} />
         </TableFold>
       )}
     </>
@@ -199,12 +224,14 @@ export default function OutcomeBoard({ setup: setupId }: OutcomeBoardProps) {
     <Board label={boardLabel(setup)} tray={tray} onReset={() => send({ type: "reset" })} announcement={announcement}>
       <div className="ms-dist">
         <p id={statusId} className="ms-dist-status">
-          <SpokenText line={spokenMathLine(statusLine(state))} />
+          <SpokenText line={speech.line(statusLine(state))} />
         </p>
-        {goal && (
+        {/* The goal and the preset note share one slot: a slot of its own would change the useId ids of the published
+            steppers below, and with them their markup. No setup has both. */}
+        {goal ? (
           <div className="ms-dist-goal">
             <p ref={goalRef} className="ms-dist-goal-line" tabIndex={-1}>
-              <SpokenText line={spokenMathLine(goal)} />
+              <SpokenText line={speech.line(goal)} />
             </p>
             {state.goal !== "passed" && (
               <button type="button" className="ms-board-button ms-board-button-primary" onClick={() => send({ type: "check-goal" })}>
@@ -212,9 +239,13 @@ export default function OutcomeBoard({ setup: setupId }: OutcomeBoardProps) {
               </button>
             )}
           </div>
-        )}
+        ) : note ? (
+          <p className="ms-dist-status">
+            <SpokenText line={note} />
+          </p>
+        ) : null}
         <div className="ms-dist-body">
-          <ValueSteppers setup={setup} state={state} describedBy={statusId} linkedId={linkedId} onLink={setLinkedId} send={send} />
+          {setup.steppers !== false ? <ValueSteppers setup={setup} state={state} describedBy={statusId} linkedId={linkedId} onLink={setLinkedId} send={send} /> : null}
           <div className="ms-dist-view">
             {covered ? (
               <div className="ms-dist-covered">
@@ -227,7 +258,7 @@ export default function OutcomeBoard({ setup: setupId }: OutcomeBoardProps) {
               <div className="ms-dist-symbols">
                 {symbols.map((line) => (
                   <p key={line}>
-                    <SpokenText line={spokenMathLine(line)} />
+                    <SpokenText line={speech.line(line)} />
                   </p>
                 ))}
               </div>
@@ -237,15 +268,15 @@ export default function OutcomeBoard({ setup: setupId }: OutcomeBoardProps) {
         {readouts.length > 0 && (
           <div className="ms-dist-readouts">
             {readouts.map((line) => (
-              <p key={line} className="ms-board-readout">
-                <SpokenText line={spokenMathLine(line)} />
+              <p key={line.visible} className="ms-board-readout">
+                <SpokenText line={line} />
               </p>
             ))}
           </div>
         )}
         {verdict && (
           <p ref={feedbackRef} className="ms-dist-feedback" tabIndex={-1}>
-            <SpokenText line={spokenMathLine(verdict)} />
+            <SpokenText line={speech.line(verdict)} />
           </p>
         )}
       </div>

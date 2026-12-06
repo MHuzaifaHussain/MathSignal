@@ -14911,4 +14911,90 @@ function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
 	for (const text of spokenLines) assert.doesNotMatch(text, /\b(?:abc|acb|bac|bca|cab|cba)\b/, `an outcome is spoken as who gets which hat, never as a word: "${text}"`);
 }
 
+// ---- DistributionBoard week 3: hats-balance on the outcome board (decision 0027) ----
+// The board as rendered: the registry order, no stepper rows, one ochre mark, and every new path behind a gate the four
+// published setups don't pass. The components are rendered in a child process, since Node can't import .tsx by itself.
+{
+	const { execFileSync } = await import('node:child_process');
+	const board = await import('../src/components/react/distributionBoard/boardSetups.ts');
+	const { getSetup: outcomeSetup } = await import('../src/components/react/distributionBoard/setups.ts');
+	const { outcomesOf } = await import('../src/components/react/distributionBoard/sources.ts');
+
+	// Registry
+	assert.equal(board.boardModeOf('hats-balance'), 'outcomes');
+	const boardIds = board.allBoardSetupIds();
+	assert.deepEqual(boardIds.map(board.boardModeOf).filter((mode, index, modes) => mode !== modes[index - 1]), ['outcomes', 'family', 'density', 'outcomes', 'count'], 'the published registries come first');
+	assert.deepEqual(boardIds.slice(0, 9), ['candy-build', 'coins-heads', 'candy-balance', 'candy-spread', 'coins-binomial', 'binomial-spread', 'sand-pour', 'sand-interval', 'hats-balance']);
+	assert.equal(new Set(boardIds).size, boardIds.length, 'every id is claimed once');
+	assert.throws(() => board.boardModeOf('nope'), /unknown setup "nope". Known setups: candy-build, coins-heads, candy-balance, candy-spread, coins-binomial, binomial-spread, sand-pour, sand-interval, hats-balance, /);
+
+	// Server render. The child imports the island itself first, so the modules load in the app's order.
+	const FOLDER = './src/components/react';
+	const script = `
+		const { default: DistributionBoard } = await import('${FOLDER}/DistributionBoard.tsx');
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: BarChart } = await import('${FOLDER}/distributionBoard/BarChart.tsx');
+		const { default: DistributionTable } = await import('${FOLDER}/distributionBoard/DistributionTable.tsx');
+		const { getSetup } = await import('${FOLDER}/distributionBoard/setups.ts');
+		const { initialState, reducer } = await import('${FOLDER}/distributionBoard/state.ts');
+		const { hatsTableRows } = await import('${FOLDER}/distributionBoard/hatsDescribe.ts');
+		const islands = Object.fromEntries(['hats-balance', 'candy-spread'].map((id) => [id, renderToStaticMarkup(createElement(DistributionBoard, { setup: id }))]));
+		const setup = getSetup('hats-balance');
+		const charts = setup.presets.flatMap((preset) => Array.from({ length: 22 }, (_, index) => index - 3).flatMap((k) => [false, true].map((balanced) => {
+			// Balanced at 2/6 first, so the pencil can then go anywhere, the parked position included.
+			const actions = [{ type: 'preset', name: preset }, ...(balanced ? [{ type: 'pencil', k: 2 }, { type: 'balance' }] : []), { type: 'pencil', k }];
+			const state = actions.reduce(reducer, initialState(setup.id));
+			return { preset, k, balanced, html: renderToStaticMarkup(createElement(BarChart, { setup, state, linkedId: null, onPencilMove() {}, onPencilCommit() {} })) };
+		})));
+		const opening = initialState(setup.id);
+		const table = renderToStaticMarkup(createElement(DistributionTable, { state: opening, table: hatsTableRows(opening) }));
+		process.stdout.write(JSON.stringify({ islands, charts, table }));
+	`;
+	const rendered = JSON.parse(execFileSync(process.execPath, ['--import=./scripts/lib/tsx-hooks.mjs', '--input-type=module', '-e', script], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }));
+	const count = (html, pattern) => (html.match(pattern) ?? []).length;
+	// The class token alone: ms-dist-row-face and ms-dist-row-value share its start.
+	const STEPPER_ROW = /class="ms-dist-row(?: is-linked)?"/g;
+	const stepperNames = (id) => {
+		const { source, wording } = outcomeSetup(id);
+		return outcomesOf(source).flatMap(({ label }) => [wording.raiseName(label), wording.lowerName(label)]);
+	};
+	const { 'hats-balance': hatsIsland, 'candy-spread': spreadIsland } = rendered.islands;
+	assert.equal(count(spreadIsland, STEPPER_ROW), 6, 'candy-spread keeps its six rows, so the check below can fail');
+	for (const name of stepperNames('candy-spread')) assert.ok(spreadIsland.includes(`aria-label="${name}"`), name);
+	assert.equal(count(hatsIsland, STEPPER_ROW), 0, 'hats-balance has no stepper rows');
+	assert.ok(!hatsIsland.includes('ms-dist-steppers') && !hatsIsland.includes('These values are fixed'), 'nor their group or refusal');
+	for (const name of stepperNames('hats-balance')) assert.ok(!hatsIsland.includes(name), `hats-balance has no button "${name}"`);
+	// What the opening shows: the note right under the status, and each readout's spoken names.
+	assert.match(hatsIsland, /press Balance it\.<\/p><p class="ms-dist-status">Hats returned: X counts every kid who gets their own hat back\.<\/p><div class="ms-dist-body">/);
+	assert.ok(hatsIsland.includes('<span class="sr-only">X = 3: Ana gets hat a, Ben gets hat b, Cy gets hat c. 1 of 6 outcomes, so the chance that X is 3 = 1 over 6, about 0.17.</span>'));
+	assert.ok(hatsIsland.includes('aria-valuetext="pencil at minus 0.50 hats"'), 'the slider says its minus sign');
+	assert.ok(rendered.table.includes('<th scope="col"><span aria-hidden="true">P(X = x)</span><span class="sr-only">the chance that X is x</span></th>'));
+	assert.ok(rendered.table.includes('<th scope="row">3</th><td><span aria-hidden="true">abc</span><span class="sr-only">Ana gets hat a, Ben gets hat b, Cy gets hat c</span></td><td><span aria-hidden="true">1/6 ≈ 0.17</span><span class="sr-only">1 over 6, about 0.17</span></td>'));
+
+	// The chart in every state: six labeled tiles, the pencil as the one ochre mark, and no mean or tilt before Balance it.
+	assert.equal(rendered.charts.length, 4 * 22 * 2);
+	for (const { preset, k, balanced, html } of rendered.charts) {
+		const where = `${preset}, pencil k = ${k}, ${balanced ? 'after' : 'before'} Balance it`;
+		assert.deepEqual([...html.matchAll(/class="ms-dist-face-label">([^<]+)</g)].map((found) => found[1]).sort(), ['abc', 'acb', 'bac', 'bca', 'cab', 'cba'], `${where}: each outcome's label is on one tile`);
+		assert.equal(count(html, /class="ms-dist-pencil"/g) + count(html, /is-linked|is-look/g), 1, `${where}: the pencil is the one ochre mark`);
+		assert.equal(html.includes('μ'), balanced, `${where}: μ shows only after Balance it`);
+		assert.equal(html.includes('σ'), false, where);
+		const center = preset === 'Hats returned' ? 6 : 2;
+		const tilt = balanced ? Math.sign(center - k) * 6 : 0;
+		assert.ok(html.includes(`--tilt:${tilt}deg`), `${where}: the plank tilts ${tilt} degrees`);
+	}
+
+	// Wiring: the new paths sit behind a week-3 id or an optional setup field, and the published speech is spelled out.
+	const source = readText('src/components/react/distributionBoard/OutcomeBoard.tsx');
+	assert.ok(source.includes('const speech = isWeek3OutcomeSetupId(setupId) ? WEEK3_SPEECH : WEEK2_SPEECH;'));
+	assert.ok(source.includes('const WEEK2_SPEECH: Speech = { line: spokenMathLine, readouts: (state) => readoutLines(state).map(spokenMathLine), pencil: describePencil, announcement: announcementFor };'));
+	assert.ok(source.includes('{setup.steppers !== false ? <ValueSteppers '), 'the steppers keep their slot, so the ids under it keep their values');
+	assert.ok(source.includes('<DistributionTable state={state} table={hatsTableRows(state)} />'));
+	assert.equal(count(source, /spokenMathLine|announcementFor/g), 5, 'two imports and the week-2 speech: no line goes around the gate');
+	// Every spoken path reads the gate: two announcements, the pencil's value text, and each rendered line.
+	assert.equal(count(source, /speech\.announcement\(/g), 2);
+	assert.ok(source.includes('describe={(k) => speech.pencil(setup, k)}'));
+}
+
 console.log('Board check passed.');
