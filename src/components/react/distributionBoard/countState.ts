@@ -3,8 +3,9 @@
 import type { Fraction } from '../boardMath.ts';
 import { KEYBOARD_COMMIT_DELAY_MS } from '../boardTiming.ts';
 import type { CheckProgress } from '../guided/guided.ts';
-import type { CountModel } from './countFamilies.ts';
-import { countModelAt, getCountSetup, lastRead, tailReaches, type CountPreset, type CountSetup, type CountSetupId } from './countSetups.ts';
+import type { ChanceValue } from './chanceNumbers.ts';
+import { poisson, type CountModel } from './countFamilies.ts';
+import { columnsOfModel, countModelAt, getCountSetup, lastRead, tailReaches, type CountPreset, type CountSetup, type CountSetupId } from './countSetups.ts';
 import { applyGateCheck, checkRefusal, isCovered } from './guessGate.ts';
 
 /** Why a press was refused; the board says the matching sentence. */
@@ -43,9 +44,17 @@ export type CountControlId = 'dial' | 'guess' | 'check' | 'read' | 'tail' | 'spr
 
 export const countSetupOf = (state: CountState): CountSetup => getCountSetup(state.setupId);
 export const countModelOf = (state: CountState): CountModel => countModelAt(countSetupOf(state), state.dial);
-/** λ at the dial's position. */
+/** The family's parameter at the dial's position: λ, p or the number of slices. */
 export const parameterOf = (state: CountState): Fraction => countSetupOf(state).dial.values[state.dial];
 export const readsLump = (state: CountState): boolean => state.read === countSetupOf(state).axis.lump?.from;
+
+/** The Poisson distribution outlined over the columns, with a chance for every column, the lump's last. */
+export function overlayOf(state: CountState): { rate: Fraction; chances: readonly ChanceValue[]; tallest: readonly number[] } {
+	const { axis, overlay } = countSetupOf(state);
+	if (!overlay) throw new Error(`CountBoard: setup "${state.setupId}" outlines no other distribution`);
+	const model = poisson(overlay, axis);
+	return { rate: overlay, chances: columnsOfModel(model), tallest: model.tallest };
+}
 
 export function initialCountState(setupId: CountSetupId): CountState {
 	const setup = getCountSetup(setupId);
@@ -67,7 +76,7 @@ export function initialCountState(setupId: CountSetupId): CountState {
 /** Whether the gate hides the whole chart now, and with it the readouts, the table and what the read pairs say. */
 export function chartCovered(state: CountState): boolean {
 	const { gate } = countSetupOf(state);
-	return gate !== null && isCovered(gate, state);
+	return gate !== null && isCovered(gate, { ...state, dialIndex: state.dial });
 }
 
 /** The controls the tray draws now, in order. The guess comes before the read pairs it unlocks, and leaves with Check. */

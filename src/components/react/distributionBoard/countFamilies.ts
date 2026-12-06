@@ -26,7 +26,7 @@ export const SLICE_COUNTS = [4, 6, 12, 60, 600, 3600] as const;
 /** The rate dial: 1 to 8 in halves. */
 export const RATE_GRID: readonly Fraction[] = Array.from({ length: 15 }, (_, index) => fraction(index + 2, 2));
 /** The average count the slices share out. */
-const SLICES_RATE = 3;
+export const SLICES_RATE = 3;
 /** The largest slice count whose chances stay exact: 4¹² is far below 2⁵³. */
 const MAX_EXACT_SLICES = 12;
 /** A tail sum stops once a term is this small a share of the sum, past the mode. */

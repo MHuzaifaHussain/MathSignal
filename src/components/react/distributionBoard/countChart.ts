@@ -6,7 +6,8 @@ import type { ColumnsClass } from './chartClasses.ts';
 import type { ChartColumn, ChartGridline, ChartMarks, ChartTick } from './chartTypes.ts';
 import { across, columnHeight } from './columnAxis.ts';
 import { chanceNumber, columnsClassOf } from './countSetups.ts';
-import { chartCovered, countModelOf, countSetupOf, visibleGhost, type CountState } from './countState.ts';
+import { chartCovered, countModelOf, countSetupOf, overlayOf, visibleGhost, type CountState } from './countState.ts';
+import type { OutlineStep } from './outlinePath.ts';
 import { columnCenter, columnsOf, tickPlan } from './supportAxis.ts';
 
 export interface CountChart {
@@ -14,6 +15,8 @@ export interface CountChart {
 	ticks: ChartTick[];
 	gridlines: ChartGridline[];
 	marks: ChartMarks;
+	/** A second distribution drawn as a dashed skyline, one step over each column. */
+	outline: readonly OutlineStep[] | null;
 	columnsClass: ColumnsClass;
 }
 
@@ -37,29 +40,28 @@ function marksOf(state: CountState): ChartMarks {
 
 /** Empty while the gate covers the chart: nothing of it may reach the page. */
 export function countChart(state: CountState): CountChart {
-	const { axis, yMax, gridlines } = countSetupOf(state);
-	if (chartCovered(state)) return { columns: [], ticks: [], gridlines: [], marks: {}, columnsClass: columnsClassOf(axis) };
+	const { axis, overlay, yMax, gridlines } = countSetupOf(state);
+	if (chartCovered(state)) return { columns: [], ticks: [], gridlines: [], marks: {}, outline: null, columnsClass: columnsClassOf(axis) };
 	const { bars, lump } = countModelOf(state);
 	const top = toNumber(yMax);
 	const width = 100 / columnsOf(axis);
-	const column = (key: string, center: number, probability: number, look: boolean): ChartColumn => ({
-		key,
-		left: center - width / 2,
-		width,
-		height: columnHeight(probability, top),
-		nonzero: probability > 0,
-		look,
-	});
+	const column = (key: string, center: number, probability: number, look: boolean): ChartColumn => {
+		const drawn = { key, left: center - width / 2, width, height: columnHeight(probability, top), nonzero: probability > 0, look };
+		// A bar with no chance is hidden, but the one being read keeps a dotted stub: you are reading here, and nothing is here.
+		return look && probability === 0 ? { ...drawn, impossible: true, outlineHeight: 0 } : drawn;
+	};
 	const columns = bars.map((chance, index) => {
 		const value = axis.first + index;
 		return column(String(value), columnCenter(axis, value), chanceNumber(chance), value === state.read);
 	});
 	if (axis.lump && lump) columns.push({ ...column('lump', columnCenter(axis, 'lump'), chanceNumber(lump), state.read === axis.lump.from), lump: true });
+	const outline = overlay && state.checked ? overlayOf(state).chances.map((chance, index) => ({ left: columns[index].left, width, height: columnHeight(chanceNumber(chance), top) })) : null;
 	return {
 		columns,
 		ticks: tickPlan(axis),
 		gridlines: gridlines.map((grid) => ({ y: columnHeight(toNumber(grid.value), top), label: grid.label, solid: grid.solid })),
 		marks: marksOf(state),
+		outline,
 		columnsClass: columnsClassOf(axis),
 	};
 }

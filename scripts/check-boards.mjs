@@ -14856,4 +14856,226 @@ function assertCountGate(start, { say, st }, spoken) {
 	assert.ok(!island.includes('const announceDelay'), 'the announcement delay is countState.ts\'s rule');
 }
 
+// ---- DistributionBoard week 3: stars-slices (decision 0027) ----
+// Spec "Setup stars-slices" and the setup checklist: binomial slices that close in on a dashed Poisson outline, a chart
+// covered from 6 slices on until the guess is in, and the dotted stub that marks a read bar with no chance.
+COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >= 1;
+{
+	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
+	const board = await import('../src/components/react/distributionBoard/boardSetups.ts');
+	const setups = await import('../src/components/react/distributionBoard/countSetups.ts');
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const say = await import('../src/components/react/distributionBoard/countDescribe.ts');
+	const { countChart } = await import('../src/components/react/distributionBoard/countChart.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const F = await import('../src/components/react/distributionBoard/countFamilies.ts');
+	const { outlinePathData } = await import('../src/components/react/distributionBoard/outlinePath.ts');
+	const modules = { say, st, countChart, S };
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const start = st.initialCountState('stars-slices');
+	const setup = st.countSetupOf(start);
+	const COUNTS = [4, 6, 12, 60, 600, 3600];
+	const at = (slices, read = 0, more = {}) => ({ ...start, dial: COUNTS.indexOf(slices), read, ...more });
+	const checkedWith = (guess) => st.countReducer({ ...start, guess }, { type: 'check' });
+	const open = (slices, read = 0) => ({ ...checkedWith('settles'), dial: COUNTS.indexOf(slices), read });
+
+	// Wiring, controls and names
+	assert.ok(ids.COUNT_SETUP_IDS.includes('stars-slices'));
+	assert.equal(board.boardModeOf('stars-slices'), 'count');
+	assert.deepEqual(setup.dial.values.map(toNumber), COUNTS);
+	assert.deepEqual([toNumber(st.parameterOf(start)), start.read, start.tableOpen], [4, 0, false]);
+	assert.deepEqual(st.controlsFor(start), ['dial', 'guess', 'check', 'read', 'table']);
+	assert.deepEqual(st.controlsFor(at(6)), ['dial', 'guess', 'check', 'read'], 'no table and no presets while covered');
+	assert.deepEqual(st.controlsFor(open(3600)), ['dial', 'read', 'presets', 'table']);
+	assert.deepEqual(setup.dial.label, pair('Slices in the hour'));
+	const values = ['4 slices, 15 minutes each', '6 slices, 10 minutes each', '12 slices, 5 minutes each', '60 slices, 1 minute each', '600 slices, 6 seconds each', '3,600 slices, 1 second each'];
+	assert.deepEqual(setup.dial.values.map(setup.dial.format), values);
+	assert.deepEqual(setup.dial.values.map(setup.dial.describe), values);
+	assert.deepEqual(setup.presets.map((preset) => [preset.label, COUNTS[preset.dial]]), [[pair('4 slices'), 4], [pair('60 slices'), 60], [pair('3,600 slices'), 3600]]);
+	assert.deepEqual([say.readButtonName(start, -1), say.readButtonName(start, 1)], ['Fewer stars', 'More stars']);
+
+	// Status
+	const invite = ' Slide to more slices, pick a guess, then press Check.';
+	const covered = ' The chart is covered until you lock in your guess.';
+	for (const [slices, text, spoken] of [
+		[4, '4 slices, one every 15 minutes, each with chance 3/4 of a star.', '4 slices, one every 15 minutes, each with chance 3 over 4 of a star.'],
+		[6, '6 slices, one every 10 minutes, each with chance 3/6 = 1/2 of a star.', '6 slices, one every 10 minutes, each with chance 3 over 6 equals 1 over 2 of a star.'],
+		[12, '12 slices, one every 5 minutes, each with chance 3/12 = 1/4 of a star.', '12 slices, one every 5 minutes, each with chance 3 over 12 equals 1 over 4 of a star.'],
+		[60, '60 slices, one every minute, each with chance 3/60 = 1/20 of a star.', '60 slices, one every minute, each with chance 3 over 60 equals 1 over 20 of a star.'],
+		[600, '600 slices, one every 6 seconds, each with chance 3/600 = 1/200 of a star.', '600 slices, one every 6 seconds, each with chance 3 over 600 equals 1 over 200 of a star.'],
+		[3600, '3,600 slices, one every second, each with chance 3/3600 = 1/1200 of a star.', '3,600 slices, one every second, each with chance 3 over 3600 equals 1 over 1200 of a star.'],
+	]) {
+		assert.deepEqual(say.statusLine(open(slices)), pair(text, spoken));
+		const more = slices === 4 ? invite : covered;
+		assert.deepEqual(say.statusLine(at(slices)), pair(text + more, spoken + more));
+	}
+
+	// Board labels, covered panel and guess
+	assert.equal(say.boardLabel(start), 'Stars in one hour, counted in slices that each hold at most one star, with the 12-or-more column hatched. Choose the slices with the Slices in the hour slider and read a bar with Read the bar for. From 6 slices on, lock in your guess first.');
+	assert.equal(say.boardLabel(open(60)), 'Stars in one hour, counted in slices that each hold at most one star, with the 12-or-more column hatched and the Poisson chances as a dashed outline. Choose the slices with the Slices in the hour slider and read a bar with Read the bar for.');
+	assert.equal(say.coveredText(at(6)), 'The chart for 6 or more slices appears once you lock in your guess.');
+	assert.deepEqual(setup.gate.question, pair('Your guess for no stars in an hour, as the slices get finer'));
+	assert.deepEqual(setup.gate.options.map((option) => option.label), [pair('It keeps falling toward 0'), pair('It rises, then settles'), pair('It stays the same')]);
+	assert.equal(setup.gate.answer, 'settles');
+
+	// Read lines before Check, at 4 slices
+	for (const [read, text] of [
+		[0, '0 stars: P(X = 0) = (1 − 3/4)⁴ = 1/256 ≈ 0.0039.'],
+		[1, '1 star: P(X = 1) = 3/64 ≈ 0.0469.'],
+		[2, '2 stars: P(X = 2) = 27/128 ≈ 0.2109.'],
+		[3, '3 stars: P(X = 3) = 27/64 ≈ 0.4219.'],
+		[4, '4 stars: P(X = 4) = 81/256 ≈ 0.3164.'],
+		...[5, 6, 7, 8, 9, 10, 11].map((k) => [k, `${k} stars: can't happen with 4 slices, P(X = ${k}) = 0.`]),
+		[12, '12 or more stars: can\'t happen with 4 slices, P(X ≥ 12) = 0.'],
+	]) assert.equal(say.readLine(at(4, read)).visible, text);
+	assert.equal(say.readLine(start).spoken, '0 stars: the chance that X is 0 equals the quantity 1 minus 3 over 4, all to the power 4, equals 1 over 256, about 0.0039.');
+	assert.equal(say.readLine(at(4, 12)).spoken, '12 or more stars: can\'t happen with 4 slices, the chance that X is at least 12 equals 0.');
+
+	// Read lines after Check: the binomial half, then the Poisson half
+	const half = (text) => ` Poisson: ${text}.`;
+	const POISSON_HALVES = ['e^(−3) ≈ 0.0498', 'e^(−3) × 3¹/1! ≈ 0.1494', 'e^(−3) × 3²/2! ≈ 0.2240', 'e^(−3) × 3³/3! ≈ 0.2240', 'e^(−3) × 3⁴/4! ≈ 0.1680', 'e^(−3) × 3⁵/5! ≈ 0.1008', 'e^(−3) × 3⁶/6! ≈ 0.0504', 'e^(−3) × 3⁷/7! ≈ 0.0216', 'e^(−3) × 3⁸/8! ≈ 0.0081', 'e^(−3) × 3⁹/9! ≈ 0.0027', 'e^(−3) × 3¹⁰/10! ≈ 0.0008', 'e^(−3) × 3¹¹/11! ≈ 0.0002', 'P(X ≥ 12) ≈ 0.0001'];
+	for (const slices of COUNTS) for (let read = 0; read <= 12; read += 1) assert.ok(say.readLine(open(slices, read)).visible.endsWith(half(POISSON_HALVES[read])), `${slices} slices, ${read}`);
+	for (const [slices, form] of [[4, '(1 − 3/4)⁴ = 1/256 ≈ 0.0039'], [6, '(1 − 3/6)⁶ = 1/64 ≈ 0.0156'], [12, '(1 − 3/12)¹² ≈ 0.0317'], [60, '(1 − 3/60)⁶⁰ ≈ 0.0461'], [600, '(1 − 3/600)⁶⁰⁰ ≈ 0.0494'], [3600, '(1 − 3/3600)³⁶⁰⁰ ≈ 0.0497']]) {
+		assert.equal(say.readLine(open(slices)).visible, `0 stars: P(X = 0) = ${form}.${half(POISSON_HALVES[0])}`);
+	}
+	for (const [slices, read, text] of [
+		[6, 3, '3 stars: P(X = 3) = 5/16 = 0.3125.'],
+		[12, 3, '3 stars: P(X = 3) ≈ 0.2581.'],
+		[60, 3, '3 stars: P(X = 3) ≈ 0.2298.'],
+		[3600, 1, '1 star: P(X = 1) ≈ 0.1493.'],
+		[3600, 3, '3 stars: P(X = 3) ≈ 0.2241.'],
+		[12, 12, '12 or more stars: P(X ≥ 12) is under 0.0001.'],
+		[60, 12, '12 or more stars: P(X ≥ 12) is under 0.0001.'],
+		[600, 12, '12 or more stars: P(X ≥ 12) ≈ 0.0001.'],
+		[3600, 12, '12 or more stars: P(X ≥ 12) ≈ 0.0001.'],
+		[4, 5, '5 stars: can\'t happen with 4 slices, P(X = 5) = 0.'],
+		[6, 7, '7 stars: can\'t happen with 6 slices, P(X = 7) = 0.'],
+		[6, 12, '12 or more stars: can\'t happen with 6 slices, P(X ≥ 12) = 0.'],
+	]) assert.equal(say.readLine(open(slices, read)).visible, `${text}${half(POISSON_HALVES[read])}`);
+	assert.equal(say.readLine(open(3600, 3)).spoken, '3 stars: the chance that X is 3, about 0.2241. Poisson: e to the minus 3, times 3 to the power 3, over 3 factorial, about 0.2240.');
+	assert.equal(say.readLine(open(6, 7)).spoken, '7 stars: can\'t happen with 6 slices, the chance that X is 7 equals 0. Poisson: e to the minus 3, times 3 to the power 7, over 7 factorial, about 0.0216.');
+
+	// The gap and the tallest bars, after Check
+	for (const [slices, gap, bound] of [
+		[4, '0.6924', '18/4 = 4.5, more than the largest possible gap of 2, so it says nothing here.'],
+		[6, '0.3303', '18/6 = 3, more than the largest possible gap of 2, so it says nothing here.'],
+		[12, '0.1406', '18/12 = 1.5.'],
+		[60, '0.0256', '18/60 = 0.3.'],
+		[600, '0.0025', '18/600 = 0.03.'],
+		[3600, '0.0004', '18/3600 = 0.005.'],
+	]) assert.deepEqual(say.closingLine(open(slices)), pair(`Total gap from the Poisson: ≈ ${gap}. Le Cam's bound: 2np² = ${bound}`, `Total gap from the Poisson: about ${gap}. Le Cam's bound: 2 n p squared equals ${bound.replace('/', ' over ').replace(' = ', ' equals ')}`));
+	for (const [slices, tallest] of [[4, '= 27/64 ≈ 0.4219'], [6, '= 5/16 = 0.3125'], [12, '≈ 0.2581'], [60, '≈ 0.2298'], [3600, '≈ 0.2241']]) {
+		assert.equal(say.tallestLine(open(slices)).visible, `Tallest bar: 3 stars, P(X = 3) ${tallest}. The Poisson's tallest bars: 2 and 3 stars, each P ≈ 0.2240.`);
+	}
+	assert.equal(say.tallestLine(open(3600)).spoken, 'Tallest bar: 3 stars, the chance that X is 3, about 0.2241. The Poisson\'s tallest bars: 2 and 3 stars, each with a chance of about 0.2240.');
+	assert.deepEqual(say.readoutLines(start), [say.readLine(start)], 'before Check only the read line shows');
+	assert.deepEqual(say.readoutLines(open(60)), [say.tallestLine(open(60)), say.readLine(open(60)), say.closingLine(open(60))]);
+
+	// Verdicts
+	const facts = 'With 3,600 one-second slices, P(X = 0) = (1 − 3/3600)³⁶⁰⁰ ≈ 0.0497, and it settles at e^(−3) ≈ 0.0498, about 1 hour in 20.';
+	const spokenFacts = 'With 3,600 one-second slices, the chance that X is 0 equals the quantity 1 minus 3 over 3600, all to the power 3600, about 0.0497, and it settles at e to the minus 3, about 0.0498, about 1 hour in 20.';
+	for (const [guess, lead, spokenLead = lead] of [
+		['settles', 'Yes, it rises, then settles.'],
+		['falls', 'Not quite: finer slices make a starless hour more likely, not less.'],
+		['same', 'Not quite: it rises from 1/256 ≈ 0.0039 at 4 slices.', 'Not quite: it rises from 1 over 256, about 0.0039 at 4 slices.'],
+	]) {
+		const checked = checkedWith(guess);
+		assert.deepEqual(say.verdictLine(checked), pair(`${lead} ${facts}`, `${spokenLead} ${spokenFacts}`));
+		assert.deepEqual(say.verdictLine({ ...checked, dial: 1, read: 5 }), say.verdictLine(checked), 'the verdict stands while the reader moves on');
+		assert.deepEqual([toNumber(st.parameterOf(checked)), checked.read], [3600, 0]);
+	}
+
+	// Table
+	const before = say.tableOf(start);
+	assert.deepEqual([before.caption, before.headers, before.rows.length], [pair('Chances of each star count with 4 slices'), ['Stars', 'Binomial'], 13]);
+	assert.deepEqual(before.rows[7], ['7', pair('0')]);
+	const after = say.tableOf(open(60));
+	assert.deepEqual([after.caption, after.headers], [pair('Chances of each star count with 60 slices'), ['Stars', 'Binomial', 'Poisson']]);
+	assert.deepEqual(after.rows[3], ['3', pair('≈ 0.2298', 'about 0.2298'), pair('≈ 0.2240', 'about 0.2240')]);
+	assert.deepEqual(after.rows.at(-1), [pair('12 or more', '12 or more'), pair('under 0.0001'), pair('≈ 0.0001', 'about 0.0001')]);
+	assert.equal(say.tableOf(open(6)).rows[3][1].visible, '0.3125');
+	assert.equal(say.tableOf(open(3600)).caption.visible, 'Chances of each star count with 3,600 slices');
+	assert.equal(say.tableOf(at(6)), null);
+	assert.deepEqual(say.tableFoldBody(start), pair(
+		'It lists the chances of 0 to 11 stars and of 12 or more; each column adds up to 1. Values with ≈ are rounded to 4 decimal places.',
+		'It lists the chances of 0 to 11 stars and of 12 or more; each column adds up to 1. Values said with about are rounded to 4 decimal places.',
+	));
+
+	// What the slider, the presets and the pair's ends say
+	const dialSaid = (state) => say.countAnnouncement(state, { type: 'dial', index: state.dial });
+	assert.equal(dialSaid(at(60)), '60 slices. The chart is covered until you lock in your guess.');
+	assert.equal(dialSaid(at(3600)), '3,600 slices. The chart is covered until you lock in your guess.');
+	assert.equal(dialSaid(start), `${say.statusLine(start).spoken} ${say.readLine(start).spoken}`);
+	const sixty = st.countReducer(open(4, 3), { type: 'preset', id: setup.presets[1].id });
+	assert.deepEqual([toNumber(st.parameterOf(sixty)), sixty.read], [60, 3], 'a preset keeps the read bar');
+	assert.equal(say.countAnnouncement(sixty, { type: 'preset', id: setup.presets[1].id }), `${say.statusLine(sixty).spoken} ${say.readLine(sixty).spoken}`, 'with no mean to say, a preset says the bar it changed');
+	assert.equal(say.alreadyShowingLine(open(4), setup.presets[0].id), '4 slices is already showing.');
+	const first = st.countReducer(start, { type: 'read', direction: -1 });
+	const last = st.countReducer(at(4, 12), { type: 'read', direction: 1 });
+	assert.deepEqual([first, last].map((state) => say.refusalText(state, state.refusal)), ['This is the first bar.', 'This is the last bar: 12 or more stars.']);
+	assert.equal(st.countReducer(last, { type: 'dial', index: 1 }).refusal, null);
+
+	// Drawing
+	const read = (state) => countChart(state).columns.find((column) => column.look);
+	const stub = (state, where) => {
+		const column = read(state);
+		assert.deepEqual([column.impossible, column.outlineHeight, column.nonzero], [true, 0, false], `${where} draws the dotted stub`);
+	};
+	for (const k of [5, 6, 7, 8, 9, 10, 11, 12]) for (const state of [at(4, k), open(4, k)]) stub(state, `4 slices, ${k}`);
+	for (const k of [7, 8, 9, 10, 11, 12]) stub(open(6, k), `6 slices, ${k}`);
+	for (const state of [at(4, 4), open(6, 6), open(12, 12), open(3600, 12)]) assert.equal(read(state).impossible, undefined, 'a bar with any chance is a bar');
+	assert.ok(countChart(open(4, 0)).columns.filter((column) => !column.look).every((column) => !column.impossible), 'only the read bar takes the stub');
+	const poisson = F.poisson(fraction(3, 1), setup.axis);
+	const heights = [...poisson.bars, poisson.lump].map((chance) => (chance.value / toNumber(setup.yMax)) * 100);
+	for (const slices of COUNTS) for (let k = 0; k <= 12; k += 1) {
+		const { outline, columns, marks, columnsClass } = countChart(open(slices, k));
+		assert.equal(outline.length, 13, 'a step over every column, the last included');
+		outline.forEach((step, index) => {
+			assert.ok(Math.abs(step.height - heights[index]) < 1e-9, `${slices} slices: step ${index} is the Poisson chance`);
+			assert.deepEqual([step.left, step.width], [columns[index].left, columns[index].width]);
+		});
+		assert.ok(outlinePathData(outline).startsWith('M0,100V'));
+		assert.deepEqual([marks, columnsClass], [{}, 'is-c13'], 'this board marks no mean');
+	}
+	assertTickSpacing(setup.axis, 'stars-slices at 4 slices before Check, and at 3,600 after Check reading 0 and reading the lump', S);
+
+	// Nothing gives the answer away before Check: no string and no drawing.
+	const spoken = new Set();
+	const BANNED = /Poisson|e\^\(|e to the minus|settles|rises|Le Cam|\bgap\b|Tallest|0\.0498|0\.0497/;
+	for (const slices of COUNTS) for (let k = 0; k <= 12; k += 1) for (const guess of [null, 'falls', 'settles', 'same']) for (const tableOpen of [false, true]) {
+		const state = at(slices, k, { guess, tableOpen });
+		const where = `stars-slices before Check, ${slices} slices, read ${k}, guess ${guess}`;
+		const chart = countChart(state);
+		assert.equal(chart.outline, null, `${where}: no outline`);
+		const hidden = slices > 4;
+		if (hidden) assert.deepEqual([chart.columns, chart.ticks, chart.gridlines, chart.marks, say.readoutLines(state), say.tableOf(state)], [[], [], [], {}, [], null], `${where}: covered`);
+		const now = [say.statusLine(state), ...say.readoutLines(state), pair(say.boardLabel(state)), pair(say.readOutput(state)), ...(hidden ? [pair(say.coveredText(state))] : tableCells(say.tableOf(state)))];
+		if (hidden) for (const { visible, spoken: said } of now) assert.ok(!/P\(|the chance that|≈|\babout\b|\d\.\d/.test(visible + said), `${where}: "${visible}" gives no chance`);
+		for (const { visible, spoken: said } of [...now, ...countStateLines(state, modules)]) for (const text of [visible, said]) assert.ok(!BANNED.test(text), `${where}: "${text}"`);
+		sweepCountState(state, where, spoken, modules);
+		if (hidden) assert.deepEqual(st.countReducer(state, { type: 'read', direction: 1 }), { ...state, refusal: 'locked' });
+		assert.equal(st.countReducer(state, { type: 'preset', id: setup.presets[1].id }), state, 'presets wait for Check');
+	}
+	for (const slices of COUNTS) for (let k = 0; k <= 12; k += 1) sweepCountState(open(slices, k), `stars-slices, ${slices} slices, read ${k}`, spoken, modules);
+	for (const guess of ['falls', 'same']) sweepCountState(checkedWith(guess), `stars-slices, ${guess}`, spoken, modules);
+	assertCountGate(start, modules, spoken);
+	collectBoardLines('stars-slices', [...spoken]);
+
+	// The table switch stays as the reader left it, through the cover and through Check.
+	const opened = [{ type: 'table', open: true }, { type: 'dial', index: 3 }, { type: 'guess', id: 'falls' }, { type: 'check' }].reduce(st.countReducer, start);
+	assert.equal(opened.tableOpen, true);
+	assert.equal(st.countReducer(at(60), { type: 'table', open: true }).tableOpen, false, 'a covered board has no table to open');
+
+	// Validation, on synthetic setups
+	const fails = (changes, message) => assert.throws(() => setups.validateCountSetup({ ...setup, ...changes }), message);
+	const gateOf = (changes) => ({ gate: { ...setup.gate, ...changes } });
+	assert.equal(setups.validateCountSetup(setup), setup);
+	fails(gateOf({ onCheck: { dial: 6, read: 0 } }), /has Check set dial position 6, which is off the dial/);
+	fails(gateOf({ cover: { kind: 'dial-from', index: 6 } }), /covers from dial position 6, which is off the dial/);
+	fails(gateOf({ cover: { kind: 'dial-from', index: 0 } }), /covers from dial position 0, which hides its opening/);
+	fails({ yMax: fraction(2, 5) }, /draws a column above its scale at dial value 4\./);
+	fails({ yMax: fraction(3, 10), overlay: fraction(1, 1), dial: { ...setup.dial, values: [fraction(60, 1)] }, gate: null, presets: [] }, /draws its outline above its scale/);
+	assert.ok(readText('src/components/react/distributionBoard/CountBoard.tsx').includes('overlay={chart.outline && <OutlinePath steps={chart.outline} />}'));
+}
+
 console.log('Board check passed.');

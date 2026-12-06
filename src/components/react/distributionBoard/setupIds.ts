@@ -3,7 +3,7 @@
 // setup, or a setup missing from this list, fails the type check.
 export const FAMILY_SETUP_IDS = ['coins-binomial', 'binomial-spread'] as const;
 export const DENSITY_SETUP_IDS = ['sand-pour', 'sand-interval'] as const;
-export const COUNT_SETUP_IDS = ['poisson-rate', 'first-six'] as const;
+export const COUNT_SETUP_IDS = ['stars-slices', 'poisson-rate', 'first-six'] as const;
 
 export type FamilySetupId = (typeof FAMILY_SETUP_IDS)[number];
 export type DensitySetupId = (typeof DENSITY_SETUP_IDS)[number];

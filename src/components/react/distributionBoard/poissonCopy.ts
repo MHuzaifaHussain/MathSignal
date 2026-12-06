@@ -25,12 +25,12 @@ function status(state: CountState): SpokenLine {
 }
 
 /** "e^(−3) × 3³/3!"; at 0 the factors after e are 1, so only "e^(−3)" is written. */
-function poissonFormula(rate: Fraction, k: number): SpokenLine {
+export function poissonFormula(rate: Fraction, k: number): SpokenLine {
 	return k === 0 ? expLine(rate) : line(expLine(rate), TIMES, powerLine(rate, k), OVER, factorialLine(k));
 }
 
 /** What the read pair points at on a star count: "3 stars", or "16 or more stars". */
-const starTarget = (state: CountState): string => (readsLump(state) ? lumpWords(state) : countOf(state, state.read));
+export const starTarget = (state: CountState): string => (readsLump(state) ? lumpWords(state) : countOf(state, state.read));
 
 function read(state: CountState): SpokenLine {
 	const { variable } = countSetupOf(state).axis;
@@ -43,7 +43,7 @@ function read(state: CountState): SpokenLine {
 }
 
 /** "2 and 3 stars, each P ≈ 0.2240" / "… each with a chance of about 0.2240". */
-function tiedBars(values: readonly number[], unit: string, chance: ChanceValue): SpokenLine {
+export function tiedBars(values: readonly number[], unit: string, chance: ChanceValue): SpokenLine {
 	const each: SpokenLine = { visible: `each P ${chanceClause(chance).visible}`, spoken: `each with a chance of ${chanceLine(chance).spoken}` };
 	return line(`${values[0]} and ${values[1]} ${unit}, `, each);
 }
@@ -61,7 +61,7 @@ export const poissonRateCopy: CountCopy = {
 		'Star counts with an average count lambda you set, with the mean marked and the 16-or-more column hatched. Set it with the Average count lambda slider, turn on the spread, and switch presets to compare how far the count spreads.',
 	status,
 	axisCaption: () => 'Number of stars',
-	coveredPanel: null,
+	cover: null,
 	readTarget: starTarget,
 	readButtons: () => ({ fewer: 'Fewer stars', more: 'More stars' }),
 	mean: (state) => line('Mean: ', MU, EQUALS, LAMBDA, EQUALS, amountOf(state, countModelOf(state).mean), '.'),

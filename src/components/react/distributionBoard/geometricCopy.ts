@@ -84,7 +84,7 @@ export const firstSixCopy: CountCopy = {
 			: 'Rolls until the first six on a fair die. Set Your guess for the most likely roll, then press Check; the chart, with its 16-or-more column hatched, appears after.',
 	status: ({ checked }) => line('A fair die, rolled until the first six. T counts the rolls.', checked ? '' : ' Pick the most likely roll, then press Check.'),
 	axisCaption: () => 'Rolls until the first six',
-	coveredPanel: 'The chart appears once you lock in your guess.',
+	cover: { panel: 'The chart appears once you lock in your guess.', moved: null },
 	readTarget: tryTarget,
 	readButtons: tryButtons,
 	mean: meanFromStart,

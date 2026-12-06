@@ -12,6 +12,7 @@ export function line(...parts: readonly LinePart[]): SpokenLine {
 }
 
 export const EQUALS: SpokenLine = { visible: ' = ', spoken: ' equals ' };
+export const MINUS: SpokenLine = { visible: ' − ', spoken: ' minus ' };
 export const TIMES: SpokenLine = { visible: ' × ', spoken: ', times ' };
 /** A breath between two relations: "the chance that T is more than 15, equals the quantity 5 over 6, …". */
 export const PAUSE: SpokenLine = { visible: '', spoken: ',' };

@@ -9,6 +9,7 @@ import SpokenText from "../guided/SpokenText.tsx";
 import TableFold from "../guided/TableFold.tsx";
 import useGuidedBoard from "../guided/useGuidedBoard.ts";
 import ColumnChart from "./ColumnChart.tsx";
+import OutlinePath from "./OutlinePath.tsx";
 import ReadPair from "./ReadPair.tsx";
 import ValueTable from "./ValueTable.tsx";
 import { countChart } from "./countChart.ts";
@@ -175,7 +176,15 @@ export default function CountBoard({ setup: setupId }: { setup: string }) {
             <p>{coveredText(state)}</p>
           </div>
         ) : (
-          <ColumnChart columns={chart.columns} ticks={chart.ticks} gridlines={chart.gridlines} marks={chart.marks} columnsClass={chart.columnsClass} unit={axisCaption(state)} />
+          <ColumnChart
+            columns={chart.columns}
+            ticks={chart.ticks}
+            gridlines={chart.gridlines}
+            marks={chart.marks}
+            columnsClass={chart.columnsClass}
+            overlay={chart.outline && <OutlinePath steps={chart.outline} />}
+            unit={axisCaption(state)}
+          />
         )}
         <div className="ms-dist-readouts">
           {readoutLines(state).map((readout) => (

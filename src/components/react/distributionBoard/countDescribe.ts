@@ -9,6 +9,7 @@ import { chartCovered, countSetupOf, type CountAction, type CountRefusal, type C
 import { firstSixCopy } from './geometricCopy.ts';
 import { PICK_A_GUESS } from './guessGate.ts';
 import { poissonRateCopy } from './poissonCopy.ts';
+import { starsSlicesCopy } from './slicesCopy.ts';
 
 export { ghostLine, type CountTable };
 
@@ -26,6 +27,7 @@ export const COUNT_LABELS = {
 export const LOCKED_TEXT = 'Lock in your guess first.';
 
 const COPY: Readonly<Record<CountSetupId, CountCopy>> = {
+	'stars-slices': starsSlicesCopy,
 	'poisson-rate': poissonRateCopy,
 	'first-six': firstSixCopy,
 };
@@ -38,9 +40,9 @@ export const axisCaption = (state: CountState): string => copyOf(state).axisCapt
 
 /** What stands in the chart's place while the gate covers it. */
 export function coveredText(state: CountState): string {
-	const { coveredPanel } = copyOf(state);
-	if (coveredPanel === null) throw new Error(`CountBoard: setup "${state.setupId}" covers its chart but has no panel text`);
-	return coveredPanel;
+	const { cover } = copyOf(state);
+	if (!cover) throw new Error(`CountBoard: setup "${state.setupId}" covers its chart but has no panel text`);
+	return cover.panel;
 }
 
 // ---- Read pairs ----
@@ -107,6 +109,7 @@ const spokenSentences = (...lines: readonly (SpokenLine | null)[]): string => li
 export function countAnnouncement(state: CountState, action: CountAction): string | null {
 	switch (action.type) {
 		case 'dial':
+			if (chartCovered(state)) return copyOf(state).cover?.moved?.(state) ?? null;
 			return spokenSentences(statusLine(state), readLine(state));
 		case 'read':
 			return state.refusal ? refusalText(state, state.refusal) : readLine(state).spoken;
@@ -114,8 +117,11 @@ export function countAnnouncement(state: CountState, action: CountAction): strin
 			return state.refusal ? refusalText(state, state.refusal) : spokenSentences(closingLine(state));
 		case 'spread':
 			return spreadLine(state)?.spoken ?? 'Spread hidden.';
-		case 'preset':
-			return spokenSentences(statusLine(state), meanLine(state), ghostLine(state));
+		case 'preset': {
+			const mean = meanLine(state);
+			// A board with no mean says the bar the preset changed instead.
+			return mean ? spokenSentences(statusLine(state), mean, ghostLine(state)) : spokenSentences(statusLine(state), readLine(state));
+		}
 		case 'guess':
 			// The radio says its own name and state.
 			return null;

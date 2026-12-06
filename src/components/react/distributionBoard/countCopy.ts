@@ -1,5 +1,5 @@
 // What one count-mode setup says, and the sentence parts the setups share (decision 0027). Each setup has one copy
-// object (poissonCopy.ts, geometricCopy.ts); countDescribe.ts picks it and adds the refusals and announcements. Every
+// object (poissonCopy.ts, slicesCopy.ts, geometricCopy.ts); countDescribe.ts picks it and adds the refusals and announcements. Every
 // number goes through chanceNumbers.ts.
 import { squareRoot, type Fraction } from '../boardMath.ts';
 import { plural } from '../boardText.ts';
@@ -27,8 +27,11 @@ export interface CountCopy {
 	status: Say<SpokenLine>;
 	/** The text under the axis. */
 	axisCaption: Say<string>;
-	/** What stands in the chart's place while the gate covers it; null when nothing ever covers it. */
-	coveredPanel: string | null;
+	/**
+	 * What a covered board says: the panel in the chart's place, and what a slider's move says while it stays covered (null
+	 * when no slider moves then). Null when nothing ever covers the chart.
+	 */
+	cover: { panel: string; moved: Say<string> | null } | null;
 	/** What the read pair points at, inside a sentence: "3 stars", "roll 4", "16 or more rolls". */
 	readTarget: Say<string>;
 	readButtons: Say<{ fewer: string; more: string }>;
@@ -37,7 +40,7 @@ export interface CountCopy {
 	spread: Say<SpokenLine | null>;
 	tallest: Say<SpokenLine | null>;
 	read: Say<SpokenLine>;
-	/** The line after the read line: the longer wait on `first-six`. */
+	/** The line after the read line: the longer wait on `first-six`, the gap from the Poisson on `stars-slices`. */
 	closing: Say<SpokenLine | null>;
 	verdict: Say<SpokenLine> | null;
 	table: Say<CountTable>;
