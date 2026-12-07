@@ -15037,7 +15037,6 @@ function assertTotalLabelsClear(axis, where, S) {
 	const { sumChart } = await import('../src/components/react/distributionBoard/sumChart.ts');
 	const { twoDiceOutcomes } = await import('../src/components/react/distributionBoard/sources.ts');
 	const { SCENARIOS } = await import('../src/components/react/eventSpace/scenarios.ts');
-	const M = await import('../src/components/react/distributionBoard/model.ts');
 	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
 	const { contrastRatio } = await import('./lib/color.mjs');
 	const { palette } = await import('../src/design/palette.mjs');
@@ -15072,9 +15071,6 @@ function assertTotalLabelsClear(axis, where, S) {
 	for (const [id, covariance, varianceTotal] of [['two-dice', F(0, 1), F(35, 6)], ['copy', F(35, 12), F(35, 3)], ['mirror', F(-35, 12), F(0, 1)]]) {
 		const found = pairings.pairMoments(id);
 		assert.deepEqual(found, { meanX: F(7, 2), meanY: F(7, 2), meanTotal: F(7, 1), varianceX: F(35, 12), varianceY: F(35, 12), covariance, varianceTotal }, id);
-		assert.deepEqual([M.mean(pairings.totals(id)), M.variance(pairings.totals(id))], [found.meanTotal, found.varianceTotal], `${id}: the totals' own mean and variance`);
-		const twice = addFractions(found.covariance, found.covariance);
-		assert.deepEqual(addFractions(addFractions(found.varianceX, found.varianceY), twice), found.varianceTotal, `${id}: Var[X] + Var[Y] + 2Cov[X, Y]`);
 		for (const die of ['first', 'second']) for (const face of faces) assert.equal(pairings.PAIRINGS[id].filter((cell) => cell[die] === face).reduce((sum, cell) => sum + cell.weight, 0), pairings.totals(id).totalWeight / 6, `${id}: the ${die} die is fair`);
 	}
 
@@ -15098,6 +15094,8 @@ function assertTotalLabelsClear(axis, where, S) {
 	assert.ok(island.includes('useGuidedBoard(') && !/useReducer|useCommittedSlider|useAnnouncer/.test(island), 'SumBoard takes its wiring from the shared hook (ruling 20)');
 	assert.match(island, /export default function SumBoard\([^)]*\) \{\s*assertSumSetupId\(setupId\);/, 'the registry guard is the first statement');
 	assert.ok(island.includes('controlsFor(state)'));
+	assert.ok(!/CheckButtons|Show the answer|showAnswer/.test(island) && !Object.values(say.SUM_LABELS).includes('Show the answer'), 'a one-shot guess offers no "Show the answer"');
+	assert.match(island, /\{note && <ChalkNote /, 'the chalk note is drawn only when there is one');
 	const gridSource = readText(`${FOLDER}/PairGrid.tsx`);
 	for (const token of ['<button', '<input', '<select', 'tabIndex', 'onClick', 'onKeyDown', 'onFocus', 'useId']) assert.ok(!gridSource.includes(token), `PairGrid.tsx holds no ${token}`);
 	for (const die of ['first', 'second']) assert.ok(gridSource.includes(`<span className="sr-only">${die} die </span>`), `the ${die} die's headers are spoken with its name`);
@@ -15143,7 +15141,7 @@ function assertTotalLabelsClear(axis, where, S) {
 	setup.gate.options.forEach(({ id }, index) => {
 		const checked = run({ type: 'guess', guess: id }, { type: 'check' });
 		assert.deepEqual([checked.checked, checked.read, checked.tableOpen], [true, 7, false]);
-		assert.deepEqual(say.verdictLine(checked), pair(LEADS[index] + TAIL.visible.replace('(6, 6)', '(6, 6)'), LEADS[index] + TAIL.spoken));
+		assert.deepEqual(say.verdictLine(checked), pair(LEADS[index] + TAIL.visible.replace('(6, 6)', '(6,\u00a06)'), LEADS[index] + TAIL.spoken));
 		assert.equal(say.sumAnnouncement(checked, { type: 'check' }), null, 'focus moves to the verdict, which is read there');
 	});
 	assert.equal(say.verdictLine(start), null);
@@ -15163,7 +15161,7 @@ function assertTotalLabelsClear(axis, where, S) {
 		12: 'Total 12: 1 of the 36 squares, P = 1/36. (6, 6).',
 	};
 	// A pair never breaks inside: "(2, 5)" holds a no-break space.
-	const unbroken = (text) => text.replace(/\((\d), (\d)\)/g, '($1, $2)');
+	const unbroken = (text) => text.replace(/\((\d), (\d)\)/g, '($1,\u00a0$2)');
 	for (const total of totals) assert.equal(say.readLine(after(total)).visible, unbroken(readLines[total]));
 	assert.equal(say.readLine(after(7)).spoken, 'Total 7: 6 of the 36 squares, the chance is 6 over 36, equals 1 over 6. First die 1, second die 6; first die 2, second die 5; first die 3, second die 4; first die 4, second die 3; first die 5, second die 2; and first die 6, second die 1.');
 	assert.equal(say.readLine(after(3)).spoken, 'Total 3: 2 of the 36 squares, the chance is 2 over 36, equals 1 over 18. First die 1, second die 2; and first die 2, second die 1.');
@@ -15207,10 +15205,10 @@ function assertTotalLabelsClear(axis, where, S) {
 	assert.deepEqual([table.caption, table.headers, table.rows.length], [pair('The 11 totals of two dice'), ['Total', 'Squares', 'Chance'], 11]);
 	assert.deepEqual(table.rows[5], [
 		'7',
-		pair('(1, 6), (2,\u00a05), (3,\u00a04), (4,\u00a03), (5,\u00a02), (6,\u00a01)', faces.map((face) => `first die ${face}, second die ${7 - face}`).join('; ')),
+		pair('(1,\u00a06), (2,\u00a05), (3,\u00a04), (4,\u00a03), (5,\u00a02), (6,\u00a01)', faces.map((face) => `first die ${face}, second die ${7 - face}`).join('; ')),
 		pair('6/36 =\u00a01/6', '6 over 36 equals 1 over 6'),
 	]);
-	assert.deepEqual(table.rows[10], ['12', pair('(6, 6)', 'first die 6, second die 6'), pair('1/36', '1 over 36')]);
+	assert.deepEqual(table.rows[10], ['12', pair('(6,\u00a06)', 'first die 6, second die 6'), pair('1/36', '1 over 36')]);
 	assert.deepEqual(table.rows.map((row) => row[0]), totals.map(String));
 	assertTableBreaks(table, 'two-dice-sum');
 	assert.deepEqual(say.tableFoldBody(after(7)), pair('It lists the 11 totals with their squares and chances; the chances add up to 36/36 = 1.', 'It lists the 11 totals with their squares and chances; the chances add up to 36 over 36 equals 1.'));
@@ -15312,7 +15310,7 @@ function assertTotalLabelsClear(axis, where, S) {
 	fails(gateWith({ cover: { kind: 'conditional' } }), /has a "conditional" cover, which this mode doesn't draw/);
 
 	// The read square's text on its highlight, in both themes
-	for (const [theme, colors] of Object.entries(palette)) assert.ok(contrastRatio(colors.boardInk, colors.highlight) >= 3, `${theme}: a read square's text`);
+	for (const [theme, colors] of Object.entries(palette)) assert.ok(contrastRatio(colors.boardInk, colors.highlight) >= 4.5, `${theme}: a read square's text is ${contrastRatio(colors.boardInk, colors.highlight).toFixed(2)}:1`);
 
 	// The pair grid fits the tray, at every text size, and "2,5" clears its square. Sizes are read from the CSS.
 	const css = readText('src/styles/components.css').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -15356,6 +15354,7 @@ function assertTotalLabelsClear(axis, where, S) {
 	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
 	const board = await import('../src/components/react/distributionBoard/boardSetups.ts');
 	const setups = await import('../src/components/react/distributionBoard/sumSetups.ts');
+	const pairingsModel = await import('../src/components/react/distributionBoard/pairings.ts');
 	const st = await import('../src/components/react/distributionBoard/sumState.ts');
 	const say = await import('../src/components/react/distributionBoard/sumDescribe.ts');
 	const { sumChart } = await import('../src/components/react/distributionBoard/sumChart.ts');
@@ -15482,7 +15481,7 @@ function assertTotalLabelsClear(axis, where, S) {
 		['copy', 7, 'Total 7: none of the 6 squares that can happen, P = 0.'],
 		['mirror', 7, 'Total 7: 6 of the 6 squares that can happen, P = 6/6 = 1. (1, 6), (2, 5), (3, 4), (4, 3), (5, 2) and (6, 1).'],
 		['mirror', 2, 'Total 2: none of the 6 squares that can happen, P = 0.'],
-	]) assert.equal(say.readLine(reading(to(id), read)).visible, text.replace(/\((\d), (\d)\)/g, '($1, $2)'));
+	]) assert.equal(say.readLine(reading(to(id), read)).visible, text.replace(/\((\d), (\d)\)/g, '($1,\u00a0$2)'));
 	assert.equal(say.readLine(reading(to('copy'), 7)).spoken, 'Total 7: none of the 6 squares that can happen, the chance is 0.');
 	assert.equal(say.readLine(reading(to('copy'), 8)).spoken, 'Total 8: 1 of the 6 squares that can happen, the chance is 1 over 6. First die 4, second die 4.');
 	assert.equal(say.convolutionLine(to('copy')), null);
@@ -15573,10 +15572,10 @@ function assertTotalLabelsClear(axis, where, S) {
 		const chart = sumChart(state);
 		assert.deepEqual(chart.marks, {}, `${where}: no μ, σ or ghost`);
 		assertSumDrawing({ chart, axis: setup.axis, where, cells: faces.filter((face) => read - face >= 1 && read - face <= 6).map((face) => [face, read - face]), S });
-		for (const { id } of setup.presets) assert.equal(st.sumReducer(state, { type: 'preset', id }), state, `${where}: presets wait for Check`);
-		for (const on of [true, false]) assert.equal(st.sumReducer(state, { type: 'spread', on }), state, `${where}: so does the spread`);
+		for (const { id } of setup.presets) assert.throws(() => st.sumReducer(state, { type: 'preset', id }), /^Error: SumBoard: setup "dice-pairings" shows its presets only after Check$/, `${where}: presets wait for Check`);
+		for (const on of [true, false]) assert.throws(() => st.sumReducer(state, { type: 'spread', on }), /^Error: SumBoard: setup "dice-pairings" shows its spread switch only after Check$/, `${where}: so does the spread`);
 		const shown = shownIn(state);
-		const heard = heardFrom(state, actions.filter((action) => action.type !== 'check' || guess === null));
+		const heard = heardFrom(state, actions.filter((action) => (action.type !== 'check' || guess === null) && action.type !== 'preset' && action.type !== 'spread'));
 		for (const { visible } of shown) for (const ban of ['Var', 'Cov', 'σ', 'μ', '√', '2.4152', 'Mean total']) assert.ok(!visible.includes(ban), `${where}: "${visible}" shows "${ban}"`);
 		for (const said of [...shown.map((found) => found.spoken), ...heard]) {
 			for (const ban of ['variance', 'sigma', 'mu ', 'square root', '2.4', 'Mean']) assert.ok(!said.includes(ban), `${where}: "${said}" says "${ban}"`);
@@ -15602,13 +15601,16 @@ function assertTotalLabelsClear(axis, where, S) {
 	assertTotalLabelsClear(setup.axis, 'dice-pairings after Check on Two dice, Copy and Mirror', S);
 
 	// What each action says
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	assert.deepEqual(C.countChanceLine(6, 36), pair('6/36 = 1/6', '6 over 36 equals 1 over 6'));
+	assert.deepEqual(C.countChanceLine(6, 36, { place: 'sentence' }), pair('6/36 = 1/6', '6 over 36, equals 1 over 6'));
+	assert.deepEqual(C.countChanceLine(6, 36, { place: 'cell' }), pair('6/36 =\u00a01/6', '6 over 36 equals 1 over 6'));
+	for (const place of ['sentence', 'cell']) for (const [count, total, text] of [[1, 36, '1/36'], [0, 6, '0'], [6, 6, '6/6 = 1']]) assert.equal(C.countChanceLine(count, total, { place }).visible.replace('\u00a0', ' '), text);
 	const onCopy = to('copy');
 	assert.equal(hear(checked, { type: 'preset', id: 'copy' }), [say.statusLine(onCopy), say.meanLine(onCopy), say.ghostLine(onCopy)].map((found) => found.spoken).join(' '));
 	assert.equal(hear(unspread, { type: 'spread', on: true }), SPREADS.copy.map((found) => found.spoken).join(' '));
 	assert.equal(hear(checked, { type: 'spread', on: false }), 'Spread hidden.');
 	assert.equal(say.alreadyShowingLine(checked, 'two-dice'), 'Two dice is already showing.');
-	assert.equal(hear(start, { type: 'preset', id: 'copy' }), null, 'a press that waits for Check says nothing');
-	assert.equal(hear(start, { type: 'spread', on: true }), null);
 	assert.ok(hear(start, { type: 'table', open: true }).startsWith('Table shown under the switch. It lists the 11 totals with the squares that can happen'));
 
 	// Reducer contract
@@ -15626,7 +15628,12 @@ function assertTotalLabelsClear(axis, where, S) {
 	const fails = (changes, message) => assert.throws(() => setups.validateSumSetup({ ...setup, ...changes }), message);
 	const [two, copy, mirror] = setup.presets;
 	fails({ yMax: F(1, 2) }, /^Error: SumBoard: setup "dice-pairings" draws a column above its scale with the pairing "mirror"\.$/);
-	// Every total has a column, so μ ± σ always stays over them: no pairing's σ reaches past its own totals.
+	// A column for every total doesn't keep μ ± σ over the columns: (1, 1), (5, 6), (6, 5) and (6, 6) give μ = 9, σ² = 33/2,
+	// so μ + σ ≈ 13.06 > 12.5. The rule is checked on every pairing a setup shows.
+	assert.equal(setups.spreadFits({ meanTotal: F(9, 1), varianceTotal: F(33, 2) }, setup.axis), false);
+	assert.equal(setups.spreadFits({ meanTotal: F(7, 1), varianceTotal: F(121, 4) }, setup.axis), true, 'σ = 5.5 reaches 12.5 exactly');
+	assert.equal(setups.spreadFits({ meanTotal: F(7, 1), varianceTotal: F(122, 4) }, setup.axis), false);
+	for (const id of ['two-dice', 'copy', 'mirror']) assert.ok(setups.spreadFits(pairingsModel.pairMoments(id), setup.axis), id);
 	fails({ axis: { ...setup.axis, first: 3 } }, /has no column for the total 2\./);
 	fails({ presets: [two, copy, mirror, two, copy] }, /has 5 presets, more than 4/);
 	fails({ presets: [two, two] }, /has two presets for the same pairing/);

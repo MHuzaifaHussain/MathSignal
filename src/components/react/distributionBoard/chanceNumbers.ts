@@ -205,15 +205,25 @@ export function floatTableCell(value: number, options: { places?: number } = {})
 	return chanceTableCell(floatChance(value), options);
 }
 
+/**
+ * Where a count chain stands: in a sentence, the reduced fraction is heard after a pause ("6 over 36, equals 1 over 6");
+ * in a table cell, the chain may break before its "=" only ("6/36 =\u00a01/6").
+ */
+export interface CountChanceOptions {
+	place?: 'sentence' | 'cell';
+}
+
 /** Sums rule 7: "6/36 = 1/6", "1/36", "6/6 = 1", "0". A count of equally likely squares, with no decimal. */
-export function countChanceLine(count: number, total: number): SpokenLine {
+export function countChanceLine(count: number, total: number, { place }: CountChanceOptions = {}): SpokenLine {
 	if (!Number.isSafeInteger(count) || !Number.isSafeInteger(total) || total < 1 || count < 0 || count > total) {
 		throw new Error(`chanceNumbers.countChanceLine: need whole numbers with 0 ≤ count ≤ total and total ≥ 1, got ${count}/${total}`);
 	}
 	if (count === 0) return numberLine('0');
-	const counted = `${count}/${total}`;
-	const shown = formatFraction(fraction(count, total));
-	return numberLine(shown === counted ? counted : `${counted} = ${shown}`);
+	const counted = numberLine(`${count}/${total}`);
+	const shown = numberLine(formatFraction(fraction(count, total)));
+	if (shown.visible === counted.visible) return counted;
+	const equals = { visible: place === 'cell' ? ` =${NO_BREAK_SPACE}` : ' = ', spoken: place === 'sentence' ? ', equals ' : ' equals ' };
+	return { visible: `${counted.visible}${equals.visible}${shown.visible}`, spoken: `${counted.spoken}${equals.spoken}${shown.spoken}` };
 }
 
 /**

@@ -93,7 +93,8 @@ function change(state: SumState, values: Partial<SumState>): SumState {
 function applyPreset(state: SumState, id: string): SumState {
 	const preset = sumSetupOf(state).presets.find((candidate) => candidate.id === id);
 	if (!preset) throw new Error(`SumBoard: setup "${state.setupId}" has no preset "${id}"`);
-	if (!state.checked) return state;
+	// The board draws no presets then, so a press can only come from a bug.
+	if (!state.checked) throw new Error(`SumBoard: setup "${state.setupId}" shows its presets only after Check`);
 	// Decision 0012's ghost: only a change from one pairing to another, while the spread shows.
 	const ghosted = state.spreadShown && preset.id !== state.pairing;
 	return change(state, { pairing: preset.id, ghost: ghosted ? state.pairing : state.ghost });
@@ -121,7 +122,7 @@ export function sumReducer(state: SumState, action: SumAction): SumState {
 			};
 		case 'spread':
 			if (!spread) throw new Error(`SumBoard: setup "${state.setupId}" has no spread switch`);
-			if (!state.checked) return state;
+			if (!state.checked) throw new Error(`SumBoard: setup "${state.setupId}" shows its spread switch only after Check`);
 			return change(state, action.on ? { spreadShown: true } : { spreadShown: false, ghost: null });
 		case 'preset':
 			return applyPreset(state, action.id);

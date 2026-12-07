@@ -1,11 +1,11 @@
 // The sums-mode setups (decision 0027): two dice as a grid of pairs and a chart of their totals, behind a one-shot guess.
 // Every setup is validated over every pairing it can show before it renders.
-import { fraction, toNumber, type Fraction } from '../boardMath.ts';
+import { compareFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { boardModeOf } from './boardSetups.ts';
 import type { Gridline } from './familySetups.ts';
 import type { GuessGate } from './guessGate.ts';
-import { totals, type PairingId } from './pairings.ts';
+import { pairMoments, totals, type PairMoments, type PairingId } from './pairings.ts';
 import { isSumSetupId, type SumSetupId } from './setupIds.ts';
 import { validateAxis, type SupportAxis } from './supportAxis.ts';
 
@@ -105,6 +105,15 @@ export const SUM_SETUPS: Readonly<Record<SumSetupId, SumSetup>> = {
 /** The pairings the board can show. */
 const pairingsOf = (setup: SumSetup): readonly PairingId[] => (setup.presets.length === 0 ? [setup.pairing] : setup.presets.map((preset) => preset.id));
 
+/**
+ * True when μ ± σ stays over the columns, [first − 1/2, last + 1/2]; compared exactly by σ². A column for every total
+ * isn't enough: (1, 1), (5, 6), (6, 5) and (6, 6) would put μ + σ near 13.06.
+ */
+export function spreadFits({ meanTotal, varianceTotal }: Pick<PairMoments, 'meanTotal' | 'varianceTotal'>, { first, last }: SupportAxis): boolean {
+	const room = [subtractFractions(meanTotal, fraction(2 * first - 1, 2)), subtractFractions(fraction(2 * last + 1, 2), meanTotal)];
+	return room.every((distance) => distance.numerator >= 0 && compareFractions(varianceTotal, multiplyFractions(distance, distance)) <= 0);
+}
+
 /** Throws, naming the setup and the first problem, so a bad setup fails before the board renders. */
 export function validateSumSetup(setup: SumSetup): SumSetup {
 	const fail = (problem: string) => {
@@ -135,6 +144,7 @@ export function validateSumSetup(setup: SumSetup): SumSetup {
 		const missing = bars.find((bar) => !onAxis(bar.value));
 		if (missing) fail(`has no column for the total ${missing.value}`);
 		if (bars.some((bar) => toNumber(bar.probability) > toNumber(setup.yMax))) fail(`draws a column above its scale with the pairing "${pairing}"`);
+		if (spread && !spreadFits(pairMoments(pairing), axis)) fail(`draws μ ± σ past the columns with the pairing "${pairing}"`);
 	}
 	return setup;
 }

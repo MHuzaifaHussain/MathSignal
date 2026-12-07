@@ -19,7 +19,6 @@ export const SUM_LABELS = {
 	lower: 'Lower total',
 	higher: 'Higher total',
 	check: 'Check',
-	showAnswer: 'Show the answer',
 	spread: 'Show the spread',
 	presets: 'Presets',
 	covered: 'The chart of the totals appears once you lock in your guess.',
@@ -50,14 +49,8 @@ const spokenSentences = (lines: readonly (SpokenLine | null)[]): string => lines
 /** The number of squares that can happen: 36, or 6 when the first die fixes the second. */
 const squaresIn = (state: SumState): number => totals(state.pairing).totalWeight;
 
-/** "6/36 = 1/6" / "6 over 36 equals 1 over 6": the chance of `total`, as a count of squares. */
-const chanceOfTotal = (state: SumState, total: number): SpokenLine => countChanceLine(pairsOf(state.pairing, total).length, squaresIn(state));
-
 /** The same chance inside a sentence, with a pause before the reduced fraction. */
-function pausedChance(state: SumState, total: number): SpokenLine {
-	const { visible, spoken } = chanceOfTotal(state, total);
-	return { visible, spoken: spoken.replace(EQUALS.spoken, THEN_EQUALS.spoken) };
-}
+const pausedChance = (state: SumState, total: number): SpokenLine => countChanceLine(pairsOf(state.pairing, total).length, squaresIn(state), { place: 'sentence' });
 
 /** "P(X + Y = 7)" / "the chance that X plus Y is 7". */
 const totalIs = (state: SumState, total: number): SpokenLine => chanceOf(sumSetupOf(state).axis.variable, '=', total);
@@ -213,7 +206,7 @@ const COVARIANCE_MEANS: Readonly<Record<PairingId, string>> = {
 	mirror: ': when one die is high, the other is low.',
 };
 
-/** The rule in symbols, written once, on the pairing the board opens on; the others go straight to its numbers. */
+/** The rule in symbols, written on the pairing the board opens on; the others go straight to its numbers. */
 const VARIANCE_RULE: SpokenLine = {
 	visible: 'Var[X] + Var[Y] + 2Cov[X, Y] = ',
 	spoken: 'the variance of X plus the variance of Y plus 2 times the covariance of X and Y, equals ',
@@ -225,11 +218,11 @@ function factorLine(value: Fraction): SpokenLine {
 	return { visible: value.numerator < 0 ? `(${visible})` : visible, spoken };
 }
 
-function varianceLine(pairing: PairingId): SpokenLine {
+function varianceLine(pairing: PairingId, openingPairing: PairingId): SpokenLine {
 	const { varianceX, varianceY, covariance, varianceTotal } = pairMoments(pairing);
 	const numbers = line(positionLine(varianceX), PLUS, positionLine(varianceY), PLUS, '2', TIMES_PLAIN, factorLine(covariance));
 	const end = varianceTotal.numerator === 0 ? line('The total is always 7.') : line(opening(SIGMA), EQUALS, rootLine(varianceTotal), '.');
-	return line(opening(VARIANCE_OF_TOTAL), EQUALS, pairing === 'two-dice' ? VARIANCE_RULE : '', numbers, THEN_EQUALS, amountLine(varianceTotal), '. ', end);
+	return line(opening(VARIANCE_OF_TOTAL), EQUALS, pairing === openingPairing ? VARIANCE_RULE : '', numbers, THEN_EQUALS, amountLine(varianceTotal), '. ', end);
 }
 
 /** One die's spread, the covariance, then the total's variance and σ; none while the spread is hidden. */
@@ -239,7 +232,7 @@ export function spreadLines(state: SumState): readonly SpokenLine[] {
 	return [
 		line('Each die alone: ', BARE_VARIANCE, amountLine(varianceX), ', ', sigmaValue(varianceX), '.'),
 		line({ visible: 'Cov[X, Y]', spoken: 'The covariance of X and Y' }, EQUALS, positionLine(covariance), COVARIANCE_MEANS[state.pairing]),
-		varianceLine(state.pairing),
+		varianceLine(state.pairing, sumSetupOf(state).pairing),
 	];
 }
 
@@ -335,10 +328,7 @@ function pairsCell(pairs: readonly DicePair[]): SpokenLine {
 }
 
 /** "6/36 = 1/6", which breaks before its "=" only. */
-function chanceCell(state: SumState, total: number): SpokenLine {
-	const { visible, spoken } = chanceOfTotal(state, total);
-	return { visible: visible.replace('= ', `=${NO_BREAK_SPACE}`), spoken };
-}
+const chanceCell = (state: SumState, total: number): SpokenLine => countChanceLine(pairsOf(state.pairing, total).length, squaresIn(state), { place: 'cell' });
 
 export function tableOf(state: SumState): SumTable {
 	const { first, last } = sumSetupOf(state).axis;
@@ -362,10 +352,9 @@ export const alreadyShowingLine = (state: SumState, presetId: string): string =>
 
 /**
  * What the live region says once `action` has led to `state`; null when the control or the verdict speaks for itself, or
- * the press waits for Check and changed nothing.
+ * the table waits for the chart.
  */
 export function sumAnnouncement(state: SumState, action: SumAction): string | null {
-	const controls = controlsFor(state);
 	switch (action.type) {
 		case 'read':
 			return state.refusal ? refusalText(state.refusal) : readLine(state).spoken;
@@ -375,12 +364,11 @@ export function sumAnnouncement(state: SumState, action: SumAction): string | nu
 			// Once checked, focus moves to the verdict, which is read there (decision 0019).
 			return state.refusal ? refusalText(state.refusal) : null;
 		case 'spread':
-			if (!controls.includes('spread')) return null;
 			return state.spreadShown ? spokenSentences(spreadLines(state)) : 'Spread hidden.';
 		case 'preset':
-			return controls.includes('presets') ? spokenSentences([statusLine(state), meanLine(state), ghostLine(state)]) : null;
+			return spokenSentences([statusLine(state), meanLine(state), ghostLine(state)]);
 		case 'table':
-			return controls.includes('table') ? tableFoldAnnouncement(action.open, tableFoldBody(state).spoken) : null;
+			return controlsFor(state).includes('table') ? tableFoldAnnouncement(action.open, tableFoldBody(state).spoken) : null;
 		case 'reset':
 			return 'Board reset.';
 	}
