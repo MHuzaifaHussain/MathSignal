@@ -15349,4 +15349,301 @@ function assertTotalLabelsClear(axis, where, S) {
 	assert.ok(notation['sum-of-variables'].meaning.startsWith('The sum X₁ + X₂'), 'a sum of variables is written with "+" on both');
 }
 
+// ---- DistributionBoard week 3: dice-pairings (decision 0027) ----
+// Spec "Setup dice-pairings" and the setup checklist: three pairings of the same two dice, whose spread waits for a
+// guess. Every string over every reachable state, what the covered board may show, the drawing, the reducer, validation.
+{
+	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
+	const board = await import('../src/components/react/distributionBoard/boardSetups.ts');
+	const setups = await import('../src/components/react/distributionBoard/sumSetups.ts');
+	const st = await import('../src/components/react/distributionBoard/sumState.ts');
+	const say = await import('../src/components/react/distributionBoard/sumDescribe.ts');
+	const { sumChart } = await import('../src/components/react/distributionBoard/sumChart.ts');
+	const { columnClassName, columnHeight, columnHidden } = await import('../src/components/react/distributionBoard/chartClasses.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const { NOTATION } = await import('../src/data/notation.mjs');
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const F = fraction;
+	const faces = [1, 2, 3, 4, 5, 6];
+	const totals = Array.from({ length: 11 }, (_, index) => index + 2);
+	const start = st.initialSumState('dice-pairings');
+	const setup = st.sumSetupOf(start);
+	const run = (...actions) => actions.reduce(st.sumReducer, start);
+	const checked = run({ type: 'guess', guess: 'between' }, { type: 'check' });
+	const to = (...presets) => presets.reduce((state, id) => st.sumReducer(state, { type: 'preset', id }), checked);
+	const reading = (state, read) => ({ ...state, read });
+
+	// The sums mode is complete: its two setups, in order, and no other.
+	assert.deepEqual(ids.SUM_SETUP_IDS, ['two-dice-sum', 'dice-pairings']);
+	assert.deepEqual(Object.keys(setups.SUM_SETUPS), ids.SUM_SETUP_IDS);
+	for (const id of ids.SUM_SETUP_IDS) {
+		assert.equal(board.boardModeOf(id), 'sums');
+		assert.doesNotThrow(() => setups.assertSumSetupId(id));
+	}
+	// The board that reads one pairing keeps its controls: no spread and no presets.
+	const twoDice = st.initialSumState('two-dice-sum');
+	assert.throws(() => st.sumReducer(twoDice, { type: 'spread', on: true }), /setup "two-dice-sum" has no spread switch/);
+	assert.throws(() => st.sumReducer(twoDice, { type: 'preset', id: 'copy' }), /setup "two-dice-sum" has no preset "copy"/);
+
+	// Opening, controls and names
+	assert.deepEqual([start.pairing, start.read, start.guess, start.checked, start.spreadShown, start.ghost, start.tableOpen], ['two-dice', 7, null, false, false, null, false]);
+	assert.deepEqual(st.controlsFor(start), ['guess', 'check', 'read', 'table'], 'presets and the spread wait for Check');
+	assert.deepEqual(st.controlsFor(checked), ['read', 'spread', 'presets', 'table']);
+	assert.deepEqual(setup.gate.question, pair('Your guess for the standard deviation σ of the total', 'Your guess for the standard deviation sigma of the total'));
+	assert.deepEqual(setup.gate.options.map((option) => option.label), ['About 1.7, the same as one die', 'About 2.4', 'About 3.4, twice one die'].map((label) => pair(label)));
+	assert.equal(setup.gate.answer, setup.gate.options[1].id);
+	assert.deepEqual(setup.presets.map((preset) => preset.label), ['Two dice', 'Copy', 'Mirror'].map((label) => pair(label)));
+	assert.deepEqual([say.SUM_LABELS.spread, say.SUM_LABELS.presets], ['Show the spread', 'Presets']);
+	const legendWords = nameTokens(setup.gate.question.spoken);
+	assert.ok(nameTokens(setup.gate.question.visible).every((token) => legendWords.includes(token) || token === 'σ'), 'the legend keeps its visible words');
+
+	// Status and board label
+	const TASK = ' Pick a guess for the spread of the total, then press Check.';
+	const STATUS = {
+		'two-dice': 'Two dice: 36 equally likely squares, each with chance 1/36.',
+		copy: 'Copy: the second die copies the first, so 6 squares can happen, each with chance 1/6.',
+		mirror: 'Mirror: the second die shows 7 minus the first, so 6 squares can happen, each with chance 1/6.',
+	};
+	const overWords = (text) => text.replace(/1\/(\d+)/g, '1 over $1');
+	assert.deepEqual(say.statusLine(start), pair(STATUS['two-dice'] + TASK, overWords(STATUS['two-dice'] + TASK)));
+	for (const [id, text] of Object.entries(STATUS)) assert.deepEqual(say.statusLine(to(id)), pair(text, overWords(text)));
+	assert.equal(say.boardLabel(start), 'Two dice as a grid of 36 squares, with the chart of their totals. Set Your guess for the standard deviation sigma of the total, then press Check.');
+	assert.equal(say.boardLabel(checked), 'Two dice paired three ways, with the chart of their totals and the mean marked. Switch the pairing with the presets, turn on the spread, and read a total with Read the total.');
+	assert.equal(say.chalkNote(checked), null);
+
+	// Before Check the read pair works, with the same lines as two-dice-sum.
+	const other = st.sumReducer(st.sumReducer(twoDice, { type: 'guess', guess: 'seven' }), { type: 'check' });
+	for (const read of totals) assert.deepEqual(say.readoutLines(reading(start, read)), say.readoutLines(reading(other, read)), `the readouts at total ${read}`);
+	assert.equal(st.sumReducer(start, { type: 'read', direction: 1 }).read, 8);
+	assert.deepEqual([st.readBlocked(reading(start, 2), -1), st.readBlocked(reading(start, 12), 1)], ['read-first', 'read-last']);
+
+	// Check
+	assert.deepEqual(run({ type: 'check' }), { ...start, refusal: 'no-guess' });
+	const TAIL = pair(
+		"For two independent dice the variances add: Var[X + Y] = 35/12 + 35/12 = 35/6 ≈ 5.8333, so σ = √(35/6) ≈ 2.4152, more than one die's σ ≈ 1.7078 and less than twice it.",
+		"For two independent dice the variances add: the variance of the total X plus Y equals 35 over 12 plus 35 over 12, equals 35 over 6, about 5.8333, so sigma equals the square root of 35 over 6, about 2.4152, more than one die's sigma about 1.7078 and less than twice it.",
+	);
+	const LEADS = [pair('Not quite: a second die widens the spread. '), pair('Yes, about 2.4. '), pair("Not quite: twice one die's σ needs the dice to move together. ", "Not quite: twice one die's sigma needs the dice to move together. ")];
+	setup.gate.options.forEach(({ id }, index) => {
+		const done = [{ type: 'guess', guess: id }, { type: 'check' }].reduce(st.sumReducer, reading(start, 4));
+		assert.deepEqual([done.checked, done.spreadShown, done.read, done.pairing], [true, true, 4, 'two-dice'], 'Check turns the spread on and moves nothing the reader set');
+		for (const id of ['two-dice', 'copy', 'mirror']) assert.deepEqual(say.verdictLine(st.sumReducer(done, { type: 'preset', id })), pair(LEADS[index].visible + TAIL.visible, LEADS[index].spoken + TAIL.spoken), 'the verdict stays about two independent dice');
+	});
+
+	// Mean and spread
+	assert.deepEqual(say.meanLine(checked), pair('Mean total: μ = 3.5 + 3.5 = 7.', 'Mean total: mu equals 3.5 plus 3.5 equals 7.'));
+	assert.equal(say.meanLine(start), null);
+	const EACH = pair('Each die alone: Var = 35/12 ≈ 2.9167, σ ≈ 1.7078.', 'Each die alone: the variance is 35 over 12, about 2.9167, sigma about 1.7078.');
+	const SPREADS = {
+		'two-dice': [
+			EACH,
+			pair('Cov[X, Y] = 0: the dice are independent.', 'The covariance of X and Y equals 0: the dice are independent.'),
+			pair(
+				'Var[X + Y] = Var[X] + Var[Y] + 2Cov[X, Y] = 35/12 + 35/12 + 2 × 0 = 35/6 ≈ 5.8333. σ = √(35/6) ≈ 2.4152.',
+				'The variance of the total X plus Y equals the variance of X plus the variance of Y plus 2 times the covariance of X and Y, equals 35 over 12 plus 35 over 12 plus 2 times 0, equals 35 over 6, about 5.8333. Sigma equals the square root of 35 over 6, about 2.4152.',
+			),
+		],
+		copy: [
+			EACH,
+			pair('Cov[X, Y] = 35/12: the dice move together.', 'The covariance of X and Y equals 35 over 12: the dice move together.'),
+			pair(
+				'Var[X + Y] = 35/12 + 35/12 + 2 × 35/12 = 35/3 ≈ 11.6667. σ = √(35/3) ≈ 3.4157.',
+				'The variance of the total X plus Y equals 35 over 12 plus 35 over 12 plus 2 times 35 over 12, equals 35 over 3, about 11.6667. Sigma equals the square root of 35 over 3, about 3.4157.',
+			),
+		],
+		mirror: [
+			EACH,
+			pair('Cov[X, Y] = −35/12: when one die is high, the other is low.', 'The covariance of X and Y equals minus 35 over 12: when one die is high, the other is low.'),
+			pair(
+				'Var[X + Y] = 35/12 + 35/12 + 2 × (−35/12) = 0. The total is always 7.',
+				'The variance of the total X plus Y equals 35 over 12 plus 35 over 12 plus 2 times minus 35 over 12, equals 0. The total is always 7.',
+			),
+		],
+	};
+	for (const [id, lines] of Object.entries(SPREADS)) {
+		assert.deepEqual(say.spreadLines(to(id)), lines, id);
+		assert.deepEqual(say.spreadLines({ ...to(id), spreadShown: false }), []);
+	}
+
+	// Ghost: an earlier pairing's σ, from preset to preset while the spread shows (0018 item 7)
+	const ghostAfter = (...presets) => say.ghostLine(to(...presets));
+	assert.deepEqual(ghostAfter('copy'), pair('Before: σ ≈ 2.4152 (Two dice). Now: σ ≈ 3.4157 (Copy).', 'Before: sigma about 2.4152, Two dice. Now: sigma about 3.4157, Copy.'));
+	assert.deepEqual(ghostAfter('mirror'), pair('Before: σ ≈ 2.4152 (Two dice). Now: σ = 0 (Mirror).', 'Before: sigma about 2.4152, Two dice. Now: sigma equals 0, Mirror.'));
+	assert.deepEqual(ghostAfter('mirror', 'copy'), pair('Before: σ = 0 (Mirror). Now: σ ≈ 3.4157 (Copy).', 'Before: sigma equals 0, Mirror. Now: sigma about 3.4157, Copy.'));
+	assert.equal(ghostAfter('copy', 'two-dice').visible, 'Before: σ ≈ 3.4157 (Copy). Now: σ ≈ 2.4152 (Two dice).');
+	assert.equal(say.ghostLine(checked), null);
+	const unspread = st.sumReducer(to('copy'), { type: 'spread', on: false });
+	assert.deepEqual([unspread.ghost, say.ghostLine(unspread)], [null, null], 'hiding the spread drops the ghost');
+	assert.equal(st.sumReducer(unspread, { type: 'preset', id: 'mirror' }).ghost, null, 'and no ghost starts while it is hidden');
+
+	// Reads and tallest bars on the pairings that rule squares out; no convolution, which needs independent dice.
+	for (const [id, read, text] of [
+		['copy', 8, 'Total 8: 1 of the 6 squares that can happen, P = 1/6. (4, 4).'],
+		['copy', 7, 'Total 7: none of the 6 squares that can happen, P = 0.'],
+		['mirror', 7, 'Total 7: 6 of the 6 squares that can happen, P = 6/6 = 1. (1, 6), (2, 5), (3, 4), (4, 3), (5, 2) and (6, 1).'],
+		['mirror', 2, 'Total 2: none of the 6 squares that can happen, P = 0.'],
+	]) assert.equal(say.readLine(reading(to(id), read)).visible, text.replace(/\((\d), (\d)\)/g, '($1, $2)'));
+	assert.equal(say.readLine(reading(to('copy'), 7)).spoken, 'Total 7: none of the 6 squares that can happen, the chance is 0.');
+	assert.equal(say.readLine(reading(to('copy'), 8)).spoken, 'Total 8: 1 of the 6 squares that can happen, the chance is 1 over 6. First die 4, second die 4.');
+	assert.equal(say.convolutionLine(to('copy')), null);
+	assert.equal(say.convolutionLine(to('mirror')), null);
+	assert.deepEqual(say.tallestLine(to('copy')), pair('Tallest bars: totals 2, 4, 6, 8, 10 and 12, each P = 1/6.', 'Tallest bars: totals 2, 4, 6, 8, 10 and 12, each with a chance of 1 over 6.'));
+	assert.deepEqual(say.tallestLine(to('mirror')), pair('Tallest bar: total 7, P(X + Y = 7) = 6/6 = 1.', 'Tallest bar: total 7, the chance that X plus Y is 7 equals 6 over 6, equals 1.'));
+	assert.equal(say.tallestLine(to('two-dice')).visible, 'Tallest bar: total 7, P(X + Y = 7) = 6/36 = 1/6.');
+	assert.deepEqual(say.readoutLines(to('copy')), [say.meanLine(to('copy')), ...SPREADS.copy, say.ghostLine(to('copy')), say.tallestLine(to('copy')), say.readLine(to('copy'))]);
+	assert.deepEqual(say.readoutLines(checked), [say.meanLine(checked), ...SPREADS['two-dice'], say.tallestLine(checked), say.readLine(checked), say.convolutionLine(checked)]);
+
+	// The grid: what a pairing rules out is an empty dotted square, spoken as such.
+	const cellsOf = (state) => sumChart(state).grid.flatMap((row) => row.cells);
+	const cellIn = (state, id) => cellsOf(state).find((cell) => cell.id === id);
+	assert.deepEqual(cellIn(to('copy'), '2-5'), { id: '2-5', line: pair('', "first die 2, second die 5, can't happen"), className: 'is-impossible' });
+	assert.deepEqual(cellIn(to('mirror'), '2-5'), { id: '2-5', line: pair('2,5', 'first die 2, second die 5'), className: 'is-look' });
+	for (const [id, canHappen] of [['copy', (first, second) => first === second], ['mirror', (first, second) => first + second === 7]]) {
+		for (const first of faces) for (const second of faces) assert.equal(cellIn(to(id), `${first}-${second}`).className === 'is-impossible', !canHappen(first, second), `${id}: (${first}, ${second})`);
+	}
+	assert.ok(cellsOf(start).every((cell) => cell.className !== 'is-impossible'));
+
+	// Table
+	const CAPTIONS = { 'two-dice': 'The totals of two dice, paired as Two dice', copy: 'The totals of two dice, paired as Copy', mirror: 'The totals of two dice, paired as Mirror' };
+	for (const [id, caption] of Object.entries(CAPTIONS)) {
+		const table = say.tableOf(to(id));
+		assert.deepEqual([table.caption, table.headers, table.rows.length], [pair(caption), ['Total', 'Squares', 'Chance'], 11]);
+		assertTableBreaks(table, `dice-pairings, ${id}`);
+		const all = id === 'two-dice' ? 36 : 6;
+		const body = 'It lists the 11 totals with the squares that can happen and their chances; the chances add up to ';
+		assert.deepEqual(say.tableFoldBody(to(id)), pair(`${body}${all}/${all} = 1.`, `${body}${all} over ${all} equals 1.`));
+	}
+	assert.deepEqual(say.tableOf(to('copy')).rows[5], ['7', pair('none'), pair('0')]);
+	assert.deepEqual(say.tableOf(to('copy')).rows[6], ['8', pair('(4,\u00a04)', 'first die 4, second die 4'), pair('1/6', '1 over 6')]);
+	assert.deepEqual(say.tableOf(to('mirror')).rows[5][2], pair('6/6 =\u00a01', '6 over 6 equals 1'));
+
+	// Marks: pink μ at 7 on every pairing, σ where it has a width.
+	const marksOf = (...presets) => sumChart(to(...presets)).marks;
+	assert.deepEqual([marksOf().mu.label, marksOf().sigma.label, marksOf().ghost], ['μ = 7', 'σ ≈ 2.42', null]);
+	assert.ok(Math.abs(marksOf().mu.x - 50) < 1e-9, 'μ sits over the middle column, 7');
+	assert.deepEqual([marksOf('copy').sigma.label, marksOf('copy').ghost.label], ['σ ≈ 3.42', 'Before: σ ≈ 2.42']);
+	assert.deepEqual([marksOf('mirror').mu.label, marksOf('mirror').sigma, marksOf('mirror').ghost.label], ['μ = 7', null, 'Before: σ ≈ 2.42']);
+	assert.deepEqual([marksOf('mirror', 'copy').sigma.label, marksOf('mirror', 'copy').ghost], ['σ ≈ 3.42', null], 'a ghost from Mirror has no width');
+	assert.deepEqual([sumChart(unspread).marks.mu.label, sumChart(unspread).marks.sigma], ['μ = 7', null]);
+	const reach = ({ from, to: end }) => [from, end].map((edge) => (edge / 100) * 11 + 1.5);
+	for (const [id, sigma] of [['two-dice', Math.sqrt(35 / 6)], ['copy', Math.sqrt(35 / 3)]]) reach(marksOf(id).sigma).forEach((edge, index) => assert.ok(Math.abs(edge - (7 + (index === 0 ? -sigma : sigma))) < 1e-9, `${id}: μ ± σ`));
+
+	// Heights on a scale to 1, and the dotted stub for a total no pair reaches
+	assert.deepEqual(sumChart(start).gridlines.map(({ label, y }) => [label, y]), [['0.25', 25], ['0.5', 50], ['0.75', 75], ['1', 100]]);
+	assert.equal(sumChart(to('mirror')).columns.find((column) => column.key === '7').height, 100);
+	const stub = sumChart(reading(to('copy'), 7)).columns.find((column) => column.look);
+	assert.deepEqual([stub.key, columnClassName(stub), columnHidden(stub), columnHeight(stub)], ['7', 'ms-cols-column is-look is-impossible', false, 0]);
+	const unread = sumChart(reading(to('copy'), 8)).columns.find((column) => column.key === '7');
+	assert.deepEqual([columnClassName(unread), columnHidden(unread)], ['ms-cols-column', true], 'a zero column nobody reads stays hidden');
+
+	// What a screen reader or a sighted reader can reach in one state, presses aside
+	const actions = [
+		{ type: 'read', direction: 1 },
+		{ type: 'read', direction: -1 },
+		{ type: 'spread', on: true },
+		{ type: 'spread', on: false },
+		{ type: 'table', open: true },
+		{ type: 'table', open: false },
+		{ type: 'check' },
+		{ type: 'reset' },
+		...setup.presets.map(({ id }) => ({ type: 'preset', id })),
+		...setup.gate.options.map(({ id }) => ({ type: 'guess', guess: id })),
+	];
+	const hear = (state, action) => say.sumAnnouncement(st.sumReducer(state, action), action);
+	const heardFrom = (state, pressed) => pressed.map((action) => hear(state, action)).filter((said) => said !== null);
+	const shownIn = (state) => [
+		...[say.statusLine(state), ...say.readoutLines(state), say.verdictLine(state)].filter(Boolean),
+		...cellsOf(state).map((cell) => cell.line),
+		pair(say.readOutput(state)),
+		...tableCells(say.tableOf(state)),
+	];
+	const spokenLines = new Set([
+		...setup.gate.options.map((option) => option.label.spoken),
+		setup.gate.question.spoken,
+		...setup.presets.flatMap((preset) => [preset.label.spoken, say.alreadyShowingLine(start, preset.id)]),
+		...Object.values(say.SUM_LABELS),
+		say.boardLabel(start),
+		say.boardLabel(checked),
+	]);
+
+	// Before Check, over every read, pick and table state: nothing names or draws a mean or a spread.
+	for (const read of totals) for (const guess of guessStates(setup)) for (const tableOpen of [false, true]) {
+		const state = { ...start, read, guess, tableOpen };
+		const where = `dice-pairings before Check, reading ${read}, guess ${guess}`;
+		const chart = sumChart(state);
+		assert.deepEqual(chart.marks, {}, `${where}: no μ, σ or ghost`);
+		assertSumDrawing({ chart, axis: setup.axis, where, cells: faces.filter((face) => read - face >= 1 && read - face <= 6).map((face) => [face, read - face]), S });
+		for (const { id } of setup.presets) assert.equal(st.sumReducer(state, { type: 'preset', id }), state, `${where}: presets wait for Check`);
+		for (const on of [true, false]) assert.equal(st.sumReducer(state, { type: 'spread', on }), state, `${where}: so does the spread`);
+		const shown = shownIn(state);
+		const heard = heardFrom(state, actions.filter((action) => action.type !== 'check' || guess === null));
+		for (const { visible } of shown) for (const ban of ['Var', 'Cov', 'σ', 'μ', '√', '2.4152', 'Mean total']) assert.ok(!visible.includes(ban), `${where}: "${visible}" shows "${ban}"`);
+		for (const said of [...shown.map((found) => found.spoken), ...heard]) {
+			for (const ban of ['variance', 'sigma', 'mu ', 'square root', '2.4', 'Mean']) assert.ok(!said.includes(ban), `${where}: "${said}" says "${ban}"`);
+			spokenLines.add(said);
+		}
+	}
+
+	// After Check: every pairing, read, pick, spread, ghost and table state a reader can reach
+	const reached = { 'two-dice': (read) => faces.filter((face) => read - face >= 1 && read - face <= 6).map((face) => [face, read - face]), copy: (read) => faces.filter((face) => 2 * face === read).map((face) => [face, face]), mirror: (read) => (read === 7 ? faces.map((face) => [face, 7 - face]) : []) };
+	const ghosts = [null, 'two-dice', 'copy', 'mirror'];
+	for (const { id: guess } of setup.gate.options) for (const pairing of ['two-dice', 'copy', 'mirror']) for (const read of totals) {
+		const looks = [{ spreadShown: false, ghost: null }, ...ghosts.map((ghost) => ({ spreadShown: true, ghost }))];
+		for (const look of looks) {
+			const state = { ...checked, guess, pairing, read, ...look };
+			const where = `dice-pairings after Check on ${pairing}, reading ${read}, ${JSON.stringify(look)}`;
+			assertSumDrawing({ chart: sumChart(state), axis: setup.axis, where, cells: reached[pairing](read), S });
+			const lines = say.readoutLines(state);
+			assert.equal(new Set(lines.map((readout) => readout.visible)).size, lines.length, `${where}: readout keys`);
+			for (const said of [...shownIn(state).map((found) => found.spoken), ...heardFrom(state, actions)]) spokenLines.add(said);
+		}
+	}
+	collectBoardLines('dice-pairings', [...spokenLines]);
+	assertTotalLabelsClear(setup.axis, 'dice-pairings after Check on Two dice, Copy and Mirror', S);
+
+	// What each action says
+	const onCopy = to('copy');
+	assert.equal(hear(checked, { type: 'preset', id: 'copy' }), [say.statusLine(onCopy), say.meanLine(onCopy), say.ghostLine(onCopy)].map((found) => found.spoken).join(' '));
+	assert.equal(hear(unspread, { type: 'spread', on: true }), SPREADS.copy.map((found) => found.spoken).join(' '));
+	assert.equal(hear(checked, { type: 'spread', on: false }), 'Spread hidden.');
+	assert.equal(say.alreadyShowingLine(checked, 'two-dice'), 'Two dice is already showing.');
+	assert.equal(hear(start, { type: 'preset', id: 'copy' }), null, 'a press that waits for Check says nothing');
+	assert.equal(hear(start, { type: 'spread', on: true }), null);
+	assert.ok(hear(start, { type: 'table', open: true }).startsWith('Table shown under the switch. It lists the 11 totals with the squares that can happen'));
+
+	// Reducer contract
+	assert.equal(to('two-dice'), checked, 'the preset in view is a no-op');
+	assert.equal(st.sumReducer(checked, { type: 'spread', on: true }), checked);
+	const ended = st.sumReducer(reading(checked, 12), { type: 'read', direction: 1 });
+	for (const action of [{ type: 'preset', id: 'copy' }, { type: 'spread', on: false }, { type: 'table', open: true }, { type: 'read', direction: -1 }]) assert.equal(st.sumReducer(ended, action).refusal, null, `${action.type} clears a stale refusal`);
+	const busy = st.sumReducer({ ...reading(checked, 4), tableOpen: true }, { type: 'preset', id: 'mirror' });
+	assert.deepEqual([busy.read, busy.tableOpen, busy.spreadShown, busy.ghost], [4, true, true, 'two-dice'], 'a preset keeps the read total, the table and the spread');
+	assert.equal(st.sumReducer({ ...start, tableOpen: true, guess: 'between' }, { type: 'check' }).tableOpen, true, 'Check leaves the table as it is');
+	assert.deepEqual(st.sumReducer(busy, { type: 'reset' }), start);
+	assert.throws(() => to('nope'), /has no preset "nope"/);
+
+	// Validation, on synthetic setups
+	const fails = (changes, message) => assert.throws(() => setups.validateSumSetup({ ...setup, ...changes }), message);
+	const [two, copy, mirror] = setup.presets;
+	fails({ yMax: F(1, 2) }, /^Error: SumBoard: setup "dice-pairings" draws a column above its scale with the pairing "mirror"\.$/);
+	// Every total has a column, so μ ± σ always stays over them: no pairing's σ reaches past its own totals.
+	fails({ axis: { ...setup.axis, first: 3 } }, /has no column for the total 2\./);
+	fails({ presets: [two, copy, mirror, two, copy] }, /has 5 presets, more than 4/);
+	fails({ presets: [two, two] }, /has two presets for the same pairing/);
+	fails({ presets: [copy, mirror] }, /has no preset for its opening pairing "two-dice"/);
+	fails({ spread: false }, /has Check turn on a spread it doesn't have/);
+	fails({ spread: false, gate: { ...setup.gate, onCheck: {} } }, /has a "marks" cover but marks no mean or spread/);
+	fails({ gate: { ...setup.gate, answer: 'nope' } }, /has the answer "nope", which is not one of its options/);
+
+	// The notation page names what the board shows.
+	const covariance = NOTATION.find((entry) => entry.key === 'covariance');
+	assert.equal(covariance.tex, '\\operatorname{Cov}[X, Y]');
+	assert.ok(SPREADS.copy[1].visible.startsWith('Cov[X, Y]') && SPREADS.copy[1].spoken.toLowerCase().startsWith(covariance.say.replaceAll('"', '').toLowerCase()));
+
+	// The can't-happen mark is an outline inside its square, and keeps a dotted line in forced colors.
+	const css = readText('src/styles/components.css').replace(/\/\*[\s\S]*?\*\//g, '');
+	assert.match(css, /\.ms-pairs \.is-impossible \{\s*outline: 0\.0625rem dotted var\(--ms-board-ink\);\s*outline-offset: -0\.0625rem;\s*\}/);
+	assert.match(css.slice(css.lastIndexOf('@media (forced-colors: active)')), /\.ms-pairs \.is-impossible \{\s*outline-color: CanvasText;\s*\}/);
+}
+
 console.log('Board check passed.');

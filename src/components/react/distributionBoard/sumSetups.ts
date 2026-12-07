@@ -11,8 +11,13 @@ import { validateAxis, type SupportAxis } from './supportAxis.ts';
 
 export { isSumSetupId, type SumSetupId };
 
-/** What Check sets besides uncovering: the total the reader is shown first. */
-export type SumCheckEffect = { readonly read?: number };
+/** What Check sets besides uncovering: the total the reader is shown first, or the spread. */
+export type SumCheckEffect = { readonly read?: number; readonly spreadShown?: true };
+
+export interface SumPreset {
+	id: PairingId;
+	label: SpokenLine;
+}
 
 export interface SumSetup {
 	id: SumSetupId;
@@ -25,7 +30,13 @@ export interface SumSetup {
 	/** The total "Read the total" opens on. */
 	readOpening: number;
 	gate: GuessGate & { onCheck: SumCheckEffect };
+	/** Whether the board marks μ and offers the "Show the spread" switch, both after Check. */
+	spread: boolean;
+	/** The pairings the reader can switch between after Check; with none the board keeps its opening one. */
+	presets: readonly SumPreset[];
 }
+
+const MAX_PRESETS = 4;
 
 const plain = (text: string): SpokenLine => ({ visible: text, spoken: text });
 
@@ -55,25 +66,64 @@ export const SUM_SETUPS: Readonly<Record<SumSetupId, SumSetup>> = {
 			cover: { kind: 'all' },
 			onCheck: { read: 7 },
 		},
+		spread: false,
+		presets: [],
+	},
+	'dice-pairings': {
+		id: 'dice-pairings',
+		pairing: 'two-dice',
+		axis: TOTALS_AXIS,
+		// Mirror's one total has chance 1.
+		yMax: fraction(1, 1),
+		gridlines: [
+			{ value: fraction(1, 4), label: '0.25', solid: false },
+			{ value: fraction(1, 2), label: '0.5', solid: false },
+			{ value: fraction(3, 4), label: '0.75', solid: false },
+			{ value: fraction(1, 1), label: '1', solid: false },
+		],
+		readOpening: 7,
+		gate: {
+			question: { visible: 'Your guess for the standard deviation σ of the total', spoken: 'Your guess for the standard deviation sigma of the total' },
+			options: [
+				{ id: 'one-die', label: plain('About 1.7, the same as one die') },
+				{ id: 'between', label: plain('About 2.4') },
+				{ id: 'twice', label: plain('About 3.4, twice one die') },
+			],
+			answer: 'between',
+			cover: { kind: 'marks' },
+			onCheck: { spreadShown: true },
+		},
+		spread: true,
+		presets: [
+			{ id: 'two-dice', label: plain('Two dice') },
+			{ id: 'copy', label: plain('Copy') },
+			{ id: 'mirror', label: plain('Mirror') },
+		],
 	},
 };
 
 /** The pairings the board can show. */
-const pairingsOf = (setup: SumSetup): readonly PairingId[] => [setup.pairing];
+const pairingsOf = (setup: SumSetup): readonly PairingId[] => (setup.presets.length === 0 ? [setup.pairing] : setup.presets.map((preset) => preset.id));
 
 /** Throws, naming the setup and the first problem, so a bad setup fails before the board renders. */
 export function validateSumSetup(setup: SumSetup): SumSetup {
 	const fail = (problem: string) => {
 		throw new Error(`SumBoard: setup "${setup.id}" ${problem}.`);
 	};
-	const { axis, gate, readOpening } = setup;
+	const { axis, gate, presets, readOpening, spread } = setup;
 	const range = `${axis.first} to ${axis.last}`;
 	const onAxis = (total: number) => Number.isInteger(total) && total >= axis.first && total <= axis.last;
 	if (axis.lump) fail(`has an "or more" column; the totals of two dice end at 12`);
 	validateAxis(axis, setup.id);
 	if (!onAxis(readOpening)) fail(`opens reading ${readOpening}, outside ${range}`);
 
-	if (gate.cover.kind !== 'all') fail(`has a "${gate.cover.kind}" cover, which this mode doesn't draw`);
+	if (presets.length > MAX_PRESETS) fail(`has ${presets.length} presets, more than ${MAX_PRESETS}`);
+	if (new Set(presets.map((preset) => preset.id)).size !== presets.length) fail('has two presets for the same pairing');
+	if (!pairingsOf(setup).includes(setup.pairing)) fail(`has no preset for its opening pairing "${setup.pairing}"`);
+
+	if (gate.cover.kind !== 'all' && gate.cover.kind !== 'marks') fail(`has a "${gate.cover.kind}" cover, which this mode doesn't draw`);
+	if (gate.onCheck.spreadShown && !spread) fail("has Check turn on a spread it doesn't have");
+	if (gate.cover.kind === 'marks' && !spread) fail('has a "marks" cover but marks no mean or spread');
 	if (new Set(gate.options.map((option) => option.id)).size !== gate.options.length) fail('has two options with the same id');
 	if (!gate.options.some((option) => option.id === gate.answer)) fail(`has the answer "${gate.answer}", which is not one of its options`);
 	const { read } = gate.onCheck;

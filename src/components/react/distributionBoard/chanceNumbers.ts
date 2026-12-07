@@ -240,6 +240,9 @@ export function positionText(value: Fraction): string {
 	return terminatesWithin(exact, CHANCE_PLACES) ? groupedDecimal(decimalText(exact, CHANCE_PLACES)) : fractionText(exact);
 }
 
+/** The same position, shown and spoken: "−35/12" / "minus 35 over 12", for a value inside a longer calculation (rule 5). */
+export const positionLine = (value: Fraction): SpokenLine => numberLine(positionText(value));
+
 /** A gap or size of at least 0: "0", "≈ 0.0256" for a float, "under 0.0001" when tiny; an exact value as amountLine. */
 export function sizeLine(value: ChanceValue): SpokenLine {
 	if (isUnder(value, CHANCE_PLACES)) return numberLine(UNDER_TEXT);

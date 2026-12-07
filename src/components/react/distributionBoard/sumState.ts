@@ -11,10 +11,15 @@ export type SumRefusal = 'locked' | 'no-guess' | 'read-first' | 'read-last';
 
 export interface SumState extends CheckProgress {
 	readonly setupId: SumSetupId;
+	/** How the second die goes with the first; a preset changes it. */
+	readonly pairing: PairingId;
 	/** The total "Read the total" points at. */
 	readonly read: number;
 	/** The picked option's id; fixed once Check has passed. */
 	readonly guess: string | null;
+	readonly spreadShown: boolean;
+	/** The pairing shown before this one, whose σ stays as a ghost (0018 item 7). */
+	readonly ghost: PairingId | null;
 	/** "Table view" (decision 0017): off at the start and after Reset. */
 	readonly tableOpen: boolean;
 	readonly refusal: SumRefusal | null;
@@ -24,24 +29,46 @@ export type SumAction =
 	| { type: 'read'; direction: 1 | -1 }
 	| { type: 'guess'; guess: string }
 	| { type: 'check' }
+	| { type: 'spread'; on: boolean }
+	| { type: 'preset'; id: string }
 	| { type: 'table'; open: boolean }
 	| { type: 'reset' };
 
-export type SumControlId = 'guess' | 'check' | 'read' | 'table';
+export type SumControlId = 'guess' | 'check' | 'read' | 'spread' | 'presets' | 'table';
 
 export const sumSetupOf = (state: SumState): SumSetup => getSumSetup(state.setupId);
-export const pairingOf = (state: SumState): PairingId => sumSetupOf(state).pairing;
 
 /** Whether the chart, and every sentence about it, waits for the guess. */
-export const chartCovered = (state: SumState): boolean => isCovered(sumSetupOf(state).gate, state);
+export function chartCovered(state: SumState): boolean {
+	const { gate } = sumSetupOf(state);
+	return gate.cover.kind === 'all' && isCovered(gate, state);
+}
+
+/** Whether μ, σ and every sentence about them may show: on a board that has them, once the guess is in. */
+export function marksUncovered(state: SumState): boolean {
+	const { gate, spread } = sumSetupOf(state);
+	return spread && !isCovered(gate, state);
+}
+
+/** The ghost survives only while it differs from the pairing showing: an identical one compares nothing. */
+export const visibleGhost = (state: SumState): PairingId | null => (state.spreadShown && state.ghost !== state.pairing ? state.ghost : null);
 
 export function initialSumState(setupId: SumSetupId): SumState {
-	return { setupId, read: getSumSetup(setupId).readOpening, guess: null, checked: false, failedChecks: 0, tableOpen: false, refusal: null };
+	const { pairing, readOpening } = getSumSetup(setupId);
+	return { setupId, pairing, read: readOpening, guess: null, checked: false, failedChecks: 0, spreadShown: false, ghost: null, tableOpen: false, refusal: null };
 }
 
 /** The controls the tray draws now, in order: the question first, then what reads the answer. */
 export function controlsFor(state: SumState): readonly SumControlId[] {
-	const controls: readonly (SumControlId | false)[] = [!state.checked && 'guess', !state.checked && 'check', 'read', !chartCovered(state) && 'table'];
+	const hasPresets = sumSetupOf(state).presets.length > 0;
+	const controls: readonly (SumControlId | false)[] = [
+		!state.checked && 'guess',
+		!state.checked && 'check',
+		'read',
+		marksUncovered(state) && 'spread',
+		state.checked && hasPresets && 'presets',
+		!chartCovered(state) && 'table',
+	];
 	return controls.filter((control) => control !== false);
 }
 
@@ -63,8 +90,17 @@ function change(state: SumState, values: Partial<SumState>): SumState {
 	return keys.every((key) => next[key] === state[key]) ? state : next;
 }
 
+function applyPreset(state: SumState, id: string): SumState {
+	const preset = sumSetupOf(state).presets.find((candidate) => candidate.id === id);
+	if (!preset) throw new Error(`SumBoard: setup "${state.setupId}" has no preset "${id}"`);
+	if (!state.checked) return state;
+	// Decision 0012's ghost: only a change from one pairing to another, while the spread shows.
+	const ghosted = state.spreadShown && preset.id !== state.pairing;
+	return change(state, { pairing: preset.id, ghost: ghosted ? state.pairing : state.ghost });
+}
+
 export function sumReducer(state: SumState, action: SumAction): SumState {
-	const { gate } = sumSetupOf(state);
+	const { gate, spread } = sumSetupOf(state);
 	switch (action.type) {
 		case 'read': {
 			const blocked = readBlocked(state, action.direction);
@@ -77,7 +113,18 @@ export function sumReducer(state: SumState, action: SumAction): SumState {
 		case 'check':
 			if (state.checked) return state;
 			if (state.guess === null) return { ...state, refusal: 'no-guess' };
-			return { ...applyGateCheck(state, state.guess, gate), read: gate.onCheck.read ?? state.read, refusal: null };
+			return {
+				...applyGateCheck(state, state.guess, gate),
+				read: gate.onCheck.read ?? state.read,
+				spreadShown: gate.onCheck.spreadShown ?? state.spreadShown,
+				refusal: null,
+			};
+		case 'spread':
+			if (!spread) throw new Error(`SumBoard: setup "${state.setupId}" has no spread switch`);
+			if (!state.checked) return state;
+			return change(state, action.on ? { spreadShown: true } : { spreadShown: false, ghost: null });
+		case 'preset':
+			return applyPreset(state, action.id);
 		case 'table':
 			return chartCovered(state) ? state : change(state, { tableOpen: action.open });
 		case 'reset':

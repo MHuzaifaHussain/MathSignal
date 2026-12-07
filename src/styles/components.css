@@ -1766,6 +1766,12 @@
 	outline-offset: 0;
 	background-color: var(--ms-highlight);
 }
+
+/* A pair the pairing rules out: an empty square with a dotted frame. */
+.ms-pairs .is-impossible {
+	outline: 0.0625rem dotted var(--ms-board-ink);
+	outline-offset: -0.0625rem;
+}
 /* ---- end DistributionBoard week 3 ---- */
 
 /* The density curve and the shaded stretch, an SVG stretched over the column area; its labels are HTML. */
@@ -2973,6 +2979,10 @@ td.ms-fncurve-wrap {
 		outline: 3px solid Highlight;
 		background-color: Canvas;
 		color: CanvasText;
+	}
+
+	.ms-pairs .is-impossible {
+		outline-color: CanvasText;
 	}
 	/* ---- end DistributionBoard week 3 forced colors ---- */
 }

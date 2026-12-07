@@ -3,6 +3,7 @@ import Board from "../Board";
 import ChalkNote from "../ChalkNote";
 import TrayChoice from "../TrayChoice";
 import CheckButtons from "../guided/CheckButtons.tsx";
+import PresetButtons from "../guided/PresetButtons.tsx";
 import { RefusalNote } from "../guided/refusal.tsx";
 import SpokenText from "../guided/SpokenText.tsx";
 import TableFold from "../guided/TableFold.tsx";
@@ -12,7 +13,7 @@ import PairGrid from "./PairGrid.tsx";
 import ReadPair from "./ReadPair.tsx";
 import ValueTable from "./ValueTable.tsx";
 import { sumChart } from "./sumChart.ts";
-import { SUM_LABELS, boardLabel, chalkNote, readOutput, readoutLines, refusalText, statusLine, sumAnnouncement, tableOf, verdictLine } from "./sumDescribe.ts";
+import { SUM_LABELS, alreadyShowingLine, boardLabel, chalkNote, readOutput, readoutLines, refusalText, statusLine, sumAnnouncement, tableOf, verdictLine } from "./sumDescribe.ts";
 import { assertSumSetupId, getSumSetup } from "./sumSetups.ts";
 import { announceDelay, chartCovered, controlsFor, initialSumState, readBlocked, sumReducer, type SumControlId, type SumState } from "./sumState.ts";
 
@@ -27,8 +28,8 @@ const noSlider = (_state: SumState, key: never): never => {
  */
 export default function SumBoard({ setup: setupId }: { setup: string }) {
   assertSumSetupId(setupId);
-  const { gate } = getSumSetup(setupId);
-  const { state, announcement, feedbackRef, send } = useGuidedBoard(
+  const { gate, presets } = getSumSetup(setupId);
+  const { state, announcement, feedbackRef, send, pickPreset } = useGuidedBoard(
     { reducer: sumReducer, announcementFor: sumAnnouncement, sliderAction: noSlider, sliderHolds: noSlider, announceDelay },
     setupId,
     initialSumState,
@@ -84,6 +85,20 @@ export default function SumBoard({ setup: setupId }: { setup: string }) {
           {/* Both buttons wait for the same reason, so it is written once. */}
           {covered && <RefusalNote id={ids.locked}>{lockedText}</RefusalNote>}
         </>
+      )}
+      {draws("spread") && (
+        <button type="button" role="switch" aria-checked={state.spreadShown} className="ms-board-button ms-board-switch" onClick={() => send({ type: "spread", on: !state.spreadShown })}>
+          {SUM_LABELS.spread}
+        </button>
+      )}
+      {draws("presets") && (
+        <PresetButtons
+          label={SUM_LABELS.presets}
+          caption={SUM_LABELS.presets}
+          presets={presets}
+          activeId={state.pairing}
+          onPick={(id) => pickPreset({ type: "preset", id }, alreadyShowingLine(state, id))}
+        />
       )}
       {draws("table") && (
         <TableFold open={state.tableOpen} onToggle={(open) => send({ type: "table", open })}>
