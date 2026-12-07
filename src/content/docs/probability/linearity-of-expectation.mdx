@@ -64,7 +64,7 @@ Shopping baskets add the same way. The average bill for bread and butter is the 
 </Analogy>
 
 <WhyThisMatters>
-Many quantities in machine learning are sums: a loss over examples, a count of errors, the number of different examples in a resampled training set. Linearity gives their averages without working out how the pieces depend on each other. It is why a random minibatch's gradient is right on average.
+Many quantities in machine learning are sums: a loss over examples, the number of different examples in a resampled training set. Linearity gives their averages without working out how the pieces depend on each other. It is why a random minibatch's gradient is right on average.
 </WhyThisMatters>
 
 ## Find where the hats balance
@@ -83,15 +83,15 @@ Your task: with Hats returned showing, slide the pencil to where you think the b
 
 The bars balance at exactly 1. One way returns all three hats, three ways return one and two return none, so the average is $(3 + 1 + 1 + 0 + 0 + 1)/6 = 1$.
 
-Now press Ana's hat, which counts Ana alone and sends the pencil back to the start. Slide it to your guess and press Balance it again. The board says "Ana's hat balances at 1/3. Ana's + Ben's + Cy's: 1/3 + 1/3 + 1/3 = 1, the balance point of Hats returned." Ana gets her own hat in two of the six ways, abc and acb. Ben's hat and Cy's hat balance at 1/3 too.
+Check Ana's 1/3: press Ana's hat, which counts Ana alone and sends the pencil back to the start, then slide it to 1/3 and press Balance it again. The board says "Ana's hat balances at 1/3. Ana's + Ben's + Cy's: 1/3 + 1/3 + 1/3 = 1, the balance point of Hats returned." Ana gets her own hat in two of the six ways, abc and acb.
 
-Go back to Hats returned and look at the empty slot at 2. The board explains it: "No outcome returns exactly 2 hats: if two kids have their own, so does the third." The pieces lean on each other and still add. The answer for 30 kids comes further down.
+Go back to Hats returned and look at the empty slot at 2. The board explains it: "No outcome returns exactly 2 hats: if two kids have their own, so does the third." The kids' results depend on each other, and their averages still add. The answer for 30 kids comes further down.
 
 ## Add the pieces, outcome by outcome
 
 The expected value of a sum is the sum of the expected values, because on every single outcome the sum's value is the pieces' values added. In this table of the six ways, a 1 means that kid has their own hat:
 
-| Outcome | Ana | Ben | Cy | Hats returned |
+| Outcome | Ana | Ben | Cy | Total |
 | --- | --- | --- | --- | --- |
 | abc | 1 | 1 | 1 | 3 |
 | acb | 1 | 0 | 0 | 1 |
@@ -101,7 +101,7 @@ The expected value of a sum is the sum of the expected values, because on every 
 | cba | 0 | 1 | 0 | 1 |
 | Average | 1/3 | 1/3 | 1/3 | 1 |
 
-Each row adds across to its last number. Count the 1s row by row or column by column and you get the same total, 6, so the three column averages must add up to the last one.
+Each row adds across to its last number. Count the 1s row by row or column by column and you get the same total, 6. Divide by the 6 rows: $2/6 + 2/6 + 2/6 = 6/6 = 1$.
 
 The general argument is the same table with any numbers in it. The sum's value on an outcome $\omega$ is $(X + Y)(\omega) = X(\omega) + Y(\omega)$. Weight every row by its chance and add down the rows: the $X$ parts make $\mathbb{E}[X]$ and the $Y$ parts make $\mathbb{E}[Y]$. A constant that multiplies every value comes out in front. These two rules are linearity:
 
@@ -115,7 +115,7 @@ They are Grinstead and Snell's Theorem 6.2 (p. 231), and adding one piece at a t
 
 Linearity needs no independence, as Grinstead and Snell point out (p. 232) <Cite id="grinstead2003" />: nothing in the table asked how one column is related to another. Pair two dice in three ways. They can be independent, the second can copy the first, or the second can show 7 minus the first.
 
-| Pairing | Totals that can happen | Chance of a total of 7 | Average total |
+| Pairing | Totals | Chance of 7 | Average |
 | --- | --- | --- | --- |
 | Two dice (independent) | 2 to 12 | 1/6 | 7 |
 | Copy | 2, 4, 6, 8, 10, 12 | 0 | 7 |
@@ -207,7 +207,7 @@ Boundary cases: a constant piece $c$ has $\mathbb{E}[c] = c$. If $X$ has no fini
 
 A run is a block of equal tosses: HHT has two, HH and T. How many runs do three fair tosses have on average? Listing the 8 outcomes from HHH to TTT gives 1, 2, 3, 2, 2, 3, 2 and 1 runs, so the average is $16/8 = 2$, as Grinstead and Snell find (Example 6.6, pp. 229–230) <Cite id="grinstead2003" />.
 
-Indicators need no list. The first toss starts a run, and each of the other two starts a new one when it differs from the toss before, with chance $1/2$. The average is $1 + 2 \times 1/2 = 2$. Ten tosses average $1 + 9 \times 1/2 = 11/2$ runs, where a list would have 1,024 outcomes.
+Indicators skip the list: the first toss starts a run, and each of the other two starts a new one when it differs from the toss before, with chance $1/2$. The average is $1 + 2 \times 1/2 = 2$. Ten tosses average $1 + 9 \times 1/2 = 11/2$ runs, where a list would have 1,024 outcomes.
 
 </WorkedExample>
 
@@ -233,19 +233,19 @@ A student writes: "$X$ is 1 for heads and $Y = 1 - X$ is 1 for tails. Averages p
 
 A student answers: "Six faces, so 6 rolls." That is the luckiest case, when no face repeats. For the average, split the wait into stages, one per new face.
 
-When $k$ different faces have shown, a roll brings a new one with chance $(6 - k)/6$. Waiting for something with chance $p$ takes $1/p$ rolls on average (Example 6.4, p. 228) <Cite id="grinstead2003" />, as the page on [waiting times](/probability/waiting-times-geometric-distribution/) shows, so this stage averages $6/(6 - k)$ rolls. The stages add:
+When $k$ different faces have shown, a roll brings a new one with chance $(6 - k)/6$. Waiting for something with chance $p$ takes $1/p$ rolls on average (Example 6.4, p. 228) <Cite id="grinstead2003" />, as the page on [waiting times](/probability/waiting-times-geometric-distribution/) shows, so this stage averages $6/(6 - k)$ rolls. The stages add, with $H_6 = 1 + 1/2 + \cdots + 1/6$:
 
 $$
 \frac{6}{6} + \frac{6}{5} + \frac{6}{4} + \frac{6}{3} + \frac{6}{2} + \frac{6}{1} = 6 H_6 = 6 \times \frac{49}{20} = 14.7.
 $$
 
-Here $H_6 = 1 + 1/2 + \cdots + 1/6$. The last face alone averages 6 of those 14.7 rolls.
+The last face alone averages 6 of those 14.7 rolls.
 
 </WorkedExample>
 
 <WorkedExample number={5} title="Record snowfalls">
 
-How many record snowfalls should a town expect in 10 years, if no two years tie and every order of the years is equally likely? Year $j$ sets a record when it has the most snow of the first $j$ years, which has chance $1/j$. Adding the chances gives $H_{10} = 1 + 1/2 + \cdots + 1/10 = 7381/2520 \approx 2.93$ records, counting the first year (Example 6.11, pp. 234–235) <Cite id="grinstead2003" />.
+How many record snowfalls should a town expect in 10 years, if no two years tie and every order of the years is equally likely? Year $j$ sets a record when it has the most snow of the first $j$ years, which has chance $1/j$, as each of those years is equally likely to be the snowiest. Adding the chances gives $H_{10} = 1 + 1/2 + \cdots + 1/10 = 7381/2520 \approx 2.93$ records, counting the first year (Example 6.11, pp. 234–235) <Cite id="grinstead2003" />.
 
 </WorkedExample>
 
@@ -255,7 +255,7 @@ Draw 4 times with replacement from a training set of 4 examples. A given example
 
 <div slot="solution">
 
-Use one indicator per example, 1 when it is drawn at least once. Each has chance $1 - 81/256 = 175/256$, so the average is $4 \times 175/256 = 175/64 \approx 2.73$ different examples. For 10 examples it is $10 \times (1 - 0.9^{10}) \approx 6.51$. The share drawn falls from about 0.68 to about 0.65.
+Use one indicator per example, 1 when it is drawn at least once. Each has chance $1 - 81/256 = 175/256$, so the average is $4 \times 175/256 = 175/64 \approx 2.73$ different examples. For 10 examples it is $10 \times (1 - 0.9^{10}) \approx 6.51$.
 
 </div>
 
@@ -267,7 +267,7 @@ Use one indicator per example, 1 when it is drawn at least once. Each has chance
 
 A minibatch drawn at random has, on average, exactly the gradient of the whole training set. Take a model with one weight. Example $i$'s loss has the slope $g_i$ at the current weight, and the full gradient is the average of all $N$ slopes, the gradient of the [empirical risk](/probability/expectation-and-variance/#training-minimizes-an-expected-loss). A minibatch averages the slopes of only $m$ examples, drawn at random without replacement.
 
-Let $B_i$ be the event that example $i$ is in the batch. The draw picks $m$ of the $N$ examples and favors none, so $P(B_i) = m/N$, and linearity gives
+Let $B_i$ be the event that example $i$ is in the batch. The draw picks $m$ of the $N$ examples and favors none, so $P(B_i) = m/N$. The indicators pick the batch out of all $N$ slopes, and linearity gives
 
 $$
 \mathbb{E}\Big[\frac{1}{m} \sum_{i=1}^{N} \mathbf{1}_{B_i}\, g_i\Big] = \frac{1}{m} \sum_{i=1}^{N} \frac{m}{N}\, g_i = \frac{1}{N} \sum_{i=1}^{N} g_i.
@@ -353,6 +353,7 @@ assert returned == [3, 1, 1, 0, 0, 1] and sum(returned) == 6
 assert (ana, ben, cy) == ([1, 1, 0, 0, 0, 0], [1, 0, 0, 0, 0, 1], [1, 0, 1, 0, 0, 0])
 assert average(ana) == average(ben) == average(cy) == Fraction(2, 6) == Fraction(1, 3)
 assert average(returned) == 1 == average(ana) + average(ben) + average(cy)
+assert [sum(ana), sum(ben), sum(cy)] == [2, 2, 2] and Fraction(2, 6) * 3 == Fraction(6, 6) == 1
 assert [chance(returned, k) for k in range(4)] == [Fraction(1, 3), Fraction(1, 2), 0, Fraction(1, 6)]
 assert all(sum(row) != 2 for row in pieces)  # two own hats force the third
 print("hat order  Ana Ben Cy  returned")
@@ -467,7 +468,7 @@ def distinct(N):
 assert Fraction(3, 4) ** 4 == Fraction(81, 256) and 1 - Fraction(81, 256) == Fraction(175, 256)
 assert distinct(4) == Fraction(175, 64) and shows(distinct(4), "2.73")
 assert average(len(set(sample)) for sample in product(range(4), repeat=4)) == Fraction(175, 64)
-assert shows(distinct(10), "6.51") and shows(distinct(4) / 4, "0.68") and shows(distinct(10) / 10, "0.65")
+assert shows(distinct(10), "6.51")
 assert shows(distinct(1000), "632.3")
 assert all(distinct(N) / N > distinct(N + 1) / (N + 1) for N in range(1, 50))
 assert shows(Fraction(1 / math.e), "0.368") and shows(Fraction(1 - 1 / math.e), "0.632")
