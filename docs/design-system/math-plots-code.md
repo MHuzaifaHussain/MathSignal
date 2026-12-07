@@ -213,6 +213,36 @@ Number format, one rule per kind of number (all in `describe.ts`, plain Unicode,
 | Sand shares and heights | Fractions; positions and widths in cm | "7/32 of the sand", "7/16 per cm", "0.25 cm" |
 | Counts and powers | Grouped counts, never grouped fractions; superscript powers, spoken "to the power" | "1,024 sequences", "1024/1024", "2¹⁰" |
 
+**Count and sums modes** ([decision 0027](../decisions/0027-distribution-board-counts-and-sums.md)) keep the family mode's columns, gutter and fixed scale (0 to 1/2 on every count setup, 0 to 0.2 on `two-dice-sum`, 0 to 1 on `dice-pairings`) and add these markings:
+
+| Marking | Meaning |
+|---|---|
+| Ink 45° hatch with an ink outline, labeled "12+" or "16+" | The lump: the "K or more" column, holding the whole rest of the tail. Its label is always kept, end-aligned to the column area's right edge |
+| Dashed ink outline over the columns | On `stars-slices` after Check, the Poisson chances with λ = 3; on `geometric-memory` after Check, the chart from the start, shifted along by the misses. Neither is a ghost: the ghost is still the previous preset's σ |
+| Dotted ink outline, no fill | A column that can't happen now: on `geometric-memory`, a roll already missed |
+| Dotted `--ms-attention` box at the baseline, no fill | The dotted ochre stub: the read column when its chance is exactly 0, so the read stays visible |
+| `--ms-attention` ring and `--ms-highlight` fill on grid squares | The squares of the read total, one ochre group with its column |
+| Faint inset `--ms-board-axis` outline on a square | A pair that can happen; a dotted, empty square can't happen on Copy or Mirror |
+
+Each chart has exactly one ochre element in every state (the read column, the read lump, the stub, or the read total's group), except a chart the gate still covers, which draws nothing. Pink μ and blue σ appear only on `poisson-rate`, `geometric-memory`, `first-six` and `dice-pairings` (the last two after Check); λ and p are ink. Nothing animates on these charts.
+
+**The chance rule,** in one line: an exact chance prints exactly and a rounded one prints "≈" and 4 places, so "≈" marks every rounded number and only those. All of it lives in `chanceNumbers.ts`, built on `boardText`:
+
+| Kind | Format | Example |
+|---|---|---|
+| An exact chance with a denominator up to 10,000 | The fraction, then "=" and the decimal when it ends within 4 places, else "≈" and 4 places | "5/16 = 0.3125", "1/6 ≈ 0.1667" |
+| An exact chance with a larger denominator | The expression it came from, then "≈" and 4 places; the fraction never prints | "(5/6)¹⁵ ≈ 0.0649" |
+| A float chance (every Poisson chance) | "≈" and 4 places | "≈ 0.0498" |
+| A chance too small to show | "under 0.0001"; an exact zero is "0" and the sentence says why | "under 0.0001", "can't happen with 4 slices" |
+| A sums chance | Squares counted out of 36 (or 6), reduced, no decimal | "6/36 = 1/6", "6/6 = 1" |
+| e's exponent | A caret and parentheses, since λ = 5.5 has no superscript form | "e^(−3)" |
+| Other whole powers | Superscript digits | "(5/6)¹⁵", "3ᵏ" |
+| The lump's chance | Its own relation, P(X ≥ K), never P(X = K); a tail sum or the closed form, never 1 minus the rest | "P(T ≥ 16) = (5/6)¹⁵ ≈ 0.0649" |
+
+"≈ 0.0000", "−0", "1.0000" for an exact 1, "e-" notation and more than 4 places can't print: the formatter throws, and the tests sweep every reachable value. Mark labels in the chart keep the published marks' 2 places ("σ ≈ 1.73"); the readouts beside them carry 4.
+
+**Spoken powers** are built from their parts as visible and spoken pairs, never by rewriting the visible text: "e^(−3)" is "e to the minus 3", "(5/6)¹⁵" is "the quantity 5 over 6, all to the power 15", "3!" is "3 factorial", and "≈" is "about". `spokenMath.ts` is not involved, so the published boards' spoken lines don't move.
+
 ### Data summaries (DescriptiveStats)
 
 DescriptiveStats draws a short list of numbers as dots on a value-positioned axis ([decision 0015](../decisions/0015-descriptive-stats-board.md)). It is HTML like EventSpace and DistributionBoard and follows the same color rules with these conventions:

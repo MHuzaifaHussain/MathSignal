@@ -1,6 +1,6 @@
 # 0017: A "Table view" fold for tall boards
 
-Status: accepted, 2026-11-25
+Status: accepted, 2026-11-25. Amended by [0027](0027-distribution-board-counts-and-sums.md) (DistributionBoard count and sums tables scroll inside a box that is focusable while it overflows).
 
 ## Context
 Every board shows a native table as the chart's accessible and printed equivalent. On a phone those tables made the boards far taller than the 480px guideline in [foundations.md](../design-system/foundations.md): DescriptiveStats ran from about 1,200 to 1,800px at 375px, and decisions 0012, 0014 and 0015 each left the excess as an open question for the owner. The owner ruled for the learner on 2026-11-25: tall boards fold their data tables behind one shared switch, and the chart, the controls and the readout sentences stay visible. On a phone the reader needs the chart next to the controls, and the table is a check, not the main view. The table always prints, screen-reader users keep the readouts and announcements and can open the table, and one switch behaves the same on every board. BayesTheorem already had such a switch (decision 0016), named "Show as table".

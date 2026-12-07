@@ -1,6 +1,6 @@
 # 0027: DistributionBoard week 3: long-tailed counts, sums of two dice and the hats balance
 
-Status: proposed, 2026-12-01. Amends [0018](0018-distribution-families-and-density.md) items 1, 4, 6 and 7, and [0012](0012-distribution-board.md).
+Status: accepted, 2026-12-07, except the drawing, provisional until the batch-2 browser pass. Proposed 2026-12-01. Amends [0018](0018-distribution-families-and-density.md) items 1, 4, 6 and 7, [0012](0012-distribution-board.md), and [0017](0017-table-view-fold.md) (a table box that scrolls inside the tray, item 18), and extends the script of [0024](0024-focusable-scroll-boxes.md).
 
 ## Context
 Four week-3 probability pages reuse DistributionBoard: the Poisson distribution, the geometric distribution and waiting times, linearity of expectation, and sums of random variables. They need a Poisson chart whose bars settle as an hour is cut into more slices, a geometric chart with a tail that never ends and a view of tries already missed, two dice drawn as a 6 × 6 grid of pairs with their totals, and a balance for the number of hats returned to their owners. Eight setups are published on DistributionBoard (`candy-build`, `coins-heads`, `candy-balance`, `candy-spread` in the outcome mode; `coins-binomial`, `binomial-spread` in the family mode; `sand-pour`, `sand-interval` in the density mode), so none of this may change a byte of what they render.
@@ -57,8 +57,11 @@ Changing any of them would rewrite what the published boards are checked against
 5. **The "already missed" view** (`missedView.ts`, mode-neutral). On `geometric-memory`, "Tries already missed" draws the missed columns as dotted outlines with no fill before Check, and the remaining columns keep their starting heights. Only after Check do the conditional heights P(k | T > r), which are the starting column P(k − r) shifted, and the shifted starting outline appear. The starting outline is a dashed ink overlay; it is not a ghost. The ghost keeps 0018 item 7's meaning (from one named preset to another while the spread shows) and is unchanged (amends 0018 item 7 only by naming the new outline as something else).
 
 6. **The pair grid and pairings.** Two dice are drawn as EventSpace's two dice ([0011](0011-eventspace-html-board.md)): first die down the rows, second die across, a pair labeled "2,5" and spoken "first die 2, second die 5". The cells are not controls. Pairings (Two dice, Copy, Mirror) are 6 × 6 weight grids in `pairings.ts`, checked so that Var[X + Y] = Var[X] + Var[Y] + 2Cov[X, Y] exactly (Cov 0, 35/12 and −35/12). The read total is one ochre group: its column and its grid cells together.
+   - Every neutral square gets a faint inset outline in `--ms-board-axis`, the same on all 36, so the grid reads as squares before anything is marked. It is an outline, not a border, so it takes no width; the read ring and the can't-happen mark replace it.
+   - A pair never breaks inside: "(2, 5)" holds a no-break space in readouts and verdicts as well as in table cells, because "(2," at the end of one line and "5)" at the start of the next reads as two things.
+   - The grid sits beside the chart when the board is wide enough, and above it otherwise.
 
-7. **Table view per setup** through `ValueTable` inside the shared fold (0017), off at the start and after Reset and absent while the gate covers the chart. A cell breaks only at a named point (before "or" in "16 or more", after "under", after "can't", between pairs, before "=" in a count chain); every other space is a no-break space. The "add up to 1" sentence replaces a footer row, and rounded tables end with "Values with ≈ are rounded to 4 decimal places."
+7. **Table view per setup** through `ValueTable` inside the shared fold (0017), off at the start and after Reset and absent while the gate covers the chart. A cell breaks only at a named point (before "or" in "16 or more", after "under", after "can't", between pairs, before "=" in a count chain); every other space in a cell is a no-break space. Column headers are short words (at most 14 characters) and may wrap between words: "From the start" and "Given 5 missed" side by side made the `geometric-memory` table 311 px wide at a 16 px default font. The "add up to 1" sentence replaces a footer row, and rounded tables end with "Values with ≈ are rounded to 4 decimal places." A table that still can't fit scrolls inside its own box (item 18).
 
 8. **Heights are measured and recorded here,** as in 0018, and the room left for the next DistributionBoard pages (the CDF view, the exponential and beta densities) is listed under Consequences.
 
@@ -70,13 +73,26 @@ Changing any of them would rewrite what the published boards are checked against
 
     The hats lines keep the outcome mode's shipped rules ("1/3 ≈ 0.33", and the pencil line's "= 1.00 hats"), because they come from the unchanged `describe.ts`; the new parts line uses bare exact fractions ("1/3 + 1/3 + 1/3 = 1").
 
+    On the hats board only, pressing a preset speaks that preset's note first (what X counts now), then the new game: otherwise a screen-reader user would never hear that X changed meaning. The published outcome setups speak exactly what they did.
+
 11. **Mark labels at 2 places beside 4-place readouts.** The in-chart μ, σ and ghost labels keep the published marks' 2 places ("σ ≈ 1.73", "Before: σ ≈ 5.48") while every readout, table cell and announcement uses 4. The marks sit inside the chart's `aria-hidden` and only label a position; the readouts carry the value. Each reachable new mark label is checked to be no wider, by the width model, than the widest published one, "Before: σ ≈ 1.58". Whether mark labels move to 4 places is left open for the exponential page's decision.
 
-12. **Mark labels are clamped inside their row on the new modes.** At a 320 px viewport with a 24 px default font, a centered label can run off the chart: the `geometric-memory` Die ghost "Before: σ ≈ 5.48" would run about 9 px past the row's edge. So on the count and sums modes each mark label is centered on its span and then clamped inside the row by a pure `markLabelBox(middlePercent, labelPx, rowPx)` in `supportAxis.ts`. `ChartMarks` (`chartTypes.ts`) gains an optional `placement` field, and `ColumnChart` renders a new `ClampedMarkRow.tsx` in place of the shared mark row only when it is set. The count and sums charts set it; the published charts never do. `chartMarks.tsx` and `chartMarkLayout.ts` are not edited: the published descriptive-statistics boards share them, and no fixture covers those boards. A label beside its mark serves the learner better than one cut off at the edge. The tests assert every reachable new mark label inside its row at column areas of 242, 297 and 372 px, at text scales 1, 1.25 and 1.5, and at the scaled-chrome areas below.
+12. **Mark labels are clamped inside their row on the new modes.** At a 320 px viewport with a 24 px default font, a centered label can run off the chart: the `geometric-memory` Die ghost "Before: σ ≈ 5.48" runs past the row's edge. Two ways were weighed: clamp the labels, or accept the overflow as a documented exception to the rule that every label stays readable at every reachable width. The clamp was chosen, because that rule admits no exception. On the count and sums modes each mark label is centered on its span and then clamped inside the row by a pure `markLabelBox(middlePercent, labelPx, rowPx)`. `ChartMarks` (`chartTypes.ts`) gains an optional `placement` field, and `ColumnChart` renders a new `ClampedMarkRow.tsx` in place of the shared mark row only when it is set. The count and sums charts set it; the published charts never do. `chartMarks.tsx` and `chartMarkLayout.ts` are not edited: the published descriptive-statistics boards share them, and no fixture covers those boards. A label beside its mark serves the learner better than one cut off at the edge. The tests assert every reachable new mark label inside its row at column areas of 242, 297 and 372 px, at text scales 1, 1.25 and 1.5, and at the scaled-chrome areas below.
 
-13. **The width model at 320 px with the rem chrome scaled.** A larger default font grows the rem chrome around the chart too (page and board padding and the 1.75rem gridline gutter, 78 px at scale 1), so the narrowest column area a reader can reach is (320 − 78s)/s px equivalent: 178.0 px at scale 1.25 and 135.3 px at 1.5. `supportAxis.ts` holds a label width model (per-glyph upper bounds in em for tick and mark labels), and the tests assert that no two tick or gridline labels meet at those areas as well as at 242, 297 and 372 px.
-    - Where they would, the value labels nearest the lump give way through per-column-count container queries, in two ranks: rank 1, the label next to the lump (`poisson-rate` below a 16rem chart, `stars-slices` below 12.75rem, the geometric axis below 11.25rem); rank 2, `poisson-rate` only, the next one in (below 11.25rem). Every hidden value stays readable through the read pair and the table.
-    - The 14 px column floor (`MIN_COLUMN_PX`) is checked at text scale 1, as for the published boards. At scale 1.5 with the chrome scaled, columns of about 11.9 px (17 columns) and 12.7 px (16 columns) are accepted: they stay distinct with their gaps, and every value is in the readout and the table.
+13. **The width model at 320 px with the rem chrome scaled.** A larger default font grows the rem chrome around the chart too (page and board padding and the 1.75rem gridline gutter, 78 px at scale 1), so the narrowest column area a reader can reach is (320 − 78s)/s px equivalent: 178.0 px at scale 1.25 and 135.3 px at 1.5. A label width model holds per-glyph upper bounds in em for tick, mark and pair-grid labels, and the tests assert that no two tick or gridline labels meet at those areas, at 242, 297 and 372 px, and at every width up to 700 px, past the last thinning query.
+    - **The constants are measured glyph advances.** The first model was below the real fonts: axis digits measured 0.632 em against 0.60, and in mark labels a digit measured 0.656 em, a space 0.303 and "≈" 0.695. The constants were raised to 0.64 em for every tick glyph, and for mark glyphs to 0.66 (digit), 0.68 (letter), 0.31 (space), 0.70 (symbol) and 0.33 (punctuation). The pair grid has its own table (digit 0.64, comma 0.26), because its digits are the tabular 1 to 6.
+    - Where labels would meet, the value labels nearest the lump give way through per-column-count container queries, in two ranks. With the measured constants they hide below these column areas and chart widths:
+
+      | Axis | Rank | Column area | Chart query |
+      |---|---|---|---|
+      | `poisson-rate` (17 columns) | 1, the label next to the lump | 239.9 px | 16.75rem |
+      | `stars-slices` (13 columns) | 1 | 183.5 px | 13.25rem |
+      | geometric (16 columns) | 1 | 161.3 px | 12rem |
+      | `poisson-rate` | 2, the next one in | 158.4 px | 11.75rem |
+
+      Every hidden value stays readable through the read pair and the table.
+    - **Two label boxes may leave the column area, by named amounts.** At the narrowest scaled width, `poisson-rate`'s "0" may start up to 0.19 px inside the 28 px gridline gutter; the tick row has nothing in the gutter, so nothing can meet it. On the sums axis the centered "12" may overhang the column area's right edge by up to 2.17 px below a 183.0 px area; the published 11-column family charts have the same geometry, and the overhang lands in the board's padding. Every other label box lies inside the area.
+    - The 14 px column floor (`MIN_COLUMN_PX`) is checked at text scale 1, as for the published boards. At scale 1.5 with the chrome scaled, columns of about 11.9 px (17 columns) and 12.7 px (16 columns) are accepted: they stay distinct with their gaps, and every value is in the readout and the table. Dropping `poisson-rate` to 14 columns would keep the floor, but it would change the lump to "13 or more" and every string that names it.
 
 14. **The pair grid's text is 0.75rem.** The grid sits inside the tray's 254 px at a 320 px viewport, which shrinks to 221 px at scale 1.5 with the chrome scaled. At 0.8125rem, "2,5" overflowed its cell there; at 0.75rem, with an outline (not a border) for the read ring and the 8 border spacings counted, every cell clears its text by at least 2 px at every scale. The gridline labels are already 0.6875rem, so 0.75rem is inside the site's range.
 
@@ -86,13 +102,62 @@ Changing any of them would rewrite what the published boards are checked against
 
 17. **Property tables for the Poisson and geometric pages** go through a second list, `WEEK3_DISTRIBUTIONS` in `src/data/distributions.mjs`, read by a new `propertiesFamily(id)`. `DISTRIBUTIONS` and `getDistribution` are unchanged, so their asserts keep passing ([0023](0023-page-footer-and-properties-table.md)).
 
+18. **A count or sums table scrolls inside its own box when it can't fit** (amends 0017's "No sideways scrolling"; extends 0024). Two count tables can't fit the tray at 320 px with a 20 or 24 px default font, even with every named break taken: `stars-slices` after Check, with three columns of unbreakable "≈ 0.0461" cells, and `geometric-memory` after Check with misses. Before this, they made the whole page scroll sideways. The sums tables fit with almost nothing to spare at a 24 px font, so they take the same box.
+    - `ValueTable` gains an optional `fit`, set only by the count and sums boards. It wraps the table in a box that takes the tray's width and never widens it (`contain: inline-size`), scrolls sideways inside itself, and is `position: relative` so the cells' screen-reader-only spans stay inside it. In print the box shows the whole table. Without `fit`, `ValueTable` renders exactly what it did, so the published tables are unchanged.
+    - The box is focusable and named only while it overflows, by the script 0024 added for content tables, extended to these boxes. Its name comes from the table's caption. A box that fits gets no tab stop. `ValueTable` itself still holds no `tabIndex`, so 0017's rule that a fold holds no control keeps holding.
+    - 0017 kept tables from scrolling because a scrolling region needs its own focus stop. This keeps that reason: the box gets one, and only while it needs one. The page itself never scrolls sideways.
+
+19. **Readouts, in one order on every count and sums board:** the mean, the spread lines, the ghost, the tallest bar, the read line, then the convolution line on `two-dice-sum` and `dice-pairings`. The two lines that move with the read pair sit together, nearest the tray, and the fixed tallest line sits above them.
+    - The convolution line, which multiplies the two dice's chances, shows only on the Two dice pairing. On Copy and Mirror the dice are dependent, so the product of their chances is not a pair's chance, and the line would teach a false equation.
+    - On `geometric-memory`, while any tries are missed, the board says in its own readout that the mean and spread marks show only with no misses, before and after Check. Without it the μ mark vanished with no word. It is announced only when the missed count goes from 0 to above 0, so a walk along the slider doesn't repeat it.
+    - Where the 16-or-more column is drawn taller than the tallest single bar (on Rare, p = 1/8), the tallest-bar line adds a clause that names the hatched column as taller. Otherwise a learner sees the tallest drawn column contradict the line. Coin and Die keep their lines as they are.
+    - The `dice-pairings` verdict stays about independent dice after Copy or Mirror: it answers the question the reader committed to and names its condition, and the spread lines below it give the contrast.
+
+20. **The tray, in one order:** the dial, "Tries already missed", the guess, Check, the read pair, "More than", the spread switch, the presets, Table view. The question comes before the read pairs it unlocks. The sums boards use the same order with the controls they have.
+
+21. **Announcements and motion.** `useGuidedBoard` gains an optional `announceDelay`, so a run of − or + presses on a read pair is said once, after its last press, as on the published boards; a refusal is said at once. Boards that don't set it behave as before. Nothing animates on the count and sums charts: a dial move, a preset or Check redraws the columns at once, without the height transition the family and density columns have when motion is allowed.
+
 ## Consequences
-- Heights: measured in the browser pass.
-- Entry-chunk growth on the published DistributionBoard pages: measured in the browser pass. The hats code, two `React.lazy` imports and the new id lists ride with the static `OutcomeBoard`; the estimate is 2 to 3 KB gzip.
+- Heights at 375 px with the table folded, measured on the lab page. None meets the 480 px guideline, as no 0018 setup does; every row holds a control or readout the pages' flows use.
+
+  | Setup | Opening | Right after Check (Balance it on `hats-balance`) | Tallest common state |
+  |---|---|---|---|
+  | `stars-slices` | pending: measured in the batch-2 browser pass | pending | pending |
+  | `poisson-rate` | pending | no Check | pending |
+  | `first-six` | pending | pending | pending |
+  | `geometric-memory` | pending | pending | pending |
+  | `hats-balance` | pending | pending | pending |
+  | `two-dice-sum` | pending | pending | pending |
+  | `dice-pairings` | pending | pending | pending |
+
+  The levers, if wanted later: the convolution line on `two-dice-sum`, the "no 2" line on `hats-balance`, the memory line folded into the given line on `geometric-memory`, and the preset rows as one row.
+- Tables at 320 px, each setup's widest state against the tray's 254 px inner width:
+
+  | Setup, widest state | Table width | Fits, or scrolls in its box |
+  |---|---|---|
+  | `stars-slices`, after Check at 60 slices | pending: measured in the batch-2 browser pass | pending |
+  | `poisson-rate` | pending | pending |
+  | `first-six` | pending | pending |
+  | `geometric-memory`, after Check with 5 missed | pending | pending |
+  | `hats-balance` | pending | pending |
+  | `two-dice-sum`, total 7 | pending | pending |
+  | `dice-pairings`, total 7 | pending | pending |
+
+- Chrome at 320 px with a larger default font, against the model's 78s px around the column area and 66s px around the tray (screen pixels, so 320 − 78s and 320 − 66s):
+
+  | Default font | Column area, measured | Model | Tray inner width, measured | Model |
+  |---|---|---|---|---|
+  | 20 px (s = 1.25) | pending: measured in the batch-2 browser pass | 222.5 px | pending | 237.5 px |
+  | 24 px (s = 1.5) | pending | 203 px | pending | 221 px |
+
+- The column floor at the scaled chrome: the 14 px floor holds at text scale 1. At scale 1.5 with the chrome scaled the model gives columns of about 11.9 px on `poisson-rate` and 12.7 px on the geometric setups, accepted under item 13; the measured columns are pending, from the batch-2 browser pass.
+- Entry-chunk growth on the published DistributionBoard pages: pending, measured in the batch-2 browser pass against the batch-2 base. The hats code, two `React.lazy` imports and the new id lists ride with the static `OutcomeBoard`; the estimate is 2 to 3 KB gzip. The family chunk, which the binomial page loads, grew too, because `ColumnChart` renders the clamped mark row and that row imports the label width model. Moving the model into a small file of its own changes that figure, so it is measured after the move.
 - The eight published setups render byte for byte what they did before this change, checked by the snapshot on every `npm run check:boards` run and by the markup fixtures whenever a shared board file changes and at release.
 - A new number on a count or sums setup goes through `chanceNumbers.ts`; no new describe or chart file formats a number itself.
 - The dashed outline is checked for steps at least as tall as their bar. Where a step is shorter than its bar (`stars-slices`, where the Poisson chance is below the binomial one), the browser pass checks it on a pinned state.
-- Label widths, table widths at 320 px, the pair grid at 1.5 with a 24 px default font, the lump hatch under forced colors, and print are checked in the browser pass. The NVDA pass checks "e to the minus 3" and "the quantity …, all to the power". If a real glyph is wider than its width-model constant, the label thresholds move with the model.
+- The label width model was corrected once already, after the glyphs were measured in the browser (item 13). If a real glyph is ever found wider than its constant, the constant is raised and the thresholds, the container queries and every setup's spacing asserts move with it in one change.
+- The pair grid at 1.5 with a 24 px default font, the lump hatch under forced colors, the clamped mark labels and print are checked in the browser pass. The NVDA pass checks "e to the minus 3" and "the quantity …, all to the power".
+- A count or sums table box that scrolls is a tab stop only while it overflows; Safari, which doesn't make scroll boxes focusable on its own, gets it from the script, and without JavaScript the box still scrolls but isn't focusable, as with 0024's boxes.
 - Room left for the next DistributionBoard pages: the axis carries its variable, unit, lump words and relation ("More than 40 minutes" writes P(T > 40)); the formatter takes its places as a parameter; the cover rule takes new kinds; the missed view takes stretches instead of rolls; and the count and sums id lists take new ids without touching published registries.
 - Until the browser pass, the drawing of the new setups is provisional, as 0018's was.
 
@@ -106,3 +171,7 @@ Changing any of them would rewrite what the published boards are checked against
 - **A scrolling axis for the geometric tail:** it hides the tail and breaks the fixed-scale rule. **An axis that grows with 1/p:** the scale would move between presets, which 0018 item 4 forbids. The lump holds the rest of the tail in one column, so the bars visibly add to 1.
 - **Grid cells as buttons:** cells about 30 to 38 px wide would have a tap-target floor to meet, and the read pair would no longer be the one keyboard path to a total.
 - **σ side by side instead of the ghost:** the ghost is the existing pattern on `binomial-spread` and `poisson-rate`, so `dice-pairings` compares σ the same way.
+- **Centered mark labels left to run off the row** at the narrowest scaled widths, as a documented exception: no code, but a learner at a large text size would see "Before: σ ≈ 5.48" cut at the chart's edge, and the rule that labels stay readable at every reachable width has no exceptions. The clamp (item 12) costs one small component.
+- **Editing the shared mark row to clamp everywhere:** simpler, but it would move labels on the published descriptive-statistics boards, which no fixture here covers.
+- **A table box that scrolls with no tab stop:** Chromium and Firefox make such a box focusable on their own, but Safari doesn't, and the box would still be unnamed. 0024 rejected the same for content tables.
+- **Hiding the tallest line on Rare** instead of naming the taller hatched column: the line is right on Coin and Die, and on Rare the long tail is the point of the preset.

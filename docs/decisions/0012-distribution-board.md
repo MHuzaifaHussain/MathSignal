@@ -1,6 +1,6 @@
 # 0012: DistributionBoard, the second HTML board
 
-Status: accepted, 2026-11-24. Amended by [0018](0018-distribution-families-and-density.md) (family and density modes) and [0027](0027-distribution-board-counts-and-sums.md) (proposed; count and sums modes, and a source of its own).
+Status: accepted, 2026-11-24. Amended by [0018](0018-distribution-families-and-density.md) (family and density modes) and [0027](0027-distribution-board-counts-and-sums.md) (count and sums modes, and a source of its own).
 
 ## Context
 The week-3 probability pages (random variables and distributions, then expectation and variance) need a board for three ideas beginners often get wrong: a random variable is a function that gives every outcome one number, and outcomes that share a number have their chances added; the mean is the balance point of the bar chart, not its tallest bar or the middle of its range; and variance is spread around the mean, not the number of different amounts. About twenty later pages, starting with the binomial and density pages in week 5, need the same board. The design compared one general model with swappable views, an exact-rational board with its own range slider, and extending EventSpace.
