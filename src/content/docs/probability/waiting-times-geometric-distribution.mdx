@@ -25,7 +25,7 @@ references:
   - scipy-geom
   - pytorch-distributions
 author: Muhammad Huzaifa Hussain
-reviewedAt: 2026-12-05
+reviewedAt: 2026-12-07
 aiAssisted: true
 primaryQuery: geometric distribution
 searchIntent: solve
@@ -66,7 +66,7 @@ import DistributionBoard from "../../../components/react/DistributionBoard.tsx";
 
 In some board games you can't leave the start until you roll a six. One player is off on the second roll, while another sits there for seventeen. The number of rolls each player needs is a waiting time.
 
-Now picture a raffle where you buy one ticket per draw and each ticket wins with chance 1/100. A few people win early, but many more are still buying tickets 50 draws later. When the chance per try is small, long waits are normal.
+Now picture a raffle where you buy one ticket per draw and each ticket wins with chance 1/100. A few people win early, but many more are still buying tickets 50 draws later.
 
 </Analogy>
 
@@ -88,7 +88,7 @@ Roll 1. If you picked it, the board says "Yes, roll 1. Every bar is 5/6 of the o
 
 The harder answer is roll 4. After 3 rolls more than half are still waiting: "More than 3 rolls: P(T > 3) = (5/6)³ = 125/216 ≈ 0.5787." One roll later it is fewer than half: "More than 4 rolls: P(T > 4) = (5/6)⁴ = 625/1296 ≈ 0.4823."
 
-The hatched last column holds every longer wait: "16 or more rolls: P(T ≥ 16) = P(T > 15) = (5/6)¹⁵ ≈ 0.0649."
+The hatched last column holds every longer wait. Read the bar for, moved there, says "16 or more rolls: P(T ≥ 16) = P(T > 15) = (5/6)¹⁵ ≈ 0.0649."
 
 ## The chance the first success comes on try k
 
@@ -129,7 +129,7 @@ Some books and libraries count only the misses before the first success, from 0.
 
 Suppose you have rolled 5 times with no six. On roll 6, is a six more likely than 1/6, exactly 1/6, or less likely? Write down a second guess too: is the chance of waiting more than 5 *further* rolls bigger than P(T > 5) was at the start, smaller or the same?
 
-Tries already missed turns missed rolls into dotted outlines; the other bars keep their starting chances until you press Check. Your task: pick an answer under "Your guess: after 5 misses, a six on roll 6 is" and press Check. Then move Tries already missed and watch the bars.
+The Tries already missed slider turns missed rolls into dotted outlines; the other bars keep their starting chances until you press Check. Your task: pick an answer under "Your guess: after 5 misses, a six on roll 6 is" and press Check. Then move Tries already missed and watch the bars.
 
 <div class="not-content">
   <DistributionBoard client:visible setup="geometric-memory" />
@@ -139,7 +139,7 @@ Exactly 1/6. For that pick the board says "Yes, exactly 1/6. Given no six in the
 
 The dashed outline is the starting chart, moved right by the number of misses, and every remaining bar matches it. So the second answer is "the same": "More than 5 more rolls, given 5 missed: P(T > 10 | T > 5) = (5/6)⁵ = 3125/7776 ≈ 0.4019, the same as P(T > 5) from the start."
 
-The same holds for any p below 1, after any r misses. A wait of more than r + k tries is also a wait of more than r, so the conditional probability is one tail divided by the other:
+The same holds for any p below 1, after any r misses. A wait of more than r + k tries is also a wait of more than r, so the conditional probability is a ratio:
 
 $$
 P(T > r + k \mid T > r) = \frac{(1 - p)^{r+k}}{(1 - p)^r} = (1 - p)^k = P(T > k).
@@ -167,7 +167,7 @@ $$
 
 Subtract the last term from both sides: $p\,\mathbb{E}[T] = 1$, so $\mathbb{E}[T] = 1/p$. For a die that is 6 (Example 6.4, p. 228) <Cite id="grinstead2003" />. The argument assumes a finite average, which [has to be checked](/probability/expectation-and-variance/#no-expected-value) when there are infinitely many values; the fold below does that.
 
-<GoDeeper label="why the average is finite: add up the tails" id="tail-sum">
+<GoDeeper label="why the average is finite: add up the chances of waiting longer" id="tail-sum">
 
 You always make try 1, you make try 2 if T > 1, try 3 if T > 2, and so on. So T is the sum over k = 0, 1, 2, … of the [indicator](/probability/random-variables-and-distributions/#equally-likely-outcomes-unequal-values) of T > k, which averages P(T > k). [Averages of sums add](/probability/linearity-of-expectation/), even for infinitely many terms when none is negative. So $\mathbb{E}[T] = 1 + (1 - p) + (1 - p)^2 + \cdots$, a geometric series that adds up to 1/p.
 
@@ -185,9 +185,9 @@ The median wait is the smallest $k$ with $(1 - p)^k \le 1/2$. [Take the natural 
 
 ### How much waits vary
 
-The variance of the wait is (1 − p)/p² (Example 6.19, p. 262) <Cite id="grinstead2003" />, derived below. So <Var name="sigma" /> = √(1 − p)/p, always less than the mean and close to it when p is small.
+The variance of the wait is (1 − p)/p² (Example 6.19, p. 262) <Cite id="grinstead2003" />. So $\vsigma = \sqrt{1 - p}/p$, always less than the mean and close to it when p is small.
 
-On the second board, set Tries already missed to 0 and turn on Show the spread. For the die it says "Variance: (1 − p)/p² = (5/6)/(1/36) = 30. Standard deviation: σ = √30 ≈ 5.4772 rolls." Then press Rare, p = 1/8. The mean becomes 8 tries, <Var name="sigma" /> grows to √56 ≈ 7.4833, and the hatched column grows to (7/8)¹⁵ ≈ 0.1349.
+On the second board, set Tries already missed to 0 and turn on Show the spread. For the die it says "Variance: (1 − p)/p² = (5/6)/(1/36) = 30. Standard deviation: σ = √30 ≈ 5.4772 rolls." Then press Rare, p = 1/8. The mean becomes 8 tries, <Var name="sigma" /> grows to √56 ≈ 7.4833, and the hatched column, read with Read the bar for, grows to (7/8)¹⁵ ≈ 0.1349.
 
 ## Notation
 
@@ -259,7 +259,7 @@ A spinner has four equal parts and one of them wins, so $p = 1/4$. The first win
 
 <WorkedExample number={2} title="How many rolls until a six is 90% likely?">
 
-A six within 4 rolls has chance $1 - (5/6)^4 = 671/1296 \approx 0.5177$. For 90% you need $(5/6)^k \le 0.1$. Twelve rolls leave a chance of $(5/6)^{12} \approx 0.1122$, which is too much, and thirteen leave $(5/6)^{13} \approx 0.0935$. So it takes 13 rolls, more than twice the mean wait.
+A six within 4 rolls has chance $1 - (5/6)^4 = 671/1296 \approx 0.5177$. For 90% you need $(5/6)^k \le 0.1$. Twelve rolls leave a chance of $(5/6)^{12} \approx 0.1122$, and thirteen leave $(5/6)^{13} \approx 0.0935$. So it takes 13 rolls, more than twice the mean wait.
 
 </WorkedExample>
 
@@ -309,9 +309,9 @@ The mean is $1/0.01 = 100$ steps. More than 100 steps has chance $0.99^{100} \ap
 
 ### Rejection sampling: proposals until one is kept
 
-Rejection sampling turns draws from an easy [density](/probability/probability-density-functions/) into draws from a hard one, the target. Multiply the easy density by a constant $c$ so that it is nowhere below the target. Draw a proposal from the easy density and keep it with a chance equal to the target's height there divided by the raised height. Otherwise draw again.
+Rejection sampling turns draws from an easy [density](/probability/probability-density-functions/) into draws from a hard one, the target. Multiply the easy density by a constant $c$ so that it is nowhere below the target. Draw a proposal from the easy density and keep it with a chance equal to the target's height there divided by the raised height.
 
-The target covers area 1 and the raised density area $c$, so a proposal is kept with overall chance $1/c$. The number of proposals per kept draw is geometric with mean $c$, so $c$ should be as small as possible (Ch. II, §3, p. 42) <Cite id="devroye1986" />. The variance is $(1 - 1/c)/(1/c)^2 = c^2 - c$. With $c = 4$ the variance is 12, and more than 8 proposals has chance $(3/4)^8 \approx 0.1001$: about 1 draw in 10 costs more than twice the average.
+Picture a random point under the raised curve: it is kept when it also lies under the target. The target covers area 1 and the raised density area $c$, so a proposal is kept with overall chance $1/c$. The number of proposals per kept draw is geometric with mean $c$, so $c$ should be as small as possible (Ch. II, §3, p. 42) <Cite id="devroye1986" />. The variance is $(1 - 1/c)/(1/c)^2 = c^2 - c$. With $c = 4$ the variance is 12, and more than 8 proposals has chance $(3/4)^8 \approx 0.1001$: about 1 draw in 10 costs more than twice the average.
 
 ### Episode lengths and the discount factor
 
@@ -502,7 +502,7 @@ assert abs(average - 6) < 0.1 and abs(first_roll - 1 / 6) < 0.006 and sample_med
 ## Check yourself
 
 <CheckYourself level="intuition" question="A friend has flipped 4 tails in a row with a fair coin. Is heads now more likely than 1/2?">
-No, it is still 1/2. Four tails in a row had chance 1/16 before the first flip, but they have already happened. To see it on the second board, press Check, then Coin, p = 1/2, and set Tries already missed to 4. With Read the bar for on flip 5, the board says "Flip 5, given no head in the first 4 flips: P(T = 5 | T > 4) = 1/2 = 0.5, the same as P(T = 1)."
+No, it is still 1/2. Four tails in a row had chance 1/16 before the first flip, but they have already happened. To see it on the second board, after Check press Coin, p = 1/2, and set Tries already missed to 4. With Read the bar for on flip 5, the board says "Flip 5, given no head in the first 4 flips: P(T = 5 | T > 4) = 1/2 = 0.5, the same as P(T = 1)."
 </CheckYourself>
 
 <CheckYourself level="standard" question="A player makes 70% of her free throws, each independent of the others. What is the chance that her first miss comes on the 3rd shot, and which shot is it on average?">
