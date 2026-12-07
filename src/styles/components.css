@@ -1692,6 +1692,20 @@
 .ms-mark-label.is-sigma {
 	color: var(--ms-sigma);
 }
+/* A count or sums table (ValueTable's fit): the box takes the tray's width and never widens it, so the table's cells break
+ * at their named spaces first; a row that still can't fit scrolls inside the box, never the page. Print shows it whole.
+ * Positioned, so the cells' screen-reader text (.sr-only, absolute) stays inside the box instead of widening the page. */
+.ms-dist-table-fit {
+	position: relative;
+	contain: inline-size;
+	overflow-x: auto;
+}
+
+@media print {
+	.ms-dist-table-fit {
+		overflow-x: visible;
+	}
+}
 /* ---- end DistributionBoard week 3 ---- */
 
 /* The density curve and the shaded stretch, an SVG stretched over the column area; its labels are HTML. */

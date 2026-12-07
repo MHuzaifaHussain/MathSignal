@@ -4,11 +4,11 @@
 import { squareRoot, type Fraction } from '../boardMath.ts';
 import { plural } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { amountLine, chanceTableCell, floatChance, rootLine, sizeLine, type ChanceValue } from './chanceNumbers.ts';
+import { amountLine, chanceClause, chanceLine, chanceTableCell, expLine, factorialLine, floatChance, powerLine, rootLine, sizeLine, type ChanceValue } from './chanceNumbers.ts';
 import type { CountPreset } from './countSetups.ts';
-import { activePreset, countModelOf, countSetupOf, parameterOf, unitOf, visibleGhost, type CountState } from './countState.ts';
+import { activePreset, countModelOf, countSetupOf, parameterOf, readsLump, unitOf, visibleGhost, type CountState } from './countState.ts';
 import { gateVerdictLead } from './guessGate.ts';
-import { aside, EQUALS, LAMBDA, line, SIGMA } from './spokenParts.ts';
+import { aside, chanceOf, EQUALS, LAMBDA, line, OVER, SIGMA, TIMES, withValue } from './spokenParts.ts';
 import type { Lump } from './supportAxis.ts';
 import type { TableCell } from './tableCell.ts';
 
@@ -90,6 +90,30 @@ export function lumpOf(state: CountState): { lump: Lump; chance: ChanceValue } {
 export const lumpWords = (state: CountState): string => `${lumpOf(state).lump.words} ${unitOf(state).many}`;
 /** "the 16-or-more column". */
 export const lumpColumn = (state: CountState): string => `the ${lumpOf(state).lump.words.replaceAll(' ', '-')} column`;
+
+// ---- Star counts (poisson-rate and stars-slices) ----
+
+/** "e^(−3) × 3³/3!"; at 0 the factors after e are 1, so only "e^(−3)" is written. */
+export function poissonFormula(rate: Fraction, k: number): SpokenLine {
+	return k === 0 ? expLine(rate) : line(expLine(rate), TIMES, powerLine(rate, k), OVER, factorialLine(k));
+}
+
+/** What the read pair points at on a star count: "3 stars", or "16 or more stars". */
+export const starTarget = (state: CountState): string => (readsLump(state) ? lumpWords(state) : countOf(state, state.read));
+
+/**
+ * "Tallest bar: 3 stars, P(X = 3) ≈ 0.2241." or "Tallest bars: 2 and 3 stars, each P ≈ 0.2240.", led by `lead` ("Tallest",
+ * "The Poisson's tallest"). `chanceAt` gives the chance of a value; two tied values share one.
+ */
+export function tallestSentence(state: CountState, lead: string, values: readonly number[], chanceAt: (value: number) => ChanceValue): SpokenLine {
+	const chance = chanceAt(values[0]);
+	if (values.length > 1) {
+		const each: SpokenLine = { visible: `each P ${chanceClause(chance).visible}`, spoken: `each with a chance of ${chanceLine(chance).spoken}` };
+		return line(`${lead} bars: ${values[0]} and ${values[1]} ${unitOf(state).many}, `, each, '.');
+	}
+	const { variable } = countSetupOf(state).axis;
+	return line(`${lead} bar: ${countOf(state, values[0])}, `, withValue(chanceOf(variable, '=', values[0]), chanceClause(chance)), '.');
+}
 
 // ---- Spread ----
 

@@ -124,7 +124,11 @@ export function countAnnouncement(state: CountState, action: CountAction): strin
 		case 'missed':
 			return spokenSentences(statusLine(state), readLine(state));
 		case 'dial':
-			if (chartCovered(state)) return copyOf(state).cover?.moved?.(state) ?? null;
+			if (chartCovered(state)) {
+				const moved = copyOf(state).cover?.moved;
+				if (!moved) throw new Error(`CountBoard: setup "${state.setupId}" says nothing for a slider move while covered`);
+				return moved(state);
+			}
 			return spokenSentences(statusLine(state), readLine(state));
 		case 'read':
 			return state.refusal ? refusalText(state, state.refusal) : readLine(state).spoken;

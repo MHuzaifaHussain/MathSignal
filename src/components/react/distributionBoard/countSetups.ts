@@ -120,12 +120,15 @@ const HOUR_SECONDS = 3600;
 /** The Die's place among geometric-memory's three p: Coin, Die, Rare. */
 const DIE = 1;
 
-/** One slice of the hour: "15 minutes" long, so there is one "every 15 minutes"; "1 minute", "every minute". */
-export function sliceLength(slices: number): { length: string; every: string } {
+/**
+ * One slice of the hour: "15 minutes" long, so there is one "every 15 minutes" and each is a "15-minute" slice; "1 minute",
+ * "every minute", "one-minute".
+ */
+export function sliceLength(slices: number): { length: string; every: string; named: string } {
 	const seconds = HOUR_SECONDS / slices;
 	const [count, unit] = seconds < 60 ? [seconds, 'second'] : [seconds / 60, 'minute'];
 	const length = plural(count, unit, `${unit}s`);
-	return { length, every: count === 1 ? unit : length };
+	return { length, every: count === 1 ? unit : length, named: `${count === 1 ? 'one' : count}-${unit}` };
 }
 
 const slicesText = (slices: Fraction): string => `${positionText(slices)} slices, ${sliceLength(toNumber(slices)).length} each`;

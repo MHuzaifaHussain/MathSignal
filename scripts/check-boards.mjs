@@ -14327,7 +14327,8 @@ const tableCells = (table) => [table.caption, ...table.headers, ...table.rows.fl
 function assertTableBreaks(table, where) {
 	const NAMED_BREAKS = [/ (?=or\u00a0more$)/gu, /(?<=^under) /gu, /(?<=^can't) /gu, /(?<=\),) /gu, / (?==\u00a0)/gu];
 	const visible = (cell) => (typeof cell === 'string' ? cell : cell.visible);
-	for (const cell of [...table.headers, ...table.rows.flat()]) {
+	// Column headers are words of at most 14 characters, and may wrap between them; only the cells are held together.
+	for (const cell of table.rows.flat()) {
 		const rest = NAMED_BREAKS.reduce((text, point) => text.replace(point, ''), visible(cell));
 		assert.ok(!rest.includes(' '), `${where}: the table cell "${visible(cell)}" may break only at a named point`);
 	}
@@ -14865,6 +14866,42 @@ function assertCountGate(start, { say, st }, spoken) {
 // Spec "Setup stars-slices" and the setup checklist: binomial slices that close in on a dashed Poisson outline, a chart
 // covered from 6 slices on until the guess is in, and the dotted stub that marks a read bar with no chance.
 COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >= 1;
+
+/**
+ * An outline path drawn from real steps, as the shared chart pieces block checks a made-up one: it starts and ends on
+ * the baseline, each top spans its slot at its height, and every riser stands on a slot edge.
+ */
+function assertOutlineGeometry(path, steps, where) {
+	const points = [];
+	let pen = null;
+	for (const [, command, args] of path.matchAll(/([MHV])([^MHV]*)/g)) {
+		const numbers = args.trim().split(/[\s,]+/).map(Number);
+		assert.ok(numbers.every(Number.isFinite), `${where}: finite path numbers in ${command}${args}`);
+		if (command === 'M') pen = { x: numbers[0], y: numbers[1] };
+		else pen = command === 'H' ? { x: numbers[0], y: pen.y } : { x: pen.x, y: numbers[0] };
+		points.push({ command, ...pen });
+	}
+	const near = (a, b) => Math.abs(a - b) < 1e-9;
+	assert.deepEqual(points[0], { command: 'M', x: steps[0].left, y: 100 }, `${where}: the outline starts on the baseline`);
+	assert.ok(near(points.at(-1).x, 100) && points.at(-1).y === 100, `${where}: and ends on it at the right edge`);
+	const tops = points.flatMap((point, i) => (point.command === 'H' ? [{ from: points[i - 1].x, to: point.x, y: point.y }] : []));
+	assert.equal(tops.length, steps.length, `${where}: one top per slot`);
+	tops.forEach((top, i) => assert.ok(near(top.from, steps[i].left) && near(top.to, steps[i].left + steps[i].width) && near(top.y, 100 - steps[i].height), `${where}: slot ${i}'s top spans it at its height`));
+	const edges = steps.flatMap((step) => [step.left, step.left + step.width]);
+	for (const point of points.filter(({ command }) => command === 'V')) assert.ok(edges.some((edge) => near(edge, point.x)), `${where}: a riser at ${point.x} is a slot edge`);
+}
+
+/** The count tables keep inside the tray: a box that scrolls on its own when a row can't fit even with its breaks. */
+function assertTableFits(island, where) {
+	assert.ok(island.includes('<ValueTable fit '), `${where} draws its table in the fitting box`);
+	const table = readText('src/components/react/distributionBoard/ValueTable.tsx');
+	assert.ok(table.includes('return fit ? <div className="ms-dist-table-fit">{table}</div> : table;'), 'only a fitting table gets the box; the published tables render as before');
+	const css = readText('src/styles/components.css');
+	const week3 = css.slice(css.indexOf('/* ---- DistributionBoard week 3 (decision 0027) ---- */'), css.indexOf('/* ---- end DistributionBoard week 3 ---- */'));
+	// Positioned, or the cells' absolute screen-reader text escapes the box and widens the page (measured at 24 px: 356 px).
+	assert.match(week3, /\.ms-dist-table-fit \{\s*position: relative;\s*contain: inline-size;\s*overflow-x: auto;\s*\}/);
+	assert.match(week3, /@media print \{\s*\.ms-dist-table-fit \{\s*overflow-x: visible;\s*\}\s*\}/);
+}
 {
 	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
 	const board = await import('../src/components/react/distributionBoard/boardSetups.ts');
@@ -15039,7 +15076,7 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 			assert.ok(Math.abs(step.height - heights[index]) < 1e-9, `${slices} slices: step ${index} is the Poisson chance`);
 			assert.deepEqual([step.left, step.width], [columns[index].left, columns[index].width]);
 		});
-		assert.ok(outlinePathData(outline).startsWith('M0,100V'));
+		assertOutlineGeometry(outlinePathData(outline), outline, `stars-slices, ${slices} slices, read ${k}`);
 		assert.deepEqual([marks, columnsClass], [{}, 'is-c13'], 'this board marks no mean');
 	}
 	assertTickSpacing(setup.axis, 'stars-slices at 4 slices before Check, and at 3,600 after Check reading 0 and reading the lump', S);
@@ -15070,12 +15107,19 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	const opened = [{ type: 'table', open: true }, { type: 'dial', index: 3 }, { type: 'guess', id: 'falls' }, { type: 'check' }].reduce(st.countReducer, start);
 	assert.equal(opened.tableOpen, true);
 	assert.equal(st.countReducer(at(60), { type: 'table', open: true }).tableOpen, false, 'a covered board has no table to open');
+	assert.deepEqual(st.countReducer({ ...open(60, 4), tableOpen: true }, { type: 'reset' }), start, 'Reset folds the table and restores the opening');
+	assert.equal(st.countReducer(start, { type: 'dial', index: start.dial }), start, 'a dial move to the same place is a no-op');
+	assert.throws(() => say.countAnnouncement(st.initialCountState('first-six'), { type: 'dial', index: 0 }), /setup "first-six" says nothing for a slider move while covered/);
+	assertTableFits(readText('src/components/react/distributionBoard/CountBoard.tsx'), 'stars-slices');
 
 	// Validation, on synthetic setups
 	const fails = (changes, message) => assert.throws(() => setups.validateCountSetup({ ...setup, ...changes }), message);
 	const gateOf = (changes) => ({ gate: { ...setup.gate, ...changes } });
 	assert.equal(setups.validateCountSetup(setup), setup);
 	fails(gateOf({ onCheck: { dial: 6, read: 0 } }), /has Check set dial position 6, which is off the dial/);
+	fails({ presets: [setup.presets[0], { ...setup.presets[1], dial: setup.presets[0].dial }] }, /has two presets at the same dial position/);
+	fails({ presets: [{ ...setup.presets[0], dial: 6 }] }, /has preset "slices-4" off the dial/);
+	fails(gateOf({ answer: 'rises' }), /has the answer "rises", which is not one of its guesses/);
 	fails(gateOf({ cover: { kind: 'dial-from', index: 6 } }), /covers from dial position 6, which is off the dial/);
 	fails(gateOf({ cover: { kind: 'dial-from', index: 0 } }), /covers from dial position 0, which hides its opening/);
 	fails({ yMax: fraction(2, 5) }, /draws a column above its scale at dial value 4\./);
@@ -15097,6 +15141,7 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
 	const F = await import('../src/components/react/distributionBoard/countFamilies.ts');
 	const { NOTATION } = await import('../src/data/notation.mjs');
+	const { outlinePathData } = await import('../src/components/react/distributionBoard/outlinePath.ts');
 	const modules = { say, st, countChart, S };
 	const pair = (visible, spoken = visible) => ({ visible, spoken });
 	const start = st.initialCountState('geometric-memory');
@@ -15243,9 +15288,9 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	// Table
 	const NBSP = ' ';
 	const before = say.tableOf(at('die', 5));
-	assert.deepEqual([before.caption, before.headers], [pair('Chances of the first six on each roll, p = 1/6', 'Chances of the first six on each roll, p equals 1 over 6'), ['Roll', pair(`From${NBSP}the${NBSP}start`, 'From the start')]]);
+	assert.deepEqual([before.caption, before.headers], [pair('Chances of the first six on each roll, p = 1/6', 'Chances of the first six on each roll, p equals 1 over 6'), ['Roll', 'From the start']]);
 	const after = say.tableOf(open('die', 5));
-	assert.deepEqual(after.headers, ['Roll', pair(`From${NBSP}the${NBSP}start`, 'From the start'), pair(`Given${NBSP}5${NBSP}missed`, 'Given 5 missed')]);
+	assert.deepEqual(after.headers, ['Roll', 'From the start', 'Given 5 missed']);
 	assert.deepEqual(after.rows[2], ['3', pair(`≈${NBSP}0.1157`, 'about 0.1157'), pair('can\'t happen')]);
 	assert.deepEqual(after.rows.at(-1), [pair(`16 or${NBSP}more`, '16 or more'), pair(`≈${NBSP}0.0649`, 'about 0.0649'), pair(`≈${NBSP}0.1615`, 'about 0.1615')]);
 	assert.deepEqual(say.tableOf(open('die')).headers, before.headers, 'no third column with no misses');
@@ -15301,6 +15346,7 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 				assert.ok(Math.abs(outline[index].height - height) < 1e-9, `${preset}, r = ${r}: the outline over column ${index + 1}`);
 			});
 			outline.forEach((step, index) => assert.deepEqual([step.left, step.width], [columns[index].left, columns[index].width]));
+			assertOutlineGeometry(outlinePathData(outline), outline, `geometric-memory, ${preset}, r = ${r}`);
 		}
 		assert.equal(countChart(open(preset)).outline, null, 'no outline with no misses');
 	}

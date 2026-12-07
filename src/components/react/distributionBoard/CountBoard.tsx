@@ -164,7 +164,7 @@ export default function CountBoard({ setup: setupId }: { setup: string }) {
       )}
       {table && draws("table") && (
         <TableFold open={state.tableOpen} onToggle={(open) => send({ type: "table", open })}>
-          <ValueTable caption={table.caption} headers={table.headers} rows={table.rows} />
+          <ValueTable fit caption={table.caption} headers={table.headers} rows={table.rows} />
         </TableFold>
       )}
     </>

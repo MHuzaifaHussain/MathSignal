@@ -4,11 +4,10 @@
 import { fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { amountLine, chanceClause, chanceLine, chanceTableCell, countChanceLine, expLine, floatChance, LE_CAM_BOUND_LINE, positionText, powerLine, ratioLine, ROUNDED_TABLE_SENTENCE, sizeLine } from './chanceNumbers.ts';
-import { barAt, chanceRows, countOf, lumpOf, verdictWith, type CountCopy } from './countCopy.ts';
+import { barAt, chanceRows, lumpOf, poissonFormula, starTarget, tallestSentence, verdictWith, type CountCopy } from './countCopy.ts';
 import { SLICES_RATE, slicesGap } from './countFamilies.ts';
 import { chanceNumber, sliceLength } from './countSetups.ts';
-import { countModelOf, countSetupOf, overlayOf, parameterOf, readsLump, unitOf, type CountState } from './countState.ts';
-import { poissonFormula, starTarget, tiedBars } from './poissonCopy.ts';
+import { chartCovered, countModelOf, countSetupOf, overlayOf, parameterOf, readsLump, type CountState } from './countState.ts';
 import { byFormula, chanceOf, EQUALS, line, MINUS, withValue } from './spokenParts.ts';
 
 const COVERED_SENTENCE = 'The chart is covered until you lock in your guess.';
@@ -23,8 +22,7 @@ function status(state: CountState): SpokenLine {
 	const { every } = sliceLength(slicesOf(state));
 	const facts = line(`${slicesWords(state)}, one every ${every}, each with chance `, countChanceLine(SLICES_RATE, slicesOf(state)), ' of a star.');
 	if (state.checked) return facts;
-	const opening = state.dial === countSetupOf(state).dial.opening;
-	return line(facts, ' ', opening ? 'Slide to more slices, pick a guess, then press Check.' : COVERED_SENTENCE);
+	return line(facts, ' ', chartCovered(state) ? COVERED_SENTENCE : 'Slide to more slices, pick a guess, then press Check.');
 }
 
 /** "P(X = 0) = (1 − 3/60)⁶⁰ ≈ 0.0461": the same form at every slice count, because it is what settles. */
@@ -56,12 +54,9 @@ function poissonHalf(state: CountState): SpokenLine {
 
 function tallest(state: CountState): SpokenLine | null {
 	if (!state.checked) return null;
-	const { variable } = countSetupOf(state).axis;
-	const unit = unitOf(state);
-	const [value] = countModelOf(state).tallest;
 	const { chances, tallest: poissonTallest } = overlayOf(state);
-	const own = withValue(chanceOf(variable, '=', value), chanceClause(barAt(state, value)));
-	return line(`Tallest bar: ${countOf(state, value)}, `, own, '. The Poisson\'s tallest bars: ', tiedBars(poissonTallest, unit.many, chances[poissonTallest[0]]), '.');
+	const own = tallestSentence(state, 'Tallest', countModelOf(state).tallest, (value) => barAt(state, value));
+	return line(own, ' ', tallestSentence(state, "The Poisson's tallest", poissonTallest, (value) => chances[value]));
 }
 
 /** How far the slices still are from the Poisson, over every count, and the most Le Cam's bound 2np² lets it be. */
@@ -77,15 +72,17 @@ function gap(state: CountState): SpokenLine | null {
 /** Built from the state Check leads to, so it stands while the reader moves on. */
 function verdict(state: CountState): SpokenLine {
 	const { dial, gate } = countSetupOf(state);
-	const finest = { ...state, ...gate?.onCheck };
+	if (!gate) throw new Error(`CountBoard: setup "${state.setupId}" has no guess to answer`);
+	const finest = { ...state, ...gate.onCheck };
+	const coarsest = { ...state, dial: dial.opening };
 	const { rate, chances } = overlayOf(state);
 	return verdictWith(
 		state,
 		{
 			falls: 'finer slices make a starless hour more likely, not less.',
-			same: line('it rises from ', chanceLine(barAt({ ...state, dial: dial.opening }, 0)), ' at 4 slices.'),
+			same: line('it rises from ', chanceLine(barAt(coarsest, 0)), ` at ${slicesWords(coarsest)}.`),
 		},
-		line(`With ${positionText(parameterOf(finest))} one-second slices, `, noStars(finest), ', and it settles at ', withValue(expLine(rate), chanceClause(chances[0])), ', about 1 hour in 20.'),
+		line(`With ${positionText(parameterOf(finest))} ${sliceLength(slicesOf(finest)).named} slices, `, noStars(finest), ', and it settles at ', withValue(expLine(rate), chanceClause(chances[0])), ', about 1 hour in 20.'),
 	);
 }
 

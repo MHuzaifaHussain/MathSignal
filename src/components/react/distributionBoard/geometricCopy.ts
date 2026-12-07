@@ -129,11 +129,7 @@ function experimentOf(state: CountState): { success: string; experiment: SpokenL
 	return found;
 }
 
-const NO_BREAK_SPACE = '\u00a0';
 const LOCK_IN = 'Lock in your guess to see the chances given the misses.';
-
-/** Shown on one line, so a narrow table breaks only between its columns; spoken with plain spaces. */
-const unbroken = (text: string): SpokenLine => ({ visible: text.replaceAll(' ', NO_BREAK_SPACE), spoken: text });
 
 /** "the first 5 rolls were misses", "the first roll was a miss". */
 function missesWere(state: CountState): string {
@@ -233,11 +229,11 @@ function memoryTable(state: CountState): { caption: SpokenLine; headers: readonl
 	const { success } = experimentOf(state);
 	const unit = unitOf(state);
 	const caption = line(`Chances of the first ${success} on each ${unit.one}, p`, EQUALS, hit(parameterOf(state)));
-	const headers: TableCell[] = [capitalize(unit.one), unbroken('From the start')];
+	const headers: TableCell[] = [capitalize(unit.one), 'From the start'];
 	const rows = chanceRows(state);
 	if (!givenShown(state)) return { caption, headers, rows };
 	const given = givenCells(state);
-	return { caption, headers: [...headers, unbroken(`Given ${state.missed} missed`)], rows: rows.map((row, index) => [...row, given[index]]) };
+	return { caption, headers: [...headers, `Given ${state.missed} missed`], rows: rows.map((row, index) => [...row, given[index]]) };
 }
 
 /** Built from the state Check leads to, so it stands while the reader moves on. */
