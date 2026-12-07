@@ -26,7 +26,7 @@ export const SLICE_COUNTS = [4, 6, 12, 60, 600, 3600] as const;
 /** The rate dial: 1 to 8 in halves. */
 export const RATE_GRID: readonly Fraction[] = Array.from({ length: 15 }, (_, index) => fraction(index + 2, 2));
 /** The average count the slices share out. */
-const SLICES_RATE = 3;
+export const SLICES_RATE = 3;
 /** The largest slice count whose chances stay exact: 4¹² is far below 2⁵³. */
 const MAX_EXACT_SLICES = 12;
 /** A tail sum stops once a term is this small a share of the sum, past the mode. */
@@ -124,6 +124,14 @@ function wholePower(base: number, exponent: number): number {
 	return power;
 }
 
+/** P(T > tries) = (1 − p)^tries, exact: every one of the first `tries` misses. */
+export function geometricTail(p: Fraction, tries: number): ChanceValue {
+	if (!Number.isInteger(tries) || tries < 0) throw new Error(`countFamilies.geometricTail: ${tries} is not a whole number of tries`);
+	const total = wholePower(p.denominator, tries);
+	if (!Number.isSafeInteger(total)) throw new Error(`countFamilies.geometricTail: ${p.denominator} to the power ${tries} is past the safe integers`);
+	return exactChance(fraction(wholePower(p.denominator - p.numerator, tries), total));
+}
+
 /** P(T = k) = (1 − p)^(k − 1) p for p = 1/m, and the lump P(T ≥ K) = (1 − p)^(K − 1), all exact. */
 export function geometric(p: Fraction, axis: SupportAxis): CountModel {
 	const from = tailStart(axis, 1, 'geometric');
@@ -134,7 +142,7 @@ export function geometric(p: Fraction, axis: SupportAxis): CountModel {
 	const bars = Array.from({ length: axis.last }, (_, index) => exactChance(fraction(missed(index), wholePower(m, index + 1))));
 	return {
 		bars,
-		lump: exactChance(fraction(missed(from - 1), wholePower(m, from - 1))),
+		lump: geometricTail(p, from - 1),
 		mean: fraction(m, 1),
 		variance: fraction(m * (m - 1), 1),
 		tallest: tallestByRule('geometric', p),

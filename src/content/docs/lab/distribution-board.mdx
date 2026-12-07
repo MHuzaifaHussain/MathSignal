@@ -93,3 +93,26 @@ Sums mode. The mean, the spread and the presets wait for Check. Then go from Two
 <div class="not-content">
   <DistributionBoard client:visible setup="dice-pairings" />
 </div>
+## first-six
+
+Count mode with a guess first (decision 0027). Guess the most likely roll and press Check, then raise More than to see how fast the chance of a long wait falls.
+
+<div class="not-content">
+  <DistributionBoard client:visible setup="first-six" />
+</div>
+
+## stars-slices
+
+Count mode with a guess first (decision 0027). From 6 slices on the chart is covered until Check. After it, compare 4 slices with 3,600 against the dashed Poisson outline, and read 7 stars at 4 slices to see the dotted mark for no chance.
+
+<div class="not-content">
+  <DistributionBoard client:visible setup="stars-slices" />
+</div>
+
+## geometric-memory
+
+Count mode with a guess about the chance after misses (decision 0027). Set Tries already missed before Check: the missed rolls turn into dotted outlines and the rest keep their chances from the start. After Check, try the Coin at 4 missed to see the starting outline reach the top of the plot.
+
+<div class="not-content">
+  <DistributionBoard client:visible setup="geometric-memory" />
+</div>

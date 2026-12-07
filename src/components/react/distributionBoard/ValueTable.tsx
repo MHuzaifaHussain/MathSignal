@@ -8,6 +8,11 @@ export interface ValueTableData {
   rows: readonly (readonly TableCell[])[];
   /** One closing row: a label over the first two columns and a value over the rest. */
   footer?: { label: string; value: string } | null;
+  /**
+   * Keeps the table inside the tray (the count and sums tables): its cells break only at their named spaces, and a row
+   * that still can't fit scrolls inside the table's own box, never the page. Without it the table renders as before.
+   */
+  fit?: boolean;
 }
 
 const cellContent = (cell: TableCell) => (typeof cell === "string" ? cell : <SpokenText line={cell} />);
@@ -16,9 +21,9 @@ const cellContent = (cell: TableCell) => (typeof cell === "string" ? cell : <Spo
  * A board's numbers as a native table, for the Table view of every mode but outcomes (decision 0017). Read-only, so
  * it may sit inside TableFold. With no rows it renders nothing. Styles: .ms-dist-table.
  */
-export default function ValueTable({ caption, headers, rows, footer }: ValueTableData) {
+export default function ValueTable({ caption, headers, rows, footer, fit = false }: ValueTableData) {
   if (rows.length === 0) return null;
-  return (
+  const table = (
     <table className="ms-dist-table">
       <caption>{cellContent(caption)}</caption>
       <thead>
@@ -52,4 +57,5 @@ export default function ValueTable({ caption, headers, rows, footer }: ValueTabl
       )}
     </table>
   );
+  return fit ? <div className="ms-dist-table-fit">{table}</div> : table;
 }

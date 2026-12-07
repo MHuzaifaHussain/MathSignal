@@ -5,7 +5,7 @@
 export const WEEK3_OUTCOME_SETUP_IDS = ['hats-balance'] as const;
 export const FAMILY_SETUP_IDS = ['coins-binomial', 'binomial-spread'] as const;
 export const DENSITY_SETUP_IDS = ['sand-pour', 'sand-interval'] as const;
-export const COUNT_SETUP_IDS = ['poisson-rate'] as const;
+export const COUNT_SETUP_IDS = ['stars-slices', 'poisson-rate', 'first-six', 'geometric-memory'] as const;
 export const SUM_SETUP_IDS = ['two-dice-sum', 'dice-pairings'] as const;
 
 export type Week3OutcomeSetupId = (typeof WEEK3_OUTCOME_SETUP_IDS)[number];

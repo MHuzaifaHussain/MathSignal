@@ -244,6 +244,14 @@ export function amountLine(value: Fraction): SpokenLine {
 	return numberLine(amountText(value, 'amountLine'));
 }
 
+/** A ratio as the calculation writes it, never reduced: "5/6", "3/3600" / "3 over 3600". */
+export function ratioLine(numerator: number, denominator: number): SpokenLine {
+	if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator < 0 || denominator < 1) {
+		throw new Error(`chanceNumbers.ratioLine: needs whole numbers with a denominator from 1 up, got ${numerator}/${denominator}`);
+	}
+	return numberLine(`${numerator}/${denominator}`);
+}
+
 /** A grid position, never rounded: its exact decimal ("0.5"), else the bare reduced fraction ("1/3"). */
 export function positionText(value: Fraction): string {
 	const exact = reduced(value, 'positionText');
