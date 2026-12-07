@@ -6,7 +6,7 @@ import { capitalize } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { amountLine, chanceClause, chanceTableCell, powerLine, ratioLine, ROUNDED_TABLE_SENTENCE, type ChanceValue } from './chanceNumbers.ts';
 import { amountOf, barAt, chanceRows, countOf, deviationSentence, lumpColumn, lumpOf, lumpWords, verdictWith, type CountCopy } from './countCopy.ts';
-import { geometricTail } from './countFamilies.ts';
+import { bigCompare, bigFraction, geometricTail } from './countFamilies.ts';
 import { countModelOf, countSetupOf, parameterOf, readsLump, unitOf, type CountState } from './countState.ts';
 import type { TableCell } from './tableCell.ts';
 import { byFormula, chanceOf, EQUALS, line, MU, PAUSE, TIMES, withValue } from './spokenParts.ts';
@@ -55,13 +55,28 @@ function readFromStart(state: CountState): SpokenLine {
 	return line(target, allMissed(name, p, misses));
 }
 
+/** The misses before the 16-or-more column, counted from the tries already missed: 15 − r. */
+const missesBeforeLump = (state: CountState): number => lumpOf(state).lump.from - 1 - state.missed;
+
+/**
+ * "; the 16-or-more column, which gathers every later try, is taller" when that column, which holds every later try at
+ * once, outgrows the tallest single bar (Rare's (7/8)¹⁵ ≈ 0.1349 against 1/8), else nothing. Compared exactly.
+ */
+function tallerLump(state: CountState, tallest: ChanceValue): string {
+	const lump = geometricTail(parameterOf(state), missesBeforeLump(state));
+	if (lump.kind !== 'exact' || tallest.kind !== 'exact') throw new Error('geometricCopy: a geometric chance is always exact');
+	if (bigCompare(bigFraction(lump.value), bigFraction(tallest.value)) <= 0) return '';
+	return `; ${lumpColumn(state)}, which gathers every later ${unitOf(state).one}, is taller`;
+}
+
 const meanFromStart = (state: CountState): SpokenLine => line('Mean: ', MU, EQUALS, { visible: '1/p', spoken: '1 over p' }, EQUALS, amountOf(state, countModelOf(state).mean), '.');
 
 function tallestFromStart(state: CountState): SpokenLine {
 	const { variable } = countSetupOf(state).axis;
 	const unit = unitOf(state);
 	const [value] = countModelOf(state).tallest;
-	return line(`Tallest bar: ${unit.one} ${value}, `, withValue(chanceOf(variable, '=', value), chanceClause(barAt(state, value))), '.');
+	const chance = barAt(state, value);
+	return line(`Tallest bar: ${unit.one} ${value}, `, withValue(chanceOf(variable, '=', value), chanceClause(chance)), tallerLump(state, chance), '.');
 }
 
 // ---- first-six ----
@@ -163,7 +178,7 @@ function memoryRead(state: CountState): SpokenLine {
 	if (!givenShown(state)) return line(readFromStart(state), state.missed > 0 && !state.checked ? ', counted from the start.' : '.');
 	if (!readsLump(state)) return line(`${target}, ${givenNone(state)}: `, givenChance(state, state.read), '.');
 	const { lump } = lumpOf(state);
-	const misses = lump.from - 1 - state.missed;
+	const misses = missesBeforeLump(state);
 	const name = line(chanceOf(variable, lump.relation, lump.from, state.missed), PAUSE);
 	return line(`${target}, ${givenNone(state)}: `, allMissed(name, parameterOf(state), misses), ', the same as ', chanceOf(variable, '>', misses), '.');
 }
@@ -203,7 +218,8 @@ function memoryTallest(state: CountState): SpokenLine | null {
 	if (state.missed === 0) return tallestFromStart(state);
 	const { variable } = countSetupOf(state).axis;
 	const k = state.missed + 1;
-	return line(`Tallest bar: ${unitOf(state).one} ${k}, `, withValue(line(chanceOf(variable, '=', k, state.missed), PAUSE), chanceClause(barAt(state, 1))), '.');
+	const chance = barAt(state, 1);
+	return line(`Tallest bar: ${unitOf(state).one} ${k}, `, withValue(line(chanceOf(variable, '=', k, state.missed), PAUSE), chanceClause(chance)), tallerLump(state, chance), '.');
 }
 
 /** "More than 5 more rolls, given 5 missed: P(T > 10 | T > 5) = (5/6)⁵ …, the same as P(T > 5) from the start." */
@@ -219,10 +235,9 @@ function memoryLine(state: CountState): SpokenLine | null {
 /** The chance of each column given the misses: "can't happen" up to r, then the start moved r places, the lump grown. */
 function givenCells(state: CountState): TableCell[] {
 	const { axis } = countSetupOf(state);
-	const { lump } = lumpOf(state);
 	const values = Array.from({ length: axis.last - axis.first + 1 }, (_, index) => axis.first + index);
 	const cells = values.map((k) => (k <= state.missed ? line("can't happen") : chanceTableCell(barAt(state, k - state.missed))));
-	return [...cells, chanceTableCell(geometricTail(parameterOf(state), lump.from - 1 - state.missed))];
+	return [...cells, chanceTableCell(geometricTail(parameterOf(state), missesBeforeLump(state)))];
 }
 
 function memoryTable(state: CountState): { caption: SpokenLine; headers: readonly TableCell[]; rows: readonly (readonly TableCell[])[] } {

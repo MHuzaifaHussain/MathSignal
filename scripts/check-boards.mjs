@@ -16341,6 +16341,17 @@ function assertTableFits(island, where) {
 	// After Check, with no misses
 	assert.equal(say.readLine(open('die', 0, 6)).visible, 'Roll 6: P(T = 6) = (5/6)⁵ × 1/6 ≈ 0.0670.');
 	assert.equal(say.tallestLine(open('die')).visible, 'Tallest bar: roll 1, P(T = 1) = 1/6 ≈ 0.1667.');
+	// Rare's 16-or-more column is taller than its tallest single bar at every r, so its line says so; the Die's and the
+	// Coin's columns never are, so their lines stay as pinned (review of Task 13, Important 1).
+	const taller = '; the 16-or-more column, which gathers every later try, is taller.';
+	assert.deepEqual(say.tallestLine(open('rare')), pair(`Tallest bar: try 1, P(T = 1) = 1/8 = 0.125${taller}`, `Tallest bar: try 1, the chance that T is 1 equals 1 over 8 equals 0.125${taller}`));
+	assert.equal(say.tallestLine(open('rare', 5)).visible, `Tallest bar: try 6, P(T = 6 | T > 5) = 1/8 = 0.125${taller}`);
+	assert.equal(say.tallestLine(open('coin', 4)).visible, 'Tallest bar: flip 5, P(T = 5 | T > 4) = 1/2 = 0.5.');
+	for (const preset of Object.keys(PRESETS)) for (let r = 0; r <= 5; r += 1) {
+		const { columns } = countChart(open(preset, r));
+		const saysTaller = say.tallestLine(open(preset, r)).visible.includes('16-or-more column');
+		assert.equal(saysTaller, columns.at(-1).height > columns[r].height, `${preset}, r = ${r}: the tallest line names the lump exactly when it is drawn taller`);
+	}
 	assert.equal(say.closingLine(open('die')), null);
 	assert.deepEqual(say.readoutLines(open('die', 5, 6, spread)), [say.meanLine(open('die', 5)), notice, say.tallestLine(open('die', 5)), say.readLine(open('die', 5, 6)), say.closingLine(open('die', 5))]);
 
