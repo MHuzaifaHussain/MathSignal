@@ -16,7 +16,7 @@ takeaways:
   - "Expected values always add. Variances add when the terms are independent: two dice have Var[X + Y] = 35/12 + 35/12 = 35/6."
   - "In general Var[X + Y] = Var[X] + Var[Y] + 2Cov[X, Y]. A die copied onto itself gives a total with variance 35/3; a die mirrored by 7 minus its face gives a total of 7 every time, variance 0."
   - "Standard deviations of independent terms do not add; their squares do. n independent terms with standard deviation σ have a sum with standard deviation σ√n and an average with standard deviation σ/√n."
-  - "A unit adding n_in independent weighted inputs, with weights of mean 0, has pre-activation variance n_in Var[w] 𝔼[x²]. Choosing Var[w] = 1/n_in, or 2/n_in after a ReLU, keeps that variance from growing or shrinking from layer to layer."
+  - "A unit adding n_in independent weighted inputs, with weights of mean 0, has pre-activation variance n_in Var[w] 𝔼[x²]. Choosing Var[w] = 1/n_in for inputs with mean 0, or 2/n_in after a ReLU, keeps that variance from growing or shrinking from layer to layer."
 references:
   - grinstead2003
   - deisenroth2020
@@ -72,7 +72,7 @@ Counting totals doesn't show what happens when the parts are tied together, so h
 </Analogy>
 
 <WhyThisMatters>
-Many numbers in machine learning are sums: a loss added over examples, a network unit's weighted inputs, a score over test questions. How far to trust such a sum depends on how much it moves from one run to the next: on how much each term moves, and on whether the terms move together. One rule covers both. It explains why weights start smaller in layers with more inputs, why averaging over more examples gives a steadier estimate, and why two models are best compared on the same questions.
+Many numbers in machine learning are sums: a loss added over examples, a network unit's weighted inputs, a score over test questions. How far to trust such a sum depends on how much it moves from one run to the next, which depends on how much each term moves and on whether the terms move together. The variance rule on this page explains why weights start smaller in layers with more inputs, and why two models are best compared on the same questions.
 </WhyThisMatters>
 
 ## Add two dice yourself
@@ -97,7 +97,7 @@ A total of 7 stands alone, six times as likely as 12. The board reads "Total 7: 
 
 The squares for one total lie on a diagonal, from lower left to upper right, and 7 has the longest one, from corner to corner. Each step to the next total adds or removes one square, so the chances climb from 1/36 at 2 to 6/36 at 7 and fall back to 1/36 at 12, the list in Grinstead and Snell's Example 7.1 (pp. 286–287) <Cite id="grinstead2003" />.
 
-With three dice the top chance shrinks. The totals 10 and 11 tie, each with chance 27/216 = 1/8, now that the chance is shared among 16 totals instead of 11. Worked example 2 does the count.
+With three dice the top chance shrinks. The totals 10 and 11 tie, each with chance 27/216 = 1/8, because each three-dice chance is an average of six two-dice chances, and only 7's reaches 6/36. Worked example 2 does the count.
 
 ## The distribution of a sum is a convolution
 
@@ -114,7 +114,7 @@ This sum is called the convolution of the two distributions.
 
 ### Independent random variables
 
-Two random variables are independent when every event about one is independent of every event about the other. For variables with separate values, that means P(X = x, Y = y) = P(X = x) P(Y = y) for every pair of values x and y, where the comma reads "and". This is Grinstead and Snell's Definition 4.4 (p. 143) <Cite id="grinstead2003" />, written X ⫫ Y. It builds on [independent events](/probability/independence/#when-knowing-b-tells-you-nothing-about-a), one pair of values at a time.
+Two random variables are independent when every event about one is independent of every event about the other. For variables with separate values, that means P(X = x, Y = y) = P(X = x) P(Y = y) for every pair of values x and y, where the comma reads "and". This is Grinstead and Snell's Definition 4.4 (p. 143) <Cite id="grinstead2003" />, and this page writes it X ⫫ Y. It builds on [independent events](/probability/independence/#when-knowing-b-tells-you-nothing-about-a).
 
 Two separate dice qualify, which is why every square of the grid has chance 1/6 × 1/6 = 1/36. One die read twice does not: the first reading tells you the second, so the pair (1, 2) has chance 0.
 
@@ -130,7 +130,7 @@ The formula is the board's diagonal written out. The total is s exactly when X =
 
 Grinstead and Snell call this the convolution of the two distributions (Definition 7.1, p. 286). Write $p_X$ for the distribution of X, so that $p_X(k) = P(X = k)$; then the sum's distribution is written $p_X * p_Y$, where the asterisk is not multiplication. The order doesn't matter, and to add a third variable you convolve again <Cite id="grinstead2003" />.
 
-For three dice, convolve the two-dice chances with one more die. Keep going and the bars turn bell-shaped, which is the central limit theorem, a later page.
+For three dice, convolve the two-dice chances with one more die. Keep going and the bars turn bell-shaped, which is the central limit theorem, a later page (p. 287) <Cite id="grinstead2003" />.
 
 The center of the bars needs no convolution. [Expected values always add](/probability/linearity-of-expectation/), independent or not: 𝔼[X + Y] = 7/2 + 7/2 = 7.
 
@@ -180,7 +180,7 @@ Your task: pick an answer under Your guess for the standard deviation <Var name=
   <DistributionBoard client:visible setup="dice-pairings" />
 </div>
 
-About 2.4. On Two dice the board reads "Var[X + Y] = Var[X] + Var[Y] + 2Cov[X, Y] = 35/12 + 35/12 + 2 × 0 = 35/6 ≈ 5.8333. σ = √(35/6) ≈ 2.4152." Cov[X, Y] is the covariance, which says whether the dice move together; the next section defines it. Here it is 0, so the variances add. The standard deviations don't: 1.71 + 1.71 = 3.42 is Copy's answer.
+About 2.4. On Two dice the board reads "Var[X + Y] = Var[X] + Var[Y] + 2Cov[X, Y] = 35/12 + 35/12 + 2 × 0 = 35/6 ≈ 5.8333. σ = √(35/6) ≈ 2.4152." Cov[X, Y] is the covariance, which says whether the dice move together; the next section defines it. Here it is 0, so the variances add. The standard deviations don't add up: 1.71 + 1.71 = 3.42 is what Copy gives.
 
 On Copy a high face always meets a high face, so the total is 2X and spreads twice as far as one die: "Var[X + Y] = 35/12 + 35/12 + 2 × 35/12 = 35/3 ≈ 11.6667. σ = √(35/3) ≈ 3.4157." On Mirror a high face always meets a low one, and no spread is left: "Var[X + Y] = 35/12 + 35/12 + 2 × (−35/12) = 0. The total is always 7." Mirror is the expected value page's [X plus −X](/probability/expectation-and-variance/#shifting-and-scaling), moved up by 7.
 
@@ -217,9 +217,9 @@ $$
 \end{gathered}
 $$
 
-Averaged, the left side is Var[X + Y], and the right side is Var[X] + Var[Y] + 2Cov[X, Y] (Deisenroth and coauthors, equation (6.48), p. 194) <Cite id="deisenroth2020" />.
+Averaged, the left side is Var[X + Y], and the right side is Var[X] + Var[Y] + 2Cov[X, Y] (Deisenroth and coauthors, equation (6.48), p. 193) <Cite id="deisenroth2020" />.
 
-So the covariance is the average product of the two distances, $\operatorname{Cov}[X, Y] = \mathbb{E}[(X - \vmu_X)(Y - \vmu_Y)]$, which also equals 𝔼[XY] − 𝔼[X] 𝔼[Y] (Definition 6.5 and equation (6.36), p. 191) <Cite id="deisenroth2020" />. It is positive when X and Y tend to be above their means together, and negative when one tends to be high while the other is low.
+So the covariance is the average product of the two distances, $\operatorname{Cov}[X, Y] = \mathbb{E}[(X - \vmu_X)(Y - \vmu_Y)]$, which also equals 𝔼[XY] − 𝔼[X] 𝔼[Y] (Definition 6.5 and equation (6.36), p. 190) <Cite id="deisenroth2020" />. It is positive when X and Y tend to be above their means together, and negative when one tends to be high while the other is low.
 
 The dice show all three cases. In (6, 6) both dice are 2.5 above their mean, a product of 6.25. In (6, 1) one is 2.5 above and the other 2.5 below, a product of −6.25. Over the whole grid every plus meets such a minus, so independent dice have covariance 0. Copy keeps only pairs with a positive product and gets 35/12, the variance of one die. Mirror keeps only negative ones and gets −35/12.
 
@@ -227,9 +227,11 @@ In general, independence makes the average of a product the product of the avera
 
 <GoDeeper label="covariance 0 is enough, independence is more" id="uncorrelated-is-enough">
 
-The variances add whenever Cov[X, Y] = 0; such variables are called uncorrelated. Independence guarantees it, but the reverse fails. Deisenroth and coauthors take an X with 𝔼[X] = 0 and 𝔼[X³] = 0, and set Y = X². Then Cov[X, Y] = 𝔼[X³] − 0 = 0, although X decides Y completely (Example 6.5, equation (6.54), p. 195) <Cite id="deisenroth2020" />.
+The variances add whenever Cov[X, Y] = 0; such variables are called uncorrelated. Independence guarantees it, but the reverse fails. Deisenroth and coauthors take an X with 𝔼[X] = 0 and 𝔼[X³] = 0, and set Y = X². Then Cov[X, Y] = 𝔼[X³] − 0 = 0, although X decides Y completely (Example 6.5, equation (6.54), p. 194) <Cite id="deisenroth2020" />.
 
 Try it with X equal to −1, 0 or 1, each with chance 1/3. Var[X] = 2/3 and Var[Y] = 2/9. The sum X + Y is 0, 0 or 2, with variance 8/9, and 2/3 + 2/9 = 8/9. The variances add, and X and Y are still not independent: X = 0 and Y = 1 never happen together, while P(X = 0) P(Y = 1) = 2/9.
+
+A network unit relies on this. With weights that are independent, have mean 0 and are independent of the inputs, the terms wₖxₖ of its sum are uncorrelated even when the inputs are not, so their variances still add.
 
 </GoDeeper>
 
@@ -251,7 +253,7 @@ which is less than $\vsigma_X + \vsigma_Y$ whenever both are above 0. For two di
 
 ### The variance of a difference
 
-Subtracting an independent term adds its variance: Var[X − Y] = Var[X] + Var[Y]. X − Y is X + (−Y), and flipping the sign of Y multiplies its variance by (−1)² = 1 ([shifting and scaling](/probability/expectation-and-variance/#shifting-and-scaling)). The difference of two dice runs from −5 to 5 with variance 35/6, the same as the total's. In general Var[X − Y] = Var[X] + Var[Y] − 2Cov[X, Y] (Deisenroth and coauthors, equation (6.49), p. 194) <Cite id="deisenroth2020" />, so terms that move together give a steadier difference.
+Subtracting an independent term adds its variance: Var[X − Y] = Var[X] + Var[Y]. X − Y is X + (−Y), and flipping the sign of Y multiplies its variance by (−1)² = 1 ([shifting and scaling](/probability/expectation-and-variance/#shifting-and-scaling)). The difference of two dice runs from −5 to 5 with variance 35/6, the same as the total's. In general Var[X − Y] = Var[X] + Var[Y] − 2Cov[X, Y] (Deisenroth and coauthors, equation (6.49), p. 193) <Cite id="deisenroth2020" />, so terms that move together give a steadier difference.
 
 ### Many terms: how a sum and an average spread
 
@@ -265,7 +267,7 @@ One die has standard deviation ≈ 1.71. The total of three has variance 3 × 35
 
 Add the terms one at a time. The n-th term is independent of everything before it, so Var[Sₙ] = Var[Sₙ₋₁] + <Var name="sigma" />². Every term adds one more <Var name="sigma" />², which gives n<Var name="sigma" />² in the end. Dividing by n divides the variance by n²: n<Var name="sigma" />²/n² = <Var name="sigma" />²/n.
 
-The average's expected value stays at <Var name="mu" /> for every n, so as n grows its distribution crowds ever more tightly around <Var name="mu" />. This is the law of large numbers, a later page.
+The average's expected value stays at <Var name="mu" /> for every n, so as n grows its distribution crowds ever more tightly around <Var name="mu" />. This is the law of large numbers, a later page (Grinstead and Snell, p. 261) <Cite id="grinstead2003" />.
 
 </GoDeeper>
 
@@ -405,7 +407,7 @@ $$
 \operatorname{Var}[z] = n_{\text{in}} \operatorname{Var}[w]\, \mathbb{E}[x^2].
 $$
 
-Take 100 inputs with mean 0 and variance 1. Weights with Var[w] = 1/100 give Var[z] = 100 × 1/100 = 1, the same as the inputs. An older habit, weights uniform between −1/√n and 1/√n for n inputs, has variance [1/(3n)](/probability/probability-density-functions/#uniform-weight-initialization), so a layer keeps only a third of the variance (Glorot and Bengio, equation (15), p. 253). Ten such layers in a row, with no activation between them, multiply it by (1/3)¹⁰ = 1/59,049 ≈ 0.000017 (the product in their equation (5), p. 253) <Cite id="glorot2010" />.
+Take 100 inputs with mean 0 and variance 1. Weights with Var[w] = 1/100 give Var[z] = 100 × 1/100 = 1, the same as the inputs. An older habit, weights uniform between $-1/\sqrt{n_{\text{in}}}$ and $1/\sqrt{n_{\text{in}}}$, has variance [$1/(3n_{\text{in}})$](/probability/probability-density-functions/#uniform-weight-initialization), so a layer keeps only a third of the variance (Glorot and Bengio, equation (15), p. 253). Ten such layers in a row, with no activation between them, multiply it by (1/3)¹⁰ = 1/59,049 ≈ 0.000017 (the product in their equation (5), p. 253) <Cite id="glorot2010" />.
 
 A ReLU replaces negative values by 0, so after it the inputs no longer have mean 0. If the previous layer's pre-activations are symmetric around 0, $\mathbb{E}[x^2]$ is half their variance, and keeping the size steady takes ½ $n_{\text{in}}$ Var[w] = 1. For 100 inputs that is a standard deviation of √(2/100) ≈ 0.141 (equation (10), p. 4) <Cite id="he2015" />, the [He initialization](/statistics/normal-distribution/#weight-initialization) of the normal distribution page.
 
@@ -615,6 +617,8 @@ z_values = [
     for draw in product(*[list(weight)] * 4, *[list(signal)] * 4)
 ]
 assert len(z_values) == 2**8 and variance(pmf_of(z_values)) == 4 * variance(weight) * 1 == 1
+copied = [w1 * x + w2 * x for w1, w2, x in product(list(weight), list(weight), list(signal))]
+assert variance(pmf_of(copied)) == 2 * variance(weight) * 1 == F(1, 2)  # the same input twice
 
 # The page's unit with 100 inputs of variance 1.
 assert 100 * F(1, 100) * 1 == 1
@@ -672,7 +676,7 @@ for n in (1, 4, 16):
 ## Check yourself
 
 <CheckYourself level="intuition" question="You average 4 independent measurements instead of taking 1. By what factor does the standard deviation of your result shrink?">
-By 2. The variance of the average is a quarter of one measurement's variance, and the standard deviation is its square root: $\vsigma/\sqrt{4} = \vsigma/2$. Halving the spread always takes four times as many measurements.
+By 2. The variance of the average is a quarter of one measurement's variance, and the standard deviation is its square root: $\vsigma/\sqrt{4} = \vsigma/2$. Halving the spread of an average of independent measurements takes four times as many.
 </CheckYourself>
 
 <CheckYourself level="standard" question="Two fair coins each score 1 for heads and 0 for tails. Use convolution to find the chances of a total of 0, 1 and 2.">
