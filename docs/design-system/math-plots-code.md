@@ -224,7 +224,7 @@ Number format, one rule per kind of number (all in `describe.ts`, plain Unicode,
 | `--ms-attention` ring and `--ms-highlight` fill on grid squares | The squares of the read total, one ochre group with its column |
 | Faint inset `--ms-board-axis` outline on a square | A pair that can happen; a dotted, empty square can't happen on Copy or Mirror |
 
-Each chart has exactly one ochre element in every state (the read column, the read lump, the stub, or the read total's group), except a chart the gate still covers, which draws nothing. Pink μ and blue σ appear only on `poisson-rate`, `geometric-memory`, `first-six` and `dice-pairings` (the last two after Check); λ and p are ink. Nothing animates on these charts.
+Each chart has exactly one ochre element in every state (the read column, the read lump, the stub, or the read total's group), except a chart the gate still covers, which draws nothing. Pink μ appears only on `poisson-rate`, `geometric-memory`, `first-six` and `dice-pairings` (the last two after Check), and blue σ only on `poisson-rate`, `geometric-memory` and `dice-pairings`; λ and p are ink. Nothing animates on these charts.
 
 **The chance rule,** in one line: an exact chance prints exactly and a rounded one prints "≈" and 4 places, so "≈" marks every rounded number and only those. All of it lives in `chanceNumbers.ts`, built on `boardText`:
 
