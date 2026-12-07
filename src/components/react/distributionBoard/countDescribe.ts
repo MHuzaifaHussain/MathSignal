@@ -3,10 +3,10 @@
 // adds what every setup shares: control names, refusals and announcements. Plain Unicode, no KaTeX.
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
-import { ghostLine, lumpWords, presetNamed, type CountCopy, type CountTable } from './countCopy.ts';
+import { countOf, ghostLine, lumpWords, presetNamed, type CountCopy, type CountTable } from './countCopy.ts';
 import type { CountSetupId } from './countSetups.ts';
 import { chartCovered, type CountAction, type CountRefusal, type CountState } from './countState.ts';
-import { firstSixCopy } from './geometricCopy.ts';
+import { firstSixCopy, geometricMemoryCopy } from './geometricCopy.ts';
 import { PICK_A_GUESS } from './guessGate.ts';
 import { poissonRateCopy } from './poissonCopy.ts';
 import { starsSlicesCopy } from './slicesCopy.ts';
@@ -29,6 +29,7 @@ const COPY: Readonly<Record<CountSetupId, CountCopy>> = {
 	'stars-slices': starsSlicesCopy,
 	'poisson-rate': poissonRateCopy,
 	'first-six': firstSixCopy,
+	'geometric-memory': geometricMemoryCopy,
 };
 
 const copyOf = (state: CountState): CountCopy => COPY[state.setupId];
@@ -83,6 +84,10 @@ export function refusalText(state: CountState, refusal: CountRefusal): string {
 	}
 }
 
+/** "5 rolls", "1 flip": the Tries already missed slider's value, in the preset's own words. */
+export const missedValueText = (state: CountState, count: number): string => countOf(state, count);
+export const missedDescription = (state: CountState, count: number): string => `${countOf(state, count)} already missed`;
+
 // ---- Readouts ----
 
 export const readLine = (state: CountState): SpokenLine => copyOf(state).read(state);
@@ -116,6 +121,8 @@ const spokenSentences = (...lines: readonly (SpokenLine | null)[]): string => li
 /** What the live region says once `action` has led to `state`; null when something else says it. */
 export function countAnnouncement(state: CountState, action: CountAction): string | null {
 	switch (action.type) {
+		case 'missed':
+			return spokenSentences(statusLine(state), readLine(state));
 		case 'dial':
 			if (chartCovered(state)) return copyOf(state).cover?.moved?.(state) ?? null;
 			return spokenSentences(statusLine(state), readLine(state));

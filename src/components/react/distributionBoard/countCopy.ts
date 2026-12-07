@@ -6,7 +6,7 @@ import { plural } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { amountLine, chanceTableCell, floatChance, rootLine, sizeLine, type ChanceValue } from './chanceNumbers.ts';
 import type { CountPreset } from './countSetups.ts';
-import { activePreset, countModelOf, countSetupOf, parameterOf, visibleGhost, type CountState } from './countState.ts';
+import { activePreset, countModelOf, countSetupOf, parameterOf, unitOf, visibleGhost, type CountState } from './countState.ts';
 import { gateVerdictLead } from './guessGate.ts';
 import { aside, EQUALS, LAMBDA, line, SIGMA } from './spokenParts.ts';
 import type { Lump } from './supportAxis.ts';
@@ -59,7 +59,7 @@ const NO_BREAK_SPACE = '\u00a0';
 
 /** The unit's singular for an amount of exactly 1 ("1 star"), else its plural ("5.5 stars"). */
 export function unitFor(state: CountState, value: Fraction): string {
-	const { unit } = countSetupOf(state).axis;
+	const unit = unitOf(state);
 	return value.numerator === value.denominator ? unit.one : unit.many;
 }
 
@@ -68,7 +68,7 @@ export const amountOf = (state: CountState, value: Fraction): SpokenLine => line
 
 /** "3 stars", "1 roll". */
 export function countOf(state: CountState, value: number): string {
-	const { unit } = countSetupOf(state).axis;
+	const unit = unitOf(state);
 	return plural(value, unit.one, unit.many);
 }
 
@@ -87,7 +87,7 @@ export function lumpOf(state: CountState): { lump: Lump; chance: ChanceValue } {
 }
 
 /** "16 or more stars". */
-export const lumpWords = (state: CountState): string => `${lumpOf(state).lump.words} ${countSetupOf(state).axis.unit.many}`;
+export const lumpWords = (state: CountState): string => `${lumpOf(state).lump.words} ${unitOf(state).many}`;
 /** "the 16-or-more column". */
 export const lumpColumn = (state: CountState): string => `the ${lumpOf(state).lump.words.replaceAll(' ', '-')} column`;
 

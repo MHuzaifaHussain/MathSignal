@@ -4,13 +4,13 @@ import { compareFractions, fraction, multiplyFractions, subtractFractions, toNum
 import { plural } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { boardModeOf } from './boardSetups.ts';
-import { amountLine, positionText, type ChanceValue } from './chanceNumbers.ts';
+import { amountLine, positionText, ratioLine, type ChanceValue } from './chanceNumbers.ts';
 import type { ColumnsClass } from './chartClasses.ts';
-import { binomialSlices, geometric, poisson, RATE_GRID, SLICE_COUNTS, SLICES_RATE, type CountFamily, type CountModel } from './countFamilies.ts';
+import { binomialSlices, geometric, geometricTail, poisson, RATE_GRID, SLICE_COUNTS, SLICES_RATE, type CountFamily, type CountModel } from './countFamilies.ts';
 import type { Gridline } from './familySetups.ts';
 import type { GuessGate } from './guessGate.ts';
 import { isCountSetupId, type CountSetupId } from './setupIds.ts';
-import { line } from './spokenParts.ts';
+import { EQUALS, line } from './spokenParts.ts';
 import { columnsOf, validateAxis, type Lump, type SupportAxis } from './supportAxis.ts';
 
 export { isCountSetupId, type CountSetupId };
@@ -19,6 +19,18 @@ interface DialValues {
 	/** The family's parameter at each position. */
 	values: readonly Fraction[];
 	/** The position in `values` the board opens on. */
+	opening: number;
+	/** What one try is called at each position, where the presets change it (a roll, a flip, a try); else the axis's unit. */
+	units?: readonly Unit[];
+}
+
+export type Unit = SupportAxis['unit'];
+
+/** "Tries already missed": the first tries that failed, which a geometric wait forgets. */
+export interface CountMissed {
+	label: string;
+	/** The most it goes to; at least one value column stays possible. */
+	max: number;
 	opening: number;
 }
 
@@ -39,7 +51,7 @@ export interface HiddenDial extends DialValues {
 export type CountDial = SliderDial | HiddenDial;
 
 /** The state fields Check may set. */
-export type CountCheckEffect = Readonly<{ dial?: number; read: number; tail?: number }>;
+export type CountCheckEffect = Readonly<{ dial?: number; missed?: number; read: number; tail?: number }>;
 
 export interface CountGate extends GuessGate {
 	onCheck: CountCheckEffect;
@@ -64,6 +76,7 @@ export interface CountSetup {
 	readOpening: number;
 	/** The tries the "More than" pair opens on; null when the board has no such pair. */
 	tailOpening: number | null;
+	missed: CountMissed | null;
 	/** Whether the chart marks μ. */
 	mean: boolean;
 	/** Whether the board offers the "Show the spread" switch. */
@@ -104,6 +117,8 @@ function slicesIndex(slices: (typeof SLICE_COUNTS)[number]): number {
 }
 
 const HOUR_SECONDS = 3600;
+/** The Die's place among geometric-memory's three p: Coin, Die, Rare. */
+const DIE = 1;
 
 /** One slice of the hour: "15 minutes" long, so there is one "every 15 minutes"; "1 minute", "every minute". */
 export function sliceLength(slices: number): { length: string; every: string } {
@@ -130,6 +145,7 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		axis: { first: 0, last: 11, lump: orMore(12), variable: plain('X'), unit: { one: 'star', many: 'stars' } },
 		...HALF_SCALE,
 		readOpening: 0,
+		missed: null,
 		tailOpening: null,
 		mean: false,
 		spread: false,
@@ -165,6 +181,7 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		axis: { first: 0, last: 15, lump: orMore(16), variable: plain('X'), unit: { one: 'star', many: 'stars' } },
 		...HALF_SCALE,
 		readOpening: 3,
+		missed: null,
 		tailOpening: null,
 		mean: true,
 		spread: true,
@@ -185,6 +202,7 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		...HALF_SCALE,
 		// Not roll 1: the pair says which bar it reads before Check, and roll 1 is the answer.
 		readOpening: 2,
+		missed: null,
 		tailOpening: 3,
 		mean: true,
 		spread: false,
@@ -201,6 +219,45 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		},
 		overlay: null,
 		presets: [],
+	},
+	'geometric-memory': {
+		id: 'geometric-memory',
+		family: 'geometric',
+		dial: {
+			kind: 'hidden',
+			values: [fraction(1, 2), fraction(1, 6), fraction(1, 8)],
+			opening: DIE,
+			units: [
+				{ one: 'flip', many: 'flips' },
+				{ one: 'roll', many: 'rolls' },
+				{ one: 'try', many: 'tries' },
+			],
+		},
+		axis: { first: 1, last: 15, lump: orMore(16), variable: plain('T'), unit: { one: 'roll', many: 'rolls' } },
+		...HALF_SCALE,
+		readOpening: 1,
+		missed: { label: 'Tries already missed', max: 5, opening: 0 },
+		tailOpening: null,
+		mean: true,
+		spread: true,
+		gate: {
+			question: plain('Your guess: after 5 misses, a six on roll 6 is'),
+			options: [
+				{ id: 'more', label: line('More likely than ', ratioLine(1, 6)) },
+				{ id: 'exactly', label: line('Exactly ', ratioLine(1, 6)) },
+				{ id: 'less', label: line('Less likely than ', ratioLine(1, 6)) },
+			],
+			answer: 'exactly',
+			// The chart from the start stays on screen; only the chances given the misses wait.
+			cover: { kind: 'conditional' },
+			onCheck: { dial: DIE, missed: 5, read: 6 },
+		},
+		overlay: null,
+		presets: [
+			{ id: 'coin', label: line('Coin, p', EQUALS, ratioLine(1, 2)), dial: 0 },
+			{ id: 'die', label: line('Die, p', EQUALS, ratioLine(1, 6)), dial: DIE },
+			{ id: 'rare', label: line('Rare, p', EQUALS, ratioLine(1, 8)), dial: 2 },
+		],
 	},
 };
 
@@ -233,6 +290,17 @@ export function columnsClassOf(axis: SupportAxis): ColumnsClass {
 /** The last value the read pair reaches: the "K or more" column's, when the axis has one. */
 export const lastRead = (axis: SupportAxis): number => axis.lump?.from ?? axis.last;
 
+const missesWithin = (missed: CountMissed, count: number): boolean => Number.isInteger(count) && count >= 0 && count <= missed.max;
+
+/** Tries already missed suit only a geometric wait, which forgets them; and at least one value column must stay possible. */
+function missedProblem({ family, axis, missed }: CountSetup): string | null {
+	if (!missed) return null;
+	if (family !== 'geometric') return 'counts tries already missed, which only a geometric wait has';
+	if (missed.max > axis.last - axis.first) return `lets ${missed.max} tries be missed; at most ${axis.last - axis.first} leave a bar`;
+	if (!missesWithin(missed, missed.opening)) return `opens with ${missed.opening} tries missed, outside 0 to ${missed.max}`;
+	return null;
+}
+
 const readable = (axis: SupportAxis, value: number): boolean => Number.isInteger(value) && value >= axis.first && value <= lastRead(axis);
 
 /** "More than" runs from 0 tries to the last value: past it, the "K or more" column holds the rest. */
@@ -256,6 +324,7 @@ function gateProblem(setup: CountSetup): string | null {
 	if (!readable(axis, onCheck.read)) return `has Check read ${onCheck.read}, outside ${axis.first} to ${lastRead(axis)}`;
 	if (onCheck.tail !== undefined && (tailOpening === null || !tailReaches(axis, onCheck.tail))) return `has Check set More than ${onCheck.tail}, which its pair can't reach`;
 	if (onCheck.dial !== undefined && !onDial(setup, onCheck.dial)) return `has Check set dial position ${onCheck.dial}, which is off the dial`;
+	if (onCheck.missed !== undefined && !(setup.missed && missesWithin(setup.missed, onCheck.missed))) return `has Check set ${onCheck.missed} tries missed, which its slider can't reach`;
 	if (cover.kind === 'dial-from') {
 		if (!onDial(setup, cover.index)) return `covers from dial position ${cover.index}, which is off the dial`;
 		if (cover.index <= dial.opening) return `covers from dial position ${cover.index}, which hides its opening`;
@@ -275,7 +344,7 @@ export function validateCountSetup(setup: CountSetup): CountSetup {
 	if (!onDial(setup, dial.opening)) fail(`opens at dial position ${dial.opening}, which is off the dial`);
 	if (!readable(axis, readOpening)) fail(`opens reading ${readOpening}, outside ${axis.first} to ${lastRead(axis)}`);
 	if (tailOpening !== null && !tailReaches(axis, tailOpening)) fail(`opens at More than ${tailOpening}, outside 0 to ${axis.last}`);
-	const badGate = gateProblem(setup);
+	const badGate = missedProblem(setup) ?? gateProblem(setup);
 	if (badGate) fail(badGate);
 	if (presets.length > MAX_PRESETS) fail(`has ${presets.length} presets, more than ${MAX_PRESETS}`);
 	for (const preset of presets) if (!onDial(setup, preset.dial)) fail(`has preset "${preset.id}" off the dial`);
@@ -287,6 +356,10 @@ export function validateCountSetup(setup: CountSetup): CountSetup {
 	dial.values.forEach((value, position) => {
 		const model = countModelAt(setup, position);
 		const at = `at dial value ${positionText(value)}`;
+		// After r misses the bars are the start moved r places, all on the scale already; the lump grows to (1 − p)^(K − 1 − r).
+		const { missed } = setup;
+		const lumps = missed && axis.lump ? Array.from({ length: missed.max + 1 }, (_, r) => geometricTail(value, (axis.lump?.from ?? 0) - 1 - r)) : [];
+		if (lumps.some((lump) => chanceNumber(lump) > top)) fail(`draws its last column above its scale after misses ${at}`);
 		if (columnsOfModel(model).some((chance) => chanceNumber(chance) > top)) fail(`draws a column above its scale ${at}`);
 		if (setup.spread && !spreadFits(model, axis)) fail(`draws μ ± σ past the value columns ${at}`);
 	});

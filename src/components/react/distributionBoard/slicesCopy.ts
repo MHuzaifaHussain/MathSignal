@@ -7,7 +7,7 @@ import { amountLine, chanceClause, chanceLine, chanceTableCell, countChanceLine,
 import { barAt, chanceRows, countOf, lumpOf, verdictWith, type CountCopy } from './countCopy.ts';
 import { SLICES_RATE, slicesGap } from './countFamilies.ts';
 import { chanceNumber, sliceLength } from './countSetups.ts';
-import { countModelOf, countSetupOf, overlayOf, parameterOf, readsLump, type CountState } from './countState.ts';
+import { countModelOf, countSetupOf, overlayOf, parameterOf, readsLump, unitOf, type CountState } from './countState.ts';
 import { poissonFormula, starTarget, tiedBars } from './poissonCopy.ts';
 import { byFormula, chanceOf, EQUALS, line, MINUS, withValue } from './spokenParts.ts';
 
@@ -56,7 +56,8 @@ function poissonHalf(state: CountState): SpokenLine {
 
 function tallest(state: CountState): SpokenLine | null {
 	if (!state.checked) return null;
-	const { variable, unit } = countSetupOf(state).axis;
+	const { variable } = countSetupOf(state).axis;
+	const unit = unitOf(state);
 	const [value] = countModelOf(state).tallest;
 	const { chances, tallest: poissonTallest } = overlayOf(state);
 	const own = withValue(chanceOf(variable, '=', value), chanceClause(barAt(state, value)));

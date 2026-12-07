@@ -24,11 +24,16 @@ export const LAMBDA: SpokenLine = { visible: 'λ', spoken: 'lambda' };
 const RELATION_WORDS = { '=': '', '≥': 'at least ', '>': 'more than ' } as const;
 export type Relation = keyof typeof RELATION_WORDS;
 
-/** "P(X = 3)" / "the chance that X is 3", "P(X ≥ 16)" / "the chance that X is at least 16". */
-export function chanceOf(variable: SpokenLine, relation: Relation, value: number): SpokenLine {
+/**
+ * "P(X = 3)" / "the chance that X is 3", "P(X ≥ 16)" / "the chance that X is at least 16"; with `givenMore`,
+ * "P(T = 6 | T > 5)" / "the chance that T is 6, given T is more than 5".
+ */
+export function chanceOf(variable: SpokenLine, relation: Relation, value: number, givenMore?: number): SpokenLine {
+	const event = `${variable.spoken} is ${RELATION_WORDS[relation]}${value}`;
+	if (givenMore === undefined) return { visible: `P(${variable.visible} ${relation} ${value})`, spoken: `the chance that ${event}` };
 	return {
-		visible: `P(${variable.visible} ${relation} ${value})`,
-		spoken: `the chance that ${variable.spoken} is ${RELATION_WORDS[relation]}${value}`,
+		visible: `P(${variable.visible} ${relation} ${value} | ${variable.visible} > ${givenMore})`,
+		spoken: `the chance that ${event}, given ${variable.spoken} is more than ${givenMore}`,
 	};
 }
 

@@ -14587,6 +14587,7 @@ function countActions(state, st) {
 	const steps = (type) => [-1, 1].map((direction) => ({ type, direction }));
 	const offered = {
 		dial: () => setup.dial.values.map((_, index) => ({ type: 'dial', index })),
+		missed: () => Array.from({ length: setup.missed.max + 1 }, (_, count) => ({ type: 'missed', count })),
 		guess: () => setup.gate.options.map(({ id }) => ({ type: 'guess', id })),
 		check: () => [{ type: 'check' }],
 		read: () => steps('read'),
@@ -14611,6 +14612,7 @@ function countStateLines(state, { say, st }) {
 	for (const direction of [-1, 1]) lines.push(same(say.readButtonName(state, direction)));
 	if (controls.includes('tail')) lines.push(same(say.tailOutput(state)), ...[-1, 1].map((direction) => same(say.tailButtonName(state, direction))));
 	if (dial.kind === 'slider') lines.push(dial.label, { visible: dial.format(dial.values[state.dial]), spoken: dial.describe(dial.values[state.dial]) });
+	if (controls.includes('missed')) lines.push(same(st.countSetupOf(state).missed.label), { visible: say.missedValueText(state, state.missed), spoken: say.missedDescription(state, state.missed) });
 	if (say.verdictLine(state)) lines.push(say.verdictLine(state));
 	if (st.chartCovered(state)) lines.push(same(say.coveredText(state)));
 	if (table) lines.push(...tableCells(table), say.tableFoldBody(state));
@@ -15079,6 +15081,271 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	fails({ yMax: fraction(2, 5) }, /draws a column above its scale at dial value 4\./);
 	fails({ yMax: fraction(3, 10), overlay: fraction(1, 1), dial: { ...setup.dial, values: [fraction(60, 1)] }, gate: null, presets: [] }, /draws its outline above its scale/);
 	assert.ok(readText('src/components/react/distributionBoard/CountBoard.tsx').includes('overlay={chart.outline && <OutlinePath steps={chart.outline} />}'));
+}
+
+// ---- DistributionBoard week 3: geometric-memory (decision 0027) ----
+// Spec "Setup geometric-memory" and the setup checklist: tries already missed, a guess about the chance after them, the
+// conditional chart that waits for Check, the starting outline that shows it is the start moved over, and the count mode's
+// final registry.
+{
+	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
+	const board = await import('../src/components/react/distributionBoard/boardSetups.ts');
+	const setups = await import('../src/components/react/distributionBoard/countSetups.ts');
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const say = await import('../src/components/react/distributionBoard/countDescribe.ts');
+	const { countChart } = await import('../src/components/react/distributionBoard/countChart.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const F = await import('../src/components/react/distributionBoard/countFamilies.ts');
+	const { NOTATION } = await import('../src/data/notation.mjs');
+	const modules = { say, st, countChart, S };
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const start = st.initialCountState('geometric-memory');
+	const setup = st.countSetupOf(start);
+	const PRESETS = { coin: 0, die: 1, rare: 2 };
+	const at = (preset, missed = 0, read = 1, more = {}) => ({ ...start, dial: PRESETS[preset], missed, read, ...more });
+	const checkedWith = (guess) => st.countReducer({ ...start, guess }, { type: 'check' });
+	const open = (preset, missed = 0, read = 1, more = {}) => ({ ...checkedWith('exactly'), dial: PRESETS[preset], missed, read, ...more });
+
+	// The count mode's final registry
+	assert.deepEqual(ids.COUNT_SETUP_IDS, ['stars-slices', 'poisson-rate', 'first-six', 'geometric-memory']);
+	assert.deepEqual(Object.keys(setups.COUNT_SETUPS), ids.COUNT_SETUP_IDS);
+	for (const id of ids.COUNT_SETUP_IDS) {
+		assert.equal(board.boardModeOf(id), 'count');
+		assert.doesNotThrow(() => setups.assertCountSetupId(id));
+		assert.ok(st.controlsFor(st.initialCountState(id)).length > 0);
+	}
+	for (const id of board.allBoardSetupIds().filter((known) => !ids.COUNT_SETUP_IDS.includes(known))) {
+		assert.throws(() => setups.assertCountSetupId(id), (error) => error.message === `CountBoard: setup "${id}" belongs to the ${board.boardModeOf(id)} mode`);
+	}
+
+	// Controls, names and words
+	assert.deepEqual([toNumber(st.parameterOf(start)), start.missed, start.read, start.spreadShown], [1 / 6, 0, 1, false]);
+	assert.deepEqual(st.controlsFor(start), ['missed', 'guess', 'check', 'read', 'spread', 'table'], 'presets wait for Check');
+	assert.deepEqual(st.controlsFor(open('die')), ['missed', 'read', 'spread', 'presets', 'table']);
+	assert.equal(setup.missed.label, 'Tries already missed');
+	const notation = Object.fromEntries(NOTATION.map((entry) => [entry.key, entry]));
+	assert.ok(notation['trials-already-missed'].tex === 'r' && notation['trials-already-missed'].meaning.startsWith('How many trials have already failed'));
+	assert.deepEqual(setup.presets.map((preset) => [preset.label, toNumber(setup.dial.values[preset.dial])]), [
+		[pair('Coin, p = 1/2', 'Coin, p equals 1 over 2'), 1 / 2],
+		[pair('Die, p = 1/6', 'Die, p equals 1 over 6'), 1 / 6],
+		[pair('Rare, p = 1/8', 'Rare, p equals 1 over 8'), 1 / 8],
+	]);
+	for (const { label } of setup.presets) assert.deepEqual(nameTokens(label.spoken).filter((token) => nameTokens(label.visible).includes(token)), nameTokens(label.visible), 'a preset keeps every visible word, in order');
+	assert.deepEqual(setup.gate.question, pair('Your guess: after 5 misses, a six on roll 6 is'));
+	assert.deepEqual(setup.gate.options.map((option) => option.label), [pair('More likely than 1/6', 'More likely than 1 over 6'), pair('Exactly 1/6', 'Exactly 1 over 6'), pair('Less likely than 1/6', 'Less likely than 1 over 6')]);
+	for (const [preset, one, many] of [['die', 'roll', 'rolls'], ['coin', 'flip', 'flips'], ['rare', 'try', 'tries']]) {
+		assert.deepEqual([0, 1, 5].map((r) => say.missedValueText(at(preset), r)), [`0 ${many}`, `1 ${one}`, `5 ${many}`]);
+		assert.deepEqual([1, 5].map((r) => say.missedDescription(at(preset), r)), [`1 ${one} already missed`, `5 ${many} already missed`]);
+		assert.deepEqual([say.readButtonName(at(preset), -1), say.readButtonName(at(preset), 1)], [`Earlier ${one}`, `Later ${one}`]);
+		assert.equal(say.readOutput(at(preset, 0, 4)), `Reading the bar for ${one} 4.`);
+		assert.equal(say.readOutput(at(preset, 0, 16)), `Reading the bar for 16 or more ${many}.`);
+		assert.equal(say.refusalText(at(preset, 0, 16), 'read-last'), `This is the last bar: 16 or more ${many}.`);
+	}
+	assert.equal(say.refusalText(start, 'read-first'), 'This is the first bar.');
+
+	// Status
+	const status = {
+		die: 'A fair die, rolled until the first six: p = 1/6. T counts the rolls.',
+		coin: 'A fair coin, flipped until the first head: p = 1/2. T counts the flips.',
+		rare: 'A try that succeeds with chance 1/8, repeated until the first success: p = 1/8. T counts the tries.',
+	};
+	const lockIn = ' Lock in your guess to see the chances given the misses.';
+	const still = ' The bars still show the chances from the start.';
+	assert.deepEqual(say.statusLine(start), pair(status.die + lockIn, status.die.replace('p = 1/6', 'p equals 1 over 6') + lockIn));
+	assert.equal(say.statusLine(at('die', 5)).visible, `${status.die} The first 5 rolls were misses.${still}${lockIn}`);
+	assert.equal(say.statusLine(at('die', 1)).visible, `${status.die} The first roll was a miss.${still}${lockIn}`);
+	for (const [preset, one, many] of [['die', 'roll', 'rolls'], ['coin', 'flip', 'flips'], ['rare', 'try', 'tries']]) {
+		assert.equal(say.statusLine(open(preset)).visible, status[preset]);
+		assert.equal(say.statusLine(open(preset, 1)).visible, `${status[preset]} The first ${one} was a miss.`);
+		assert.equal(say.statusLine(open(preset, 3)).visible, `${status[preset]} The first 3 ${many} were misses.`);
+	}
+	assert.equal(say.statusLine(open('rare')).spoken, 'A try that succeeds with chance 1 over 8, repeated until the first success: p equals 1 over 8. T counts the tries.');
+
+	// Board labels
+	assert.equal(say.boardLabel(start), 'Rolls until the first six on a fair die, with the chances from the start and the 16-or-more column hatched. Set Tries already missed to turn the rolls that missed into dotted outlines; the other bars keep their chances from the start. Set Your guess, then press Check to see the chances given the misses.');
+	assert.equal(say.boardLabel(open('coin', 2)), 'Waiting for the first success, with the 16-or-more column hatched. Switch Coin, Die and Rare with the presets, set Tries already missed, and read a bar with Read the bar for. After misses, the bars show the chances given the misses, with the starting chart as a dashed outline.');
+
+	// Before Check: chances from the start
+	assert.deepEqual(say.readLine(at('die', 5, 6)), pair('Roll 6: P(T = 6) = (5/6)⁵ × 1/6 ≈ 0.0670, counted from the start.', 'Roll 6: the chance that T is 6 equals the quantity 5 over 6, all to the power 5, times 1 over 6, about 0.0670, counted from the start.'));
+	assert.equal(say.readLine(at('die', 0, 6)).visible, 'Roll 6: P(T = 6) = (5/6)⁵ × 1/6 ≈ 0.0670.');
+	assert.equal(say.readLine(at('die', 0, 1)).visible, 'Roll 1: P(T = 1) = 1/6 ≈ 0.1667.');
+	assert.equal(say.readLine(at('die', 2, 16)).visible, '16 or more rolls: P(T ≥ 16) = P(T > 15) = (5/6)¹⁵ ≈ 0.0649, counted from the start.');
+	assert.deepEqual(say.readLine(at('die', 5, 3)), pair('Roll 3 can\'t happen now: the first 5 rolls were misses.'));
+	assert.equal(say.readLine(at('die', 1, 1)).visible, 'Roll 1 can\'t happen now: the first roll was a miss.');
+	assert.equal(say.readLine(open('coin', 1, 1)).visible, 'Flip 1 can\'t happen now: the first flip was a miss.');
+
+	// The spread, at no misses only
+	const spread = { spreadShown: true };
+	assert.deepEqual(say.meanLine(start), pair('Mean: μ = 1/p = 6 rolls.', 'Mean: mu equals 1 over p equals 6 rolls.'));
+	assert.deepEqual(say.spreadLine(at('die', 0, 1, spread)), pair(
+		'Variance: (1 − p)/p² = (5/6)/(1/36) = 30. Standard deviation: σ = √30 ≈ 5.4772 rolls.',
+		'Variance: 1 minus p, over p squared, equals 5 over 6, divided by 1 over 36, equals 30. Standard deviation: sigma equals the square root of 30, about 5.4772 rolls.',
+	));
+	assert.equal(say.spreadLine(open('coin', 0, 1, spread)).visible, 'Variance: (1 − p)/p² = (1/2)/(1/4) = 2. Standard deviation: σ = √2 ≈ 1.4142 flips.');
+	assert.equal(say.spreadLine(open('rare', 0, 1, spread)).visible, 'Variance: (1 − p)/p² = (7/8)/(1/64) = 56. Standard deviation: σ = √56 ≈ 7.4833 tries.');
+	assert.equal(say.meanLine(open('rare')).visible, 'Mean: μ = 1/p = 8 tries.');
+	const notice = pair('The mean and spread marks show only with no misses: set Tries already missed to 0 to see them.');
+	assert.deepEqual(say.spreadLine(at('die', 3, 1, spread)), notice);
+	assert.deepEqual(say.spreadLine(open('die', 3, 1, spread)), notice);
+	assert.equal(say.spreadLine(at('die', 3)), null, 'nothing replaces a spread that is off');
+	assert.equal(say.meanLine(at('die', 3)), null, 'before Check, the mean waits for no misses');
+	assert.deepEqual(say.readoutLines(at('die', 0, 1, spread)), [say.meanLine(start), say.spreadLine(at('die', 0, 1, spread)), say.readLine(start)], 'no tallest bar before Check');
+
+	// After Check, with misses
+	assert.deepEqual(say.readLine(open('die', 5, 6)), pair('Roll 6, given no six in the first 5 rolls: P(T = 6 | T > 5) = 1/6 ≈ 0.1667, the same as P(T = 1).', 'Roll 6, given no six in the first 5 rolls: the chance that T is 6, given T is more than 5, equals 1 over 6, about 0.1667, the same as the chance that T is 1.'));
+	assert.deepEqual(say.readLine(open('die', 5, 8)), pair('Roll 8, given no six in the first 5 rolls: P(T = 8 | T > 5) = (5/6)² × 1/6 = 25/216 ≈ 0.1157, the same as P(T = 3).', 'Roll 8, given no six in the first 5 rolls: the chance that T is 8, given T is more than 5, equals the quantity 5 over 6, all to the power 2, times 1 over 6, equals 25 over 216, about 0.1157, the same as the chance that T is 3.'));
+	assert.equal(say.readLine(open('die', 5, 16)).visible, '16 or more rolls, given no six in the first 5 rolls: P(T ≥ 16 | T > 5) = (5/6)¹⁰ ≈ 0.1615, the same as P(T > 10).');
+	assert.equal(say.readLine(open('die', 5, 16)).spoken, '16 or more rolls, given no six in the first 5 rolls: the chance that T is at least 16, given T is more than 5, equals the quantity 5 over 6, all to the power 10, about 0.1615, the same as the chance that T is more than 10.');
+	assert.deepEqual(say.closingLine(open('die', 5)), pair('More than 5 more rolls, given 5 missed: P(T > 10 | T > 5) = (5/6)⁵ = 3125/7776 ≈ 0.4019, the same as P(T > 5) from the start.', 'More than 5 more rolls, given 5 missed: the chance that T is more than 10, given T is more than 5, equals the quantity 5 over 6, all to the power 5, equals 3125 over 7776, about 0.4019, the same as the chance that T is more than 5 from the start.'));
+	assert.deepEqual(say.meanLine(open('die', 5)), pair('Given 5 missed, the mean wait is 5 + 6 = 11 rolls.', 'Given 5 missed, the mean wait is 5 plus 6 equals 11 rolls.'));
+	assert.equal(say.tallestLine(open('die', 5)).visible, 'Tallest bar: roll 6, P(T = 6 | T > 5) = 1/6 ≈ 0.1667.');
+	assert.equal(say.readLine(open('coin', 4, 5)).visible, 'Flip 5, given no head in the first 4 flips: P(T = 5 | T > 4) = 1/2 = 0.5, the same as P(T = 1).');
+	for (const [preset, read, mean, memory, lump] of [
+		['die', 'Roll 2, given no six in the first roll: P(T = 2 | T > 1) = 1/6 ≈ 0.1667, the same as P(T = 1).', 'Given 1 missed, the mean wait is 1 + 6 = 7 rolls.', 'More than 1 more roll, given 1 missed: P(T > 2 | T > 1) = 5/6 ≈ 0.8333, the same as P(T > 1) from the start.', '16 or more rolls, given no six in the first roll: P(T ≥ 16 | T > 1) = (5/6)¹⁴ ≈ 0.0779, the same as P(T > 14).'],
+		['coin', 'Flip 2, given no head in the first flip: P(T = 2 | T > 1) = 1/2 = 0.5, the same as P(T = 1).', 'Given 1 missed, the mean wait is 1 + 2 = 3 flips.', 'More than 1 more flip, given 1 missed: P(T > 2 | T > 1) = 1/2 = 0.5, the same as P(T > 1) from the start.', null],
+		['rare', 'Try 2, given no success in the first try: P(T = 2 | T > 1) = 1/8 = 0.125, the same as P(T = 1).', 'Given 1 missed, the mean wait is 1 + 8 = 9 tries.', 'More than 1 more try, given 1 missed: P(T > 2 | T > 1) = 7/8 = 0.875, the same as P(T > 1) from the start.', null],
+	]) {
+		assert.equal(say.readLine(open(preset, 1, 2)).visible, read);
+		assert.equal(say.meanLine(open(preset, 1)).visible, mean);
+		assert.equal(say.closingLine(open(preset, 1)).visible, memory);
+		if (lump) assert.equal(say.readLine(open(preset, 1, 16)).visible, lump);
+	}
+	// After Check, with no misses
+	assert.equal(say.readLine(open('die', 0, 6)).visible, 'Roll 6: P(T = 6) = (5/6)⁵ × 1/6 ≈ 0.0670.');
+	assert.equal(say.tallestLine(open('die')).visible, 'Tallest bar: roll 1, P(T = 1) = 1/6 ≈ 0.1667.');
+	assert.equal(say.closingLine(open('die')), null);
+	assert.deepEqual(say.readoutLines(open('die', 5, 6, spread)), [say.meanLine(open('die', 5)), notice, say.tallestLine(open('die', 5)), say.readLine(open('die', 5, 6)), say.closingLine(open('die', 5))]);
+
+	// Verdicts
+	const facts = 'Given no six in the first 5 rolls, P(T = 6 | T > 5) = 1/6 ≈ 0.1667, the same as P(T = 1): the die doesn\'t remember the misses.';
+	const spokenFacts = 'Given no six in the first 5 rolls, the chance that T is 6, given T is more than 5, equals 1 over 6, about 0.1667, the same as the chance that T is 1: the die doesn\'t remember the misses.';
+	for (const [guess, lead, spokenLead = lead] of [
+		['exactly', 'Yes, exactly 1/6.', 'Yes, exactly 1 over 6.'],
+		['more', 'Not quite: the misses don\'t make a six due.'],
+		['less', 'Not quite: the bar at roll 6 is short only because most waits end before it.'],
+	]) {
+		const checked = checkedWith(guess);
+		assert.deepEqual(say.verdictLine(checked), pair(`${lead} ${facts}`, `${spokenLead} ${spokenFacts}`));
+		assert.deepEqual(say.verdictLine({ ...checked, dial: 0, missed: 2, read: 9 }), say.verdictLine(checked), 'the verdict stands while the reader moves on');
+		assert.deepEqual([toNumber(st.parameterOf(checked)), checked.missed, checked.read], [1 / 6, 5, 6]);
+	}
+
+	// The ghost, between presets with the spread on and no misses
+	const compared = [{ type: 'spread', on: true }, { type: 'preset', id: 'coin' }].reduce(st.countReducer, open('die'));
+	assert.deepEqual(say.ghostLine(compared), pair('Before: σ ≈ 5.4772 (Die, p = 1/6). Now: σ ≈ 1.4142 (Coin, p = 1/2).', 'Before: sigma about 5.4772, Die, p equals 1 over 6. Now: sigma about 1.4142, Coin, p equals 1 over 2.'));
+	assert.ok(say.ghostLine(st.countReducer(compared, { type: 'preset', id: 'rare' })).visible.endsWith('Now: σ ≈ 7.4833 (Rare, p = 1/8).'));
+	assert.equal(say.ghostLine(st.countReducer(compared, { type: 'missed', count: 2 })), null, 'no ghost with misses');
+	assert.equal(st.countReducer({ ...open('die', 2), spreadShown: true }, { type: 'preset', id: 'coin' }).ghost, null, 'no ghost is made while the marks are hidden');
+	assert.equal(say.alreadyShowingLine(open('die'), 'die'), 'Die, p equals 1 over 6 is already showing.');
+	const kept = st.countReducer(open('die', 4, 9), { type: 'preset', id: 'rare' });
+	assert.deepEqual([kept.dial, kept.missed, kept.read], [2, 4, 9], 'a preset keeps the misses and the read bar');
+
+	// Table
+	const NBSP = ' ';
+	const before = say.tableOf(at('die', 5));
+	assert.deepEqual([before.caption, before.headers], [pair('Chances of the first six on each roll, p = 1/6', 'Chances of the first six on each roll, p equals 1 over 6'), ['Roll', pair(`From${NBSP}the${NBSP}start`, 'From the start')]]);
+	const after = say.tableOf(open('die', 5));
+	assert.deepEqual(after.headers, ['Roll', pair(`From${NBSP}the${NBSP}start`, 'From the start'), pair(`Given${NBSP}5${NBSP}missed`, 'Given 5 missed')]);
+	assert.deepEqual(after.rows[2], ['3', pair(`≈${NBSP}0.1157`, 'about 0.1157'), pair('can\'t happen')]);
+	assert.deepEqual(after.rows.at(-1), [pair(`16 or${NBSP}more`, '16 or more'), pair(`≈${NBSP}0.0649`, 'about 0.0649'), pair(`≈${NBSP}0.1615`, 'about 0.1615')]);
+	assert.deepEqual(say.tableOf(open('die')).headers, before.headers, 'no third column with no misses');
+	assert.equal(say.tableOf(open('coin', 2)).caption.visible, 'Chances of the first head on each flip, p = 1/2');
+	assert.equal(say.tableOf(open('rare')).headers[0], 'Try');
+	assert.deepEqual(say.tableFoldBody(open('die', 5)), pair(
+		'It lists rolls 1 to 15 and the 16-or-more column from the start, and given 5 missed; each column adds up to 1. Values with ≈ are rounded to 4 decimal places.',
+		'It lists rolls 1 to 15 and the 16-or-more column from the start, and given 5 missed; each column adds up to 1. Values said with about are rounded to 4 decimal places.',
+	));
+	assert.equal(say.tableFoldBody(at('die', 5)).visible, 'It lists rolls 1 to 15 and the 16-or-more column from the start; each column adds up to 1. Values with ≈ are rounded to 4 decimal places.');
+
+	// Announcements
+	const missedSaid = (state) => say.countAnnouncement(state, { type: 'missed', count: state.missed });
+	assert.equal(missedSaid(at('die', 3, 2)), `${say.statusLine(at('die', 3, 2)).spoken} ${say.readLine(at('die', 3, 2)).spoken}`);
+	assert.equal(say.countAnnouncement(at('die', 3, 1, spread), { type: 'spread', on: true }), notice.spoken);
+
+	// The reducer: misses move before Check, and Check sets the die, 5 misses and roll 6.
+	assert.deepEqual(st.countReducer(start, { type: 'missed', count: 3 }), { ...start, missed: 3 });
+	assert.equal(st.countReducer(start, { type: 'missed', count: 9 }).missed, 5);
+	assert.equal(st.countReducer(start, { type: 'missed', count: 0 }), start);
+	assert.throws(() => st.countReducer(start, { type: 'preset', id: 'coin' }), /setup "geometric-memory" shows its presets only after Check/);
+	assert.deepEqual(st.countReducer({ ...start, read: 16, refusal: 'read-last' }, { type: 'missed', count: 2 }).refusal, null);
+	assert.throws(() => st.countReducer(st.initialCountState('first-six'), { type: 'missed', count: 1 }), /setup "first-six" has no Tries already missed/);
+
+	// Drawing
+	const startHeights = (preset) => countChart(at(preset)).columns.map((column) => column.height);
+	const die = startHeights('die');
+	for (let r = 0; r <= 5; r += 1) for (let k = 1; k <= 16; k += 1) {
+		const { columns, outline } = countChart(at('die', r, k));
+		assert.equal(outline, null, 'no starting outline before Check');
+		columns.forEach((column, index) => {
+			if (index < r) assert.deepEqual([column.impossible, column.outlineHeight, column.height], [true, die[index], 0], 'a missed roll is a dotted outline at its starting height');
+			else assert.equal(column.height, die[index], 'every other bar keeps its starting height before Check');
+		});
+		const look = columns.filter((column) => column.look);
+		assert.deepEqual(look.map((column) => column.key), [k === 16 ? 'lump' : String(k)]);
+	}
+	// Memorylessness on screen: after Check the bars are P(T = k | T > r), worked out here in BigInt, and the starting
+	// outline, the start moved r columns right, matches them column by column, the lump included.
+	const top = toNumber(setup.yMax);
+	for (const [preset, p] of [['coin', fraction(1, 2)], ['die', fraction(1, 6)], ['rare', fraction(1, 8)]]) {
+		const pmf = (k) => F.bigFraction(fraction((p.denominator - 1) ** (k - 1), p.denominator ** k));
+		const tail = (n) => F.bigFraction(F.geometricTail(p, n).value);
+		for (let r = 1; r <= 5; r += 1) {
+			const { columns, outline, marks } = countChart(open(preset, r));
+			assert.deepEqual(marks, {}, 'no μ, σ or ghost with misses');
+			const expected = [...Array.from({ length: 15 }, (_, index) => (index + 1 <= r ? null : F.bigQuotient(pmf(index + 1), tail(r)))), F.bigQuotient(tail(15), tail(r))];
+			expected.forEach((chance, index) => {
+				if (chance === null) return assert.equal(columns[index].impossible, true);
+				assert.equal(F.bigCompare(chance, index === 15 ? tail(15 - r) : pmf(index + 1 - r)), 0, 'the chance after r misses is the chance from the start, r places earlier');
+				const height = (toNumber(F.toFraction(chance)) / top) * 100;
+				assert.ok(Math.abs(columns[index].height - height) < 1e-9, `${preset}, r = ${r}: column ${index + 1}`);
+				assert.ok(Math.abs(outline[index].height - height) < 1e-9, `${preset}, r = ${r}: the outline over column ${index + 1}`);
+			});
+			outline.forEach((step, index) => assert.deepEqual([step.left, step.width], [columns[index].left, columns[index].width]));
+		}
+		assert.equal(countChart(open(preset)).outline, null, 'no outline with no misses');
+	}
+	assert.deepEqual(countChart(open('die', 4, 2)).columns[1].look && countChart(open('die', 4, 2)).columns[1].impossible, true, 'a read missed roll is the ochre dotted outline');
+	for (const [preset, mu, sigma] of [['die', 'μ = 6', 'σ ≈ 5.48'], ['coin', 'μ = 2', 'σ ≈ 1.41'], ['rare', 'μ = 8', 'σ ≈ 7.48']]) {
+		const { marks } = countChart(open(preset, 0, 1, spread));
+		assert.deepEqual([marks.mu.label, marks.sigma.label], [mu, sigma]);
+	}
+	assert.equal(countChart(compared).marks.ghost.label, 'Before: σ ≈ 5.48');
+	assert.equal(countChart(start).marks.mu.label, 'μ = 6', 'the mean is not the question here');
+	assertTickSpacing(setup.axis, 'geometric-memory: the die at r = 0 with the spread on, the die at r = 5 after Check, the coin at r = 4 after Check, and rare with the spread on', S);
+
+	// Nothing gives the answer away before Check: no string and no drawing.
+	const spoken = new Set();
+	const ALLOWED = ['Lock in your guess to see the chances given the misses.', 'press Check to see the chances given the misses.'];
+	for (let r = 0; r <= 5; r += 1) for (let k = 1; k <= 16; k += 1) for (const spreadShown of [false, true]) for (const guess of [null, 'more', 'exactly', 'less']) for (const tableOpen of [false, true]) {
+		const state = at('die', r, k, { spreadShown, guess, tableOpen });
+		const where = `geometric-memory before Check, r = ${r}, read ${k}, spread ${spreadShown}, guess ${guess}`;
+		for (const said of countStateLines(state, modules)) for (const text of [said.visible, said.spoken]) {
+			const rest = ALLOWED.reduce((left, allowed) => left.replaceAll(allowed, ''), text);
+			assert.ok(!/given|\||same as|remember|Tallest|11 rolls/.test(rest), `${where}: "${text}"`);
+		}
+		sweepCountState(state, where, spoken, modules);
+	}
+	for (const preset of Object.keys(PRESETS)) for (let r = 0; r <= 5; r += 1) for (let k = 1; k <= 16; k += 1) for (const spreadShown of [false, true]) {
+		sweepCountState(open(preset, r, k, { spreadShown }), `geometric-memory, ${preset}, r = ${r}, read ${k}`, spoken, modules);
+		for (const r2 of [0, 3]) spoken.add(say.missedDescription(open(preset), r2));
+	}
+	sweepCountState(compared, 'geometric-memory, die to coin with the spread', spoken, modules);
+	spoken.add(setup.missed.label);
+	assertCountGate(start, modules, spoken);
+	collectBoardLines('geometric-memory', [...spoken]);
+	const island = readText('src/components/react/distributionBoard/CountBoard.tsx');
+	assert.ok(island.includes('label={missed.label}') && island.includes('missedDescription(state, value)'));
+
+	// Validation, on synthetic setups
+	const fails = (changes, message) => assert.throws(() => setups.validateCountSetup({ ...setup, ...changes }), message);
+	assert.equal(setups.validateCountSetup(setup), setup);
+	const ninth = { dial: { ...setup.dial, values: [fraction(1, 9)], opening: 0 }, presets: [], gate: { ...setup.gate, onCheck: { dial: 0, missed: 5, read: 6 } } };
+	fails(ninth, /draws μ ± σ past the value columns at dial value 1\/9/);
+	assert.doesNotThrow(() => setups.validateCountSetup({ ...setup, missed: { ...setup.missed, opening: 3 }, readOpening: 2 }), 'a read on a missed roll is a state the board can reach');
+	fails({ missed: { ...setup.missed, opening: 6 } }, /opens with 6 tries missed, outside 0 to 5/);
+	fails({ missed: { ...setup.missed, max: 15 } }, /lets 15 tries be missed; at most 14 leave a bar/);
+	fails({ gate: { ...setup.gate, onCheck: { dial: 1, missed: 6, read: 6 } } }, /has Check set 6 tries missed, which its slider can't reach/);
+	fails({ family: 'poisson', dial: setups.COUNT_SETUPS['poisson-rate'].dial, axis: setups.COUNT_SETUPS['poisson-rate'].axis, presets: [], gate: null, readOpening: 3 }, /counts tries already missed, which only a geometric wait has/);
 }
 
 console.log('Board check passed.');

@@ -5,7 +5,7 @@ import { KEYBOARD_COMMIT_DELAY_MS } from '../boardTiming.ts';
 import type { CheckProgress } from '../guided/guided.ts';
 import type { ChanceValue } from './chanceNumbers.ts';
 import { poisson, type CountModel } from './countFamilies.ts';
-import { columnsOfModel, countModelAt, getCountSetup, lastRead, tailReaches, type CountPreset, type CountSetup, type CountSetupId } from './countSetups.ts';
+import { columnsOfModel, countModelAt, getCountSetup, lastRead, tailReaches, type CountPreset, type CountSetup, type CountSetupId, type Unit } from './countSetups.ts';
 import { applyGateCheck, checkRefusal, isCovered } from './guessGate.ts';
 
 /** Why a press was refused; the board says the matching sentence. */
@@ -19,6 +19,8 @@ export interface CountState extends CheckProgress {
 	readonly read: number;
 	/** The tries "More than" counts; 0 on a board without that pair. */
 	readonly tail: number;
+	/** "Tries already missed": the first tries that failed; 0 on a board without that slider. */
+	readonly missed: number;
 	/** The guess picked so far, by id. */
 	readonly guess: string | null;
 	readonly spreadShown: boolean;
@@ -32,6 +34,7 @@ export interface CountState extends CheckProgress {
 export type CountAction =
 	| { type: 'dial'; index: number }
 	| { type: 'read'; direction: 1 | -1 }
+	| { type: 'missed'; count: number }
 	| { type: 'tail'; direction: 1 | -1 }
 	| { type: 'guess'; id: string }
 	| { type: 'check' }
@@ -40,12 +43,21 @@ export type CountAction =
 	| { type: 'table'; open: boolean }
 	| { type: 'reset' };
 
-export type CountControlId = 'dial' | 'guess' | 'check' | 'read' | 'tail' | 'spread' | 'presets' | 'table';
+export type CountControlId = 'dial' | 'missed' | 'guess' | 'check' | 'read' | 'tail' | 'spread' | 'presets' | 'table';
 
 export const countSetupOf = (state: CountState): CountSetup => getCountSetup(state.setupId);
 export const countModelOf = (state: CountState): CountModel => countModelAt(countSetupOf(state), state.dial);
 /** The family's parameter at the dial's position: λ, p or the number of slices. */
 export const parameterOf = (state: CountState): Fraction => countSetupOf(state).dial.values[state.dial];
+/** What one try is called now: a roll, a flip or a try on geometric-memory, by preset. */
+export function unitOf(state: CountState): Unit {
+	const { dial, axis } = countSetupOf(state);
+	return dial.units?.[state.dial] ?? axis.unit;
+}
+
+/** The μ and σ marks and the spread line show only with no misses: after them μ + σ would run past the last column. */
+export const spreadVisible = (state: CountState): boolean => state.spreadShown && state.missed === 0;
+
 export const readsLump = (state: CountState): boolean => state.read === countSetupOf(state).axis.lump?.from;
 
 /** The Poisson distribution outlined over the columns, with a chance for every column, the lump's last. */
@@ -63,6 +75,7 @@ export function initialCountState(setupId: CountSetupId): CountState {
 		dial: setup.dial.opening,
 		read: setup.readOpening,
 		tail: setup.tailOpening ?? 0,
+		missed: setup.missed?.opening ?? 0,
 		guess: null,
 		checked: false,
 		failedChecks: 0,
@@ -76,7 +89,8 @@ export function initialCountState(setupId: CountSetupId): CountState {
 /** Whether the gate hides the whole chart now, and with it the readouts, the table and what the read pairs say. */
 export function chartCovered(state: CountState): boolean {
 	const { gate } = countSetupOf(state);
-	return gate !== null && isCovered(gate, { ...state, dialIndex: state.dial });
+	// A `conditional` cover keeps the chart from the start on screen and holds back only what the misses change.
+	return gate !== null && gate.cover.kind !== 'conditional' && isCovered(gate, { ...state, dialIndex: state.dial });
 }
 
 /** True while the board asks its guess: the guess and Check are drawn, and the presets wait. */
@@ -84,10 +98,11 @@ export const asksGuess = (state: CountState): boolean => countSetupOf(state).gat
 
 /** The controls the tray draws now, in order. The guess comes before the read pairs it unlocks, and leaves with Check. */
 export function controlsFor(state: CountState): readonly CountControlId[] {
-	const { dial, tailOpening, spread, presets } = countSetupOf(state);
+	const { dial, missed, tailOpening, spread, presets } = countSetupOf(state);
 	const asks = asksGuess(state);
 	const controls: readonly (CountControlId | false)[] = [
 		dial.kind === 'slider' && 'dial',
+		missed !== null && 'missed',
 		asks && 'guess',
 		asks && 'check',
 		'read',
@@ -106,7 +121,7 @@ export function activePreset(state: CountState): CountPreset | null {
 
 /** The ghost survives only while it differs from the preset showing: an identical one compares nothing. */
 export function visibleGhost(state: CountState): CountState['ghost'] {
-	if (!state.ghost || !state.spreadShown) return null;
+	if (!state.ghost || !spreadVisible(state)) return null;
 	return activePreset(state)?.id === state.ghost.preset ? null : state.ghost;
 }
 
@@ -146,9 +161,11 @@ function applyPreset(state: CountState, id: string): CountState {
 	// The board draws no presets then, so a press can only come from a bug.
 	if (asksGuess(state)) throw new Error(`CountBoard: setup "${state.setupId}" shows its presets only after Check`);
 	const before = activePreset(state);
+	if (before?.id === id) return change(state, {});
 	// Decision 0012's ghost: only a change from one named preset to another, while the spread shows.
-	const ghosted = state.spreadShown && before !== null && before.id !== id;
-	return change(state, { dial: preset.dial, ghost: ghosted ? { variance: countModelOf(state).variance, preset: before.id } : state.ghost });
+	const ghosted = spreadVisible(state) && before !== null;
+	const ghost = ghosted ? { variance: countModelOf(state).variance, preset: before.id } : spreadVisible(state) ? state.ghost : null;
+	return change(state, { dial: preset.dial, ghost });
 }
 
 /** A refused Check is a new state every time, so each press says why. */
@@ -178,6 +195,11 @@ export function countReducer(state: CountState, action: CountAction): CountState
 			const blocked = readBlocked(state, action.direction);
 			// A refused press is a new state every time, so each press says its reason.
 			return blocked ? { ...state, refusal: blocked } : change(state, { read: state.read + action.direction });
+		}
+		case 'missed': {
+			const { missed } = countSetupOf(state);
+			if (!missed) throw new Error(`CountBoard: setup "${state.setupId}" has no Tries already missed`);
+			return change(state, { missed: Math.min(Math.max(Math.round(action.count), 0), missed.max) });
 		}
 		case 'tail': {
 			if (countSetupOf(state).tailOpening === null) throw new Error(`CountBoard: setup "${state.setupId}" has no More than pair`);

@@ -19,6 +19,8 @@ import {
   axisCaption,
   boardLabel,
   countAnnouncement,
+  missedDescription,
+  missedValueText,
   coveredText,
   readButtonName,
   readOutput,
@@ -47,10 +49,10 @@ import {
 } from "./countState.ts";
 import { PICK_A_GUESS } from "./guessGate.ts";
 
-type CountSliderKey = "dial";
+type CountSliderKey = "dial" | "missed";
 
-const sliderAction = (_state: CountState, _key: CountSliderKey, index: number): CountAction => ({ type: "dial", index });
-const sliderHolds = (state: CountState, _key: CountSliderKey, index: number) => state.dial === index;
+const sliderAction = (_state: CountState, key: CountSliderKey, value: number): CountAction => (key === "dial" ? { type: "dial", index: value } : { type: "missed", count: value });
+const sliderHolds = (state: CountState, key: CountSliderKey, value: number) => (key === "dial" ? state.dial : state.missed) === value;
 
 /**
  * DistributionBoard's count mode (decision 0027): a count with no upper end, drawn as columns whose last one gathers
@@ -58,7 +60,7 @@ const sliderHolds = (state: CountState, _key: CountSliderKey, index: number) => 
  */
 export default function CountBoard({ setup: setupId }: { setup: string }) {
   assertCountSetupId(setupId);
-  const { dial, gate, presets } = getCountSetup(setupId);
+  const { dial, gate, missed, presets } = getCountSetup(setupId);
   const { state, announcement, feedbackRef, send, moveSlider, commitSlider, pickPreset } = useGuidedBoard(
     { reducer: countReducer, announcementFor: countAnnouncement, sliderAction, sliderHolds, announceDelay },
     setupId,
@@ -96,6 +98,19 @@ export default function CountBoard({ setup: setupId }: { setup: string }) {
           onValueCommitted={(index) => commitSlider("dial", index)}
           format={(index) => dial.format(dial.values[index])}
           describe={(index) => dial.describe(dial.values[index])}
+        />
+      )}
+      {missed && draws("missed") && (
+        <TraySlider
+          label={missed.label}
+          value={state.missed}
+          min={0}
+          max={missed.max}
+          step={1}
+          onValueChange={(value) => moveSlider("missed", value)}
+          onValueCommitted={(value) => commitSlider("missed", value)}
+          format={(value) => missedValueText(state, value)}
+          describe={(value) => missedDescription(state, value)}
         />
       )}
       {gate && draws("guess") && (

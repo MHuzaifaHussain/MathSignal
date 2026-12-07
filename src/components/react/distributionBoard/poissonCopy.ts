@@ -4,7 +4,7 @@ import type { Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { amountLine, chanceClause, chanceLine, expLine, factorialLine, powerLine, ROUNDED_TABLE_SENTENCE, type ChanceValue } from './chanceNumbers.ts';
 import { amountOf, barAt, chanceRows, countOf, deviationSentence, lumpOf, lumpWords, type CountCopy } from './countCopy.ts';
-import { activePreset, countModelOf, countSetupOf, parameterOf, readsLump, type CountState } from './countState.ts';
+import { activePreset, countModelOf, countSetupOf, parameterOf, readsLump, unitOf, type CountState } from './countState.ts';
 import { chanceOf, EQUALS, LAMBDA, line, MU, OVER, TIMES, withValue } from './spokenParts.ts';
 
 /** What each preset counts: stars at an hourly rate, over a window. */
@@ -49,7 +49,8 @@ export function tiedBars(values: readonly number[], unit: string, chance: Chance
 }
 
 function tallest(state: CountState): SpokenLine {
-	const { variable, unit } = countSetupOf(state).axis;
+	const { variable } = countSetupOf(state).axis;
+	const unit = unitOf(state);
 	const values = countModelOf(state).tallest;
 	const chance = barAt(state, values[0]);
 	if (values.length > 1) return line('Tallest bars: ', tiedBars(values, unit.many, chance), '.');
