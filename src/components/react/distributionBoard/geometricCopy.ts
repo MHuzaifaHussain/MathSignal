@@ -199,13 +199,11 @@ function memoryMean(state: CountState): SpokenLine | null {
 	return line(`Given ${state.missed} missed, the mean wait is `, amountLine(r), { visible: ' + ', spoken: ' plus ' }, amountLine(mean), EQUALS, amountOf(state, sum), '.');
 }
 
-const SPREAD_HIDDEN = 'The mean and spread marks show only with no misses: set Tries already missed to 0 to see them.';
-
 /** "(5/6)" / "5 over 6": a fraction grouped where it divides or is divided. */
 const grouped = (part: SpokenLine): SpokenLine => ({ visible: `(${part.visible})`, spoken: part.spoken });
 
+/** Asked for only with no misses: after them the marks are hidden and countDescribe says why. */
 function memorySpread(state: CountState): SpokenLine {
-	if (state.missed > 0) return line(SPREAD_HIDDEN);
 	const p = parameterOf(state);
 	const { variance } = countModelOf(state);
 	const rule: SpokenLine = { visible: '(1 − p)/p²', spoken: '1 minus p, over p squared' };

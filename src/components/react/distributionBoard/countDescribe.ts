@@ -5,11 +5,12 @@ import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
 import { countOf, ghostLine, lumpWords, presetNamed, type CountCopy, type CountTable } from './countCopy.ts';
 import type { CountSetupId } from './countSetups.ts';
-import { chartCovered, type CountAction, type CountRefusal, type CountState } from './countState.ts';
+import { chartCovered, countSetupOf, spreadVisible, type CountAction, type CountRefusal, type CountState } from './countState.ts';
 import { firstSixCopy, geometricMemoryCopy } from './geometricCopy.ts';
 import { PICK_A_GUESS } from './guessGate.ts';
 import { poissonRateCopy } from './poissonCopy.ts';
 import { starsSlicesCopy } from './slicesCopy.ts';
+import { line } from './spokenParts.ts';
 
 export { ghostLine, type CountTable };
 
@@ -92,14 +93,22 @@ export const missedDescription = (state: CountState, count: number): string => `
 
 export const readLine = (state: CountState): SpokenLine => copyOf(state).read(state);
 export const meanLine = (state: CountState): SpokenLine | null => copyOf(state).mean(state);
-export const spreadLine = (state: CountState): SpokenLine | null => (state.spreadShown ? copyOf(state).spread(state) : null);
+export const spreadLine = (state: CountState): SpokenLine | null => (spreadVisible(state) ? copyOf(state).spread(state) : null);
+/**
+ * With tries already missed, μ + σ would run past the last column, so the μ and σ marks are hidden. This says so, as its
+ * own readout whenever there are misses, before and after Check (the ruling on spec G5).
+ */
+export function missedNoticeLine(state: CountState): SpokenLine | null {
+	const { missed } = countSetupOf(state);
+	return missed && state.missed > 0 ? line(`The mean and spread marks show only with no misses: set ${missed.label} to 0 to see them.`) : null;
+}
 export const tallestLine = (state: CountState): SpokenLine | null => copyOf(state).tallest(state);
 export const closingLine = (state: CountState): SpokenLine | null => copyOf(state).closing(state);
 
-/** The readouts under the chart, in 0018's order: mean, spread, ghost, tallest, read; then the setup's closing line. */
+/** The readouts under the chart, in 0018's order: mean, spread (or the missed notice), ghost, tallest, read; then the closing line. */
 export function readoutLines(state: CountState): SpokenLine[] {
 	if (chartCovered(state)) return [];
-	return [meanLine(state), spreadLine(state), ghostLine(state), tallestLine(state), readLine(state), closingLine(state)].filter((found) => found !== null);
+	return [meanLine(state), spreadLine(state), missedNoticeLine(state), ghostLine(state), tallestLine(state), readLine(state), closingLine(state)].filter((found) => found !== null);
 }
 
 /** The answer to the guess, once Check has passed. */
@@ -118,11 +127,14 @@ export const alreadyShowingLine = (state: CountState, presetId: string): string 
 
 const spokenSentences = (...lines: readonly (SpokenLine | null)[]): string => lines.flatMap((found) => (found ? [found.spoken] : [])).join(' ');
 
-/** What the live region says once `action` has led to `state`; null when something else says it. */
-export function countAnnouncement(state: CountState, action: CountAction): string | null {
+/**
+ * What the live region says once `action` has led to `state`; null when something else says it. `missedBefore` is the
+ * tries missed when a slider run began: the missed notice is said only when a run leaves 0, so a walk doesn't repeat it.
+ */
+export function countAnnouncement(state: CountState, action: CountAction, missedBefore: number = state.missed): string | null {
 	switch (action.type) {
 		case 'missed':
-			return spokenSentences(statusLine(state), readLine(state));
+			return spokenSentences(statusLine(state), readLine(state), missedBefore === 0 ? missedNoticeLine(state) : null);
 		case 'dial':
 			if (chartCovered(state)) {
 				const moved = copyOf(state).cover?.moved;
@@ -135,7 +147,8 @@ export function countAnnouncement(state: CountState, action: CountAction): strin
 		case 'tail':
 			return state.refusal ? refusalText(state, state.refusal) : spokenSentences(closingLine(state));
 		case 'spread':
-			return spreadLine(state)?.spoken ?? 'Spread hidden.';
+			// Turned on while the marks are hidden, the switch says why nothing appears.
+			return spreadLine(state)?.spoken ?? (action.on ? missedNoticeLine(state)?.spoken : undefined) ?? 'Spread hidden.';
 		case 'preset': {
 			const mean = meanLine(state);
 			// A board with no mean says the bar the preset changed instead.

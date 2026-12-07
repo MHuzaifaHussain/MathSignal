@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 import Board from "../Board";
 import TrayChoice from "../TrayChoice";
 import TraySlider from "../TraySlider";
@@ -61,8 +61,16 @@ const sliderHolds = (state: CountState, key: CountSliderKey, value: number) => (
 export default function CountBoard({ setup: setupId }: { setup: string }) {
   assertCountSetupId(setupId);
   const { dial, gate, missed, presets } = getCountSetup(setupId);
-  const { state, announcement, feedbackRef, send, moveSlider, commitSlider, pickPreset } = useGuidedBoard(
-    { reducer: countReducer, announcementFor: countAnnouncement, sliderAction, sliderHolds, announceDelay },
+  // The tries missed when a slider run began, so the missed notice is said only when a run leaves 0 (the G5 ruling).
+  const missedAtRunStart = useRef<number | null>(null);
+  const { state, stateRef, announcement, feedbackRef, send, moveSlider, commitSlider, pickPreset } = useGuidedBoard(
+    {
+      reducer: countReducer,
+      announcementFor: (state: CountState, action: CountAction) => countAnnouncement(state, action, missedAtRunStart.current ?? undefined),
+      sliderAction,
+      sliderHolds,
+      announceDelay,
+    },
     setupId,
     initialCountState,
   );
@@ -107,8 +115,14 @@ export default function CountBoard({ setup: setupId }: { setup: string }) {
           min={0}
           max={missed.max}
           step={1}
-          onValueChange={(value) => moveSlider("missed", value)}
-          onValueCommitted={(value) => commitSlider("missed", value)}
+          onValueChange={(value) => {
+            missedAtRunStart.current ??= stateRef.current.missed;
+            moveSlider("missed", value);
+          }}
+          onValueCommitted={(value) => {
+            commitSlider("missed", value);
+            missedAtRunStart.current = null;
+          }}
           format={(value) => missedValueText(state, value)}
           describe={(value) => missedDescription(state, value)}
         />

@@ -16313,8 +16313,16 @@ function assertTableFits(island, where) {
 	assert.equal(say.spreadLine(open('rare', 0, 1, spread)).visible, 'Variance: (1 − p)/p² = (7/8)/(1/64) = 56. Standard deviation: σ = √56 ≈ 7.4833 tries.');
 	assert.equal(say.meanLine(open('rare')).visible, 'Mean: μ = 1/p = 8 tries.');
 	const notice = pair('The mean and spread marks show only with no misses: set Tries already missed to 0 to see them.');
-	assert.deepEqual(say.spreadLine(at('die', 3, 1, spread)), notice);
-	assert.deepEqual(say.spreadLine(open('die', 3, 1, spread)), notice);
+	// The notice is its own readout whenever r > 0, before and after Check and with the spread on or off: the μ mark is
+	// gone too, and the status's "still show the chances from the start" would leave that unexplained (ruling on G5).
+	for (const state of [at('die', 3), at('die', 3, 1, spread), open('die', 3), open('rare', 1, 1, spread)]) {
+		assert.deepEqual(say.missedNoticeLine(state), notice);
+		assert.equal(say.spreadLine(state), null, 'the notice replaces no spread line: it stands on its own');
+	}
+	assert.equal(say.missedNoticeLine(open('die')), null);
+	assert.equal(say.missedNoticeLine(st.initialCountState('poisson-rate')), null);
+	assert.deepEqual(say.readoutLines(at('die', 3, 2)), [notice, say.readLine(at('die', 3, 2))]);
+	assert.deepEqual(say.readoutLines(at('die', 3, 2, spread)), [notice, say.readLine(at('die', 3, 2))], 'the switch changes nothing while the marks are hidden');
 	assert.equal(say.spreadLine(at('die', 3)), null, 'nothing replaces a spread that is off');
 	assert.equal(say.meanLine(at('die', 3)), null, 'before Check, the mean waits for no misses');
 	assert.deepEqual(say.readoutLines(at('die', 0, 1, spread)), [say.meanLine(start), say.spreadLine(at('die', 0, 1, spread)), say.readLine(start)], 'no tallest bar before Check');
@@ -16400,6 +16408,16 @@ function assertTableFits(island, where) {
 	const missedSaid = (state) => say.countAnnouncement(state, { type: 'missed', count: state.missed });
 	assert.equal(missedSaid(at('die', 3, 2)), `${say.statusLine(at('die', 3, 2)).spoken} ${say.readLine(at('die', 3, 2)).spoken}`);
 	assert.equal(say.countAnnouncement(at('die', 3, 1, spread), { type: 'spread', on: true }), notice.spoken);
+	assert.equal(say.countAnnouncement(at('die', 3, 1), { type: 'spread', on: false }), 'Spread hidden.');
+	// The notice is said once, when a slider run leaves 0 misses; a run from 2 to 3 says only the status and the bar.
+	const fromNone = say.countAnnouncement(at('die', 3, 2), { type: 'missed', count: 3 }, 0);
+	assert.equal(fromNone, `${missedSaid(at('die', 3, 2))} ${notice.spoken}`);
+	assert.equal(say.countAnnouncement(open('coin', 1, 2), { type: 'missed', count: 1 }, 0).endsWith(notice.spoken), true);
+	assert.equal(say.countAnnouncement(at('die', 3, 2), { type: 'missed', count: 3 }, 2), missedSaid(at('die', 3, 2)));
+	assert.equal(say.countAnnouncement(at('die', 0, 2), { type: 'missed', count: 0 }, 3), missedSaid(at('die', 0, 2)), 'back to 0 says no notice');
+	const wiring = readText('src/components/react/distributionBoard/CountBoard.tsx');
+	assert.ok(wiring.includes('countAnnouncement(state, action, missedAtRunStart.current ?? undefined)'), 'the board passes where the slider run began');
+	assert.ok(wiring.includes('missedAtRunStart.current ??= stateRef.current.missed;') && wiring.includes('missedAtRunStart.current = null;'), 'a run starts on its first move and ends on its commit');
 
 	// The reducer: misses move before Check, and Check sets the die, 5 misses and roll 6.
 	assert.deepEqual(st.countReducer(start, { type: 'missed', count: 3 }), { ...start, missed: 3 });
