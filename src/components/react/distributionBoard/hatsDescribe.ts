@@ -85,7 +85,7 @@ export interface OutcomeTable {
 	rows: readonly { key: string; cells: readonly SpokenLine[] }[];
 }
 
-const HATS_TABLE_HEADERS: readonly SpokenLine[] = [line('X'), line('Outcomes'), { visible: 'P(X = x)', spoken: 'the chance that X is x' }];
+const HATS_TABLE_HEADERS: readonly SpokenLine[] = [line('X'), line('Outcomes'), { visible: 'P(X = x)', spoken: 'the chance that X is x' }];
 
 /** A cell breaks only before "=" and between outcomes, so "≈ 0.67" and "and cba" stay whole at 320 px. */
 const boundCell = (text: string) => text.replace(/(?<=[=≈]|\band) | (?=≈)/g, ' ');

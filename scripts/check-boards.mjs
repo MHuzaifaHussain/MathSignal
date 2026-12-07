@@ -14828,7 +14828,12 @@ function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
 	const announcements = (state, actions) => actions.map((action) => hats.hatsAnnouncement(st.reducer(state, action), action));
 	/** A state after Balance it, with the guess and the pencil set apart. Only a parked guess can't be reached by hand. */
 	const balancedState = (name, guess, pencil, wholeBalanced) => ({ ...onPreset(name), revealed: true, guess, pencil, ...(wholeBalanced ? { wholeBalanced: true } : {}) });
-	for (const k of PENCILS.slice(1)) assert.deepEqual(st.reducer(balanceAt(onPreset("Ana's hat"), k), { type: 'pencil', k: 18 }), balancedState("Ana's hat", k, 18, false), 'the swept states are the ones the reducer reaches');
+	for (const name of KIDS) {
+		for (const wholeBalanced of [false, true]) {
+			const opening = wholeBalanced ? st.reducer(whole, { type: 'preset', name }) : onPreset(name);
+			for (const k of PENCILS.slice(1)) assert.deepEqual(st.reducer(balanceAt(opening, k), { type: 'pencil', k: 18 }), balancedState(name, k, 18, wholeBalanced), `${name}, Hats returned ${wholeBalanced ? 'balanced' : 'not balanced'}: the swept states are the ones the reducer reaches`);
+		}
+	}
 
 	const PRE_BALANCE_BANS = [/balances at/, /μ|\bmu\b/, /1\/3 \+ |1 over 3 plus /, /Average over/];
 	for (const name of PRESETS) {
@@ -14894,7 +14899,7 @@ function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
 
 	// Table
 	const wholeTable = hats.hatsTableRows(start);
-	assert.deepEqual(wholeTable.headers, [pair('X'), pair('Outcomes'), pair('P(X = x)', 'the chance that X is x')]);
+	assert.deepEqual(wholeTable.headers, [pair('X'), pair('Outcomes'), pair('P(X = x)', 'the chance that X is x')]);
 	assert.deepEqual(wholeTable.rows.map((row) => row.key), ['0', '1', '3']);
 	assert.deepEqual(wholeTable.rows[2].cells, [pair('3'), pair('abc', 'Ana gets hat a, Ben gets hat b, Cy gets hat c'), pair('1/6 ≈ 0.17', '1 over 6, about 0.17')]);
 	assert.deepEqual(wholeTable.rows[0].cells.map((cell) => cell.spoken), ['0', 'Ana gets hat b, Ben gets hat c, Cy gets hat a; and Ana gets hat c, Ben gets hat a, Cy gets hat b', '2 over 6 = 1 over 3, about 0.33']);
@@ -14904,7 +14909,7 @@ function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
 		const { rows } = hats.hatsTableRows(state);
 		assert.deepEqual(rows.map((row) => row.cells.map((cell) => cell.visible.replaceAll(' ', ' '))), say.tableRows(state).map((row) => [row.value, row.members, row.probability]), `${name}: the text of the published table`);
 		// A cell breaks only between outcomes and before "=", so "≈ 0.67" never splits.
-		for (const cell of rows.flatMap((row) => row.cells)) assert.doesNotMatch(cell.visible.replace(/(?<=,) | (?=and )| (?== )/g, ''), / /, `${name}: "${cell.visible}" may break only at a named point`);
+		for (const cell of [...hats.hatsTableRows(state).headers, ...rows.flatMap((row) => row.cells)]) assert.doesNotMatch(cell.visible.replace(/(?<=,) | (?=and )| (?== )/g, ''), / /, `${name}: "${cell.visible}" may break only at a named point`);
 	}
 
 	collectBoardLines('hats-balance', [...spokenLines]);
@@ -14969,7 +14974,7 @@ function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
 	assert.match(hatsIsland, /press Balance it\.<\/p><p class="ms-dist-status">Hats returned: X counts every kid who gets their own hat back\.<\/p><div class="ms-dist-body">/);
 	assert.ok(hatsIsland.includes('<span class="sr-only">X = 3: Ana gets hat a, Ben gets hat b, Cy gets hat c. 1 of 6 outcomes, so the chance that X is 3 = 1 over 6, about 0.17.</span>'));
 	assert.ok(hatsIsland.includes('aria-valuetext="pencil at minus 0.50 hats"'), 'the slider says its minus sign');
-	assert.ok(rendered.table.includes('<th scope="col"><span aria-hidden="true">P(X = x)</span><span class="sr-only">the chance that X is x</span></th>'));
+	assert.ok(rendered.table.includes('<th scope="col"><span aria-hidden="true">P(X = x)</span><span class="sr-only">the chance that X is x</span></th>'));
 	assert.ok(rendered.table.includes('<th scope="row">3</th><td><span aria-hidden="true">abc</span><span class="sr-only">Ana gets hat a, Ben gets hat b, Cy gets hat c</span></td><td><span aria-hidden="true">1/6 ≈ 0.17</span><span class="sr-only">1 over 6, about 0.17</span></td>'));
 
 	// The chart in every state: six labeled tiles, the pencil as the one ochre mark, and no mean or tilt before Balance it.
