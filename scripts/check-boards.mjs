@@ -14928,7 +14928,7 @@ function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
 	// Registry
 	assert.equal(board.boardModeOf('hats-balance'), 'outcomes');
 	const boardIds = board.allBoardSetupIds();
-	assert.deepEqual(boardIds.map(board.boardModeOf).filter((mode, index, modes) => mode !== modes[index - 1]), ['outcomes', 'family', 'density', 'outcomes', 'count'], 'the published registries come first');
+	assert.deepEqual(boardIds.map(board.boardModeOf).filter((mode, index, modes) => mode !== modes[index - 1]), ['outcomes', 'family', 'density', 'outcomes', 'count', 'sums'], 'the published registries come first');
 	assert.deepEqual(boardIds.slice(0, 9), ['candy-build', 'coins-heads', 'candy-balance', 'candy-spread', 'coins-binomial', 'binomial-spread', 'sand-pour', 'sand-interval', 'hats-balance']);
 	assert.equal(new Set(boardIds).size, boardIds.length, 'every id is claimed once');
 	assert.throws(() => board.boardModeOf('nope'), /unknown setup "nope". Known setups: candy-build, coins-heads, candy-balance, candy-spread, coins-binomial, binomial-spread, sand-pour, sand-interval, hats-balance, /);
@@ -15000,6 +15000,8 @@ function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
 	// Every spoken path reads the gate: two announcements, the pencil's value text, and each rendered line.
 	assert.equal(count(source, /speech\.announcement\(/g), 2);
 	assert.ok(source.includes('describe={(k) => speech.pencil(setup, k)}'));
+}
+
 // ---- DistributionBoard week 3: sums mode and two-dice-sum (decision 0027) ----
 // Spec "Setup two-dice-sum" and the setup checklist: the pairings' model, every string over every reachable state, what
 // the covered board may show, the drawing, the pair grid's room, the table's breaks, the reducer contract and validation.
