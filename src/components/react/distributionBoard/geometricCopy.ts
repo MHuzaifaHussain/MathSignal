@@ -1,12 +1,13 @@
 // What the geometric boards say (decision 0027): T counts the tries up to and including the first success, and p = 1/m.
 // `first-six` rolls a fair die and asks which roll is the most likely; `geometric-memory` asks what the chance is after
 // misses, and shows the answer as the starting chart moved over.
-import { fraction, type Fraction } from '../boardMath.ts';
+import { addFractions, fraction, type Fraction } from '../boardMath.ts';
 import { capitalize } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { amountLine, chanceClause, chanceTableCell, powerLine, ratioLine, ROUNDED_TABLE_SENTENCE, type ChanceValue } from './chanceNumbers.ts';
 import { amountOf, barAt, chanceRows, countOf, deviationSentence, lumpColumn, lumpOf, lumpWords, verdictWith, type CountCopy } from './countCopy.ts';
 import { bigCompare, bigFraction, geometricTail } from './countFamilies.ts';
+import type { Trial } from './countSetups.ts';
 import { countModelOf, countSetupOf, parameterOf, readsLump, unitOf, type CountState } from './countState.ts';
 import type { TableCell } from './tableCell.ts';
 import { byFormula, chanceOf, EQUALS, line, MU, PAUSE, TIMES, withValue } from './spokenParts.ts';
@@ -131,16 +132,10 @@ export const firstSixCopy: CountCopy = {
 
 // ---- geometric-memory ----
 
-/** What each p is: a die, a coin, or a rare success, by p's denominator. */
-const EXPERIMENTS: Readonly<Record<number, { success: string; experiment: SpokenLine }>> = {
-	2: { success: 'head', experiment: line('A fair coin, flipped until the first head') },
-	6: { success: 'six', experiment: line('A fair die, rolled until the first six') },
-	8: { success: 'success', experiment: line('A try that succeeds with chance ', ratioLine(1, 8), ', repeated until the first success') },
-};
-
-function experimentOf(state: CountState): { success: string; experiment: SpokenLine } {
-	const found = EXPERIMENTS[parameterOf(state).denominator];
-	if (!found) throw new Error(`geometricCopy: no words for p = 1/${parameterOf(state).denominator}`);
+/** The try at the dial's position: a die, a coin, or a rare success, with its words (setup data, by position). */
+function experimentOf(state: CountState): Trial {
+	const found = countSetupOf(state).dial.trials?.[state.dial];
+	if (!found) throw new Error(`geometricCopy: setup "${state.setupId}" names no try at dial position ${state.dial}`);
 	return found;
 }
 
@@ -195,7 +190,7 @@ function memoryMean(state: CountState): SpokenLine | null {
 	if (!givenShown(state)) return null;
 	const r = fraction(state.missed, 1);
 	const { mean } = countModelOf(state);
-	const sum = fraction(state.missed * mean.denominator + mean.numerator, mean.denominator);
+	const sum = addFractions(r, mean);
 	return line(`Given ${state.missed} missed, the mean wait is `, amountLine(r), { visible: ' + ', spoken: ' plus ' }, amountLine(mean), EQUALS, amountOf(state, sum), '.');
 }
 

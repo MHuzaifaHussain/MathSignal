@@ -52,7 +52,7 @@ export const parameterOf = (state: CountState): Fraction => countSetupOf(state).
 /** What one try is called now: a roll, a flip or a try on geometric-memory, by preset. */
 export function unitOf(state: CountState): Unit {
 	const { dial, axis } = countSetupOf(state);
-	return dial.units?.[state.dial] ?? axis.unit;
+	return dial.trials?.[state.dial].unit ?? axis.unit;
 }
 
 /** The μ and σ marks and the spread line show only with no misses: after them μ + σ would run past the last column. */

@@ -16497,11 +16497,14 @@ function assertTableFits(island, where) {
 	// Validation, on synthetic setups
 	const fails = (changes, message) => assert.throws(() => setups.validateCountSetup({ ...setup, ...changes }), message);
 	assert.equal(setups.validateCountSetup(setup), setup);
-	const ninth = { dial: { ...setup.dial, values: [fraction(1, 9)], opening: 0 }, presets: [], gate: { ...setup.gate, onCheck: { dial: 0, missed: 5, read: 6 } } };
+	const ninth = { dial: { ...setup.dial, values: [fraction(1, 9)], opening: 0, trials: setup.dial.trials.slice(0, 1) }, presets: [], gate: { ...setup.gate, onCheck: { dial: 0, missed: 5, read: 6 } } };
 	fails(ninth, /draws μ ± σ past the value columns at dial value 1\/9/);
 	assert.doesNotThrow(() => setups.validateCountSetup({ ...setup, missed: { ...setup.missed, opening: 3 }, readOpening: 2 }), 'a read on a missed roll is a state the board can reach');
 	fails({ missed: { ...setup.missed, opening: 6 } }, /opens with 6 tries missed, outside 0 to 5/);
 	fails({ missed: { ...setup.missed, max: 15 } }, /lets 15 tries be missed; at most 14 leave a bar/);
+	// What one try is called, and what its success is, belong to the dial position, as the preset's p does.
+	assert.deepEqual(setup.dial.trials.map(({ unit, success }) => [unit.one, unit.many, success]), [['flip', 'flips', 'head'], ['roll', 'rolls', 'six'], ['try', 'tries', 'success']]);
+	fails({ dial: { ...setup.dial, trials: setup.dial.trials.slice(0, 2) } }, /names the tries at 2 dial positions, but its dial has 3/);
 	fails({ gate: { ...setup.gate, onCheck: { dial: 1, missed: 6, read: 6 } } }, /has Check set 6 tries missed, which its slider can't reach/);
 	fails({ family: 'poisson', dial: setups.COUNT_SETUPS['poisson-rate'].dial, axis: setups.COUNT_SETUPS['poisson-rate'].axis, presets: [], gate: null, readOpening: 3 }, /counts tries already missed, which only a geometric wait has/);
 }

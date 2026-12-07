@@ -45,13 +45,14 @@ function marksOf(state: CountState): ChartMarks {
  * the rest at the chances given the misses, under the starting chart moved r columns right as a dashed outline.
  */
 function afterMisses(start: readonly ChartColumn[], r: number, revealed: boolean): { columns: ChartColumn[]; outline: OutlineStep[] | null } {
-	const view = missedView(start.map((column): MissedColumn => ({ value: column.lump ? 'lump' : Number(column.key), height: column.height })), r, revealed);
+	const startColumns = start.map((column): MissedColumn => ({ value: column.lump ? 'lump' : Number(column.key), height: column.height }));
+	const view = missedView(startColumns, r, revealed);
 	const columns = start.map((column, index) => {
 		const { height, impossible, outlineHeight } = view[index];
 		return impossible ? { ...column, height, nonzero: false, impossible, outlineHeight } : { ...column, height, nonzero: height > 0 };
 	});
 	if (!revealed || r === 0) return { columns, outline: null };
-	const shifted = startingOutline(view.map((column, index) => ({ value: column.value, height: start[index].height })), r);
+	const shifted = startingOutline(startColumns, r);
 	return { columns, outline: shifted.map((step, index) => ({ left: start[index].left, width: start[index].width, height: step.height })) };
 }
 

@@ -20,11 +20,20 @@ interface DialValues {
 	values: readonly Fraction[];
 	/** The position in `values` the board opens on. */
 	opening: number;
-	/** What one try is called at each position, where the presets change it (a roll, a flip, a try); else the axis's unit. */
-	units?: readonly Unit[];
+	/** The try at each position, where the presets change it (a roll, a flip, a try); without it, the axis's unit. */
+	trials?: readonly Trial[];
 }
 
 export type Unit = SupportAxis['unit'];
+
+/** One try as a preset names it: what it is called, what the wait ends on, and the experiment that repeats it. */
+export interface Trial {
+	unit: Unit;
+	/** "six", "head", "success". */
+	success: string;
+	/** "A fair die, rolled until the first six". */
+	experiment: SpokenLine;
+}
 
 /** "Tries already missed": the first tries that failed, which a geometric wait forgets. */
 export interface CountMissed {
@@ -230,10 +239,10 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 			kind: 'hidden',
 			values: [fraction(1, 2), fraction(1, 6), fraction(1, 8)],
 			opening: DIE,
-			units: [
-				{ one: 'flip', many: 'flips' },
-				{ one: 'roll', many: 'rolls' },
-				{ one: 'try', many: 'tries' },
+			trials: [
+				{ unit: { one: 'flip', many: 'flips' }, success: 'head', experiment: plain('A fair coin, flipped until the first head') },
+				{ unit: { one: 'roll', many: 'rolls' }, success: 'six', experiment: plain('A fair die, rolled until the first six') },
+				{ unit: { one: 'try', many: 'tries' }, success: 'success', experiment: line('A try that succeeds with chance ', ratioLine(1, 8), ', repeated until the first success') },
 			],
 		},
 		axis: { first: 1, last: 15, lump: orMore(16), variable: plain('T'), unit: { one: 'roll', many: 'rolls' } },
@@ -345,6 +354,7 @@ export function validateCountSetup(setup: CountSetup): CountSetup {
 	validateAxis(axis, setup.id);
 	columnsClassOf(axis);
 	if (!onDial(setup, dial.opening)) fail(`opens at dial position ${dial.opening}, which is off the dial`);
+	if (dial.trials && dial.trials.length !== dial.values.length) fail(`names the tries at ${dial.trials.length} dial positions, but its dial has ${dial.values.length}`);
 	if (!readable(axis, readOpening)) fail(`opens reading ${readOpening}, outside ${axis.first} to ${lastRead(axis)}`);
 	if (tailOpening !== null && !tailReaches(axis, tailOpening)) fail(`opens at More than ${tailOpening}, outside 0 to ${axis.last}`);
 	const badGate = missedProblem(setup) ?? gateProblem(setup);
