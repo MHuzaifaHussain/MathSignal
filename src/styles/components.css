@@ -1697,6 +1697,75 @@
 .ms-mark-label.is-sigma {
 	color: var(--ms-sigma);
 }
+
+/* Two dice as a 6 by 6 grid of pairs, beside the chart of their totals, or above it on a narrow board. */
+.ms-pairs-body {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 1rem 1.5rem;
+}
+
+.ms-pairs-chart {
+	flex: 1 1 18rem;
+	min-inline-size: 0;
+}
+
+.ms-pairs-chart .ms-chalk-note {
+	position: static;
+	margin-block-end: 1rem;
+}
+
+/* A square has no border and no padding: its frame, the read ring and the can't-happen mark are outlines, so "2,5" has
+ * the whole square at every text size. check-boards reads these sizes. */
+.ms-pairs {
+	flex: 0 1 16rem;
+	table-layout: fixed;
+	inline-size: 100%;
+	max-inline-size: 16rem;
+	margin: 0;
+	border-collapse: separate;
+	border-spacing: 0.125rem;
+	font-family: var(--ms-font-ui);
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+	color: var(--ms-board-ink);
+	print-color-adjust: exact;
+}
+
+.ms-pairs caption {
+	padding-block-end: 0.25rem;
+	font-size: 0.8125rem;
+	text-align: start;
+	color: var(--ms-board-ink-muted);
+}
+
+.ms-pairs thead td {
+	inline-size: 0.75rem;
+}
+
+.ms-pairs th,
+.ms-pairs td {
+	padding: 0;
+}
+
+.ms-pairs th {
+	font-weight: 600;
+}
+
+.ms-pairs tbody td {
+	block-size: 2rem;
+	outline: 0.0625rem solid var(--ms-board-axis);
+	outline-offset: -0.0625rem;
+}
+
+/* The read total's squares: one diagonal, so no two of them share an edge and the rings never overlap. */
+.ms-pairs .is-look {
+	outline: 0.125rem solid var(--ms-attention);
+	outline-offset: 0;
+	background-color: var(--ms-highlight);
+}
 /* ---- end DistributionBoard week 3 ---- */
 
 /* The density curve and the shaded stretch, an SVG stretched over the column area; its labels are HTML. */
@@ -2898,6 +2967,12 @@ td.ms-fncurve-wrap {
 
 	.ms-cols-outline-dash {
 		stroke: CanvasText;
+	}
+
+	.ms-pairs .is-look {
+		outline: 3px solid Highlight;
+		background-color: Canvas;
+		color: CanvasText;
 	}
 	/* ---- end DistributionBoard week 3 forced colors ---- */
 }

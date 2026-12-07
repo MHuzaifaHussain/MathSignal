@@ -5,15 +5,16 @@ import type { DensitySetupId } from "./distributionBoard/densitySetups.ts";
 import type { FamilySetupId } from "./distributionBoard/familySetups.ts";
 import type { SetupId } from "./distributionBoard/setups.ts";
 
-// The family, density and count boards load as their own chunks, so a page with only outcome setups never ships them
+// The family, density, count and sums boards load as their own chunks, so a page with only outcome setups never ships them
 // (decisions 0018 and 0027). The server renders them in full; while the chunk loads, hydration keeps that markup on screen,
 // so the empty fallback is never drawn over a server-rendered board.
 const FamilyBoard = lazy(() => import("./distributionBoard/FamilyBoard.tsx"));
 const DensityBoard = lazy(() => import("./distributionBoard/DensityBoard.tsx"));
 const CountBoard = lazy(() => import("./distributionBoard/CountBoard.tsx"));
+const SumBoard = lazy(() => import("./distributionBoard/SumBoard.tsx"));
 
 interface DistributionBoardProps {
-  /** Which configuration to show; each mode lists its own in distributionBoard/ (setups.ts, familySetups.ts, densitySetups.ts, countSetups.ts). */
+  /** Which configuration to show; each mode lists its own in distributionBoard/ (setups.ts, familySetups.ts, densitySetups.ts, countSetups.ts, sumSetups.ts). */
   setup: BoardSetupId;
 }
 
@@ -42,6 +43,12 @@ export default function DistributionBoard({ setup }: DistributionBoardProps) {
       return (
         <Suspense fallback={null}>
           <CountBoard setup={setup} />
+        </Suspense>
+      );
+    case "sums":
+      return (
+        <Suspense fallback={null}>
+          <SumBoard setup={setup} />
         </Suspense>
       );
   }

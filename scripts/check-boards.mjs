@@ -15000,6 +15000,353 @@ function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
 	// Every spoken path reads the gate: two announcements, the pencil's value text, and each rendered line.
 	assert.equal(count(source, /speech\.announcement\(/g), 2);
 	assert.ok(source.includes('describe={(k) => speech.pencil(setup, k)}'));
+// ---- DistributionBoard week 3: sums mode and two-dice-sum (decision 0027) ----
+// Spec "Setup two-dice-sum" and the setup checklist: the pairings' model, every string over every reachable state, what
+// the covered board may show, the drawing, the pair grid's room, the table's breaks, the reducer contract and validation.
+
+/** What the reader can have picked before Check: nothing, or one of the options. */
+const guessStates = (setup) => [null, ...setup.gate.options.map((option) => option.id)];
+
+/**
+ * A sums board in one state: the chart rules every count chart keeps, and the read total drawn as one ochre group, its
+ * column and the squares that reach it. `cells` are the pairs the group should hold.
+ */
+function assertSumDrawing({ chart, axis, where, cells, S, covered = false }) {
+	assertCountDrawing({ chart, axis, where, ochre: covered ? 0 : 1, S });
+	assert.ok(!('columnsClass' in chart), `${where}: 11 columns use the shared thinning rule`);
+	assert.deepEqual(chart.grid.map((row) => row.cells.length), [6, 6, 6, 6, 6, 6], `${where}: six squares a row`);
+	const looking = chart.grid.flatMap((row) => row.cells).filter((cell) => cell.className === 'is-look').map((cell) => cell.id);
+	assert.deepEqual(looking, cells.map(([first, second]) => `${first}-${second}`), `${where}: the read total's squares`);
+}
+
+/** Every label of the totals axis clears its neighbors at every area a reader can reach and every text size. */
+function assertTotalLabelsClear(axis, where, S) {
+	for (const area of labelAreas(S)) {
+		const boxes = S.tickBoxes(axis, area);
+		for (let i = 1; i < boxes.length; i += 1) assert.ok(boxes[i].left - boxes[i - 1].right >= S.MIN_LABEL_GAP_PX - 1e-9, `${where} at ${area} px: "${boxes[i - 1].label}" and "${boxes[i].label}"`);
+	}
+}
+
+{
+	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
+	const board = await import('../src/components/react/distributionBoard/boardSetups.ts');
+	const pairings = await import('../src/components/react/distributionBoard/pairings.ts');
+	const setups = await import('../src/components/react/distributionBoard/sumSetups.ts');
+	const st = await import('../src/components/react/distributionBoard/sumState.ts');
+	const say = await import('../src/components/react/distributionBoard/sumDescribe.ts');
+	const { sumChart } = await import('../src/components/react/distributionBoard/sumChart.ts');
+	const { twoDiceOutcomes } = await import('../src/components/react/distributionBoard/sources.ts');
+	const { SCENARIOS } = await import('../src/components/react/eventSpace/scenarios.ts');
+	const M = await import('../src/components/react/distributionBoard/model.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const { contrastRatio } = await import('./lib/color.mjs');
+	const { palette } = await import('../src/design/palette.mjs');
+	const { NOTATION } = await import('../src/data/notation.mjs');
+	const { readdirSync } = await import('node:fs');
+	const FOLDER = 'src/components/react/distributionBoard';
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const F = fraction;
+	const faces = [1, 2, 3, 4, 5, 6];
+	const totals = Array.from({ length: 11 }, (_, index) => index + 2);
+
+	// The pairs are EventSpace's two dice, in its grid order, and sources.ts stays the one module that imports them.
+	assert.equal(twoDiceOutcomes(), SCENARIOS['two-dice'].outcomes, 'the outcomes come through unchanged');
+	for (const id of ['two-dice', 'copy', 'mirror']) {
+		assert.deepEqual(
+			pairings.PAIRINGS[id].map(({ id: key, label, spoken, first, second, total }) => ({ key, label, spoken, first, second, total })),
+			faces.flatMap((first) => faces.map((second) => ({ key: `${first}-${second}`, label: `${first},${second}`, spoken: `first die ${first}, second die ${second}`, first, second, total: first + second }))),
+			`${id}: the 36 pairs, first die down`,
+		);
+	}
+	for (const name of readdirSync(FOLDER)) assert.equal(/from ["'][^"']*eventSpace\/scenarios/.test(readText(`${FOLDER}/${name}`)), name === 'sources.ts', `${name}: only sources.ts imports EventSpace's scenarios`);
+
+	// The pairings model
+	const countsOf = (id) => totals.map((total) => pairings.pairsOf(id, total).length);
+	assert.deepEqual(countsOf('two-dice'), [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]);
+	assert.deepEqual(countsOf('copy'), [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]);
+	assert.deepEqual(countsOf('mirror'), [0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0]);
+	const possible = (id) => pairings.PAIRINGS[id].filter((cell) => cell.weight > 0).map(({ first, second }) => [first, second]);
+	assert.equal(possible('two-dice').length, 36);
+	assert.deepEqual(possible('copy'), faces.map((face) => [face, face]));
+	assert.deepEqual(possible('mirror'), faces.map((face) => [face, 7 - face]));
+	for (const [id, covariance, varianceTotal] of [['two-dice', F(0, 1), F(35, 6)], ['copy', F(35, 12), F(35, 3)], ['mirror', F(-35, 12), F(0, 1)]]) {
+		const found = pairings.pairMoments(id);
+		assert.deepEqual(found, { meanX: F(7, 2), meanY: F(7, 2), meanTotal: F(7, 1), varianceX: F(35, 12), varianceY: F(35, 12), covariance, varianceTotal }, id);
+		assert.deepEqual([M.mean(pairings.totals(id)), M.variance(pairings.totals(id))], [found.meanTotal, found.varianceTotal], `${id}: the totals' own mean and variance`);
+		const twice = addFractions(found.covariance, found.covariance);
+		assert.deepEqual(addFractions(addFractions(found.varianceX, found.varianceY), twice), found.varianceTotal, `${id}: Var[X] + Var[Y] + 2Cov[X, Y]`);
+		for (const die of ['first', 'second']) for (const face of faces) assert.equal(pairings.PAIRINGS[id].filter((cell) => cell[die] === face).reduce((sum, cell) => sum + cell.weight, 0), pairings.totals(id).totalWeight / 6, `${id}: the ${die} die is fair`);
+	}
+
+	const start = st.initialSumState('two-dice-sum');
+	const setup = st.sumSetupOf(start);
+	const run = (...actions) => actions.reduce(st.sumReducer, start);
+	const after = (read, guess = 'seven') => ({ ...run({ type: 'guess', guess }, { type: 'check' }), read });
+
+	// Wiring: the id belongs to the sums mode, once, and each mode's board refuses the other's setups by name.
+	assert.ok(ids.SUM_SETUP_IDS.includes('two-dice-sum'));
+	assert.equal(board.boardModeOf('two-dice-sum'), 'sums');
+	assert.equal(new Set(board.allBoardSetupIds()).size, board.allBoardSetupIds().length);
+	assert.doesNotThrow(() => setups.assertSumSetupId('two-dice-sum'));
+	assert.throws(() => setups.assertSumSetupId('poisson-rate'), (error) => error.message === 'SumBoard: setup "poisson-rate" belongs to the count mode');
+	assert.throws(() => setups.assertSumSetupId('nope'), /^Error: DistributionBoard: unknown setup "nope"/);
+	assert.throws(() => setups.getSumSetup('nope'), (error) => error.message === 'SumBoard: unknown setup "nope"');
+	assert.equal(setups.getSumSetup('two-dice-sum'), setups.getSumSetup('two-dice-sum'), 'a setup is validated once');
+	const { assertCountSetupId } = await import('../src/components/react/distributionBoard/countSetups.ts');
+	assert.throws(() => assertCountSetupId('two-dice-sum'), (error) => error.message === 'CountBoard: setup "two-dice-sum" belongs to the sums mode');
+	const island = readText(`${FOLDER}/SumBoard.tsx`);
+	assert.ok(island.includes('useGuidedBoard(') && !/useReducer|useCommittedSlider|useAnnouncer/.test(island), 'SumBoard takes its wiring from the shared hook (ruling 20)');
+	assert.match(island, /export default function SumBoard\([^)]*\) \{\s*assertSumSetupId\(setupId\);/, 'the registry guard is the first statement');
+	assert.ok(island.includes('controlsFor(state)'));
+	const gridSource = readText(`${FOLDER}/PairGrid.tsx`);
+	for (const token of ['<button', '<input', '<select', 'tabIndex', 'onClick', 'onKeyDown', 'onFocus', 'useId']) assert.ok(!gridSource.includes(token), `PairGrid.tsx holds no ${token}`);
+	for (const die of ['first', 'second']) assert.ok(gridSource.includes(`<span className="sr-only">${die} die </span>`), `the ${die} die's headers are spoken with its name`);
+	assert.ok(gridSource.includes('<SpokenText line={cell.line} />') && !/aria-label/.test(gridSource) && gridSource.includes('<caption>'), 'a square speaks through SpokenText, and the caption names the axes');
+
+	// Opening, controls and names
+	assert.deepEqual([start.read, start.guess, start.checked, start.tableOpen, start.refusal], [2, null, false, false, null]);
+	assert.deepEqual(st.controlsFor(start), ['guess', 'check', 'read'], 'no Table view switch while the chart is covered');
+	assert.deepEqual(st.controlsFor(after(7)), ['read', 'table']);
+	assert.deepEqual(setup.gate.question, pair('Your guess for the totals'));
+	assert.deepEqual(setup.gate.options.map((option) => option.label), ['Every total is equally likely', '6, 7 and 8 tie, each about three times as likely as 12', '7 alone, six times as likely as 12'].map((label) => pair(label)));
+	assert.equal(setup.gate.answer, setup.gate.options[2].id);
+	assert.notEqual(setup.readOpening, setup.gate.onCheck.read, 'the opening read is not the one Check sets');
+	assert.deepEqual([say.SUM_LABELS.read, say.SUM_LABELS.lower, say.SUM_LABELS.higher], ['Read the total', 'Lower total', 'Higher total']);
+
+	// Status, board label, covered panel
+	const STATUS = 'Two fair dice: 36 equally likely squares, first die down, second die across. Each square has chance 1/36.';
+	const TASK = ' Count the squares for each total, pick a guess, then press Check.';
+	assert.deepEqual(say.statusLine(start), pair(STATUS + TASK, (STATUS + TASK).replace('1/36', '1 over 36')));
+	assert.deepEqual(say.statusLine(after(7)), pair(STATUS, STATUS.replace('1/36', '1 over 36')));
+	assert.equal(say.boardLabel(start), 'Two fair dice as a grid of 36 squares, first die down and second die across, with the chart of the totals covered. Set Your guess for the totals, then press Check.');
+	assert.equal(say.boardLabel(after(7)), 'Two fair dice as a grid of 36 squares, with a chart of the totals 2 to 12. Read a total with Read the total; its squares and its bar are marked.');
+	assert.equal(say.SUM_LABELS.covered, 'The chart of the totals appears once you lock in your guess.');
+	assert.equal(say.SUM_LABELS.gridCaption, 'Two dice: first die down, second die across.');
+
+	// Before Check the read pair is refused in both directions, by one reason; its output names no option.
+	assert.equal(say.readOutput(start), 'Reading total 2.');
+	for (const direction of [1, -1]) {
+		assert.deepEqual(run({ type: 'read', direction }), { ...start, refusal: 'locked' }, 'a refused read changes nothing else');
+		assert.equal(st.readBlocked(start, direction), 'locked');
+	}
+	assert.equal(say.refusalText('locked'), 'Lock in your guess first.');
+
+	// Check
+	const refusedCheck = run({ type: 'check' });
+	assert.deepEqual(refusedCheck, { ...start, refusal: 'no-guess' }, 'a refused Check changes nothing else');
+	assert.equal(say.refusalText('no-guess'), 'Pick a guess first.');
+	const TAIL = pair(
+		'Six squares add to 7, five each to 6 and 8, and only (6, 6) adds to 12: P(X + Y = 7) = 6/36 = 1/6 and P(X + Y = 12) = 1/36.',
+		'Six squares add to 7, five each to 6 and 8, and only first die 6, second die 6 adds to 12: the chance that X plus Y is 7 equals 6 over 36, equals 1 over 6, and the chance that X plus Y is 12 equals 1 over 36.',
+	);
+	const LEADS = ['Not quite: the totals are not equally likely. ', 'Not quite: 7 stands alone at the top. ', 'Yes, 7 alone, six times as likely as 12. '];
+	setup.gate.options.forEach(({ id }, index) => {
+		const checked = run({ type: 'guess', guess: id }, { type: 'check' });
+		assert.deepEqual([checked.checked, checked.read, checked.tableOpen], [true, 7, false]);
+		assert.deepEqual(say.verdictLine(checked), pair(LEADS[index] + TAIL.visible.replace('(6, 6)', '(6, 6)'), LEADS[index] + TAIL.spoken));
+		assert.equal(say.sumAnnouncement(checked, { type: 'check' }), null, 'focus moves to the verdict, which is read there');
+	});
+	assert.equal(say.verdictLine(start), null);
+
+	// The read line at every total, with its pairs in first-die order
+	const readLines = {
+		2: 'Total 2: 1 of the 36 squares, P = 1/36. (1, 1).',
+		3: 'Total 3: 2 of the 36 squares, P = 2/36 = 1/18. (1, 2) and (2, 1).',
+		4: 'Total 4: 3 of the 36 squares, P = 3/36 = 1/12. (1, 3), (2, 2) and (3, 1).',
+		5: 'Total 5: 4 of the 36 squares, P = 4/36 = 1/9. (1, 4), (2, 3), (3, 2) and (4, 1).',
+		6: 'Total 6: 5 of the 36 squares, P = 5/36. (1, 5), (2, 4), (3, 3), (4, 2) and (5, 1).',
+		7: 'Total 7: 6 of the 36 squares, P = 6/36 = 1/6. (1, 6), (2, 5), (3, 4), (4, 3), (5, 2) and (6, 1).',
+		8: 'Total 8: 5 of the 36 squares, P = 5/36. (2, 6), (3, 5), (4, 4), (5, 3) and (6, 2).',
+		9: 'Total 9: 4 of the 36 squares, P = 4/36 = 1/9. (3, 6), (4, 5), (5, 4) and (6, 3).',
+		10: 'Total 10: 3 of the 36 squares, P = 3/36 = 1/12. (4, 6), (5, 5) and (6, 4).',
+		11: 'Total 11: 2 of the 36 squares, P = 2/36 = 1/18. (5, 6) and (6, 5).',
+		12: 'Total 12: 1 of the 36 squares, P = 1/36. (6, 6).',
+	};
+	// A pair never breaks inside: "(2, 5)" holds a no-break space.
+	const unbroken = (text) => text.replace(/\((\d), (\d)\)/g, '($1, $2)');
+	for (const total of totals) assert.equal(say.readLine(after(total)).visible, unbroken(readLines[total]));
+	assert.equal(say.readLine(after(7)).spoken, 'Total 7: 6 of the 36 squares, the chance is 6 over 36, equals 1 over 6. First die 1, second die 6; first die 2, second die 5; first die 3, second die 4; first die 4, second die 3; first die 5, second die 2; and first die 6, second die 1.');
+	assert.equal(say.readLine(after(3)).spoken, 'Total 3: 2 of the 36 squares, the chance is 2 over 36, equals 1 over 18. First die 1, second die 2; and first die 2, second die 1.');
+	assert.equal(say.readLine(after(12)).spoken, 'Total 12: 1 of the 36 squares, the chance is 1 over 36. First die 6, second die 6.');
+
+	// The convolution line at every total: every term up to three, then the first two and the last
+	const convolutions = {
+		2: 'P(X + Y = 2) = P(1)P(1) = 1 × 1/36.',
+		3: 'P(X + Y = 3) = P(1)P(2) + P(2)P(1) = 2 × 1/36.',
+		4: 'P(X + Y = 4) = P(1)P(3) + P(2)P(2) + P(3)P(1) = 3 × 1/36.',
+		5: 'P(X + Y = 5) = P(1)P(4) + P(2)P(3) + … + P(4)P(1) = 4 × 1/36.',
+		6: 'P(X + Y = 6) = P(1)P(5) + P(2)P(4) + … + P(5)P(1) = 5 × 1/36.',
+		7: 'P(X + Y = 7) = P(1)P(6) + P(2)P(5) + … + P(6)P(1) = 6 × 1/36.',
+		8: 'P(X + Y = 8) = P(2)P(6) + P(3)P(5) + … + P(6)P(2) = 5 × 1/36.',
+		9: 'P(X + Y = 9) = P(3)P(6) + P(4)P(5) + … + P(6)P(3) = 4 × 1/36.',
+		10: 'P(X + Y = 10) = P(4)P(6) + P(5)P(5) + P(6)P(4) = 3 × 1/36.',
+		11: 'P(X + Y = 11) = P(5)P(6) + P(6)P(5) = 2 × 1/36.',
+		12: 'P(X + Y = 12) = P(6)P(6) = 1 × 1/36.',
+	};
+	for (const total of totals) assert.equal(say.convolutionLine(after(total)).visible, convolutions[total]);
+	assert.equal(say.convolutionLine(after(7)).spoken, 'The chance that X plus Y is 7 equals the chance of 1 times the chance of 6, plus the chance of 2 times the chance of 5, and so on up to the chance of 6 times the chance of 1, equals 6 times 1 over 36.');
+	assert.equal(say.convolutionLine(after(4)).spoken, 'The chance that X plus Y is 4 equals the chance of 1 times the chance of 3, plus the chance of 2 times the chance of 2, plus the chance of 3 times the chance of 1, equals 3 times 1 over 36.');
+	assert.equal(say.convolutionLine(after(12)).spoken, 'The chance that X plus Y is 12 equals the chance of 6 times the chance of 6, equals 1 times 1 over 36.');
+
+	assert.deepEqual(say.tallestLine(after(2)), pair('Tallest bar: total 7, P(X + Y = 7) = 6/36 = 1/6.', 'Tallest bar: total 7, the chance that X plus Y is 7 equals 6 over 36, equals 1 over 6.'));
+	assert.deepEqual(say.readoutLines(after(7)), [say.tallestLine(after(7)), say.readLine(after(7)), say.convolutionLine(after(7))]);
+	assert.equal(say.chalkNote(after(7)), 'more pairs reach the middle');
+	assert.equal(say.chalkNote(start), null);
+
+	// The read pair after Check, and its ends
+	assert.equal(say.readOutput(after(7)), 'Reading total 7.');
+	assert.equal(st.sumReducer(after(7), { type: 'read', direction: 1 }).read, 8);
+	for (const [read, direction, text] of [[2, -1, 'This is the lowest total.'], [12, 1, 'This is the highest total.']]) {
+		const ended = st.sumReducer(after(read), { type: 'read', direction });
+		assert.deepEqual([ended.read, say.refusalText(ended.refusal)], [read, text]);
+		assert.equal(st.readBlocked(after(read), -direction), null);
+	}
+
+	// Table
+	const table = say.tableOf(after(7));
+	assert.deepEqual([table.caption, table.headers, table.rows.length], [pair('The 11 totals of two dice'), ['Total', 'Squares', 'Chance'], 11]);
+	assert.deepEqual(table.rows[5], [
+		'7',
+		pair('(1, 6), (2,\u00a05), (3,\u00a04), (4,\u00a03), (5,\u00a02), (6,\u00a01)', faces.map((face) => `first die ${face}, second die ${7 - face}`).join('; ')),
+		pair('6/36 =\u00a01/6', '6 over 36 equals 1 over 6'),
+	]);
+	assert.deepEqual(table.rows[10], ['12', pair('(6, 6)', 'first die 6, second die 6'), pair('1/36', '1 over 36')]);
+	assert.deepEqual(table.rows.map((row) => row[0]), totals.map(String));
+	assertTableBreaks(table, 'two-dice-sum');
+	assert.deepEqual(say.tableFoldBody(after(7)), pair('It lists the 11 totals with their squares and chances; the chances add up to 36/36 = 1.', 'It lists the 11 totals with their squares and chances; the chances add up to 36 over 36 equals 1.'));
+
+	// What a screen reader or a sighted reader can reach in one state, presses aside
+	const actions = [{ type: 'read', direction: 1 }, { type: 'read', direction: -1 }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'check' }, { type: 'reset' }, ...setup.gate.options.map(({ id }) => ({ type: 'guess', guess: id }))];
+	const hear = (state, action) => say.sumAnnouncement(st.sumReducer(state, action), action);
+	const heardFrom = (state, pressed) => pressed.map((action) => hear(state, action)).filter((said) => said !== null);
+	const shownIn = (state) => [
+		...[say.statusLine(state), ...say.readoutLines(state), say.verdictLine(state)].filter(Boolean),
+		...sumChart(state).grid.flatMap((row) => row.cells.map((cell) => cell.line)),
+		pair(say.boardLabel(state)),
+		pair(say.readOutput(state)),
+		...(st.controlsFor(state).includes('table') ? tableCells(say.tableOf(state)) : []),
+	];
+	const spokenLines = new Set([...setup.gate.options.map((option) => option.label.spoken), setup.gate.question.spoken, ...Object.values(say.SUM_LABELS)]);
+
+	// Before Check, in all four guess states: no string but the status line's "1/36" and no drawing holds the answer.
+	const neutral = faces.map((first) => ({ face: String(first), cells: faces.map((second) => ({ id: `${first}-${second}`, line: pair(`${first},${second}`, `first die ${first}, second die ${second}`) })) }));
+	for (const guess of guessStates(setup)) {
+		const state = { ...start, guess };
+		const where = `two-dice-sum before Check, guess ${guess}`;
+		const chart = sumChart(state);
+		assertSumDrawing({ chart, axis: setup.axis, where, cells: [], S, covered: true });
+		assert.deepEqual([chart.columns, chart.ticks, chart.gridlines, chart.marks], [[], [], [], {}], `${where}: nothing of the chart is drawn`);
+		assert.deepEqual(chart.grid, neutral, `${where}: every square has one style and its own label`);
+		assert.deepEqual([say.readoutLines(state), say.verdictLine(state), say.chalkNote(state)], [[], null, null], where);
+		// A picked Check is the commit; every other press must keep the secret.
+		const heard = heardFrom(state, actions.filter((action) => action.type !== 'check' || guess === null));
+		const status = say.statusLine(state);
+		const rest = shownIn(state).filter((found) => found.visible !== status.visible);
+		const fixed = pair('Each square has chance 1/36.', 'Each square has chance 1 over 36.');
+		for (const text of [status.visible.replace(fixed.visible, ''), ...rest.map((found) => found.visible)]) for (const ban of [' of the 36', 'P =', 'P(', 'Tallest', '6/36', '1/6', '1/36']) assert.ok(!text.includes(ban), `${where}: "${text}" shows "${ban}"`);
+		for (const text of [status.spoken.replace(fixed.spoken, ''), ...rest.map((found) => found.spoken), ...heard]) for (const ban of [' of the 36', 'the chance', 'Tallest', ' over ']) assert.ok(!text.includes(ban), `${where}: "${text}" says "${ban}"`);
+		for (const said of [...shownIn(state).map((found) => found.spoken), ...heard]) spokenLines.add(said);
+		assert.equal(st.sumReducer(state, { type: 'table', open: true }), state, 'the table waits for the chart');
+		assert.equal(hear(state, { type: 'table', open: true }), null, 'and an ignored press says nothing');
+	}
+
+	// After Check, every total and pick, with the table closed and open
+	for (const read of totals) for (const { id: guess } of setup.gate.options) for (const tableOpen of [false, true]) {
+		const state = { ...after(read, guess), tableOpen };
+		const where = `two-dice-sum after Check, reading ${read}`;
+		assertSumDrawing({ chart: sumChart(state), axis: setup.axis, where, cells: faces.filter((face) => read - face >= 1 && read - face <= 6).map((face) => [face, read - face]), S });
+		assert.equal(new Set(say.readoutLines(state).map((readout) => readout.visible)).size, 3, `${where}: readout keys`);
+		for (const said of [...shownIn(state).map((found) => found.spoken), ...heardFrom(state, actions)]) spokenLines.add(said);
+	}
+	collectBoardLines('two-dice-sum', [...spokenLines]);
+
+	// Heights: counts over 36 on a scale to 1/5, and no μ or σ on this board.
+	const drawn = sumChart(after(7));
+	assert.deepEqual(drawn.columns.map((column) => column.key), totals.map(String));
+	drawn.columns.forEach((column, index) => assert.ok(Math.abs(column.height - (countsOf('two-dice')[index] / 36) * 500) < 1e-9, `the column for ${column.key}`));
+	assert.deepEqual(drawn.gridlines.map(({ label, y, solid }) => [label, Math.round(y), solid]), [['0.1', 50, false], ['0.2', 100, false]]);
+	assert.deepEqual(drawn.marks, {});
+	for (const read of [7, 12]) assert.deepEqual(sumChart(after(read)).ticks, S.tickPlan(setup.axis));
+	assertTotalLabelsClear(setup.axis, 'two-dice-sum after Check, reading 7 and 12', S);
+	assert.equal(say.SUM_LABELS.axis, 'Total of the two dice');
+
+	// What each action says
+	assert.equal(hear(after(7), { type: 'read', direction: 1 }), say.readLine(after(8)).spoken);
+	assert.equal(hear(after(12), { type: 'read', direction: 1 }), 'This is the highest total.');
+	assert.equal(hear(start, { type: 'read', direction: 1 }), 'Lock in your guess first.');
+	assert.equal(hear(start, { type: 'check' }), 'Pick a guess first.');
+	assert.equal(hear(start, { type: 'guess', guess: 'tie' }), null, 'a radio speaks for itself');
+	assert.equal(hear(after(7), { type: 'table', open: true }), `Table shown under the switch. ${say.tableFoldBody(after(7)).spoken}`);
+	assert.equal(hear({ ...after(7), tableOpen: true }, { type: 'table', open: false }), 'Table hidden.');
+	assert.equal(hear(after(7), { type: 'reset' }), 'Board reset.');
+
+	// When it says it: a run of read presses once, after the last; a refusal, and every other press, at once.
+	assert.deepEqual([st.announceDelay(after(8), { type: 'read', direction: 1 }), st.announceDelay(refusedCheck, { type: 'read', direction: 1 }), st.announceDelay(after(7), { type: 'table', open: true })], [600, 0, 0]);
+
+	// Reducer contract
+	const picked = run({ type: 'guess', guess: 'equal' });
+	assert.equal(st.sumReducer(picked, { type: 'guess', guess: 'equal' }), picked, 'the same pick is a no-op');
+	assert.equal(st.sumReducer(refusedCheck, { type: 'guess', guess: 'tie' }).refusal, null, 'a pick clears the refusal');
+	assert.notEqual(st.sumReducer(refusedCheck, { type: 'check' }), refusedCheck, 'each refused press is said');
+	const done = after(7);
+	assert.equal(st.sumReducer(done, { type: 'check' }), done);
+	assert.equal(st.sumReducer(done, { type: 'guess', guess: 'equal' }), done, 'the guess is locked in');
+	assert.equal(st.sumReducer(done, { type: 'table', open: false }), done);
+	const atEnd = st.sumReducer(after(12), { type: 'read', direction: 1 });
+	for (const action of [{ type: 'read', direction: -1 }, { type: 'table', open: true }]) assert.equal(st.sumReducer(atEnd, action).refusal, null, `${action.type} clears a stale refusal`);
+	assert.deepEqual(st.sumReducer({ ...done, tableOpen: true }, { type: 'reset' }), start, 'Reset folds the table and covers the chart');
+	assert.throws(() => run({ type: 'guess', guess: 'nope' }), /has no guess "nope"/);
+
+	// Validation, on synthetic setups
+	const fails = (changes, message) => assert.throws(() => setups.validateSumSetup({ ...setup, ...changes }), message);
+	const gateWith = (changes) => ({ gate: { ...setup.gate, ...changes } });
+	fails({ yMax: F(1, 7) }, /^Error: SumBoard: setup "two-dice-sum" draws a column above its scale with the pairing "two-dice"\.$/);
+	fails({ axis: { ...setup.axis, last: 11 } }, /has no column for the total 12/);
+	fails({ axis: { ...setup.axis, last: 20 } }, /has 19 columns, more than fit at 320 px/);
+	fails({ axis: { ...setup.axis, lump: { from: 13, relation: '≥', short: '13+', words: '13 or more' } } }, /has an "or more" column; the totals of two dice end at 12/);
+	fails({ readOpening: 13 }, /opens reading 13, outside 2 to 12/);
+	fails({ readOpening: 7 }, /opens reading 7, the total Check sets/);
+	fails(gateWith({ answer: 'nope' }), /has the answer "nope", which is not one of its options/);
+	fails(gateWith({ options: [...setup.gate.options, setup.gate.options[0]] }), /has two options with the same id/);
+	fails(gateWith({ onCheck: { read: 13 } }), /has Check set the total 13, outside 2 to 12/);
+	fails(gateWith({ cover: { kind: 'conditional' } }), /has a "conditional" cover, which this mode doesn't draw/);
+
+	// The read square's text on its highlight, in both themes
+	for (const [theme, colors] of Object.entries(palette)) assert.ok(contrastRatio(colors.boardInk, colors.highlight) >= 3, `${theme}: a read square's text`);
+
+	// The pair grid fits the tray, at every text size, and "2,5" clears its square. Sizes are read from the CSS.
+	const css = readText('src/styles/components.css').replace(/\/\*[\s\S]*?\*\//g, '');
+	const screenCss = css.slice(0, css.lastIndexOf('@media (forced-colors: active)'));
+	const pairRules = [...screenCss.matchAll(/([^{}]*\.ms-pairs\b[^{}]*)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim().replace(/\s+/g, ' '), body }));
+	const bodyOf = (selector) => {
+		const found = pairRules.filter((rule) => rule.selector === selector);
+		assert.equal(found.length, 1, `components.css has one rule for ${selector}`);
+		return found[0].body;
+	};
+	const remIn = (selector, property) => Number(bodyOf(selector).match(new RegExp(String.raw`(?:^|\s)${property}: ([\d.]+)rem;`))[1]);
+	const spacing = remIn('.ms-pairs', 'border-spacing');
+	const headerColumn = remIn('.ms-pairs thead td', 'inline-size');
+	assert.deepEqual([remIn('.ms-pairs', 'max-inline-size'), spacing, headerColumn, remIn('.ms-pairs', 'font-size')], [16, 0.125, 0.75, S.PAIR_FONT_REM]);
+	for (const declaration of ['table-layout: fixed;', 'inline-size: 100%;', 'border-collapse: separate;', 'font-variant-numeric: tabular-nums;']) assert.ok(bodyOf('.ms-pairs').includes(declaration), `.ms-pairs sets ${declaration}`);
+	for (const { selector, body } of pairRules) {
+		assert.ok(!/(^|\s)border(-(?!spacing|collapse)[a-z-]+)?:/.test(body), `${selector} sets no border`);
+		if (!selector.includes('caption')) assert.ok(!/padding[a-z-]*: (?!0;)/.test(body), `${selector} sets no padding`);
+	}
+	for (const [scale, trays] of [[1, [254]], [1.25, [254, 237.5]], [1.5, [254, 221]]]) for (const tray of trays) {
+		const rem = S.REM_PX * scale;
+		const cell = (Math.min(tray, 16 * rem) - headerColumn * rem - 8 * spacing * rem) / 6;
+		assert.ok(cell >= S.labelWidthPx('2,5', 'pair', scale) + S.MIN_LABEL_GAP_PX, `"2,5" in a ${cell.toFixed(1)} px square, ${tray} px tray, scale ${scale}`);
+		assert.ok(headerColumn * rem >= S.labelWidthPx('6', 'pair', scale), `the header digit at scale ${scale}`);
+	}
+	// The read ring is an outline, in normal and forced colors, so it takes no width from its square.
+	assert.match(bodyOf('.ms-pairs .is-look'), /outline: 0\.125rem solid var\(--ms-attention\);[\s\S]*background-color: var\(--ms-highlight\);/);
+	assert.match(css.slice(css.lastIndexOf('@media (forced-colors: active)')), /\.ms-pairs \.is-look \{\s*outline: 3px solid Highlight;\s*background-color: Canvas;\s*color: CanvasText;\s*\}/);
+
+	// The notation page names what the board shows.
+	const notation = Object.fromEntries(NOTATION.map((entry) => [entry.key, entry]));
+	assert.deepEqual(setup.axis.variable, pair('X + Y', 'X plus Y'));
+	assert.ok(notation.convolution.meaning.includes('P(X + Y = s)') && say.convolutionLine(after(7)).visible.startsWith('P(X + Y = 7)'), 'the convolution is written for X + Y on both');
+	assert.ok(notation['sum-of-variables'].meaning.startsWith('The sum X₁ + X₂'), 'a sum of variables is written with "+" on both');
 }
 
 console.log('Board check passed.');

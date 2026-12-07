@@ -2,6 +2,7 @@
 // so it is spelled the same on both boards; this is the only DistributionBoard module that imports them. A list no
 // scenario holds, such as the three hats, is defined here (decision 0027).
 import { COIN_FACES, SCENARIOS } from '../eventSpace/scenarios.ts';
+import type { Outcome } from '../eventSpace/model.ts';
 import type { WeightedOutcome } from './model.ts';
 
 type ScenarioSourceId = 'one-die' | 'two-coins';
@@ -43,6 +44,9 @@ export function outcomesOf(source: SourceId): readonly WeightedOutcome[] {
 	if (!outcomes) throw new Error(`DistributionBoard: unknown source "${source}". Known sources: ${Object.keys(SOURCES).join(', ')}.`);
 	return assertPossible(source, outcomes);
 }
+
+/** The 36 pairs of two dice, first die down the rows and second die across: EventSpace's own, unchanged. */
+export const twoDiceOutcomes = (): readonly Outcome[] => SCENARIOS['two-dice'].outcomes;
 
 /** Coin lists short enough to print every sequence; longer ones are counted with C(n, k) instead. */
 export const MAX_LISTED_COINS = 3;

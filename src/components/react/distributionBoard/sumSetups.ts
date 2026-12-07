@@ -1,0 +1,107 @@
+// The sums-mode setups (decision 0027): two dice as a grid of pairs and a chart of their totals, behind a one-shot guess.
+// Every setup is validated over every pairing it can show before it renders.
+import { fraction, toNumber, type Fraction } from '../boardMath.ts';
+import type { SpokenLine } from '../guided/spokenLine.ts';
+import { boardModeOf } from './boardSetups.ts';
+import type { Gridline } from './familySetups.ts';
+import type { GuessGate } from './guessGate.ts';
+import { totals, type PairingId } from './pairings.ts';
+import { isSumSetupId, type SumSetupId } from './setupIds.ts';
+import { validateAxis, type SupportAxis } from './supportAxis.ts';
+
+export { isSumSetupId, type SumSetupId };
+
+/** What Check sets besides uncovering: the total the reader is shown first. */
+export type SumCheckEffect = { readonly read?: number };
+
+export interface SumSetup {
+	id: SumSetupId;
+	/** The pairing the board opens on. */
+	pairing: PairingId;
+	axis: SupportAxis;
+	/** The fixed top of the scale. Every reachable column fits under it, so the scale never moves. */
+	yMax: Fraction;
+	gridlines: readonly Gridline[];
+	/** The total "Read the total" opens on. */
+	readOpening: number;
+	gate: GuessGate & { onCheck: SumCheckEffect };
+}
+
+const plain = (text: string): SpokenLine => ({ visible: text, spoken: text });
+
+/** Every total of two dice has its own column, so there is no "or more" column. */
+const TOTALS_AXIS: SupportAxis = { first: 2, last: 12, lump: null, variable: { visible: 'X + Y', spoken: 'X plus Y' }, unit: { one: 'total', many: 'totals' } };
+
+export const SUM_SETUPS: Readonly<Record<SumSetupId, SumSetup>> = {
+	'two-dice-sum': {
+		id: 'two-dice-sum',
+		pairing: 'two-dice',
+		axis: TOTALS_AXIS,
+		yMax: fraction(1, 5),
+		gridlines: [
+			{ value: fraction(1, 10), label: '0.1', solid: false },
+			{ value: fraction(1, 5), label: '0.2', solid: false },
+		],
+		// Not 7: the covered board's "Reading total 7." would name the answer.
+		readOpening: 2,
+		gate: {
+			question: plain('Your guess for the totals'),
+			options: [
+				{ id: 'equal', label: plain('Every total is equally likely') },
+				{ id: 'tie', label: plain('6, 7 and 8 tie, each about three times as likely as 12') },
+				{ id: 'seven', label: plain('7 alone, six times as likely as 12') },
+			],
+			answer: 'seven',
+			cover: { kind: 'all' },
+			onCheck: { read: 7 },
+		},
+	},
+};
+
+/** The pairings the board can show. */
+const pairingsOf = (setup: SumSetup): readonly PairingId[] => [setup.pairing];
+
+/** Throws, naming the setup and the first problem, so a bad setup fails before the board renders. */
+export function validateSumSetup(setup: SumSetup): SumSetup {
+	const fail = (problem: string) => {
+		throw new Error(`SumBoard: setup "${setup.id}" ${problem}.`);
+	};
+	const { axis, gate, readOpening } = setup;
+	const range = `${axis.first} to ${axis.last}`;
+	const onAxis = (total: number) => Number.isInteger(total) && total >= axis.first && total <= axis.last;
+	if (axis.lump) fail(`has an "or more" column; the totals of two dice end at 12`);
+	validateAxis(axis, setup.id);
+	if (!onAxis(readOpening)) fail(`opens reading ${readOpening}, outside ${range}`);
+
+	if (gate.cover.kind !== 'all') fail(`has a "${gate.cover.kind}" cover, which this mode doesn't draw`);
+	if (new Set(gate.options.map((option) => option.id)).size !== gate.options.length) fail('has two options with the same id');
+	if (!gate.options.some((option) => option.id === gate.answer)) fail(`has the answer "${gate.answer}", which is not one of its options`);
+	const { read } = gate.onCheck;
+	if (read !== undefined && !onAxis(read)) fail(`has Check set the total ${read}, outside ${range}`);
+	if (gate.cover.kind === 'all' && read === readOpening) fail(`opens reading ${readOpening}, the total Check sets`);
+
+	for (const pairing of pairingsOf(setup)) {
+		const { bars } = totals(pairing);
+		const missing = bars.find((bar) => !onAxis(bar.value));
+		if (missing) fail(`has no column for the total ${missing.value}`);
+		if (bars.some((bar) => toNumber(bar.probability) > toNumber(setup.yMax))) fail(`draws a column above its scale with the pairing "${pairing}"`);
+	}
+	return setup;
+}
+
+/** Returns for a sums setup's id; throws the unknown-id message, or names the mode a known id belongs to. */
+export function assertSumSetupId(id: string): asserts id is SumSetupId {
+	if (isSumSetupId(id)) return;
+	throw new Error(`SumBoard: setup "${id}" belongs to the ${boardModeOf(id)} mode`);
+}
+
+const validated = new Map<SumSetupId, SumSetup>();
+
+export function getSumSetup(id: SumSetupId): SumSetup {
+	const known = validated.get(id);
+	if (known) return known;
+	if (!isSumSetupId(id)) throw new Error(`SumBoard: unknown setup "${String(id)}"`);
+	const setup = validateSumSetup(SUM_SETUPS[id]);
+	validated.set(id, setup);
+	return setup;
+}
