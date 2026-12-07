@@ -1,0 +1,717 @@
+---
+title: "Sums of random variables and convolution"
+description: "Roll two dice and add them: convolution gives the chance of every total, and for independent terms the variance of a sum is the sum of the variances."
+draft: true
+sidebar:
+  order: 22
+topic: probability/sums-of-random-variables
+type: B
+objectives:
+  - Find the distribution of a sum of two independent discrete random variables by convolution, and read it off a grid of pairs.
+  - Compute the variance of a sum from the variances and the covariance of its terms, and say when the covariance is 0.
+  - Explain how the spread of a sum and of an average change as you add more independent terms.
+  - Explain what sets the size of a network unit's weighted sum at initialization, and why comparing two models on the same questions gives a steadier answer.
+takeaways:
+  - "A sum of random variables is a random variable. For independent X and Y its distribution is the convolution P(X + Y = s) = Σₖ P(X = k) P(Y = s − k): two dice make 7 in 6 of 36 ways and 12 in only 1."
+  - "Expected values always add. Variances add when the terms are independent: two dice have Var[X + Y] = 35/12 + 35/12 = 35/6."
+  - "In general Var[X + Y] = Var[X] + Var[Y] + 2Cov[X, Y]. A die copied onto itself gives a total with variance 35/3; a die mirrored by 7 minus its face gives a total of 7 every time, variance 0."
+  - "Standard deviations of independent terms do not add; their squares do. n independent terms with standard deviation σ have a sum with standard deviation σ√n and an average with standard deviation σ/√n."
+  - "A unit adding n_in independent weighted inputs, with weights of mean 0, has pre-activation variance n_in Var[w] 𝔼[x²]. Choosing Var[w] = 1/n_in, or 2/n_in after a ReLU, keeps that variance from growing or shrinking from layer to layer."
+references:
+  - grinstead2003
+  - deisenroth2020
+  - goodfellow2016conv
+  - he2015
+  - glorot2010
+  - miller2024
+  - de2020
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-12-04
+aiAssisted: true
+primaryQuery: variance of sum of random variables
+searchIntent: learn
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import SideNote from "../../../components/SideNote.astro";
+import Simpler from "../../../components/Simpler.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import Var from "../../../components/Var.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import DistributionBoard from "../../../components/react/DistributionBoard.tsx";
+
+<ConceptHeader
+  oneLiner="A sum of random variables is itself a random variable. When the terms are independent, its distribution is their convolution, which adds the chances of every way to reach each total; how far the sum spreads depends on whether the terms move together."
+  difficulty="intermediate"
+/>
+
+## In everyday terms
+
+<Analogy breaks="Real parts are rarely perfectly independent: rain slows both the bus and your walk. Then the chances no longer multiply, and the rule for the spread needs an extra term, which the second board shows.">
+
+A board game moves your token by the total of two dice. Every face of each die is equally likely. Is every total equally likely too? To find out, list the ways the dice can land and count how many give each total. That counting, done with chances, is called a convolution.
+
+Counting totals doesn't show what happens when the parts are tied together, so here is a second picture. Your trip to school is a bus ride plus a walk, and each takes longer on some days than on others. The average trip is easy: add the average ride and the average walk. How much the trip varies is harder, because it depends on how the two go together. Slow rides and slow walks might fall on the same days. A slow ride might come with a quick walk, because you hurry to catch up. Or the two might have nothing to do with each other. The second board tries all three, with dice in place of the bus and the walk.
+
+</Analogy>
+
+<WhyThisMatters>
+Many numbers in machine learning are sums: a loss added over examples, a network unit's weighted inputs, a score over test questions. How far to trust such a sum depends on how much it moves from one run to the next: on how much each term moves, and on whether the terms move together. One rule covers both. It explains why weights start smaller in layers with more inputs, why averaging over more examples gives a steadier estimate, and why two models are best compared on the same questions.
+</WhyThisMatters>
+
+## Add two dice yourself
+
+The chance of a total is the share of equally likely pairs that make it, so on two dice you can count it. Before you touch the board: roll two fair dice and add them. Does some total come up more often than the others, and if so, how many times as often as a 12?
+
+<GoDeeper label="a sharper question before you start">
+
+With three dice instead of two, is the most likely total as likely as before, or does its chance shrink?
+
+</GoDeeper>
+
+The grid has one square for each of the 36 ways the dice can land, first die down, second die across, so "2,5" is a 2 on the first die and a 5 on the second. Every square has chance 1/36. The chart of the totals stays covered until you press Check. After that, the Lower total and Higher total buttons step through the totals and mark the squares that make each one.
+
+Your task: pick an answer under Your guess for the totals, press Check, then read a few totals, 4 and 12 among them, and watch which squares are marked.
+
+<div class="not-content">
+  <DistributionBoard client:visible setup="two-dice-sum" />
+</div>
+
+A total of 7 stands alone, six times as likely as 12. The board reads "Total 7: 6 of the 36 squares, P = 6/36 = 1/6. (1, 6), (2, 5), (3, 4), (4, 3), (5, 2) and (6, 1)." and "Total 12: 1 of the 36 squares, P = 1/36. (6, 6)."
+
+The squares for one total lie on a diagonal, from lower left to upper right, and 7 has the longest one, from corner to corner. Each step to the next total adds or removes one square, so the chances climb from 1/36 at 2 to 6/36 at 7 and fall back to 1/36 at 12, the list in Grinstead and Snell's Example 7.1 (pp. 286–287) <Cite id="grinstead2003" />.
+
+With three dice the top chance shrinks. The totals 10 and 11 tie, each with chance 27/216 = 1/8, now that the chance is shared among 16 totals instead of 11. Worked example 2 does the count.
+
+## The distribution of a sum is a convolution
+
+For independent X and Y, the chance that X + Y equals s is found by splitting s in every possible way, k for X and s − k for Y, and adding up the chances of all the splits:
+
+$$
+\begin{gathered}
+P(X + Y = s) = \\
+\sum_k P(X = k)\, P(Y = s - k).
+\end{gathered}
+$$
+
+This sum is called the convolution of the two distributions.
+
+### Independent random variables
+
+Two random variables are independent when every event about one is independent of every event about the other. For variables with separate values, that means P(X = x, Y = y) = P(X = x) P(Y = y) for every pair of values x and y, where the comma reads "and". This is Grinstead and Snell's Definition 4.4 (p. 143) <Cite id="grinstead2003" />, written X ⫫ Y. It builds on [independent events](/probability/independence/#when-knowing-b-tells-you-nothing-about-a), one pair of values at a time.
+
+Two separate dice qualify, which is why every square of the grid has chance 1/6 × 1/6 = 1/36. One die read twice does not: the first reading tells you the second, so the pair (1, 2) has chance 0.
+
+<Simpler label="independent dice in one line" id="independence-of-variables">
+
+The first die's face carries no news about the second's. So of the 1/6 of rolls where the first die shows 2, a sixth have a 5 on the second die: 1/6 of 1/6, which is 1/36.
+
+</Simpler>
+
+### Add the chances along each diagonal
+
+The formula is the board's diagonal written out. The total is s exactly when X = k and Y = s − k for some k. Two different values of k can't both happen, so their chances add, and independence turns each one into a product (Grinstead and Snell, §7.1, p. 285) <Cite id="grinstead2003" />. For a total of 4, the board's line under the squares reads "P(X + Y = 4) = P(1)P(3) + P(2)P(2) + P(3)P(1) = 3 × 1/36." Here P(1) is short for the chance that a die shows 1.
+
+Grinstead and Snell call this the convolution of the two distributions (Definition 7.1, p. 286). Write $p_X$ for the distribution of X, so that $p_X(k) = P(X = k)$; then the sum's distribution is written $p_X * p_Y$, where the asterisk is not multiplication. The order doesn't matter, and to add a third variable you convolve again <Cite id="grinstead2003" />.
+
+For three dice, convolve the two-dice chances with one more die. Keep going and the bars turn bell-shaped, which is the central limit theorem, a later page.
+
+The center of the bars needs no convolution. [Expected values always add](/probability/linearity-of-expectation/), independent or not: 𝔼[X + Y] = 7/2 + 7/2 = 7.
+
+<SideNote>
+Convolutional networks use the same sum, $\sum_a x(a)\, w(t - a)$, on an input $x$ and a short list of weights $w$, which is read backward as $a$ grows. Many libraries skip the reversal, which makes it cross-correlation, and still call it convolution (Goodfellow and coauthors, §9.1, equations (9.3) and (9.6), pp. 328–329) <Cite id="goodfellow2016conv" />.
+</SideNote>
+
+<GoDeeper label="sums with a density" id="continuous-sums">
+
+For variables with a [density](/probability/probability-density-functions/) the sum over k becomes an integral. If X and Y are independent with densities $f$ and $g$, then X + Y has the density
+
+$$
+(f * g)(z) = \int_{-\infty}^{\infty} f(z - y)\, g(y)\, dy
+$$
+
+(Grinstead and Snell, Definition 7.2 and Theorem 7.1, p. 291) <Cite id="grinstead2003" />. Two spinners on [0, 1] give a triangle, which the density page reaches by a different route in [the sum of two spinners](/probability/probability-density-functions/#worked-examples). Grinstead and Snell get it from this integral: $z$ for $z$ from 0 to 1, then $2 - z$ from 1 to 2 (Example 7.3, p. 292) <Cite id="grinstead2003" />. The Sand heap on that page's board is the same triangle, twice as wide: add two independent positions, each spread evenly over 0 to 2 cm.
+
+</GoDeeper>
+
+<GoDeeper label="sums that stay in the family" id="families-that-stay-families">
+
+Some families are closed under convolution: add two independent members and you get another member.
+
+- A binomial count from m trials plus one from n trials, with the same p, is binomial with m + n trials. Toss m coins, then n more (Grinstead and Snell, p. 289) <Cite id="grinstead2003" />. The binomial page builds a count this way from [yes-or-no variables](/probability/binomial-distribution/#sum-of-indicators).
+- Independent Poisson counts with averages 1 and 2 add to a [Poisson](/probability/poisson-distribution/) count with average 3. Worked example 4 checks it.
+- Two independent normal variables add to a [normal variable](/statistics/normal-distribution/) (Example 7.5, p. 294) <Cite id="grinstead2003" />.
+
+Other sums land in a new family. Add k independent [geometric waits](/probability/waiting-times-geometric-distribution/) with the same p and you get the wait for the k-th success, whose distribution is called negative binomial (p. 289) <Cite id="grinstead2003" />.
+
+</GoDeeper>
+
+## Pair the dice three ways
+
+The spread of a total depends on how its terms are paired up. Before you touch the board: one die has standard deviation <Var name="sigma" /> ≈ 1.71, as on the [expected value page](/probability/expectation-and-variance/#from-a-list-to-a-random-variable). For the total of two independent dice, is it still about 1.7, about 2.4, or about 3.4?
+
+<GoDeeper label="a sharper question before you start">
+
+Now let the second die copy the first. Does the total spread more than with independent dice, less, or the same? And what if the second die always shows 7 minus the first?
+
+</GoDeeper>
+
+The board opens on two independent dice and the chart of their totals. Once you press Check, it marks the mean in pink and one standard deviation on each side in blue (the Show the spread switch), and three presets appear: Two dice is the independent pair, Copy makes the second die show the first one's face, and Mirror makes it show 7 minus that face. Squares that can't happen are drawn empty with a dotted outline.
+
+Your task: pick an answer under Your guess for the standard deviation <Var name="sigma" /> of the total and press Check. Then press Copy, then Mirror, and compare the variance lines.
+
+<div class="not-content">
+  <DistributionBoard client:visible setup="dice-pairings" />
+</div>
+
+About 2.4. On Two dice the board reads "Var[X + Y] = Var[X] + Var[Y] + 2Cov[X, Y] = 35/12 + 35/12 + 2 × 0 = 35/6 ≈ 5.8333. σ = √(35/6) ≈ 2.4152." Cov[X, Y] is the covariance, which says whether the dice move together; the next section defines it. Here it is 0, so the variances add. The standard deviations don't: 1.71 + 1.71 = 3.42 is Copy's answer.
+
+On Copy a high face always meets a high face, so the total is 2X and spreads twice as far as one die: "Var[X + Y] = 35/12 + 35/12 + 2 × 35/12 = 35/3 ≈ 11.6667. σ = √(35/3) ≈ 3.4157." On Mirror a high face always meets a low one, and no spread is left: "Var[X + Y] = 35/12 + 35/12 + 2 × (−35/12) = 0. The total is always 7." Mirror is the expected value page's [X plus −X](/probability/expectation-and-variance/#shifting-and-scaling), moved up by 7.
+
+In all three pairings each die alone is an ordinary fair die, and the mean stays put: "Mean total: μ = 3.5 + 3.5 = 7."
+
+<Simpler label="why the spreads don't add up" id="square-root-rule">
+
+Independent wobbles partly cancel: a high first die is as likely to meet a low second die as a high one. So the spreads combine like the two short sides of a right triangle, not like two sticks laid end to end.
+
+Take the trip to school. If the bus ride has a standard deviation of 4 minutes and the walk, independent of it, 3 minutes, the whole trip has √(4² + 3²) = √25 = 5 minutes, not 7. For two dice, each side of the triangle is 1.71, and the long side is 1.71 × √2 ≈ 2.42.
+
+</Simpler>
+
+## Variance of a sum of random variables
+
+The variance of a sum is the sum of the variances plus twice the covariance:
+
+$$
+\begin{gathered}
+\operatorname{Var}[X + Y] = \\
+\operatorname{Var}[X] + \operatorname{Var}[Y] + 2\operatorname{Cov}[X, Y].
+\end{gathered}
+$$
+
+When X and Y are independent the covariance is 0, so the variances simply add.
+
+To see where the extra term comes from, write $\vmu_X$ and $\vmu_Y$ for the means. The total's distance from its mean is the two distances added, and squaring that leaves a cross term:
+
+$$
+\begin{gathered}
+\big((X - \vmu_X) + (Y - \vmu_Y)\big)^2 = \\
+(X - \vmu_X)^2 + (Y - \vmu_Y)^2 \\
+{} + 2(X - \vmu_X)(Y - \vmu_Y).
+\end{gathered}
+$$
+
+Averaged, the left side is Var[X + Y], and the right side is Var[X] + Var[Y] + 2Cov[X, Y] (Deisenroth and coauthors, equation (6.48), p. 194) <Cite id="deisenroth2020" />.
+
+So the covariance is the average product of the two distances, $\operatorname{Cov}[X, Y] = \mathbb{E}[(X - \vmu_X)(Y - \vmu_Y)]$, which also equals 𝔼[XY] − 𝔼[X] 𝔼[Y] (Definition 6.5 and equation (6.36), p. 191) <Cite id="deisenroth2020" />. It is positive when X and Y tend to be above their means together, and negative when one tends to be high while the other is low.
+
+The dice show all three cases. In (6, 6) both dice are 2.5 above their mean, a product of 6.25. In (6, 1) one is 2.5 above and the other 2.5 below, a product of −6.25. Over the whole grid every plus meets such a minus, so independent dice have covariance 0. Copy keeps only pairs with a positive product and gets 35/12, the variance of one die. Mirror keeps only negative ones and gets −35/12.
+
+In general, independence makes the average of a product the product of the averages, 𝔼[XY] = 𝔼[X] 𝔼[Y] (Grinstead and Snell, Theorem 6.4, pp. 233–234). That makes the covariance 0 and leaves Var[X + Y] = Var[X] + Var[Y], their Theorem 6.8 (p. 259) <Cite id="grinstead2003" />. The formal definition below has both proofs.
+
+<GoDeeper label="covariance 0 is enough, independence is more" id="uncorrelated-is-enough">
+
+The variances add whenever Cov[X, Y] = 0; such variables are called uncorrelated. Independence guarantees it, but the reverse fails. Deisenroth and coauthors take an X with 𝔼[X] = 0 and 𝔼[X³] = 0, and set Y = X². Then Cov[X, Y] = 𝔼[X³] − 0 = 0, although X decides Y completely (Example 6.5, equation (6.54), p. 195) <Cite id="deisenroth2020" />.
+
+Try it with X equal to −1, 0 or 1, each with chance 1/3. Var[X] = 2/3 and Var[Y] = 2/9. The sum X + Y is 0, 0 or 2, with variance 8/9, and 2/3 + 2/9 = 8/9. The variances add, and X and Y are still not independent: X = 0 and Y = 1 never happen together, while P(X = 0) P(Y = 1) = 2/9.
+
+</GoDeeper>
+
+<GoDeeper label="the same rule for densities" id="density-variances">
+
+Nothing in the argument needs separate values, so the rule holds for densities too. A uniform variable on 0 to 2 cm has variance 2²/12 = 1/3 cm² ([the uniform variance](/probability/probability-density-functions/#uniform-variance)). The Sand heap adds two independent ones, so its variance is 1/3 + 1/3 = 2/3 cm², the number the density board shows. And when two independent normal variables add to a normal one, its mean is the sum of their means and its variance the sum of their variances (Grinstead and Snell, Example 7.5, p. 294) <Cite id="grinstead2003" />.
+
+</GoDeeper>
+
+### How the spread of a sum is measured
+
+Add the variances first and take the square root last. For independent terms,
+
+$$
+\vsigma_{X + Y} = \sqrt{\vsigma_X^2 + \vsigma_Y^2},
+$$
+
+which is less than $\vsigma_X + \vsigma_Y$ whenever both are above 0. For two dice it is √(35/6) ≈ 2.42, against 3.42 for the plain sum. Only terms that move in perfect step, as on Copy, reach the plain sum.
+
+### The variance of a difference
+
+Subtracting an independent term adds its variance: Var[X − Y] = Var[X] + Var[Y]. X − Y is X + (−Y), and flipping the sign of Y multiplies its variance by (−1)² = 1 ([shifting and scaling](/probability/expectation-and-variance/#shifting-and-scaling)). The difference of two dice runs from −5 to 5 with variance 35/6, the same as the total's. In general Var[X − Y] = Var[X] + Var[Y] − 2Cov[X, Y] (Deisenroth and coauthors, equation (6.49), p. 194) <Cite id="deisenroth2020" />, so terms that move together give a steadier difference.
+
+### Many terms: how a sum and an average spread
+
+For n independent terms, each with variance <Var name="sigma" />², the sum has variance n<Var name="sigma" />² and the average has variance <Var name="sigma" />²/n. Write $S_n = X_1 + \cdots + X_n$ for the sum and $\bar{X}_n = S_n/n$ for the average. Take square roots: the sum's standard deviation grows like √n, as <Var name="sigma" />√n, and the average's shrinks, as <Var name="sigma" />/√n (Grinstead and Snell, Theorem 6.9, p. 260) <Cite id="grinstead2003" />.
+
+One die has standard deviation ≈ 1.71. The total of three has variance 3 × 35/12 = 35/4 and standard deviation ≈ 2.96. The average of 10 dice has variance (35/12)/10 = 7/24 and standard deviation ≈ 0.54, a case of their Example 6.18 (p. 261) <Cite id="grinstead2003" />.
+
+<Var name="sigma" />/√n is the standard error quoted for [noisy gradients](/probability/expectation-and-variance/#noisy-gradients-why-variance-costs-compute), and <Var name="sigma" />²/n is why a test accuracy has [variance p(1 − p)/n](/probability/binomial-distribution/#the-spread-is-np1--p).
+
+<GoDeeper label="the √n rule, step by step" id="why-the-square-root">
+
+Add the terms one at a time. The n-th term is independent of everything before it, so Var[Sₙ] = Var[Sₙ₋₁] + <Var name="sigma" />². Every term adds one more <Var name="sigma" />², which gives n<Var name="sigma" />² in the end. Dividing by n divides the variance by n²: n<Var name="sigma" />²/n² = <Var name="sigma" />²/n.
+
+The average's expected value stays at <Var name="mu" /> for every n, so as n grows its distribution crowds ever more tightly around <Var name="mu" />. This is the law of large numbers, a later page.
+
+</GoDeeper>
+
+## Notation
+
+<NotationKey symbols={["random-variable", "independent-variables", "pmf", "convolution", "expectation", "variance", "covariance", "sum-of-variables", "average-of-variables", "number-of-trials"]} />
+
+<PreciseStatement>
+
+Let $X$ and $Y$ be discrete random variables on the same sample space. They are independent, $X \indep Y$, if $P(X = x, Y = y) = P(X = x)\,P(Y = y)$ for all $x$ and $y$. Variables $X_1, \ldots, X_n$ are (mutually) independent if $P(X_1 = x_1, \ldots, X_n = x_n) = \prod_i P(X_i = x_i)$ for all values (Grinstead and Snell, Definition 4.4, p. 143) <Cite id="grinstead2003" />.
+
+**Distribution of a sum.** If $X$ and $Y$ are independent and take whole-number values, then for every whole number $s$
+
+$$
+\begin{gathered}
+P(X + Y = s) = \\
+\sum_{k} P(X = k)\, P(Y = s - k),
+\end{gathered}
+$$
+
+with $k$ running over all whole numbers (Definition 7.1, p. 286) <Cite id="grinstead2003" />.
+
+**Variance of a sum.** If $\mathbb{E}[X^2]$ and $\mathbb{E}[Y^2]$ are finite, then $\operatorname{Cov}[X, Y] = \mathbb{E}\big[(X - \mathbb{E}[X])(Y - \mathbb{E}[Y])\big]$ exists and
+
+$$
+\begin{gathered}
+\operatorname{Var}[X + Y] = \\
+\operatorname{Var}[X] + \operatorname{Var}[Y] + 2\operatorname{Cov}[X, Y].
+\end{gathered}
+$$
+
+If $X \indep Y$, then $\operatorname{Cov}[X, Y] = 0$ and the variances add. For independent $X_1, \ldots, X_n$ with the same mean $\vmu$ and variance $\vsigma^2$, $\operatorname{Var}[S_n] = n\vsigma^2$ and $\operatorname{Var}[\bar{X}_n] = \vsigma^2/n$ (Theorem 6.9, p. 260) <Cite id="grinstead2003" />.
+
+Boundary cases. A constant adds nothing: $\operatorname{Var}[X + c] = \operatorname{Var}[X]$. A difference flips the sign of the last term: $\operatorname{Var}[X - Y] = \operatorname{Var}[X] + \operatorname{Var}[Y] - 2\operatorname{Cov}[X, Y]$. $\operatorname{Cov}[X, Y] = 0$ does not imply independence. For the variance of $X_1 + \cdots + X_n$ to be the sum of the variances, independence of every pair is enough, because only pairs enter the cross terms; the code checks this on two coins and their match. The convolution formula needs independence, while $\mathbb{E}[X + Y] = \mathbb{E}[X] + \mathbb{E}[Y]$ does not. If a variance is infinite, the variance rules say nothing.
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="The chance of a total adds up over the splits" rigor="full">
+
+1. The event $\{X + Y = s\}$ is the union, over every $k$, of the events $\{X = k\} \cap \{Y = s - k\}$. Different values of $k$ give disjoint events, because $X$ has only one value.
+2. Disjoint chances add: $P(X + Y = s) = \sum_k P(X = k, Y = s - k)$. So far nothing used independence.
+3. Independence splits each term: $P(X + Y = s) = \sum_k P(X = k)\,P(Y = s - k)$ (Grinstead and Snell, p. 285) <Cite id="grinstead2003" />. On the board, $s = 4$ gives $3 \times 1/36$.
+
+</StepThrough>
+
+<StepThrough title="For independent variables, the average product is the product of averages" rigor="full">
+
+1. Average over the pairs of values: $\mathbb{E}[XY] = \sum_j \sum_k x_j\, y_k\, P(X = x_j, Y = y_k)$.
+2. By independence this is $\sum_j \sum_k x_j\, y_k\, P(X = x_j)\,P(Y = y_k)$.
+3. Each term is a factor about $X$ times a factor about $Y$, so the double sum factors into $\big(\sum_j x_j\,P(X = x_j)\big)\big(\sum_k y_k\,P(Y = y_k)\big) = \mathbb{E}[X]\,\mathbb{E}[Y]$ (Theorem 6.4, pp. 233–234) <Cite id="grinstead2003" />. With infinitely many values, finite expected values make both sums converge absolutely, which allows the regrouping. Check on two dice: $\mathbb{E}[XY] = (7/2)^2 = 49/4$.
+
+</StepThrough>
+
+<StepThrough title="The variance of a sum, and why independence removes the covariance" rigor="full">
+
+1. Write $a = \mathbb{E}[X]$ and $b = \mathbb{E}[Y]$. Since $|XY| \le (X^2 + Y^2)/2$, finite $\mathbb{E}[X^2]$ and $\mathbb{E}[Y^2]$ make $\mathbb{E}[XY]$ finite.
+2. By linearity, $\operatorname{Cov}[X, Y] = \mathbb{E}[(X - a)(Y - b)] = \mathbb{E}[XY] - ab - ab + ab = \mathbb{E}[XY] - ab$. If $X \indep Y$, the previous derivation makes this 0.
+3. Use the shortcut $\operatorname{Var}[Z] = \mathbb{E}[Z^2] - (\mathbb{E}[Z])^2$ on $Z = X + Y$: $\operatorname{Var}[X + Y] = \mathbb{E}[X^2] + 2\,\mathbb{E}[XY] + \mathbb{E}[Y^2] - a^2 - 2ab - b^2$.
+4. Group the terms: $(\mathbb{E}[X^2] - a^2) + (\mathbb{E}[Y^2] - b^2) + 2(\mathbb{E}[XY] - ab) = \operatorname{Var}[X] + \operatorname{Var}[Y] + 2\operatorname{Cov}[X, Y]$. For independent variables the last term is 0, which is Theorem 6.8 (p. 259) <Cite id="grinstead2003" />.
+
+</StepThrough>
+
+<StepThrough title="From two terms to n" rigor="full">
+
+1. Squaring a sum of $n$ distances gives every square once and every pair twice, so $\operatorname{Var}\big[\sum_i X_i\big] = \sum_i \operatorname{Var}[X_i] + 2\sum_{i < j} \operatorname{Cov}[X_i, X_j]$.
+2. If every pair is independent, each covariance is 0. With a common variance, $\operatorname{Var}[S_n] = n\vsigma^2$.
+3. Scaling by $1/n$ multiplies the variance by $1/n^2$: $\operatorname{Var}[\bar{X}_n] = n\vsigma^2/n^2 = \vsigma^2/n$ (Theorem 6.9, p. 260) <Cite id="grinstead2003" />.
+
+</StepThrough>
+
+| Rule | Holds when | On this page |
+| --- | --- | --- |
+| $\mathbb{E}[X + Y] = \mathbb{E}[X] + \mathbb{E}[Y]$ | always (finite means) | every pairing averages 7 |
+| $P(X + Y = s) = \sum_k P(X = k)\,P(Y = s - k)$ | $X \indep Y$ | a total of 7 in $6/36$ |
+| $\mathbb{E}[XY] = \mathbb{E}[X]\,\mathbb{E}[Y]$ | $X \indep Y$, and some dependent pairs | two dice, $49/4$ |
+| $\operatorname{Var}[X + Y] = \operatorname{Var}[X] + \operatorname{Var}[Y] + 2\operatorname{Cov}[X, Y]$ | always (finite variances) | Copy $35/3$, Mirror $0$ |
+| $\operatorname{Var}[X + Y] = \operatorname{Var}[X] + \operatorname{Var}[Y]$ | $\operatorname{Cov}[X, Y] = 0$, so whenever $X \indep Y$ | two dice, $35/6$ |
+| $\operatorname{Var}[X - Y] = \operatorname{Var}[X] + \operatorname{Var}[Y]$ | $\operatorname{Cov}[X, Y] = 0$ | difference of two dice, $35/6$ |
+| $\operatorname{Var}[S_n] = n\vsigma^2$ and $\operatorname{Var}[\bar{X}_n] = \vsigma^2/n$ | independent terms, same variance | average of 10 dice, $7/24$ |
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="High totals on two dice">
+
+What is the chance that two dice total at least 10? The totals 10, 11 and 12 have 3, 2 and 1 squares, so the chance is $(3 + 2 + 1)/36 = 6/36 = 1/6$. A total of at most 4 has the same chance, $(1 + 2 + 3)/36$, because the chart is symmetric around 7.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="Three dice, by convolving once more">
+
+How likely is a total of 10 on three dice? Split it by the third die. If that die shows $f$, the first two must total $10 - f$. For $f = 1, \ldots, 6$ they must total 9, 8, 7, 6, 5 or 4, which have 4, 5, 6, 5, 4 and 3 squares out of 36. Each split also needs its face of the third die, chance $1/6$, so
+
+$$
+\begin{gathered}
+P(S_3 = 10) = \frac{4 + 5 + 6 + 5 + 4 + 3}{36 \times 6} \\
+{} = \frac{27}{216} = \frac{1}{8}.
+\end{gathered}
+$$
+
+A total of 11 is just as likely, because replacing every face $f$ by $7 - f$ turns a total of 10 into $21 - 10 = 11$. The mean, $3 \times 7/2 = 21/2$, sits halfway between them.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="Find the slip: the variance of a difference">
+
+A student writes, for two independent dice, "$X - Y$ has variance $\operatorname{Var}[X] - \operatorname{Var}[Y] = 35/12 - 35/12 = 0$." Where is the slip? A variance of 0 would mean the difference never changes, yet it is 0 in only 6 of the 36 squares and runs from $-5$ to $5$. The minus sign gets squared: $\operatorname{Var}[-Y] = (-1)^2 \operatorname{Var}[Y]$. So $\operatorname{Var}[X - Y] = 35/12 + 35/12 = 35/6$.
+
+</WorkedExample>
+
+<WorkedExample number={4} title="Two Poisson counts" faded>
+
+A site gets 1 error an hour on average from one server and 2 an hour from another, as independent [Poisson](/probability/poisson-distribution/) counts $X$ and $Y$. A Poisson count with average $\lambda$ equals $k$ with chance $e^{-\lambda} \lambda^k / k!$. The chance of no errors at all is $P(X = 0)\,P(Y = 0) = e^{-1} e^{-2} = e^{-3} \approx 0.0498$. Find the chance of exactly 1 error in total, and compare it with a Poisson count of average 3.
+
+<div slot="solution">
+
+One error comes from either server: $P(X = 0)\,P(Y = 1) + P(X = 1)\,P(Y = 0) = e^{-1} \times 2e^{-2} + e^{-1} \times e^{-2} = 3e^{-3} \approx 0.149$. A Poisson count with average 3 has $P(1) = e^{-3} \times 3^1 / 1! = 3e^{-3}$, the same. The code checks the totals from 0 to 7 as well. The variances agree too: a Poisson variance equals its average, and $1 + 2 = 3$.
+
+</div>
+
+</WorkedExample>
+
+## Sums in machine learning
+
+The variance rule sets how large a network's starting weights should be, and how sure you can be that one model beats another.
+
+### One unit adds up its inputs
+
+When training starts, a neural network's unit is a sum of random variables, because its weights are random draws. With $n_{\text{in}}$ inputs $x_k$ and weights $w_k$, it computes $z = w_1 x_1 + \cdots + w_{n_{\text{in}}} x_{n_{\text{in}}}$, called its pre-activation (the bias starts at 0). If every layer makes its sums larger, or smaller, than its inputs, the signal blows up or dies out along the network.
+
+He and coauthors take the weights as independent draws from one distribution with mean 0, and the inputs as independent draws from another, independent of the weights (§2.2, p. 4) <Cite id="he2015" />. Then the $n_{\text{in}}$ terms are independent and their variances add. Each term has mean $\mathbb{E}[w]\,\mathbb{E}[x] = 0$, so its variance is $\mathbb{E}[w^2 x^2] = \mathbb{E}[w^2]\,\mathbb{E}[x^2] = \operatorname{Var}[w]\,\mathbb{E}[x^2]$. Together, their equations (6) and (7) <Cite id="he2015" />:
+
+$$
+\operatorname{Var}[z] = n_{\text{in}} \operatorname{Var}[w]\, \mathbb{E}[x^2].
+$$
+
+Take 100 inputs with mean 0 and variance 1. Weights with Var[w] = 1/100 give Var[z] = 100 × 1/100 = 1, the same as the inputs. An older habit, weights uniform between −1/√n and 1/√n for n inputs, has variance [1/(3n)](/probability/probability-density-functions/#uniform-weight-initialization), so a layer keeps only a third of the variance (Glorot and Bengio, equation (15), p. 253). Ten such layers in a row, with no activation between them, multiply it by (1/3)¹⁰ = 1/59,049 ≈ 0.000017 (the product in their equation (5), p. 253) <Cite id="glorot2010" />.
+
+A ReLU replaces negative values by 0, so after it the inputs no longer have mean 0. If the previous layer's pre-activations are symmetric around 0, $\mathbb{E}[x^2]$ is half their variance, and keeping the size steady takes ½ $n_{\text{in}}$ Var[w] = 1. For 100 inputs that is a standard deviation of √(2/100) ≈ 0.141 (equation (10), p. 4) <Cite id="he2015" />, the [He initialization](/statistics/normal-distribution/#weight-initialization) of the normal distribution page.
+
+### Comparing two models on the same questions
+
+When two models answer the same questions, their scores tend to move together, which makes the difference between them steadier. Let $s_A$ and $s_B$ be the scores of models A and B on one question, 1 if right and 0 if wrong. Their difference has variance $\operatorname{Var}[s_A] + \operatorname{Var}[s_B] - 2\operatorname{Cov}[s_A, s_B]$. Miller recommends comparing question by question for this reason: a positive covariance shrinks that variance for free (§4.2, pp. 7–8) <Cite id="miller2024" />.
+
+Say A is right on 80% of questions, B on 75%, and both on 70% (made-up numbers). A 0/1 score has variance p(1 − p), so the two variances are 0.16 and 0.1875. The product of the scores is 1 only when both are right, so the covariance is 0.70 − 0.80 × 0.75 = 0.10. The difference on one question then has variance 0.16 + 0.1875 − 0.20 = 0.1475. On separate questions the covariance would be 0 and the variance 0.3475.
+
+Over 400 independent questions, the gap in accuracy averages 0.05, with standard deviation √(0.1475/400) ≈ 0.019 instead of ≈ 0.029: an error bar 35% narrower from the same number of answers.
+
+## Check the sums in code
+
+This runs in your browser with exact fractions and stops with an error if a number computed on this page is off. It finds each variance from its definition and ends with a seeded simulation, in which averages of more dice crowd closer to the mean.
+
+<PyRunner
+  title="sums_of_random_variables.py"
+  code={`
+import random
+from fractions import Fraction as F
+from itertools import product
+from math import comb, exp, factorial, sqrt
+
+
+def pmf_of(values):
+    """P(value) for a list of equally likely outcomes, given the value each one has."""
+    if not values:
+        raise ValueError("a distribution needs at least one outcome")
+    bars = {}
+    for value in values:
+        bars[value] = bars.get(value, F(0)) + F(1, len(values))
+    return bars
+
+
+def check_pmf(p):
+    assert all(chance >= 0 for chance in p.values()) and sum(p.values()) == 1
+    return p
+
+
+def convolve(p, q):
+    """The distribution of X + Y for independent X ~ p and Y ~ q."""
+    total = {}
+    for x, chance_x in p.items():
+        for y, chance_y in q.items():
+            total[x + y] = total.get(x + y, F(0)) + chance_x * chance_y
+    return check_pmf(total)
+
+
+def mean(p):
+    return sum(x * chance for x, chance in p.items())
+
+
+def variance(p):
+    mu = mean(p)
+    return sum((x - mu) ** 2 * chance for x, chance in p.items())
+
+
+def covariance(pairs):
+    """E[XY] - E[X] E[Y] for equally likely pairs (x, y)."""
+    n = len(pairs)
+    return F(sum(x * y for x, y in pairs), n) - F(sum(x for x, _ in pairs), n) * F(sum(y for _, y in pairs), n)
+
+
+def pairing_sum(pairs):
+    """The distribution of x + y for equally likely pairs (x, y)."""
+    return check_pmf(pmf_of([x + y for x, y in pairs]))
+
+
+try:
+    pmf_of([])
+except ValueError:
+    pass
+else:
+    raise AssertionError("an empty list is not a distribution")
+
+# One die.
+faces = range(1, 7)
+die = check_pmf(pmf_of(list(faces)))
+assert set(die.values()) == {F(1, 6)} and mean(die) == F(7, 2) and variance(die) == F(35, 12)
+assert round(sqrt(35 / 12), 2) == 1.71
+
+# Board 1: two dice. Convolving gives the same bars as counting the 36 squares.
+squares = list(product(faces, repeat=2))
+two = convolve(die, die)
+assert len(squares) == 36 and two == pairing_sum(squares)
+assert [two[s] * 36 for s in range(2, 13)] == [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1] and len(two) == 11
+assert two[7] == F(6, 36) == F(1, 6) and two[12] == two[2] == F(1, 36) and two[7] / two[12] == 6
+assert [s for s in two if two[s] == max(two.values())] == [7]
+assert [(x, y) for x, y in squares if x + y == 7] == [(1, 6), (2, 5), (3, 4), (4, 3), (5, 2), (6, 1)]
+assert [(x, y) for x, y in squares if x + y == 12] == [(6, 6)]
+assert two[4] == die[1] * die[3] + die[2] * die[2] + die[3] * die[1] == 3 * F(1, 36) == F(1, 12)
+assert mean(two) == 7 == F(7, 2) + F(7, 2)
+print("two dice:", [str(two[s]) for s in range(2, 13)])
+
+# Independent dice, against one die read twice.
+assert pmf_of(squares)[(2, 5)] == F(1, 6) * F(1, 6) == F(1, 36)
+assert pmf_of([(x, x) for x in faces]).get((1, 2), 0) == 0
+
+# Three dice: convolve once more.
+three = convolve(two, die)
+assert three == pmf_of([sum(roll) for roll in product(faces, repeat=3)])
+assert three[4] == F(2, 36) * F(1, 6) + F(1, 36) * F(1, 6) == F(3, 216)
+assert three[10] == three[11] == F(27, 216) == F(1, 8) < F(1, 6)
+assert [s for s in sorted(three) if three[s] == max(three.values())] == [10, 11]
+assert (min(three), max(three), len(three)) == (3, 18, 16)
+assert mean(three) == F(21, 2) and variance(three) == 3 * F(35, 12) == F(35, 4) and round(sqrt(35 / 4), 2) == 2.96
+
+# Board 2: the same two dice, paired three ways.
+pairings = {
+    "Two dice": squares,
+    "Copy": [(x, x) for x in faces],
+    "Mirror": [(x, 7 - x) for x in faces],
+}
+expected = {"Two dice": (0, F(35, 6)), "Copy": (F(35, 12), F(35, 3)), "Mirror": (-F(35, 12), 0)}
+for name, pairs in pairings.items():
+    assert pmf_of([x for x, _ in pairs]) == pmf_of([y for _, y in pairs]) == die, name
+    total = pairing_sum(pairs)
+    assert mean(total) == 7, name
+    assert (covariance(pairs), variance(total)) == expected[name], name
+    assert variance(total) == variance(die) + variance(die) + 2 * covariance(pairs), name
+    print(f"{name:8}  Cov = {str(covariance(pairs)):6}  Var = {str(variance(total)):4}  sigma = {sqrt(variance(total)):.4f}")
+assert (round(35 / 6, 4), round(sqrt(35 / 6), 4), round(sqrt(35 / 6), 2)) == (5.8333, 2.4152, 2.42)
+assert (round(35 / 3, 4), round(sqrt(35 / 3), 4), round(sqrt(35 / 3), 2)) == (11.6667, 3.4157, 3.42)
+assert round(1.71 + 1.71, 2) == 3.42 and variance({2 * x: p for x, p in die.items()}) == 4 * F(35, 12) == F(35, 3)
+assert pairing_sum(pairings["Mirror"]) == {7: 1}
+
+# The cross term: products of distances from the mean.
+def cross(x, y):
+    return (x - F(7, 2)) * (y - F(7, 2))
+
+
+assert cross(6, 6) == F(25, 4) == -cross(6, 1) and float(F(25, 4)) == 6.25
+assert all(cross(x, y) > 0 for x, y in pairings["Copy"]) and all(cross(x, y) < 0 for x, y in pairings["Mirror"])
+assert all(cross(x, 7 - y) == -cross(x, y) for x, y in squares)  # every plus meets its minus
+assert F(sum(x * y for x, y in squares), 36) == F(49, 4) == F(7, 2) ** 2
+
+# The right triangle: a bus ride of 4 minutes and a walk of 3.
+assert 4**2 + 3**2 == 25 == 5**2 and 4 + 3 == 7
+assert round(1.71 * sqrt(2), 2) == 2.42
+
+# A difference, and the student's slip.
+difference = pmf_of([x - y for x, y in squares])
+assert (min(difference), max(difference)) == (-5, 5) and difference[0] == F(6, 36)
+assert variance(difference) == F(35, 6) == F(35, 12) + F(35, 12) != F(35, 12) - F(35, 12)
+
+# Uncorrelated but not independent: X is -1, 0 or 1, and Y = X squared.
+curve = [(x, x * x) for x in (-1, 0, 1)]
+x_bars, y_bars = pmf_of([x for x, _ in curve]), pmf_of([y for _, y in curve])
+assert mean(x_bars) == 0 == mean({x**3: p for x, p in x_bars.items()}) == covariance(curve)
+assert variance(x_bars) == F(2, 3) and variance(y_bars) == F(2, 9) and [x + y for x, y in curve] == [0, 0, 2]
+assert variance(pairing_sum(curve)) == F(8, 9) == F(2, 3) + F(2, 9)
+assert (0, 1) not in curve and x_bars[0] * y_bars[1] == F(2, 9)
+
+# Pairwise independence is enough: two coins and whether they match.
+coins = [(a, b, int(a == b)) for a, b in product((0, 1), repeat=2)]
+for i, j in ((0, 1), (0, 2), (1, 2)):
+    joint = pmf_of([(c[i], c[j]) for c in coins])
+    assert joint == {pair: F(1, 4) for pair in product((0, 1), repeat=2)}
+assert (1, 1, 0) not in coins and F(1, 2) ** 3 == F(1, 8)  # not mutually independent
+assert variance(pmf_of([sum(c) for c in coins])) == F(3, 4) == 3 * F(1, 4)
+
+# Densities: a uniform on 0 to 2 cm has variance (b - a)^2 / 12.
+assert F(2**2, 12) == F(1, 3) and F(1, 3) + F(1, 3) == F(2, 3)
+
+# Many terms: one variance per term in the sum, and one n-th of it in the average.
+total = {0: F(1)}
+for n in range(1, 11):
+    total = convolve(total, die)
+    assert mean(total) == n * F(7, 2) and variance(total) == n * F(35, 12)
+average = {s / F(10): p for s, p in total.items()}
+assert mean(average) == F(7, 2) and variance(average) == F(35, 12) / 10 == F(7, 24)
+assert round(sqrt(7 / 24), 2) == 0.54
+
+
+# Families: binomials add to a binomial, geometric waits to a negative binomial.
+def fair_binomial(n):
+    return {k: F(comb(n, k), 2**n) for k in range(n + 1)}
+
+
+assert convolve(fair_binomial(3), fair_binomial(2)) == fair_binomial(5)
+geometric = {t: F(1, 2) ** t for t in range(1, 13)}
+for t in range(2, 13):
+    assert sum(geometric[k] * geometric[t - k] for k in range(1, t)) == (t - 1) * F(1, 2) ** t
+
+# Worked examples 1 and 2.
+assert two[10] + two[11] + two[12] == F(3 + 2 + 1, 36) == F(1, 6) == two[2] + two[3] + two[4]
+splits = [two[10 - f] * 36 for f in faces]
+assert splits == [4, 5, 6, 5, 4, 3] and F(int(sum(splits)), 36 * 6) == F(27, 216) == three[10]
+
+
+# Worked example 4: Poisson counts with averages 1 and 2 add to one with average 3 (floats, because of e).
+def poisson(lam, k):
+    return exp(-lam) * lam**k / factorial(k)
+
+
+for k in range(8):
+    assert abs(sum(poisson(1, j) * poisson(2, k - j) for j in range(k + 1)) - poisson(3, k)) < 1e-15
+assert round(poisson(1, 0) * poisson(2, 0), 4) == round(exp(-3), 4) == 0.0498
+assert round(poisson(1, 0) * poisson(2, 1) + poisson(1, 1) * poisson(2, 0), 3) == round(3 * exp(-3), 3) == 0.149
+for lam in (1, 2, 3):
+    assert abs(sum((k - lam) ** 2 * poisson(lam, k) for k in range(61)) - lam) < 1e-9
+
+# One unit with 4 inputs: every weight is -1/2 or 1/2 and every input -1 or 1, all independent.
+weight, signal = pmf_of([-F(1, 2), F(1, 2)]), pmf_of([-1, 1])
+z_values = [
+    sum(w * x for w, x in zip(draw[:4], draw[4:]))
+    for draw in product(*[list(weight)] * 4, *[list(signal)] * 4)
+]
+assert len(z_values) == 2**8 and variance(pmf_of(z_values)) == 4 * variance(weight) * 1 == 1
+
+# The page's unit with 100 inputs of variance 1.
+assert 100 * F(1, 100) * 1 == 1
+n = 100
+assert F(4, n) / 12 == F(1, 3 * n) and n * F(1, 3 * n) == F(1, 3)  # uniform of width 2/sqrt(n)
+assert F(1, 3) ** 10 == F(1, 59049) and round(1 / 59049, 6) == 0.000017
+assert F(1, 2) * n * F(2, n) == 1 and round(sqrt(2 / n), 3) == 0.141
+symmetric = [-2, -1, 1, 2]  # after a ReLU, half of the mean square is left
+assert F(sum(max(0, y) ** 2 for y in symmetric), 4) == variance(pmf_of(symmetric)) / 2 == F(5, 4)
+
+# Two models on the same questions: the chances of (A's score, B's score).
+scores = check_pmf({(1, 1): F(70, 100), (1, 0): F(10, 100), (0, 1): F(5, 100), (0, 0): F(15, 100)})
+right_a = scores[1, 1] + scores[1, 0]
+right_b = scores[1, 1] + scores[0, 1]
+assert (right_a, right_b) == (F(80, 100), F(75, 100))
+var_a, var_b = right_a * (1 - right_a), right_b * (1 - right_b)
+cov_ab = scores[1, 1] - right_a * right_b
+assert (float(var_a), float(var_b), float(cov_ab)) == (0.16, 0.1875, 0.1)
+gap = check_pmf({1: scores[1, 0], 0: scores[1, 1] + scores[0, 0], -1: scores[0, 1]})
+assert mean(gap) == F(5, 100) and variance(gap) == var_a + var_b - 2 * cov_ab == F(1475, 10000)
+assert var_a + var_b == F(3475, 10000)
+paired, separate = sqrt(0.1475 / 400), sqrt(0.3475 / 400)
+assert (round(paired, 3), round(separate, 3), round(1 - paired / separate, 2)) == (0.019, 0.029, 0.35)
+print(f"accuracy gap over 400 questions: sigma = {paired:.4f} paired, {separate:.4f} on separate questions")
+
+# Check yourself.
+assert F(1, 4) == F(1, 2) ** 2  # a quarter of the variance is half the standard deviation
+coin = pmf_of([0, 1])
+assert convolve(coin, coin) == {0: F(1, 4), 1: F(1, 2), 2: F(1, 4)} == fair_binomial(2)
+assert (4 + 4 + 2 * -1, 4 + 4 - 2 * -1) == (6, 10)
+assert variance({x + 3: p for x, p in die.items()}) == variance(die) and covariance([(x, 3) for x in faces]) == 0
+
+# Simulation, seeded: the average of more dice crowds closer to 3.5.
+rng = random.Random(2026)
+for n in (1, 4, 16):
+    averages = [sum(rng.randint(1, 6) for _ in range(n)) / n for _ in range(10_000)]
+    mu = sum(averages) / len(averages)
+    simulated = sum((a - mu) ** 2 for a in averages) / len(averages)
+    exact = 35 / 12 / n
+    print(f"average of {n:2} dice: simulated variance {simulated:.3f}, exact {exact:.3f}")
+    assert abs(simulated - exact) < 0.1 * exact
+`}
+/>
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-11-28">
+
+**Error bars when test questions come in groups.** The $\vsigma/\sqrt{n}$ error bar assumes that the questions are independent. Miller points out that many evaluations break this: several questions ask about one reading passage, or one question appears in many languages. Scores within such a group are correlated, so the covariance terms in the variance of the sum don't vanish, and leaving them out can make the error bar too narrow. His clustered standard error adds the cross terms within each group back in (§2.2, equation (4), p. 4), and on two real evaluations it comes out up to about three times the naive one (Table 4, p. 4) <Cite id="miller2024" />. What counts as a group is a choice each evaluation has to make, and the formula can't make it for you.
+
+**A residual network is a running sum.** A residual block outputs its input plus a correction, $x + f(x)$. De and Smith show that at initialization the two parts have covariance 0, so their variances add: $\operatorname{Var}(x_{\ell+1}) = \operatorname{Var}(x_\ell) + \operatorname{Var}(f(x_\ell))$ after block $\ell$. They need only covariance 0, as in the fold [covariance 0 is enough](#uncorrelated-is-enough). Without normalization the variance doubles in every block, $2^\ell$ after $\ell$ blocks. With batch normalization on the branch $f$ it grows only like $\ell$, so the $\ell$-th branch contributes about $1/(\ell + 1)$ of its block's output variance, and deep blocks start out close to passing their input through unchanged (§2, pp. 2–3) <Cite id="de2020" />. They call the reason why this combination lets very deep networks train "poorly understood" (§1, p. 1), and propose this shrinking of the branch as the main effect. Their test of the idea, SkipInit, scales each branch by a learned number that starts at 0 <Cite id="de2020" />. How far the explanation carries to other architectures is open.
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="intuition" question="You average 4 independent measurements instead of taking 1. By what factor does the standard deviation of your result shrink?">
+By 2. The variance of the average is a quarter of one measurement's variance, and the standard deviation is its square root: $\vsigma/\sqrt{4} = \vsigma/2$. Halving the spread always takes four times as many measurements.
+</CheckYourself>
+
+<CheckYourself level="standard" question="Two fair coins each score 1 for heads and 0 for tails. Use convolution to find the chances of a total of 0, 1 and 2.">
+A total of 0 splits one way: $1/2 \times 1/2 = 1/4$. A total of 1 splits as $0 + 1$ or $1 + 0$: $1/4 + 1/4 = 1/2$. A total of 2 needs both heads: $1/4$. This is the [binomial distribution](/probability/binomial-distribution/) with $n = 2$ and $p = 1/2$.
+</CheckYourself>
+
+<CheckYourself level="standard" question="X and Y each have variance 4, and Cov[X, Y] = −1. What are Var[X + Y] and Var[X − Y]?">
+$\operatorname{Var}[X + Y] = 4 + 4 + 2 \times (-1) = 6$ and $\operatorname{Var}[X - Y] = 4 + 4 - 2 \times (-1) = 10$. The two tend to move in opposite directions, so adding them cancels some of the spread and subtracting them widens it.
+</CheckYourself>
+
+<CheckYourself level="proof" question="Use Var[X + Y] = Var[X] + Var[Y] + 2Cov[X, Y] to show that adding a constant c leaves the variance of X unchanged.">
+Let $Y$ be the constant $c$. Its mean is $c$, so its distance from its mean is always 0. Then $\operatorname{Var}[Y] = 0$, and $\operatorname{Cov}[X, Y] = \mathbb{E}[(X - \vmu)(c - c)] = 0$. What is left is $\operatorname{Var}[X + c] = \operatorname{Var}[X]$, the [shift rule](/probability/expectation-and-variance/#shifting-and-scaling) from the expected value page.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="Standard deviations add, so two dice have σ = 1.71 + 1.71.">
+    Variances add for independent terms, and the square root comes last: $\vsigma = \sqrt{35/12 + 35/12} \approx 2.42$. The plain sum, 3.42, is right only when the dice move in perfect step, as on Copy.
+  </Mistake>
+  <Mistake wrong="Every total of two dice is equally likely, because every face is.">
+    The 36 pairs are equally likely, but the totals don't get the same number of pairs: 7 has 6 of them and 12 has 1.
+  </Mistake>
+  <Mistake wrong="The variance of X − Y is Var[X] − Var[Y].">
+    $-Y$ has the same variance as $Y$, so for independent terms $\operatorname{Var}[X - Y] = \operatorname{Var}[X] + \operatorname{Var}[Y]$; see [the variance of a difference](#the-variance-of-a-difference).
+  </Mistake>
+  <Mistake wrong="If the variances add, X and Y must be independent.">
+    The rule needs only covariance 0. With $X = -1, 0, 1$ and $Y = X^2$ the variances add, although $X$ decides $Y$; see [covariance 0 is enough](#uncorrelated-is-enough).
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
