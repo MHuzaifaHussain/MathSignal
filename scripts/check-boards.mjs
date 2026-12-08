@@ -17495,12 +17495,19 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 		return spans;
 	}
 	let spanCount = 0;
+	// An exclusion excuses one span, so a later board quote of a short phrase ("the same", "given") can't hide behind it.
+	const excused = new Map(EXCLUSIONS.map((entry) => [entry, 0]));
 	for (const [page, lines] of Object.entries(pageLines)) {
 		for (const span of proseSpans(lines)) {
 			spanCount += 1;
-			const listed = [...QUOTES, ...EXCLUSIONS].some((entry) => entry.page === page && entry.text === span.text);
+			const exclusion = EXCLUSIONS.find((entry) => entry.page === page && entry.text === span.text);
+			if (exclusion) excused.set(exclusion, excused.get(exclusion) + 1);
+			const listed = exclusion || QUOTES.some((entry) => entry.page === page && entry.text === span.text);
 			if (!listed) failures.push(`${page}:${span.line} (${span.how}) "${span.text}" is neither a checked quote nor an exclusion`);
 		}
+	}
+	for (const [{ page, text }, times] of excused) {
+		if (times !== 1) failures.push(`${page}: the exclusion "${text}" matches ${times} spans; it excuses exactly one`);
 	}
 	assert.ok(spanCount >= QUOTES.filter((quote) => quote.kind === 'board').length, 'the span scan found the pages\' quotes');
 
