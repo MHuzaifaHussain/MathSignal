@@ -16968,4 +16968,122 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	}
 }
 
+// ---- DistributionBoard week 3: tails, gridline labels, reachable states and the last pins (decision 0027) ----
+// What the tests audit found unchecked: the Poisson lump against a tail summed here, the gridline labels' vertical room,
+// the sweeps' hand-built states against the same states reached through the reducers, and four pins the spec names.
+{
+	const C = await import('../src/components/react/distributionBoard/countFamilies.ts');
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const sums = await import('../src/components/react/distributionBoard/sumState.ts');
+	const setups = await import('../src/components/react/distributionBoard/countSetups.ts');
+	const countSay = await import('../src/components/react/distributionBoard/countDescribe.ts');
+	const { countChart } = await import('../src/components/react/distributionBoard/countChart.ts');
+	const { sumChart } = await import('../src/components/react/distributionBoard/sumChart.ts');
+	const { COUNT_SETUP_IDS, SUM_SETUP_IDS } = await import('../src/components/react/distributionBoard/setupIds.ts');
+
+	// The lump is the tail summed term by term, never 1 − Σ: compared with a tail summed here, from 16 upward, until a
+	// term no longer moves the sum. 1 − Σ would be off by about 1e-16 absolute, far more than 1e-9 relative at λ = 1.
+	const poissonAxis = st.countSetupOf(st.initialCountState('poisson-rate')).axis;
+	const independentTail = (lambda, from) => {
+		let term = Math.exp(-lambda);
+		for (let k = 1; k <= from; k += 1) term *= lambda / k;
+		let sum = 0;
+		for (let k = from; term > 1e-17 * sum || sum === 0; k += 1) {
+			sum += term;
+			term *= lambda / (k + 1);
+		}
+		return sum;
+	};
+	for (const rate of C.RATE_GRID) {
+		const lambda = toNumber(rate);
+		const lump = setups.chanceNumber(C.poisson(rate, poissonAxis).lump);
+		const tail = independentTail(lambda, poissonAxis.lump.from);
+		assert.ok(Math.abs(lump - tail) <= 1e-9 * tail, `Poisson(${lambda}): the 16-or-more lump ${lump} is the summed tail ${tail}`);
+	}
+	const [lowest] = C.RATE_GRID;
+	const oneMinusSum = 1 - C.poisson(lowest, poissonAxis).bars.map(setups.chanceNumber).reduce((sum, part) => sum + part, 0);
+	const lowestTail = independentTail(toNumber(lowest), poissonAxis.lump.from);
+	assert.ok(Math.abs(oneMinusSum - lowestTail) > 1e-9 * lowestTail, 'the check would catch a lump worked out as 1 − Σ');
+
+	// Gridline labels: 0.6875rem text standing 0.0625rem above its line, on a 10rem plot. Each sits at least 0.125rem
+	// clear of the one below it and of the baseline, at every scale (rem scales the plot and the label together).
+	const css = readText('src/styles/components.css');
+	const plotRem = Number(css.match(/\.ms-cols-plot \{[^}]*block-size: ([\d.]+)rem;/)[1]);
+	const [, raiseRem, textRem] = css.match(/\.ms-cols-grid-label \{[^}]*bottom: ([\d.]+)rem;[^}]*font: 500 ([\d.]+)rem\/1 /).map(Number);
+	const LABEL_GAP_REM = 0.125;
+	const assertGridlineLabelsApart = (gridlines, where) => {
+		const boxes = [...gridlines].sort((a, b) => a.y - b.y).map(({ y, label }) => ({ label, bottom: (y / 100) * plotRem + raiseRem }));
+		assert.ok(boxes[0].bottom >= LABEL_GAP_REM, `${where}: "${boxes[0].label}" clears the baseline`);
+		boxes.slice(1).forEach((box, i) => assert.ok(box.bottom - (boxes[i].bottom + textRem) >= LABEL_GAP_REM - 1e-9, `${where}: "${boxes[i].label}" and "${box.label}" stand apart`));
+	};
+	assert.throws(() => assertGridlineLabelsApart([{ y: 50, label: '0.5' }, { y: 55, label: '0.55' }], 'two lines 0.5rem apart'), /stand apart/);
+	for (const id of COUNT_SETUP_IDS) {
+		const opening = st.initialCountState(id);
+		const shown = st.chartCovered(opening) ? [{ type: 'guess', id: st.countSetupOf(opening).gate.answer }, { type: 'check' }].reduce(st.countReducer, opening) : opening;
+		assertGridlineLabelsApart(countChart(shown).gridlines, id);
+	}
+	for (const id of SUM_SETUP_IDS) {
+		const checked = [{ type: 'guess', guess: sums.sumSetupOf(sums.initialSumState(id)).gate.answer }, { type: 'check' }].reduce(sums.sumReducer, sums.initialSumState(id));
+		assertGridlineLabelsApart(sumChart(checked).gridlines, id);
+	}
+
+	// Reachable: a state the sweeps build by spreading fields equals the same state reached by presses.
+	const presses = (type, direction, times) => Array.from({ length: times }, () => ({ type, direction }));
+	const countRun = (id, ...actions) => actions.flat().reduce(st.countReducer, st.initialCountState(id));
+	const sumRun = (id, ...actions) => actions.flat().reduce(sums.sumReducer, sums.initialSumState(id));
+	const dialOf = (id, presetId) => st.countSetupOf(st.initialCountState(id)).presets.find((preset) => preset.id === presetId).dial;
+	{
+		const start = st.initialCountState('poisson-rate');
+		const two = countRun('poisson-rate', { type: 'preset', id: 'two-an-hour' });
+		assert.deepEqual(countRun('poisson-rate', { type: 'dial', index: 7 }, presses('read', 1, 4), { type: 'spread', on: true }), { ...start, dial: 7, read: 7, spreadShown: true }, 'poisson-rate: dial, read and spread');
+		assert.deepEqual(
+			countRun('poisson-rate', { type: 'preset', id: 'two-an-hour' }, { type: 'spread', on: true }, { type: 'preset', id: 'eight-an-hour' }),
+			{ ...start, dial: dialOf('poisson-rate', 'eight-an-hour'), spreadShown: true, ghost: { variance: st.countModelOf(two).variance, preset: 'two-an-hour' } },
+			'poisson-rate: a ghost as the sweep builds it',
+		);
+	}
+	{
+		const start = st.initialCountState('first-six');
+		const built = { ...st.countReducer({ ...start, guess: 'roll-3' }, { type: 'check' }), read: 4, tail: 5 };
+		const checked = countRun('first-six', { type: 'guess', id: 'roll-3' }, { type: 'check' });
+		assert.deepEqual(countRun('first-six', { type: 'guess', id: 'roll-3' }, { type: 'check' }, presses('read', 1, 4 - checked.read), presses('tail', 1, 5 - checked.tail)), built, 'first-six: read and More than after Check');
+	}
+	{
+		const start = st.initialCountState('stars-slices');
+		const built = { ...st.countReducer({ ...start, guess: 'settles' }, { type: 'check' }), dial: dialOf('stars-slices', 'slices-60'), read: 5 };
+		assert.deepEqual(countRun('stars-slices', { type: 'guess', id: 'settles' }, { type: 'check' }, { type: 'preset', id: 'slices-60' }, presses('read', 1, 5)), built, 'stars-slices: a preset and a read after Check');
+	}
+	{
+		const start = st.initialCountState('geometric-memory');
+		const built = { ...st.countReducer({ ...start, guess: 'exactly' }, { type: 'check' }), dial: dialOf('geometric-memory', 'coin'), missed: 2, read: 4 };
+		assert.deepEqual(countRun('geometric-memory', { type: 'guess', id: 'exactly' }, { type: 'check' }, { type: 'preset', id: 'coin' }, { type: 'missed', count: 2 }, presses('read', -1, 2)), built, 'geometric-memory: preset, misses and read after Check');
+	}
+	{
+		const start = sums.initialSumState('two-dice-sum');
+		assert.deepEqual(sumRun('two-dice-sum', { type: 'guess', guess: 'tie' }), { ...start, guess: 'tie' }, 'two-dice-sum: a pick before Check');
+		const sevenChecked = sumRun('two-dice-sum', { type: 'guess', guess: 'tie' }, { type: 'check' });
+		assert.deepEqual(sumRun('two-dice-sum', { type: 'guess', guess: 'tie' }, { type: 'check' }, presses('read', -1, 3), { type: 'table', open: true }), { ...sevenChecked, read: sevenChecked.read - 3, tableOpen: true }, 'two-dice-sum: a read and the table after Check');
+		const checked = sumRun('dice-pairings', { type: 'guess', guess: 'twice' }, { type: 'check' });
+		assert.deepEqual(
+			sumRun('dice-pairings', { type: 'guess', guess: 'twice' }, { type: 'check' }, { type: 'preset', id: 'copy' }, { type: 'preset', id: 'mirror' }, presses('read', 1, 3)),
+			{ ...checked, pairing: 'mirror', read: checked.read + 3, spreadShown: true, ghost: 'copy' },
+			'dice-pairings: two pairings with the spread on, as the sweep builds them',
+		);
+	}
+
+	// Pins the spec names that no block held.
+	const slicesStart = st.initialCountState('stars-slices');
+	const at600 = { ...st.countReducer({ ...slicesStart, guess: 'settles' }, { type: 'check' }), dial: dialOf('stars-slices', 'slices-3600') - 1 };
+	assert.equal(toNumber(st.parameterOf(at600)), 600);
+	// C(600, 3) (1/200)³ (199/200)⁵⁹⁷ = 0.224604…
+	assert.equal(countSay.tallestLine(at600).visible, "Tallest bar: 3 stars, P(X = 3) ≈ 0.2246. The Poisson's tallest bars: 2 and 3 stars, each P ≈ 0.2240.");
+	const rareGhost = countRun('geometric-memory', { type: 'guess', id: 'exactly' }, { type: 'check' }, { type: 'missed', count: 0 }, { type: 'spread', on: true }, { type: 'preset', id: 'coin' }, { type: 'preset', id: 'rare' });
+	assert.ok(countSay.ghostLine(rareGhost).spoken.endsWith('Now: sigma about 7.4833, Rare, p equals 1 over 8.'), 'the Rare ghost, spoken');
+	const memory = setups.COUNT_SETUPS['geometric-memory'];
+	assert.throws(
+		() => setups.validateCountSetup({ ...memory, dial: { ...memory.dial, values: [fraction(1, 8)], opening: 0, trials: [memory.dial.trials[2]] }, presets: [], gate: null, yMax: fraction(1, 5), gridlines: [] }),
+		/^Error: CountBoard: setup "geometric-memory" draws its last column above its scale after misses at dial value 0\.125\.$/,
+	);
+}
+
 console.log('Board check passed.');
