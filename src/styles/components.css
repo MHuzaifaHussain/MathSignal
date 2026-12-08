@@ -1792,6 +1792,12 @@
 .ms-dist-still .ms-cols-column {
 	transition: none;
 }
+
+/* With no μ or σ row above the plot, the top gridline's label (0.75rem above its line) would rise into the verdict's
+ * margin and touch its last line; the chart keeps that room inside itself, with a 0.125rem gap. */
+.ms-dist-still .ms-cols:not(:has(> .ms-cols-marks)) {
+	padding-block-start: 0.875rem;
+}
 /* ---- end DistributionBoard week 3 ---- */
 
 /* The density curve and the shaded stretch, an SVG stretched over the column area; its labels are HTML. */

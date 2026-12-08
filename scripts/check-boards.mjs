@@ -16689,4 +16689,19 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	}
 }
 
+// ---- DistributionBoard week 3: the top gridline label keeps its own room (decision 0027) ----
+// The "0.5" label stands 0.75rem above its gridline (0.6875rem text, raised 0.0625rem). With no μ or σ row above the
+// plot (geometric-memory after misses, stars-slices) it rose into the verdict's margin and touched its last line at
+// 375 px. A chart with no marks row keeps that room inside itself.
+{
+	const css = readText('src/styles/components.css');
+	const week3 = css.slice(css.indexOf('/* ---- DistributionBoard week 3 (decision 0027) ---- */'), css.indexOf('/* ---- end DistributionBoard week 3 ---- */'));
+	assert.match(css, /\.ms-cols-grid-label \{[^}]*bottom: 0\.0625rem;[^}]*font: 500 0\.6875rem\/1 var\(--ms-font-mono\);/, 'the label is 0.75rem tall above its line');
+	const room = week3.match(/\.ms-dist-still \.ms-cols:not\(:has\(> \.ms-cols-marks\)\) \{\s*padding-block-start: ([\d.]+)rem;\s*\}/);
+	assert.ok(room, 'a week-3 chart with no marks row makes room above its plot');
+	assert.ok(Number(room[1]) >= 0.6875 + 0.0625 + 0.125, 'the room holds the label and a 0.125rem gap');
+	const chart = readText('src/components/react/distributionBoard/ColumnChart.tsx');
+	assert.ok(chart.includes('<div className="ms-cols-marks">'), 'the marks row is the chart\'s direct child the rule looks for');
+}
+
 console.log('Board check passed.');
