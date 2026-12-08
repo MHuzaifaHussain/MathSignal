@@ -16765,4 +16765,22 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	for (const declaration of pxIn(between(MARKERS[1]))) assert.match(declaration, /^outline: 3px (solid|dotted) Highlight$|\b1px\b/, `week-3 forced colors: "${declaration}" uses px`);
 }
 
+// ---- DistributionBoard week 3: the preset already showing (decision 0027) ----
+// useGuidedBoard says "… is already showing." only when the reducer hands back the same object. A refused read press
+// leaves a refusal in the state; pressing the preset in view must still change nothing, or the board would say the
+// status and mean lines as if the preset had switched.
+{
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const sums = await import('../src/components/react/distributionBoard/sumState.ts');
+	const { lastRead } = await import('../src/components/react/distributionBoard/countSetups.ts');
+	const stars = [{ type: 'preset', id: 'shooting-stars' }, { type: 'read', direction: 1 }].reduce(st.countReducer, { ...st.initialCountState('poisson-rate'), read: lastRead(st.countSetupOf(st.initialCountState('poisson-rate')).axis) });
+	assert.equal(stars.refusal, 'read-last', 'the press past the last bar is refused');
+	assert.equal(st.countReducer(stars, { type: 'preset', id: 'shooting-stars' }), stars, 'poisson-rate: the preset in view after a refused read is the same object');
+	const pairings = [{ type: 'guess', guess: 'between' }, { type: 'check' }].reduce(sums.sumReducer, sums.initialSumState('dice-pairings'));
+	const refused = sums.sumReducer({ ...pairings, read: 12 }, { type: 'read', direction: 1 });
+	assert.equal(refused.refusal, 'read-last', 'the press past 12 is refused');
+	assert.equal(sums.sumReducer(refused, { type: 'preset', id: 'two-dice' }), refused, 'dice-pairings: the pairing in view after a refused read is the same object');
+	assert.notEqual(sums.sumReducer(refused, { type: 'preset', id: 'copy' }), refused, 'another pairing is still a change');
+}
+
 console.log('Board check passed.');

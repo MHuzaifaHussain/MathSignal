@@ -154,7 +154,8 @@ function applyPreset(state: CountState, id: string): CountState {
 	// The board draws no presets then, so a press can only come from a bug.
 	if (asksGuess(state)) throw new Error(`CountBoard: setup "${state.setupId}" shows its presets only after Check`);
 	const before = activePreset(state);
-	if (before?.id === id) return withChanges(state, {});
+	// The same object even after a refused press, so the hook says "… is already showing." rather than a switch.
+	if (before?.id === id) return state;
 	// Decision 0012's ghost: only a change from one named preset to another, while the spread shows.
 	const ghosted = spreadVisible(state) && before !== null;
 	const ghost = ghosted ? { variance: countModelOf(state).variance, preset: before.id } : spreadVisible(state) ? state.ghost : null;

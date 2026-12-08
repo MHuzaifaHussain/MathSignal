@@ -88,9 +88,10 @@ function applyPreset(state: SumState, id: string): SumState {
 	const preset = presetById(sumSetupOf(state).presets, id, `SumBoard: setup "${state.setupId}"`);
 	// The board draws no presets then, so a press can only come from a bug.
 	if (!state.checked) throw new Error(`SumBoard: setup "${state.setupId}" shows its presets only after Check`);
+	// The same object even after a refused press, so the hook says "… is already showing." rather than a switch.
+	if (preset.id === state.pairing) return state;
 	// Decision 0012's ghost: only a change from one pairing to another, while the spread shows.
-	const ghosted = state.spreadShown && preset.id !== state.pairing;
-	return withChanges(state, { pairing: preset.id, ghost: ghosted ? state.pairing : state.ghost });
+	return withChanges(state, { pairing: preset.id, ghost: state.spreadShown ? state.pairing : state.ghost });
 }
 
 export function sumReducer(state: SumState, action: SumAction): SumState {
