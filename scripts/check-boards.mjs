@@ -16704,4 +16704,64 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.ok(chart.includes('<div className="ms-cols-marks">'), 'the marks row is the chart\'s direct child the rule looks for');
 }
 
+// ---- DistributionBoard week 3: every new file (decision 0027) ----
+// Board-wide scans over the files week 3 added to distributionBoard/ and over every spoken line the seven new setups'
+// sweeps above collected. The base list is the folder at 0cbc34c, written out, so the scans read no git history.
+{
+	const { readdirSync, existsSync } = await import('node:fs');
+	const FOLDER = 'src/components/react/distributionBoard';
+
+	// Spoken lines: every new setup's sweep reached this block, then the strict scan once more over all of them.
+	const WEEK3_SETUP_IDS = ['dice-pairings', 'first-six', 'geometric-memory', 'hats-balance', 'poisson-rate', 'stars-slices', 'two-dice-sum'];
+	assert.deepEqual([...new Set(distributionWeek3SpokenLines.map(({ setupId }) => setupId))].sort(), WEEK3_SETUP_IDS, 'every new setup collected its spoken lines');
+	for (const { setupId, line } of distributionWeek3SpokenLines) assertStrictSpoken(line, `${setupId} (board-wide)`);
+
+	// The new files: the folder minus the base, and exactly the files the plan's tasks and their reviews created.
+	const BASE_DISTRIBUTION_FILES = ['BarChart.tsx', 'ColumnChart.tsx', 'CurvePlot.tsx', 'DensityBoard.tsx', 'DistributionTable.tsx', 'FamilyBoard.tsx', 'OutcomeBoard.tsx', 'ReadPair.tsx', 'ValueSteppers.tsx', 'ValueTable.tsx', 'boardSetups.ts', 'chartTypes.ts', 'columnAxis.ts', 'density.ts', 'densityChart.ts', 'densityDescribe.ts', 'densitySetups.ts', 'densityState.ts', 'describe.ts', 'families.ts', 'familyChart.ts', 'familyDescribe.ts', 'familySetups.ts', 'familyState.ts', 'model.ts', 'numberFormat.ts', 'setupIds.ts', 'setups.ts', 'sources.ts', 'state.ts'];
+	for (const name of BASE_DISTRIBUTION_FILES) assert.ok(existsSync(`${FOLDER}/${name}`), `${name} is still in ${FOLDER}, or the base list is stale`);
+	const WEEK3_DISTRIBUTION_FILES = ['ClampedMarkRow.tsx', 'CountBoard.tsx', 'OutlinePath.tsx', 'PairGrid.tsx', 'SpreadSwitch.tsx', 'SumBoard.tsx', 'chanceNumbers.ts', 'chartClasses.ts', 'countChart.ts', 'countCopy.ts', 'countDescribe.ts', 'countFamilies.ts', 'countSetups.ts', 'countState.ts', 'geometricCopy.ts', 'guessGate.ts', 'hatsDescribe.ts', 'labelWidths.ts', 'missedView.ts', 'outlinePath.ts', 'pairings.ts', 'poissonCopy.ts', 'sharedState.ts', 'slicesCopy.ts', 'spokenParts.ts', 'sumChart.ts', 'sumDescribe.ts', 'sumSetups.ts', 'sumState.ts', 'supportAxis.ts', 'tableCell.ts'];
+	const onDisk = readdirSync(FOLDER).filter((name) => !BASE_DISTRIBUTION_FILES.includes(name));
+	assert.deepEqual(onDisk.sort(), [...WEEK3_DISTRIBUTION_FILES].sort(), 'every new file in distributionBoard/ is listed, so the scans below never skip one');
+
+	const MARK_COMPONENTS = ['ClampedMarkRow.tsx'];
+	const MEANING_COLORS = ['--ms-mu', '--ms-sigma', 'plotColors.mu', 'plotColors.sigma'];
+	const british = /centre|colour|metre\b|normalis|standardis|summaris|neighbour|favour|greyed|greys\b|grey\b/i;
+	// Built from parts so the pattern stays out of commit scans.
+	const banned = new RegExp(['pro', 'mpt|swe', 'et'].join(''), 'i');
+	const NUMBER_FORMATTING = /\b(toFixed|formatNumber|decimalText|plainDecimal|amountText)\(/;
+	for (const name of WEEK3_DISTRIBUTION_FILES) {
+		const source = readText(`${FOLDER}/${name}`);
+		if (!MARK_COMPONENTS.includes(name)) for (const token of MEANING_COLORS) assert.ok(!source.includes(token), `${name} uses ${token} outside the mark components`);
+		for (const token of ['katex', '<LaTeX', '—', ['Show as', 'table'].join(' '), '<Mafs']) assert.ok(!source.includes(token), `${name} contains "${token}"`);
+		assert.ok(!british.test(source), `${name} uses a British form`);
+		assert.ok(!banned.test(source), `${name} uses a banned word`);
+		if (name !== 'chanceNumbers.ts') assert.ok(!NUMBER_FORMATTING.test(source), `${name} formats a number outside chanceNumbers.ts`);
+		// The 0028 hook: every chance is written at the shared depth; no call site picks its own number of places.
+		if (name !== 'chanceNumbers.ts') assert.ok(!/\bplaces\s*:/.test(source), `${name} passes its own places to a chance writer`);
+	}
+
+	// The pair grid only shows, and ValueTable is the only table the new boards fold behind Table view.
+	const grid = readText(`${FOLDER}/PairGrid.tsx`);
+	for (const token of ['<button', '<input', '<select', '<textarea', 'tabIndex', 'onFocus', 'onKeyDown', 'onClick']) assert.ok(!grid.includes(token), `PairGrid.tsx holds no ${token}`);
+	for (const [name, guard] of [['CountBoard.tsx', 'assertCountSetupId'], ['SumBoard.tsx', 'assertSumSetupId']]) {
+		const source = readText(`${FOLDER}/${name}`);
+		const folded = [...source.matchAll(/<TableFold\b(?:=>|[^>])*>([\s\S]*?)<\/TableFold>/g)].map(([, inner]) => inner.trim());
+		assert.ok(folded.length === 1 && folded[0].startsWith('<ValueTable '), `${name} folds only a ValueTable`);
+		assert.ok(source.includes('controlsFor(') && source.includes('useGuidedBoard('), `${name} draws what controlsFor offers, wired through the shared hook`);
+		assert.match(source, new RegExp(`export default function ${name.replace('.tsx', '')}\\([^)]*\\) \\{\\s*${guard}\\(`), `${name}: the registry guard is the first statement`);
+	}
+
+	// CSS: each week-3 marker once; between them rem only, apart from hairlines and the forced-colors 3px outlines.
+	const css = readText('src/styles/components.css');
+	const MARKERS = [
+		['/* ---- DistributionBoard week 3 (decision 0027) ---- */', '/* ---- end DistributionBoard week 3 ---- */'],
+		['/* ---- DistributionBoard week 3 forced colors (decision 0027) ---- */', '/* ---- end DistributionBoard week 3 forced colors ---- */'],
+	];
+	for (const marker of MARKERS.flat()) assert.equal(css.split(marker).length - 1, 1, `components.css holds "${marker}" once`);
+	const between = ([open, close]) => css.slice(css.indexOf(open) + open.length, css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
+	const pxIn = (text) => [...text.matchAll(/[^;{}]*\b\d*\.?\d+px\b[^;{}]*/g)].map(([declaration]) => declaration.trim());
+	for (const declaration of pxIn(between(MARKERS[0]))) assert.match(declaration, /\b1px\b/, `week-3 CSS: "${declaration}" uses px for more than a hairline`);
+	for (const declaration of pxIn(between(MARKERS[1]))) assert.match(declaration, /^outline: 3px (solid|dotted) Highlight$|\b1px\b/, `week-3 forced colors: "${declaration}" uses px`);
+}
+
 console.log('Board check passed.');
