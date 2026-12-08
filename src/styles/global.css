@@ -184,6 +184,12 @@ starlight-toc a[aria-current='true']:hover {
 	.sl-markdown-content details::details-content {
 		content-visibility: visible;
 	}
+
+	/* A fold's label line never splits across two sheets, and stays on the sheet of the text it opens. */
+	.sl-markdown-content summary {
+		break-inside: avoid;
+		break-after: avoid;
+	}
 }
 
 /* ── Buttons: 4px corners like every other control (no pills), 44px tall ── */
