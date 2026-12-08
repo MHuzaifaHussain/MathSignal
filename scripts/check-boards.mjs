@@ -17129,4 +17129,21 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.ok(island.indexOf('<PairGrid ') < island.indexOf('<div className="ms-pairs-chart">'), 'the grid stays first in the markup and in reading order');
 }
 
+// ---- DistributionBoard week 3: the shared one-shot Check keeps the new-file rules (decision 0027) ----
+// guided/GuessCheck.tsx sits outside distributionBoard/, so the "every new file" scans don't reach it; the same bans run
+// here, and only the count and sums boards draw it.
+{
+	const { readdirSync } = await import('node:fs');
+	const source = readText('src/components/react/guided/GuessCheck.tsx');
+	const british = /centre|colour|metre\b|normalis|standardis|summaris|neighbour|favour|greyed|greys\b|grey\b/i;
+	const banned = new RegExp(['pro', 'mpt|swe', 'et'].join(''), 'i');
+	for (const token of ['katex', '<LaTeX', '—', '--ms-mu', '--ms-sigma', 'plotColors', '<Mafs']) assert.ok(!source.includes(token), `GuessCheck.tsx contains "${token}"`);
+	assert.ok(!british.test(source) && !banned.test(source), 'GuessCheck.tsx: American spelling, no banned word');
+	assert.ok(!/\b(toFixed|formatNumber|decimalText|plainDecimal|amountText)\(/.test(source), 'GuessCheck.tsx formats no number');
+	const users = ['src/components/react', 'src/components/react/distributionBoard', 'src/components/react/guided']
+		.flatMap((folder) => readdirSync(folder).filter((name) => /\.tsx?$/.test(name)).map((name) => `${folder}/${name}`))
+		.filter((path) => readText(path).includes('GuessCheck.tsx'));
+	assert.deepEqual(users.sort(), ['src/components/react/distributionBoard/CountBoard.tsx', 'src/components/react/distributionBoard/SumBoard.tsx'], 'only the count and sums islands import it');
+}
+
 console.log('Board check passed.');
