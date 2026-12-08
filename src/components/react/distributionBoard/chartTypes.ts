@@ -37,6 +37,8 @@ export interface ChartTick {
 	end?: true;
 	/** Centers on `x` until the label's model width would pass an edge of the column area, then stops at that edge. */
 	clamped?: true;
+	/** Hidden on the narrowest charts, where it would touch the clamped last label (an axis with no lump). */
+	nearEdge?: true;
 }
 
 export interface ChartGridline {

@@ -17777,7 +17777,8 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 			}
 		}
 		assert.ok(ticks.every((tick) => tick.clamped && !tick.end), `${id}: every sums tick is clamped, none end-aligned`);
-		for (const area of areas) assert.deepEqual(S.tickBoxes(sums.sumSetupOf(state).axis, area).map(({ left, right }) => [left, right]), ticks.filter((tick) => !(tick.thin && area <= thinBelow(columns))).map((tick) => boxOf(tick, area)).map(({ left, right }) => [left, right]).sort((a, b) => a[0] - b[0]), `${id} at ${area} px: the spacing checks' boxes are the clamped ones`);
+		// Below the near-edge query "10" also hides; the next block checks those widths.
+		for (const area of areas.filter((area) => area > S.nearEdgeQueryRem(sums.sumSetupOf(state).axis) * S.REM_PX - S.GUTTER_PX)) assert.deepEqual(S.tickBoxes(sums.sumSetupOf(state).axis, area).map(({ left, right }) => [left, right]), ticks.filter((tick) => !(tick.thin && area <= thinBelow(columns))).map((tick) => boxOf(tick, area)).map(({ left, right }) => [left, right]).sort((a, b) => a[0] - b[0]), `${id} at ${area} px: the spacing checks' boxes are the clamped ones`);
 		assert.ok(ticks.every((tick) => K.tickClassName(tick).split(' ').includes('is-clamped')), `${id}: the clamp's class is on every tick`);
 	}
 	assert.equal(K.tickClassName({ key: '3', x: 5, label: '3', clamped: true }), 'ms-cols-tick is-clamped');
@@ -17834,6 +17835,40 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	const margin = rule[1].match(/margin-block: -([\d.]+)em;/);
 	assert.ok(padding && margin && padding[1] === margin[1], 'padding and negative margin match');
 	assert.match(css, /@media print \{\s*\.katex\.ms-formula-scroll \{\s*display: inline;\s*overflow: visible;\s*padding-block: 0;\s*margin-block: 0;\s*\}\s*\}/, 'paper gets the inline formula back');
+}
+
+// ---- DistributionBoard week 3: the sums labels keep their gap at 200 % zoom (decision 0027) ----
+// With "12" clamped inside the chart, at 200 % zoom on a phone it would stop right against "10". Below the width where
+// the gap falls under MIN_LABEL_GAP_PX, "10" hides, as a near-lump label does beside "K or more".
+{
+	const sums = await import('../src/components/react/distributionBoard/sumState.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const K = await import('../src/components/react/distributionBoard/chartClasses.ts');
+	const { axis } = sums.sumSetupOf(sums.initialSumState('two-dice-sum'));
+	/** The column area at 200 % zoom on a 375 px phone (188 css px), the narrowest the gate measured. */
+	const ZOOMED_PHONE_AREA = 188 - 78;
+	for (let step = 800; step <= 7000; step += 1) {
+		const area = step / 10;
+		const boxes = S.tickBoxes(axis, area);
+		assert.ok(boxes.some((box) => box.label === '12'), `"12" is labeled at ${area} px`);
+		for (const box of boxes) assert.ok(box.left >= -1e-9 && box.right <= area + 1e-9, `"${box.label}" stays inside at ${area} px`);
+		for (let i = 1; i < boxes.length; i += 1) assert.ok(boxes[i].left - boxes[i - 1].right >= S.MIN_LABEL_GAP_PX - 1e-9, `"${boxes[i - 1].label}" and "${boxes[i].label}" at ${area} px`);
+	}
+	assert.deepEqual(S.tickBoxes(axis, ZOOMED_PHONE_AREA).map((box) => box.label), ['2', '4', '6', '8', '12'], 'at 200 % zoom "10" gives way');
+	const marked = S.tickPlan(axis).filter((tick) => tick.nearEdge).map((tick) => tick.label);
+	assert.deepEqual(marked, ['10']);
+	assert.equal(K.tickClassName(S.tickPlan(axis).find((tick) => tick.label === '10')), 'ms-cols-tick is-clamped is-near-edge');
+	const counts = await import('../src/components/react/distributionBoard/countState.ts');
+	const { COUNT_SETUP_IDS } = await import('../src/components/react/distributionBoard/setupIds.ts');
+	for (const id of COUNT_SETUP_IDS) assert.ok(S.tickPlan(counts.countSetupOf(counts.initialCountState(id)).axis).every((tick) => !tick.nearEdge), `${id}: no near-edge label`);
+
+	// The CSS query is the model's threshold, outside the week-3 block (which holds only the thinning and near-lump ones).
+	const css = readText('src/styles/components.css').replace(/\/\*[\s\S]*?\*\//g, '');
+	const query = [...css.matchAll(/@container ms-cols \(max-width: ([\d.]+)rem\) \{\s*\.ms-cols-tick\.is-near-edge \{\s*visibility: hidden;\s*\}\s*\}/g)];
+	assert.equal(query.length, 1, 'one near-edge query');
+	assert.equal(Number(query[0][1]), S.nearEdgeQueryRem(axis));
+	assert.ok(S.nearEdgeQueryRem(axis) * S.REM_PX - S.GUTTER_PX > ZOOMED_PHONE_AREA, 'the query reaches the zoomed phone');
+	assert.ok(S.nearEdgeQueryRem(axis) * S.REM_PX - S.GUTTER_PX < Math.min(...S.SCALED_CHROME_AREAS), 'and no 320 px reader at any text size');
 }
 
 console.log('Board check passed.');

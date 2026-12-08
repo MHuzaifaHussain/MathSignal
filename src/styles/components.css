@@ -1811,6 +1811,15 @@
 }
 /* ---- end DistributionBoard week 3 ---- */
 
+/* A sums chart this narrow (200 % zoom on a phone): "10" hides, since "12" stops at the chart's edge and would touch it.
+ * Outside the week-3 block, which holds only the thinning and near-lump queries; check-boards ties the width to
+ * supportAxis.ts. */
+@container ms-cols (max-width: 9.25rem) {
+	.ms-cols-tick.is-near-edge {
+		visibility: hidden;
+	}
+}
+
 /* The density curve and the shaded stretch, an SVG stretched over the column area; its labels are HTML. */
 .ms-curve {
 	position: absolute;

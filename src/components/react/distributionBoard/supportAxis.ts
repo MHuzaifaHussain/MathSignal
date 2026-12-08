@@ -148,6 +148,25 @@ export function nearLumpQueryRem(axis: SupportAxis, rank: NearLumpRank): number 
 	return Math.ceil(((nearLumpAreaPx(axis, rank) + GUTTER_PX) / REM_PX) * 4) / 4;
 }
 
+/**
+ * On an axis with no lump, the narrowest area at which the kept label before the last clears the last one, which then
+ * stops at the area's right edge (clamped) just as an end-aligned lump label does; null when the axis has a lump.
+ */
+function nearEdgeAreaPx(axis: SupportAxis): number | null {
+	if (axis.lump) return null;
+	const kept = thinnedValues(axis).filter((tick) => !tick.thin).map((tick) => tick.value);
+	const [before, last] = kept.slice(-2);
+	if (before === undefined || last !== axis.last) return null;
+	return (tickWidth(String(last)) + tickWidth(String(before)) / 2 + MIN_LABEL_GAP_PX) / (1 - centerFraction(axis, before));
+}
+
+/** The near-edge container query of a lump-less axis: that area plus the gutter, in rem, rounded up to a quarter rem. */
+export function nearEdgeQueryRem(axis: SupportAxis): number {
+	const area = nearEdgeAreaPx(axis);
+	if (area === null) throw new Error(`supportAxis.nearEdgeQueryRem: the axis ${axis.first}..${axis.last} has no near-edge label`);
+	return Math.ceil(((area + GUTTER_PX) / REM_PX) * 4) / 4;
+}
+
 /** Every value's tick, then the lump's: kept, end-aligned and labeled with its short form. */
 export function tickPlan(axis: SupportAxis): ChartTick[] {
 	const ranks = nearLumpRanks(axis);
@@ -159,13 +178,16 @@ export function tickPlan(axis: SupportAxis): ChartTick[] {
 		return rank ? { ...tick, nearLump: rank } : tick;
 	});
 	if (axis.lump) ticks.push({ key: 'lump', x: columnCenter(axis, 'lump'), label: axis.lump.short, thin: false, keep: true, end: true });
-	return ticks;
+	// Beside the clamped last label, the kept label before it hides on the narrowest charts (200 % zoom on a phone).
+	const nearEdge = nearEdgeAreaPx(axis) === null ? null : String(thinnedValues(axis).filter((tick) => !tick.thin).at(-2)?.value);
+	return nearEdge === null ? ticks : ticks.map((tick) => (tick.label === nearEdge ? { ...tick, nearEdge: true as const } : tick));
 }
 
 /** Whether the CSS hides this tick's label at this column area (scale 1; a scale enters as area ÷ scale). */
 function tickHidden(axis: SupportAxis, tick: ChartTick, areaPx: number): boolean {
 	if (tick.keep) return false;
 	if (tick.thin && areaPx <= queryAreaPx(thinningQueryRem(columnsOf(axis)))) return true;
+	if (tick.nearEdge && areaPx <= queryAreaPx(nearEdgeQueryRem(axis))) return true;
 	return tick.nearLump !== undefined && areaPx <= queryAreaPx(nearLumpQueryRem(axis, tick.nearLump));
 }
 
