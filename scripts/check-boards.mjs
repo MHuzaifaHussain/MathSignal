@@ -17737,4 +17737,76 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.equal((after(rendered.bar).match(/class="ms-cols-column/g) ?? []).length, 0, 'reading a bar with a chance: every column stays under the outline');
 }
 
+// ---- DistributionBoard week 3: the sums tick labels stay on the chart (decision 0027) ----
+// Gate D7: at 320 px with a 24 px font, and at 200 % zoom on a phone, the last column of the sums chart is narrower
+// than its "12", so the centered label ran 3 px past the chart's right edge. On an axis with no lump label (the sums),
+// a tick now centers on its column until its label (the width model's upper bound) would pass an edge of the column
+// area, then stops at that edge, as the clamped μ and σ labels do.
+{
+	const sums = await import('../src/components/react/distributionBoard/sumState.ts');
+	const { sumChart } = await import('../src/components/react/distributionBoard/sumChart.ts');
+	const { SUM_SETUP_IDS } = await import('../src/components/react/distributionBoard/setupIds.ts');
+	const K = await import('../src/components/react/distributionBoard/chartClasses.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const FOLDER = './src/components/react/distributionBoard';
+	/** The column area at 200 % zoom on a 375 px phone (188 css px), the narrowest the gate measured. */
+	const ZOOMED_PHONE_AREA = 188 - 78;
+	const areas = [ZOOMED_PHONE_AREA, ...S.SCALED_CHROME_AREAS, ...S.AREAS];
+	const thinBelow = (columns) => S.thinningQueryRem(columns) * S.REM_PX - S.GUTTER_PX;
+	// The CSS: a clamped tick spans its model width, centered on x, kept inside the area; others center (or end-align).
+	const boxOf = (tick, area) => {
+		const width = S.labelWidthPx(tick.label, 'tick');
+		const center = (tick.x / 100) * area;
+		if (tick.end) return { left: area - width, right: area, center };
+		const left = tick.clamped ? Math.min(Math.max(0, center - width / 2), area - width) : center - width / 2;
+		return { left, right: left + width, center };
+	};
+	for (const id of SUM_SETUP_IDS) {
+		const state = { ...sums.initialSumState(id), checked: true };
+		const { ticks } = sumChart(state);
+		const columns = S.columnsOf(sums.sumSetupOf(state).axis);
+		for (const area of areas) {
+			const shown = ticks.filter((tick) => tick.label !== '' && !(tick.thin && area <= thinBelow(columns)));
+			assert.ok(shown.some((tick) => tick.label === '12'), `${id} at ${area} px: "12" is labeled`);
+			for (const tick of shown) {
+				const box = boxOf(tick, area);
+				assert.ok(box.left >= 0 && box.right <= area + 1e-9, `${id} at ${area} px: "${tick.label}" stays inside the column area (${box.left.toFixed(1)} to ${box.right.toFixed(1)})`);
+				if (box.center - S.labelWidthPx(tick.label, 'tick') / 2 >= 0 && box.center + S.labelWidthPx(tick.label, 'tick') / 2 <= area) {
+					assert.ok(Math.abs((box.left + box.right) / 2 - box.center) < 1e-9, `${id} at ${area} px: "${tick.label}" centers on its column where it fits`);
+				}
+			}
+		}
+		assert.ok(ticks.every((tick) => tick.clamped && !tick.end), `${id}: every sums tick is clamped, none end-aligned`);
+		for (const area of areas) assert.deepEqual(S.tickBoxes(sums.sumSetupOf(state).axis, area).map(({ left, right }) => [left, right]), ticks.filter((tick) => !(tick.thin && area <= thinBelow(columns))).map((tick) => boxOf(tick, area)).map(({ left, right }) => [left, right]).sort((a, b) => a[0] - b[0]), `${id} at ${area} px: the spacing checks' boxes are the clamped ones`);
+		assert.ok(ticks.every((tick) => K.tickClassName(tick).split(' ').includes('is-clamped')), `${id}: the clamp's class is on every tick`);
+	}
+	assert.equal(K.tickClassName({ key: '3', x: 5, label: '3', clamped: true }), 'ms-cols-tick is-clamped');
+	const counts = await import('../src/components/react/distributionBoard/countState.ts');
+	const { COUNT_SETUP_IDS } = await import('../src/components/react/distributionBoard/setupIds.ts');
+	for (const id of COUNT_SETUP_IDS) {
+		const { axis } = counts.countSetupOf(counts.initialCountState(id));
+		assert.ok(axis.lump && S.tickPlan(axis).every((tick) => !tick.clamped), `${id}: a count axis ends in its lump label, so nothing clamps`);
+	}
+
+	// The island draws each clamped tick with the model's width in rem, and published ticks without it.
+	const state = { ...sums.initialSumState('two-dice-sum'), checked: true };
+	const { columns, ticks, gridlines } = sumChart(state);
+	const html = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: ColumnChart } = await import('${FOLDER}/ColumnChart.tsx');
+		const chart = ${JSON.stringify({ columns, ticks, gridlines })};
+		const plainTicks = chart.ticks.map(({ clamped, ...tick }) => tick);
+		process.stdout.write(JSON.stringify({ clamped: renderToStaticMarkup(createElement(ColumnChart, { ...chart, unit: 'Total' })), plain: renderToStaticMarkup(createElement(ColumnChart, { ...chart, ticks: plainTicks, unit: 'Total' })) }));
+	`);
+	const twelve = ticks.find((tick) => tick.label === '12');
+	assert.ok(html.clamped.includes(`<span class="ms-cols-tick is-clamped" style="--x:${twelve.x}%;--label-width:${S.labelWidthPx('12', 'tick') / S.REM_PX}rem">12</span>`), 'the "12" tick carries its model width');
+	assert.ok(!html.plain.includes('--label-width') && !html.plain.includes('is-clamped'), 'a tick without the field renders as published');
+
+	// The CSS is the same clamp as the mark labels', on the tick.
+	const css = readText('src/styles/components.css');
+	const week3 = css.slice(css.indexOf('/* ---- DistributionBoard week 3 (decision 0027) ---- */'), css.indexOf('/* ---- end DistributionBoard week 3 ---- */')).replace(/\/\*[\s\S]*?\*\//g, '');
+	assert.match(week3, /\n\.ms-cols-tick\.is-clamped \{\s*left: clamp\(0rem, calc\(var\(--x\) - var\(--label-width\) \/ 2\), calc\(100% - var\(--label-width\)\)\);\s*inline-size: var\(--label-width\);\s*text-align: center;\s*transform: none;\s*\}/);
+}
+
 console.log('Board check passed.');

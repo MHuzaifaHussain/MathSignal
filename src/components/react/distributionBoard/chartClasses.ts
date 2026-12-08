@@ -41,5 +41,5 @@ export function columnLayers(columns: readonly ChartColumn[]): { under: ChartCol
 const NEAR_LUMP_CLASSES = { 1: 'is-near-lump', 2: 'is-near-lump-2' } as const;
 
 export function tickClassName(tick: ChartTick): string {
-	return joinClasses('ms-cols-tick', tick.thin && !tick.keep && 'is-thin', tick.nearLump && NEAR_LUMP_CLASSES[tick.nearLump], tick.end && 'is-end');
+	return joinClasses('ms-cols-tick', tick.thin && !tick.keep && 'is-thin', tick.nearLump && NEAR_LUMP_CLASSES[tick.nearLump], tick.end && 'is-end', tick.clamped && 'is-clamped');
 }

@@ -3,6 +3,7 @@ import { MeanGuide, MeanMark, SigmaSpan, type Position } from "../chartMarks.tsx
 import { chartClassName, columnClassName, columnHidden, columnLayers, drawnColumnHeight, tickClassName, type ColumnsClass } from "./chartClasses.ts";
 import type { ChartColumn, ChartGridline, ChartMarks, ChartTick } from "./chartTypes.ts";
 import ClampedMarkRow from "./ClampedMarkRow.tsx";
+import { labelWidthPx, REM_PX } from "./labelWidths.ts";
 
 interface ColumnChartProps {
   columns: readonly ChartColumn[];
@@ -21,6 +22,10 @@ interface ColumnChartProps {
 }
 
 const percent = (value: number) => `${value}%`;
+
+/** A tick's position, plus the width model's upper bound for its label when CSS keeps that label inside the chart. */
+const tickStyle = (tick: ChartTick) =>
+  (tick.clamped ? { "--x": percent(tick.x), "--label-width": `${labelWidthPx(tick.label, "tick") / REM_PX}rem` } : { "--x": percent(tick.x) }) as Position;
 
 const drawColumn = (column: ChartColumn) => (
   <span
@@ -85,7 +90,7 @@ export default function ColumnChart({ columns, ticks, gridlines, marks, touching
       </div>
       <div className="ms-cols-ticks">
         {ticks.map((tick) => (
-          <span key={tick.key} className={tickClassName(tick)} style={{ "--x": percent(tick.x) } as Position}>
+          <span key={tick.key} className={tickClassName(tick)} style={tickStyle(tick)}>
             {tick.label}
           </span>
         ))}

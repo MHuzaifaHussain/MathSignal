@@ -35,6 +35,8 @@ export interface ChartTick {
 	nearLump?: 1 | 2;
 	/** Ends at the column area's right edge instead of centering on `x`. */
 	end?: true;
+	/** Centers on `x` until the label's model width would pass an edge of the column area, then stops at that edge. */
+	clamped?: true;
 }
 
 export interface ChartGridline {

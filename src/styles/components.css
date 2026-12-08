@@ -1630,6 +1630,15 @@
 	transform: translateX(-100%);
 }
 
+/* A sums label centers on its column until it would pass an edge of the column area, then stops there (the clamp the
+ * mark labels use, on the width model's upper bound): at a large text size "12" is wider than its column. */
+.ms-cols-tick.is-clamped {
+	left: clamp(0rem, calc(var(--x) - var(--label-width) / 2), calc(100% - var(--label-width)));
+	inline-size: var(--label-width);
+	text-align: center;
+	transform: none;
+}
+
 /* The "K or more" column is hatched: it stands for many values, not one. */
 .ms-cols-column.is-lump {
 	box-sizing: border-box;

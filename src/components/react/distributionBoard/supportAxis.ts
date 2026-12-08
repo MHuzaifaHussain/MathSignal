@@ -152,7 +152,9 @@ export function nearLumpQueryRem(axis: SupportAxis, rank: NearLumpRank): number 
 export function tickPlan(axis: SupportAxis): ChartTick[] {
 	const ranks = nearLumpRanks(axis);
 	const ticks: ChartTick[] = thinnedValues(axis).map(({ value, thin }) => {
-		const tick: ChartTick = { key: String(value), x: columnCenter(axis, value), label: String(value), thin };
+		// With no end-aligned lump label at the right edge, value labels clamp inside the area: the sums "12" outgrows
+		// its column at a large text size.
+		const tick: ChartTick = { key: String(value), x: columnCenter(axis, value), label: String(value), thin, ...(axis.lump ? {} : { clamped: true as const }) };
 		const rank = ranks.get(value);
 		return rank ? { ...tick, nearLump: rank } : tick;
 	});
@@ -176,7 +178,8 @@ export function tickBoxes(axis: SupportAxis, areaPx: number): { label: string; l
 			const width = tickWidth(tick.label);
 			if (tick.end) return { label: tick.label, left: areaPx - width, right: areaPx };
 			const center = (tick.x / 100) * areaPx;
-			return { label: tick.label, left: center - width / 2, right: center + width / 2 };
+			const left = tick.clamped ? Math.min(Math.max(0, center - width / 2), areaPx - width) : center - width / 2;
+			return { label: tick.label, left, right: left + width };
 		})
 		.sort((a, b) => a.left - b.left);
 }
