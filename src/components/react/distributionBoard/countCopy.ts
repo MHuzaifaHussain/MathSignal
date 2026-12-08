@@ -51,6 +51,11 @@ export interface CountCopy {
 	/** The line after the read line: the longer wait on `first-six`, the gap from the Poisson on `stars-slices`. */
 	closing: Say<SpokenLine | null>;
 	verdict: Say<SpokenLine> | null;
+	/**
+	 * Under the verdict, on a preset the guess wasn't about: which preset the verdict was for and what this one does. Null
+	 * on the preset the guess was about, and on a board whose verdict holds on every preset.
+	 */
+	verdictScope: Say<SpokenLine | null> | null;
 	table: Say<CountTable>;
 	/** The Table view announcement after its fixed opening. */
 	tableBody: Say<SpokenLine>;

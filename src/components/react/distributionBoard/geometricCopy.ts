@@ -8,7 +8,7 @@ import { amountLine, chanceClause, chanceTableCell, powerLine, ratioLine, ROUNDE
 import { amountOf, barAt, chanceRows, countOf, deviationSentence, itsLumpColumn, lumpColumn, lumpOf, lumpWords, valueSpan, verdictWith, type CountCopy } from './countCopy.ts';
 import { bigCompare, bigFraction, geometricTail } from './countFamilies.ts';
 import type { Trial } from './countSetups.ts';
-import { countModelOf, countSetupOf, parameterOf, readsLump, unitOf, type CountState } from './countState.ts';
+import { activePreset, countModelOf, countSetupOf, parameterOf, readsLump, unitOf, type CountState } from './countState.ts';
 import type { TableCell } from './tableCell.ts';
 import { byFormula, chanceOf, EQUALS, line, MU, PAUSE, PLUS, TIMES, withValue } from './spokenParts.ts';
 
@@ -126,6 +126,7 @@ export const firstSixCopy: CountCopy = {
 			},
 			firstSixFacts(state),
 		),
+	verdictScope: null,
 	table: (state) => ({ caption: line('Chances of the first six on each roll'), headers: ['Roll', 'Chance'], rows: chanceRows(state) }),
 	tableBody: (state) => line(`It lists ${unitOf(state).many} ${valueSpan(state)} and ${lumpColumn(state)}; together they add up to 1. `, ROUNDED_TABLE_SENTENCE),
 };
@@ -251,6 +252,27 @@ function memoryVerdict(state: CountState): SpokenLine {
 	return verdictWith(state, { more: 'the misses don\'t make a six due.', less: 'the bar at roll 6 is short only because most waits end before it.' }, facts);
 }
 
+/** What a preset other than the die does, given its p: it forgets its misses too (decision 0027 item 19). */
+const VERDICT_SCOPES: Readonly<Partial<Record<string, (p: Fraction) => SpokenLine>>> = {
+	coin: (p) => line("On Coin the coin doesn't remember its misses either: after any misses, the next flip is a head with chance ", hit(p), '.'),
+	rare: (p) => line("On Rare the tries don't remember their misses either: after any misses, the next try succeeds with chance ", hit(p), '.'),
+};
+
+/**
+ * Under the verdict, on a preset the guess wasn't about: "That verdict is for the die, as on Die, p = 1/6. On Coin …".
+ * Null on the preset Check set, so the die's answer doesn't read as being about a coin's flips.
+ */
+function memoryVerdictScope(state: CountState): SpokenLine | null {
+	const { gate, presets } = countSetupOf(state);
+	const asked = presets.find((preset) => preset.dial === gate?.onCheck.dial);
+	if (!asked) throw new Error(`CountBoard: setup "${state.setupId}" has no preset at the dial its Check sets`);
+	const now = activePreset(state);
+	if (!now || now.id === asked.id) return null;
+	const instead = VERDICT_SCOPES[now.id];
+	if (!instead) throw new Error(`CountBoard: setup "${state.setupId}" says nothing under its verdict on the preset "${now.id}"`);
+	return line('That verdict is for the die, as on ', asked.label, '. ', instead(parameterOf(state)));
+}
+
 export const geometricMemoryCopy: CountCopy = {
 	boardLabel: (state) =>
 		state.checked
@@ -268,6 +290,7 @@ export const geometricMemoryCopy: CountCopy = {
 	tail: null,
 	closing: memoryLine,
 	verdict: memoryVerdict,
+	verdictScope: memoryVerdictScope,
 	table: memoryTable,
 	tableBody: (state) =>
 		line(`It lists ${unitOf(state).many} ${valueSpan(state)} and ${lumpColumn(state)} from the start`, givenShown(state) ? `, and given ${state.missed} missed` : '', '; each column adds up to 1. ', ROUNDED_TABLE_SENTENCE),

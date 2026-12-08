@@ -106,6 +106,8 @@ export const starsSlicesCopy: CountCopy = {
 	tail: null,
 	closing: gap,
 	verdict,
+	// The verdict is about the slices growing finer, which no preset changes.
+	verdictScope: null,
 	table: (state) => {
 		const caption = line(`Chances of each star count with ${slicesWords(state)}`);
 		const rows = chanceRows(state);

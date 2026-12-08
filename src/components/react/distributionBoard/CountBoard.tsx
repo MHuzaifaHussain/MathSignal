@@ -33,6 +33,7 @@ import {
   tailButtonName,
   tailOutput,
   verdictLine,
+  verdictScopeLine,
 } from "./countDescribe.ts";
 import { assertCountSetupId, getCountSetup } from "./countSetups.ts";
 import {
@@ -84,6 +85,7 @@ export default function CountBoard({ setup: setupId }: { setup: string }) {
   const table = tableOf(state);
   const covered = chartCovered(state);
   const verdict = verdictLine(state);
+  const scope = verdictScopeLine(state);
   const refusedTexts = (blockedIn: (state: CountState, direction: 1 | -1) => CountRefusal | null) => {
     const textFor = (direction: 1 | -1) => {
       const blocked = blockedIn(state, direction);
@@ -185,6 +187,11 @@ export default function CountBoard({ setup: setupId }: { setup: string }) {
         {verdict && (
           <p ref={feedbackRef} className="ms-dist-feedback ms-dist-verdict" tabIndex={-1}>
             <SpokenText line={verdict} />
+          </p>
+        )}
+        {scope && (
+          <p className="ms-dist-status">
+            <SpokenText line={scope} />
           </p>
         )}
         {covered ? (

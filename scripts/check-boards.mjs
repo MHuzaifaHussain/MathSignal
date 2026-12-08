@@ -17247,4 +17247,59 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	}
 }
 
+// ---- DistributionBoard week 3: the geometric-memory verdict on another preset (decision 0027) ----
+// The verdict answers the die question the reader committed to and stays after Coin or Rare, where it sat beside a chart
+// of flips or tries (gate browser pass). As on dice-pairings, a line under it says which preset it was about and what this
+// one does; the die needs none. Visible and spoken, not announced.
+{
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const say = await import('../src/components/react/distributionBoard/countDescribe.ts');
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const run = (setupId, ...actions) => actions.reduce(st.countReducer, st.initialCountState(setupId));
+	const checked = run('geometric-memory', { type: 'guess', id: 'more' }, { type: 'check' });
+	const on = (id, from = checked) => st.countReducer(from, { type: 'preset', id });
+	assert.equal(say.verdictScopeLine(st.initialCountState('geometric-memory')), null, 'no verdict before Check');
+	assert.equal(say.verdictScopeLine(checked), null, 'on Die the verdict speaks for itself');
+	assert.equal(say.verdictScopeLine(on('die', on('coin'))), null, 'back on Die');
+	assert.equal(say.verdictScopeLine(st.countReducer(checked, { type: 'missed', count: 2 })), null, 'the line follows the preset, not the misses');
+	const COIN = pair(
+		"That verdict is for the die, as on Die, p = 1/6. On Coin the coin doesn't remember its misses either: after any misses, the next flip is a head with chance 1/2.",
+		"That verdict is for the die, as on Die, p equals 1 over 6. On Coin the coin doesn't remember its misses either: after any misses, the next flip is a head with chance 1 over 2.",
+	);
+	const RARE = pair(
+		"That verdict is for the die, as on Die, p = 1/6. On Rare the tries don't remember their misses either: after any misses, the next try succeeds with chance 1/8.",
+		"That verdict is for the die, as on Die, p equals 1 over 6. On Rare the tries don't remember their misses either: after any misses, the next try succeeds with chance 1 over 8.",
+	);
+	assert.deepEqual(say.verdictScopeLine(on('coin')), COIN);
+	assert.deepEqual(say.verdictScopeLine(on('rare')), RARE);
+	assert.deepEqual(say.verdictScopeLine(on('rare', on('coin'))), RARE);
+	const right = run('geometric-memory', { type: 'guess', id: 'exactly' }, { type: 'check' });
+	assert.deepEqual(say.verdictScopeLine(on('coin', right)), COIN, 'the same line after the right pick');
+	const spread = st.countReducer(on('coin'), { type: 'spread', on: true });
+	assert.deepEqual(say.verdictScopeLine(spread), COIN, 'the line follows the preset, not the switch');
+	assert.deepEqual(say.verdictScopeLine({ ...on('rare'), missed: 0, read: 3 }), RARE, 'or the misses and the read pair');
+	for (const line of [COIN, RARE]) assertStrictSpoken(line.spoken, 'geometric-memory verdict scope');
+	// The verdict itself is unchanged: it still answers the die question.
+	assert.deepEqual(say.verdictLine(on('coin')), say.verdictLine(checked));
+	// Not announced: a preset still says its status and mean (and ghost), and the line is read where it sits.
+	for (const id of ['coin', 'rare']) {
+		const said = say.countAnnouncement(on(id), { type: 'preset', id });
+		assert.ok(!said.includes('That verdict'), `the ${id} preset doesn't announce the scope line`);
+	}
+	// The other count boards with a verdict say nothing under it, on any preset.
+	const slices = run('stars-slices', { type: 'guess', id: 'settles' }, { type: 'check' });
+	assert.ok(say.verdictLine(slices) !== null);
+	const { presets } = st.countSetupOf(slices);
+	for (const { id } of presets) {
+		const moved = st.activePreset(slices)?.id === id ? slices : st.countReducer(slices, { type: 'preset', id });
+		assert.equal(say.verdictScopeLine(moved), null, `stars-slices on ${id}`);
+	}
+	assert.equal(say.verdictScopeLine(run('first-six', { type: 'guess', id: 'roll-1' }, { type: 'check' })), null);
+	assert.equal(say.verdictScopeLine(st.initialCountState('poisson-rate')), null);
+	// Drawn as a plain line under the verdict, outside the paragraph focus moves to.
+	const island = readText('src/components/react/distributionBoard/CountBoard.tsx');
+	assert.match(island, /<SpokenText line=\{verdict\} \/>\s*<\/p>\s*\)\}\s*\{scope && \(\s*<p className="ms-dist-status">\s*<SpokenText line=\{scope\} \/>\s*<\/p>\s*\)\}/);
+	assert.ok(island.includes('const scope = verdictScopeLine(state);'));
+}
+
 console.log('Board check passed.');

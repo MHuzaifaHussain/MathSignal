@@ -114,6 +114,9 @@ export function readoutLines(state: CountState): SpokenLine[] {
 /** The answer to the guess, once Check has passed. */
 export const verdictLine = (state: CountState): SpokenLine | null => (state.checked ? (copyOf(state).verdict?.(state) ?? null) : null);
 
+/** Under the verdict, on a preset the guess wasn't about (decision 0027 item 19); shown, not announced. */
+export const verdictScopeLine = (state: CountState): SpokenLine | null => (verdictLine(state) ? (copyOf(state).verdictScope?.(state) ?? null) : null);
+
 // ---- Table ----
 
 /** Null while the gate covers the chart: the table and its switch arrive with the chart. */

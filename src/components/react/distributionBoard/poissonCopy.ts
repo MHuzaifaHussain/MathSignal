@@ -54,6 +54,7 @@ export const poissonRateCopy: CountCopy = {
 	tail: null,
 	closing: () => null,
 	verdict: null,
+	verdictScope: null,
 	table: (state) => ({ caption: line('Chances of each star count, ', lambdaEquals(state)), headers: ['Stars', 'Chance'], rows: chanceRows(state) }),
 	tableBody: (state) => line(`It lists the chances of ${valueSpan(state)} stars and of ${lumpFrom(state)}; together they add up to 1. `, ROUNDED_TABLE_SENTENCE),
 };
