@@ -15246,6 +15246,8 @@ function assertTableFits(island, where) {
 	for (const token of ['<button', '<input', '<select', 'tabIndex', 'onClick', 'onKeyDown', 'onFocus', 'useId']) assert.ok(!gridSource.includes(token), `PairGrid.tsx holds no ${token}`);
 	for (const die of ['first', 'second']) assert.ok(gridSource.includes(`<span className="sr-only">${die} die </span>`), `the ${die} die's headers are spoken with its name`);
 	assert.ok(gridSource.includes('<SpokenText line={cell.line} />') && !/aria-label/.test(gridSource) && gridSource.includes('<caption>'), 'a square speaks through SpokenText, and the caption names the axes');
+	// The totals table keeps inside the tray at 320 px with 24 px text, as the count tables do.
+	assertTableFits(island, 'two-dice-sum');
 
 	// Opening, controls and names
 	assert.deepEqual([start.read, start.guess, start.checked, start.tableOpen, start.refusal], [2, null, false, false, null]);

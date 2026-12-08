@@ -97,7 +97,7 @@ export default function SumBoard({ setup: setupId }: { setup: string }) {
       )}
       {draws("table") && (
         <TableFold open={state.tableOpen} onToggle={(open) => send({ type: "table", open })}>
-          <ValueTable {...tableOf(state)} />
+          <ValueTable fit {...tableOf(state)} />
         </TableFold>
       )}
     </>
