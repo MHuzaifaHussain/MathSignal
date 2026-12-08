@@ -13955,6 +13955,25 @@ function assertTableFits(island, where) {
 	assert.match(week3, /@media print \{\s*\.ms-dist-table-fit \{\s*overflow-x: visible;\s*\}\s*\}/);
 }
 
+const { execFileSync: runChildProcess } = await import('node:child_process');
+/**
+ * Runs `script` in a child process that can import .tsx (scripts/lib/tsx-hooks.mjs) and returns what it wrote to
+ * stdout, parsed as JSON. The script imports by paths from the repository root.
+ */
+function renderOnServer(script) {
+	const output = runChildProcess(process.execPath, ['--import=./scripts/lib/tsx-hooks.mjs', '--input-type=module', '-e', script], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+	return JSON.parse(output);
+}
+
+/** Rendered markup: every id once, and every id an aria-describedby, aria-labelledby or aria-controls names is there. */
+function assertIdsResolve(html, where) {
+	const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(([, id]) => id);
+	assert.equal(new Set(ids).size, ids.length, `${where}: no id is used twice`);
+	for (const [, attribute, names] of html.matchAll(/\s(aria-describedby|aria-labelledby|aria-controls)="([^"]+)"/g)) {
+		for (const name of names.split(/\s+/)) assert.ok(ids.includes(name), `${where}: ${attribute} names "${name}", which is on the page`);
+	}
+}
+
 // ---- DistributionBoard week 3: the chance formatter (decision 0027) ----
 // Spec "Number formatting" rules 1 to 14, "Spoken powers" and the table's cell rule, through chanceNumbers.ts.
 {
@@ -16902,6 +16921,51 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.deepEqual(['first-six', 'poisson-rate', 'stars-slices', 'geometric-memory'].map((id) => [copy.valueSpan(at(id)), copy.lumpFrom(at(id))]), [['1 to 15', '16 or more'], ['0 to 15', '16 or more'], ['0 to 11', '12 or more'], ['1 to 15', '16 or more']]);
 	assert.equal(copy.coverFrom(at('stars-slices')), '6');
 	assert.throws(() => copy.coverFrom(at('first-six')), /setup "first-six" covers from no dial position/);
+}
+
+// ---- DistributionBoard week 3: the count and sums islands on the server (decision 0027) ----
+// CountBoard and SumBoard rendered as the page's first HTML, in a child process through tsx-hooks.mjs as hats-balance
+// is, so a JSX slip (a table or presets drawn before Check, the covered panel dropped) fails here. A server render has
+// only the opening state; the states after Check are the pure modules' checks above.
+{
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const sums = await import('../src/components/react/distributionBoard/sumState.ts');
+	const countSay = await import('../src/components/react/distributionBoard/countDescribe.ts');
+	const sumSay = await import('../src/components/react/distributionBoard/sumDescribe.ts');
+	const { COUNT_SETUP_IDS, SUM_SETUP_IDS } = await import('../src/components/react/distributionBoard/setupIds.ts');
+	const FOLDER = './src/components/react/distributionBoard';
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: CountBoard } = await import('${FOLDER}/CountBoard.tsx');
+		const { default: SumBoard } = await import('${FOLDER}/SumBoard.tsx');
+		const { COUNT_SETUP_IDS, SUM_SETUP_IDS } = await import('${FOLDER}/setupIds.ts');
+		const html = (Island, id) => [id, renderToStaticMarkup(createElement(Island, { setup: id }))];
+		process.stdout.write(JSON.stringify(Object.fromEntries([...COUNT_SETUP_IDS.map((id) => html(CountBoard, id)), ...SUM_SETUP_IDS.map((id) => html(SumBoard, id))])));
+	`);
+	assert.deepEqual(Object.keys(rendered).sort(), [...COUNT_SETUP_IDS, ...SUM_SETUP_IDS].sort(), 'every count and sums setup rendered');
+	const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&#x27;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+	const islands = [
+		...COUNT_SETUP_IDS.map((id) => ({ id, state: st.initialCountState(id), controls: st.controlsFor(st.initialCountState(id)), covered: st.chartCovered(st.initialCountState(id)), say: countSay, presets: st.countSetupOf(st.initialCountState(id)).presets })),
+		...SUM_SETUP_IDS.map((id) => ({ id, state: sums.initialSumState(id), controls: sums.controlsFor(sums.initialSumState(id)), covered: sums.chartCovered(sums.initialSumState(id)), say: sumSay, presets: sums.sumSetupOf(sums.initialSumState(id)).presets })),
+	];
+	for (const { id, state, controls, covered, say, presets } of islands) {
+		const html = rendered[id];
+		assertIdsResolve(html, id);
+		assert.ok(html.includes(escaped(say.statusLine(state).visible)), `${id}: the status line is drawn`);
+		assert.ok(!html.includes('ms-dist-verdict'), `${id}: no verdict before Check`);
+		assert.equal(html.includes('class="ms-dist-covered"'), covered, `${id}: the covered panel stands in the chart's place exactly while the gate covers it`);
+		assert.equal(html.includes('class="ms-cols'), !covered, `${id}: the chart is drawn exactly while it isn't covered`);
+		assert.equal(html.includes('ms-dist-table'), controls.includes('table'), `${id}: the table is drawn exactly when Table view is offered`);
+		assert.equal(html.includes('class="ms-board-presets"'), controls.includes('presets'), `${id}: the presets are drawn exactly when offered`);
+		assert.equal((html.match(/ aria-pressed="(true|false)"/g) ?? []).length, controls.includes('presets') ? presets.length : 0, `${id}: one pressed-or-not button per preset, only when offered`);
+		const asks = controls.includes('check');
+		assert.equal(html.includes('>Check</button>'), asks, `${id}: Check is drawn exactly while the board asks its guess`);
+		if (asks) assert.match(html, /<button type="button" class="ms-board-button ms-board-button-primary" aria-disabled="true" aria-describedby="([^"]+)">Check<\/button><p id="\1" class="ms-board-refusal">Pick a guess first\.<\/p>/, `${id}: Check points at its reason`);
+		assert.equal(html.includes('>Show the spread</button>'), controls.includes('spread'), `${id}: the spread switch is drawn exactly when offered`);
+		for (const readout of say.readoutLines(state)) assert.ok(html.includes(escaped(readout.visible)), `${id}: the readout "${readout.visible}"`);
+		if (covered) assert.equal(say.readoutLines(state).length, 0, `${id}: no readout while covered`);
+	}
 }
 
 console.log('Board check passed.');
