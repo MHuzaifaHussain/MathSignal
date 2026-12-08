@@ -1,6 +1,7 @@
 import SpokenText from "../guided/SpokenText.tsx";
 import { tableHeaders, tableRows } from "./describe.ts";
 import type { OutcomeTable } from "./hatsDescribe.ts";
+import { isWeek3OutcomeSetupId } from "./setupIds.ts";
 import { setupOf, type DistributionState } from "./state.ts";
 
 interface DistributionTableProps {
@@ -21,12 +22,14 @@ function writtenTable(state: DistributionState): OutcomeTable {
 
 /**
  * The chart as a native table (Value | Faces | P(X = x)), inside the board's TableFold, which always prints it. It
- * renders nothing while the chart is covered, because tableRows is empty then.
+ * renders nothing while the chart is covered, because tableRows is empty then. A week-3 setup's table sits in the count
+ * and sums tables' box (ValueTable's fit), which scrolls on its own instead of widening the page at a large font; the
+ * published setups' tables render as before.
  */
 export default function DistributionTable({ state, table }: DistributionTableProps) {
   const { headers, rows } = table ?? writtenTable(state);
   if (rows.length === 0) return null;
-  return (
+  const drawn = (
     <table className="ms-dist-table">
       <caption>{tableHeaders(setupOf(state)).caption}</caption>
       <thead>
@@ -54,4 +57,5 @@ export default function DistributionTable({ state, table }: DistributionTablePro
       </tbody>
     </table>
   );
+  return isWeek3OutcomeSetupId(state.setupId) ? <div className="ms-dist-table-fit">{drawn}</div> : drawn;
 }

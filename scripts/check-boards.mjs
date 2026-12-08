@@ -17146,4 +17146,53 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.deepEqual(users.sort(), ['src/components/react/distributionBoard/CountBoard.tsx', 'src/components/react/distributionBoard/SumBoard.tsx'], 'only the count and sums islands import it');
 }
 
+// ---- DistributionBoard week 3: the hats table keeps inside the tray (decision 0027) ----
+// At 320 px with a 24 px default font the hats table is wider than the tray and widened the page. It gets the count and
+// sums tables' box, which scrolls on its own and is focusable and named while it overflows. The four published outcome
+// setups keep their table exactly as before, so the box is gated on the week-3 setup id, not on the table.
+{
+	const { OUTCOME_SETUP_IDS } = await import('../src/components/react/distributionBoard/setups.ts');
+	const { WEEK3_OUTCOME_SETUP_IDS } = await import('../src/components/react/distributionBoard/setupIds.ts');
+	assert.deepEqual([...OUTCOME_SETUP_IDS], ['candy-build', 'coins-heads', 'candy-balance', 'candy-spread'], 'the four published outcome setups');
+	assert.deepEqual([...WEEK3_OUTCOME_SETUP_IDS], ['hats-balance']);
+	const FOLDER = './src/components/react/distributionBoard';
+	const tables = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: DistributionTable } = await import('${FOLDER}/DistributionTable.tsx');
+		const { initialState } = await import('${FOLDER}/state.ts');
+		const { tableRows } = await import('${FOLDER}/describe.ts');
+		const { hatsTableRows } = await import('${FOLDER}/hatsDescribe.ts');
+		const ids = ${JSON.stringify([...OUTCOME_SETUP_IDS, ...WEEK3_OUTCOME_SETUP_IDS])};
+		const rendered = Object.fromEntries(ids.map((id) => {
+			// A goal board's chart, and so its table, stays covered until Check matches the card.
+			const opening = initialState(id);
+			const state = tableRows(opening).length > 0 ? opening : { ...opening, checked: true };
+			return [id, renderToStaticMarkup(createElement(DistributionTable, { state, table: hatsTableRows(state) }))];
+		}));
+		process.stdout.write(JSON.stringify(rendered));
+	`);
+	const BOX = '<div class="ms-dist-table-fit">';
+	for (const id of OUTCOME_SETUP_IDS) {
+		assert.ok(tables[id].startsWith('<table class="ms-dist-table"><caption>'), `${id}: its table renders as published, with rows`);
+		assert.ok(tables[id].includes('<tbody><tr>'), `${id}: the table has rows, so the check below can fail`);
+		assert.ok(!tables[id].includes('ms-dist-table-fit'), `${id}: no box around the published table`);
+	}
+	const hats = tables['hats-balance'];
+	assert.ok(hats.startsWith(`${BOX}<table class="ms-dist-table"><caption>The bars as a table.</caption>`), 'hats-balance: the table sits in the box');
+	assert.ok(hats.endsWith('</table></div>'), 'hats-balance: the box holds the table and nothing else');
+
+	// The gate is the setup id, so a published table can't get the box through the hats copy.
+	const source = readText(`${FOLDER.slice(2)}/DistributionTable.tsx`);
+	assert.ok(source.includes('isWeek3OutcomeSetupId(state.setupId)'), 'DistributionTable gates the box on the week-3 setup id');
+	assert.ok(source.includes(`<div className="ms-dist-table-fit">{drawn}</div>`), 'the same box as the count and sums tables');
+
+	// The page-wide script names the box from the caption as a screen reader hears it, without the caption's full stop.
+	const { captionScrollLabel } = await import('../src/components/scrollBoxes/labels.ts');
+	assert.equal(captionScrollLabel('The bars as a table.'), 'The bars as a table, scrolls sideways');
+	assert.equal(captionScrollLabel(' The bars as a table. \n'), 'The bars as a table, scrolls sideways');
+	assert.equal(captionScrollLabel('Chances of each star count, lambda equals 3'), 'Chances of each star count, lambda equals 3, scrolls sideways', 'a caption with no full stop is unchanged');
+	assert.equal(captionScrollLabel('Odds of 1.5'), 'Odds of 1.5, scrolls sideways', 'only a closing full stop goes');
+}
+
 console.log('Board check passed.');
