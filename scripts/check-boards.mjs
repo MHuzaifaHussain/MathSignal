@@ -16620,4 +16620,73 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.throws(() => W.labelWidthPx('50%', 'mark'), /^Error: labelWidths\.labelWidthPx: no width class for "%" in "50%"$/);
 }
 
+// ---- DistributionBoard week 3: the pinned spacing states (decision 0027) ----
+// Spec, Tests, "Spacing": the states the spec names, each built through its reducer and checked by name, so a failure
+// says which state broke. The full sweeps draw these states too; this names them.
+{
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const sums = await import('../src/components/react/distributionBoard/sumState.ts');
+	const { countChart } = await import('../src/components/react/distributionBoard/countChart.ts');
+	const { sumChart } = await import('../src/components/react/distributionBoard/sumChart.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const count = (id, ...actions) => actions.reduce(st.countReducer, st.initialCountState(id));
+	const sum = (id, ...actions) => actions.reduce(sums.sumReducer, sums.initialSumState(id));
+	const reading = (state, read) => ({ ...state, read });
+	const preset = (id) => ({ type: 'preset', id });
+	const SPREAD_ON = { type: 'spread', on: true };
+	const CHECK = { type: 'check' };
+	const lumpOf = (state) => st.countSetupOf(state).axis.lump.from;
+	const dialOf = (id, presetId) => st.countSetupOf(st.initialCountState(id)).presets.find((candidate) => candidate.id === presetId)?.dial;
+
+	const starsChecked = count('stars-slices', { type: 'guess', id: 'settles' }, CHECK);
+	const twoAnHour = count('poisson-rate', preset('two-an-hour'), SPREAD_ON);
+	const firstSix = count('first-six', { type: 'guess', id: 'roll-1' }, CHECK);
+	const memory = count('geometric-memory', { type: 'guess', id: 'exactly' }, CHECK);
+	const twoDice = sum('two-dice-sum', { type: 'guess', guess: 'seven' }, CHECK);
+	const pairings = sum('dice-pairings', { type: 'guess', guess: 'between' }, CHECK);
+	const countStates = [
+		['stars-slices at 4 slices before Check', count('stars-slices', { type: 'dial', index: dialOf('stars-slices', 'slices-4') })],
+		['stars-slices at 3,600 after Check reading 0', starsChecked],
+		['stars-slices at 3,600 after Check reading the lump', reading(starsChecked, lumpOf(starsChecked))],
+		['poisson-rate at "Two an hour" with the spread on', twoAnHour],
+		['poisson-rate at "Eight an hour" with the ghost', st.countReducer(twoAnHour, preset('eight-an-hour'))],
+		['first-six after Check reading 4', reading(firstSix, 4)],
+		['first-six after Check reading the lump', reading(firstSix, lumpOf(firstSix))],
+		['geometric-memory: the Die at r = 0 with the spread on', count('geometric-memory', SPREAD_ON)],
+		['geometric-memory: the Die at r = 5 after Check', memory],
+		['geometric-memory: the Coin at r = 4 after Check', [preset('coin'), { type: 'missed', count: 4 }].reduce(st.countReducer, memory)],
+		['geometric-memory: Rare with the spread on', [{ type: 'missed', count: 0 }, SPREAD_ON, preset('rare')].reduce(st.countReducer, memory)],
+	];
+	// Each name says what its state is.
+	const [before4, at3600, , two, eight, , , dieSpread, die5, coin4, rare] = countStates.map(([, state]) => state);
+	assert.deepEqual([before4.checked, toNumber(st.countSetupOf(before4).dial.values[before4.dial])], [false, 4]);
+	assert.deepEqual([at3600.checked, toNumber(st.countSetupOf(at3600).dial.values[at3600.dial]), at3600.read], [true, 3600, 0]);
+	assert.deepEqual([two.dial, two.spreadShown, two.ghost], [dialOf('poisson-rate', 'two-an-hour'), true, null]);
+	assert.deepEqual([eight.dial, eight.ghost?.preset], [dialOf('poisson-rate', 'eight-an-hour'), 'two-an-hour']);
+	assert.deepEqual([dieSpread.dial, dieSpread.missed, dieSpread.spreadShown, dieSpread.checked], [dialOf('geometric-memory', 'die'), 0, true, false]);
+	assert.deepEqual([die5.dial, die5.missed, die5.checked], [dialOf('geometric-memory', 'die'), 5, true]);
+	assert.deepEqual([coin4.dial, coin4.missed], [dialOf('geometric-memory', 'coin'), 4]);
+	assert.deepEqual([rare.dial, rare.missed, rare.spreadShown], [dialOf('geometric-memory', 'rare'), 0, true]);
+	for (const [where, state] of countStates) {
+		const { axis } = st.countSetupOf(state);
+		assertCountDrawing({ chart: countChart(state), axis, where, ochre: COVERED_COUNT_STATES[state.setupId]?.(state) ? 0 : 1, S });
+		assertTickSpacing(axis, where, S);
+	}
+
+	const sumStates = [
+		['two-dice-sum after Check reading 7', twoDice],
+		['two-dice-sum after Check reading 12', reading(twoDice, 12)],
+		['dice-pairings after Check on Two dice', pairings],
+		['dice-pairings after Check on Copy', sums.sumReducer(pairings, preset('copy'))],
+		['dice-pairings after Check on Mirror', sums.sumReducer(pairings, preset('mirror'))],
+	];
+	assert.deepEqual(sumStates.map(([, state]) => [state.checked, state.pairing]), [[true, 'two-dice'], [true, 'two-dice'], [true, 'two-dice'], [true, 'copy'], [true, 'mirror']]);
+	assert.deepEqual([twoDice.read, pairings.spreadShown], [7, true]);
+	for (const [where, state] of sumStates) {
+		const { axis } = sums.sumSetupOf(state);
+		assertCountDrawing({ chart: sumChart(state), axis, where, S });
+		assertTotalLabelsClear(axis, where, S);
+	}
+}
+
 console.log('Board check passed.');
