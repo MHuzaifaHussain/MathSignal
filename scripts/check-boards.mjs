@@ -13974,6 +13974,31 @@ function assertIdsResolve(html, where) {
 	}
 }
 
+/**
+ * The rules every file week 3 adds to the distribution board keeps (decision 0027), for files outside distributionBoard/
+ * that its "every new file" block doesn't reach. That block spells the same rules out, and exempts chanceNumbers.ts.
+ */
+const WEEK3_FILE_RULES = {
+	tokens: ['katex', '<LaTeX', '—', ['Show as', 'table'].join(' '), '<Mafs'],
+	meaningColors: ['--ms-mu', '--ms-sigma', 'plotColors.mu', 'plotColors.sigma'],
+	british: /centre|colour|metre\b|normalis|standardis|summaris|neighbour|favour|greyed|greys\b|grey\b/i,
+	// Built from parts so the pattern stays out of commit scans.
+	banned: new RegExp(['pro', 'mpt|swe', 'et'].join(''), 'i'),
+	numberFormatting: /\b(toFixed|formatNumber|decimalText|plainDecimal|amountText)\(/,
+	// The 0028 hook: no call site picks its own number of places. Read with comments left out ("moves r places").
+	ownPlaces: /\bplaces\b/,
+};
+
+/** Throws when `source`, the file `name`, breaks a WEEK3_FILE_RULES rule; only a mark component may use μ's and σ's colors. */
+function assertWeek3FileRules(name, source, { markComponent = false } = {}) {
+	if (!markComponent) for (const token of WEEK3_FILE_RULES.meaningColors) assert.ok(!source.includes(token), `${name} uses ${token} outside the mark components`);
+	for (const token of WEEK3_FILE_RULES.tokens) assert.ok(!source.includes(token), `${name} contains "${token}"`);
+	assert.ok(!WEEK3_FILE_RULES.british.test(source), `${name} uses a British form`);
+	assert.ok(!WEEK3_FILE_RULES.banned.test(source), `${name} uses a banned word`);
+	assert.ok(!WEEK3_FILE_RULES.numberFormatting.test(source), `${name} formats a number outside chanceNumbers.ts`);
+	assert.ok(!WEEK3_FILE_RULES.ownPlaces.test(source.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')), `${name} passes its own places to a chance writer`);
+}
+
 // ---- DistributionBoard week 3: the chance formatter (decision 0027) ----
 // Spec "Number formatting" rules 1 to 14, "Spoken powers" and the table's cell rule, through chanceNumbers.ts.
 {
@@ -17144,6 +17169,14 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 		.flatMap((folder) => readdirSync(folder).filter((name) => /\.tsx?$/.test(name)).map((name) => `${folder}/${name}`))
 		.filter((path) => readText(path).includes('GuessCheck.tsx'));
 	assert.deepEqual(users.sort(), ['src/components/react/distributionBoard/CountBoard.tsx', 'src/components/react/distributionBoard/SumBoard.tsx'], 'only the count and sums islands import it');
+	// The shared rules (WEEK3_FILE_RULES), with the two the lines above leave out: the old switch name and own places.
+	assertWeek3FileRules('GuessCheck.tsx', source);
+	const OLD_SWITCH_NAME = ['Show as', 'table'].join(' ');
+	for (const [sample, rule] of [['const colour = 1;', /British/], [`const label = '${OLD_SWITCH_NAME}';`, /contains/], ['chance(value, { places: 2 });', /own places/], ['const share = plotColors.mu;', /outside the mark components/]]) {
+		assert.throws(() => assertWeek3FileRules('sample.ts', sample), rule, `the rules catch "${sample}"`);
+	}
+	assertWeek3FileRules('sample.ts', '// the column moves two places\nconst x = 1;');
+	assertWeek3FileRules('ClampedMarkRow.tsx', 'const share = plotColors.mu;', { markComponent: true });
 }
 
 // ---- DistributionBoard week 3: the hats table keeps inside the tray (decision 0027) ----
