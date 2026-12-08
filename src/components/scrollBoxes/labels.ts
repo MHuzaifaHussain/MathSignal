@@ -29,6 +29,12 @@ export function tableScrollLabel(headerTexts: readonly string[], heading: string
 }
 
 /**
+ * A board table's box (the count and sums tables' `.ms-dist-table-fit`) is named from the table's caption as a screen
+ * reader hears it: "Chances of each star count, lambda equals 3, scrolls sideways". The caption already tells it apart.
+ */
+export const captionScrollLabel = (caption: string): string => tableScrollLabel([], caption);
+
+/**
  * Names for every content table on a page, in order. Tables whose headers repeat elsewhere on the page (a cheat
  * sheet's five "Rule, Formula, Needs" tables) are led by the nearest heading above them, so their names differ.
  */

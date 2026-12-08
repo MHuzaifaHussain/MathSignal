@@ -16525,4 +16525,27 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	fails({ family: 'poisson', dial: setups.COUNT_SETUPS['poisson-rate'].dial, axis: setups.COUNT_SETUPS['poisson-rate'].axis, presets: [], gate: null, readOpening: 3 }, /counts tries already missed, which only a geometric wait has/);
 }
 
+// ---- DistributionBoard week 3: the table scroll box (decision 0027) ----
+// The count and sums tables keep inside the tray and scroll in their own box when a row still can't fit. Decision
+// 0024's script makes that box focusable, and names it from the table's caption, while and only while it overflows, so a
+// keyboard reader in a browser that doesn't focus scroll boxes (Safari) can still reach the last column.
+{
+	const { captionScrollLabel, TABLE_SCROLL_FALLBACK_LABEL } = await import('../src/components/scrollBoxes/labels.ts');
+	assert.equal(captionScrollLabel('Chances of the first six on each roll, p equals 1 over 6'), 'Chances of the first six on each roll, p equals 1 over 6, scrolls sideways');
+	assert.equal(captionScrollLabel(' The totals of two dice,\n paired as Copy '), 'The totals of two dice, paired as Copy, scrolls sideways');
+	assert.equal(captionScrollLabel('  '), TABLE_SCROLL_FALLBACK_LABEL);
+	const script = readText('src/components/scrollBoxes/focusableScrollBoxes.ts');
+	assert.ok(script.includes("const BOARD_TABLE_SELECTOR = '.ms-dist-table-fit';"), 'the script watches the count and sums table boxes');
+	// The boxes mount with the board's table, after Check or a Reset, so the script looks for them as the islands change,
+	// and never watches the whole page's text: a slider's readout on another board must not wake it.
+	assert.ok(script.includes("const ISLAND_SELECTOR = 'astro-island';") && script.includes('mounts.observe(island, { childList: true, subtree: true });'), 'boxes that mount later are watched, inside the islands only');
+	assert.ok(!/observe\(document\.body/.test(script), 'no page-wide observer');
+	// The name is what a screen reader hears of the caption: the visible half of a SpokenText is aria-hidden.
+	assert.ok(script.includes("removeHidden(caption)") && script.includes('captionScrollLabel('), 'the box is named from the caption\'s spoken text');
+	const table = readText('src/components/react/distributionBoard/ValueTable.tsx');
+	assert.ok(!/tabIndex|tabindex|aria-label/.test(table), 'ValueTable adds no tab stop or name of its own: the script does, only while the box overflows');
+	const fit = readText('src/styles/components.css').match(/\.ms-dist-table-fit \{[^}]*\}/)[0];
+	assert.ok(fit.includes('overflow-x: auto;'), 'the box scrolls');
+}
+
 console.log('Board check passed.');

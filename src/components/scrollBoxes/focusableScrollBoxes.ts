@@ -2,15 +2,26 @@
 // table rule, `.katex-display` in global.css). This makes each one focusable and named while, and only while, it
 // overflows, so a keyboard reader can scroll it with the arrow keys and a screen reader hears what it is (decision
 // 0024). Expressive Code does the same for code blocks. Boxes that fit get no extra tab stop.
-import { FORMULA_SCROLL_LABEL, tableScrollLabels, type ContentTable } from './labels.ts';
+// The count and sums boards' tables (`.ms-dist-table-fit`, decision 0027) get the same: their box mounts with the table,
+// after Check or a Reset, and their caption follows the board, so they are found and renamed as the page changes.
+import { captionScrollLabel, FORMULA_SCROLL_LABEL, tableScrollLabels, type ContentTable } from './labels.ts';
 
 const TABLE_SELECTOR = '.sl-markdown-content table:not(:where(.not-content *))';
 const FORMULA_SELECTOR = '.sl-markdown-content .katex-display';
 const HEADING_SELECTOR = '.sl-markdown-content :is(h2, h3, h4)';
+const BOARD_TABLE_SELECTOR = '.ms-dist-table-fit';
+const ISLAND_SELECTOR = 'astro-island';
 /** Marks a box this script changed, holding what it added, so it can undo exactly that when the box fits again. */
 const ADDED_ATTRIBUTE = 'data-ms-scroll-box';
 /** Sub-pixel rounding can leave scrollWidth one pixel over clientWidth on a box that fits. */
 const OVERFLOW_TOLERANCE_PX = 1;
+
+/** The text a screen reader hears in `element`: without KaTeX's hidden MathML copy or a SpokenText's visible half. */
+function removeHidden(element: Element): string {
+	const copy = element.cloneNode(true) as Element;
+	for (const hidden of copy.querySelectorAll('.katex-mathml, [aria-hidden="true"]')) hidden.remove();
+	return copy.textContent ?? '';
+}
 
 /** A header cell's visible text, without KaTeX's hidden MathML copy of any formula in it. */
 function headerText(cell: Element): string {
@@ -39,7 +50,15 @@ function tableNames(): Map<Element, string> {
 
 let namesOfTables: Map<Element, string> | null = null;
 
+/** A board table's box, named from its caption now: the caption changes with the board, so it is never cached. */
+function boardBoxLabel(box: HTMLElement): string {
+	const caption = box.querySelector('caption');
+	if (!caption) throw new Error('focusableScrollBoxes: a board table box holds no caption.');
+	return captionScrollLabel(removeHidden(caption));
+}
+
 function labelFor(box: HTMLElement): string {
+	if (box.matches(BOARD_TABLE_SELECTOR)) return boardBoxLabel(box);
 	if (!box.matches('table')) return FORMULA_SCROLL_LABEL;
 	namesOfTables ??= tableNames();
 	const name = namesOfTables.get(box);
@@ -54,7 +73,7 @@ function markScrollable(box: HTMLElement) {
 		box.setAttribute('aria-label', labelFor(box));
 		added.push('aria-label');
 	}
-	// A span with a name needs a role for the name to be read; a table keeps its own.
+	// A span or a div with a name needs a role for the name to be read; a table keeps its own.
 	if (!box.matches('table')) {
 		box.setAttribute('role', 'group');
 		added.push('role');
@@ -72,18 +91,74 @@ function update(box: HTMLElement) {
 	const marked = box.hasAttribute(ADDED_ATTRIBUTE);
 	if (overflows && !marked) markScrollable(box);
 	if (!overflows && marked) unmarkScrollable(box);
+	// A marked board box follows its caption (a preset or the dial renames the table).
+	if (overflows && marked && box.matches(BOARD_TABLE_SELECTOR)) {
+		const label = boardBoxLabel(box);
+		if (box.getAttribute('aria-label') !== label) box.setAttribute('aria-label', label);
+	}
+}
+
+// Fires once per box on observe, again when a fold opens or the column resizes.
+const resizes = new ResizeObserver((entries) => {
+	for (const entry of entries) update(entry.target as HTMLElement);
+});
+
+/** The board table boxes in or around `node`. */
+function boardBoxesIn(node: Node): HTMLElement[] {
+	if (!(node instanceof Element)) return [];
+	const inside = [...node.querySelectorAll<HTMLElement>(BOARD_TABLE_SELECTOR)];
+	return node.matches(BOARD_TABLE_SELECTOR) ? [node as HTMLElement, ...inside] : inside;
+}
+
+/**
+ * Each mounted board table box, with the observer of its own text. Its table can widen inside it without the box
+ * resizing (`contain: inline-size`), and its caption changes with the board, so its text is watched, not the page's.
+ */
+const boardBoxes = new Map<HTMLElement, MutationObserver>();
+
+function watchBoardBox(box: HTMLElement) {
+	if (boardBoxes.has(box)) return;
+	const texts = new MutationObserver(() => update(box));
+	texts.observe(box, { childList: true, subtree: true, characterData: true });
+	boardBoxes.set(box, texts);
+	resizes.observe(box);
+	update(box);
+}
+
+function unwatchBoardBox(box: HTMLElement) {
+	boardBoxes.get(box)?.disconnect();
+	boardBoxes.delete(box);
+	resizes.unobserve(box);
+}
+
+/**
+ * Board table boxes mount and unmount with a board's state (after Check, on Reset), so the React islands are watched
+ * for added and removed elements only: text changes elsewhere, a slider's readout, never wake this.
+ */
+function watchBoardBoxes(islands: readonly Element[]) {
+	const mounts = new MutationObserver((records) => {
+		for (const record of records) {
+			// React can move a box (removed, then added in a later record), so the page decides, not the record.
+			for (const removed of record.removedNodes) boardBoxesIn(removed).filter((box) => !box.isConnected).forEach(unwatchBoardBox);
+			for (const added of record.addedNodes) boardBoxesIn(added).filter((box) => box.isConnected).forEach(watchBoardBox);
+		}
+	});
+	for (const island of islands) {
+		boardBoxesIn(island).forEach(watchBoardBox);
+		mounts.observe(island, { childList: true, subtree: true });
+	}
 }
 
 function watchScrollBoxes() {
 	const boxes = [...document.querySelectorAll<HTMLElement>(`${TABLE_SELECTOR}, ${FORMULA_SELECTOR}`)];
-	if (boxes.length === 0) return;
-	// Fires once per box on observe, again when a fold opens or the column resizes.
-	const observer = new ResizeObserver((entries) => {
-		for (const entry of entries) update(entry.target as HTMLElement);
-	});
-	for (const box of boxes) observer.observe(box);
+	// Only a React island can hold a board table.
+	const islands = [...document.querySelectorAll(ISLAND_SELECTOR)];
+	if (boxes.length === 0 && islands.length === 0) return;
+	for (const box of boxes) resizes.observe(box);
+	watchBoardBoxes(islands);
 	// A web font can widen a box without resizing it.
-	document.fonts.ready.then(() => boxes.forEach(update), (error: unknown) => console.error('focusableScrollBoxes: waiting for fonts failed', error));
+	const recheck = () => [...boxes, ...boardBoxes.keys()].forEach(update);
+	document.fonts.ready.then(recheck, (error: unknown) => console.error('focusableScrollBoxes: waiting for fonts failed', error));
 }
 
 watchScrollBoxes();
