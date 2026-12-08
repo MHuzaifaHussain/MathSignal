@@ -6,7 +6,7 @@ import { formatFraction, fraction, squareRoot, type Fraction } from '../boardMat
 import { checkedFraction, decimalText, fractionText, groupThousands, joinWords, roundedDecimalText, terminatesWithin } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { underThreshold } from './numberFormat.ts';
-import { EQUALS, line, SIGMA } from './spokenParts.ts';
+import { EQUALS, line, NO_BREAK_SPACE, SIGMA } from './spokenParts.ts';
 
 /** Places of every rounded chance, amount and table cell. */
 export const CHANCE_PLACES = 4;
@@ -27,7 +27,6 @@ export interface ChanceOptions {
 	places?: number;
 }
 
-const NO_BREAK_SPACE = ' ';
 const SUPERSCRIPT_DIGITS = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
 
 function assertPlaces(places: number, caller: string): void {
@@ -208,7 +207,7 @@ export function floatTableCell(value: number, options: { places?: number } = {})
 
 /**
  * Where a count chain stands: in a sentence, the reduced fraction is heard after a pause ("6 over 36, equals 1 over 6");
- * in a table cell, the chain may break before its "=" only ("6/36 =\u00a01/6").
+ * in a table cell, the chain may break before its "=" only ("6/36 =", then a no-break space before "1/6").
  */
 export interface CountChanceOptions {
 	place?: 'sentence' | 'cell';

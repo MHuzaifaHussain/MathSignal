@@ -16803,4 +16803,26 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.deepEqual(columns.slice(0, 4).map((column) => [column.key, Boolean(column.impossible)]), [['1', true], ['2', true], ['3', true], ['4', false]], 'the first 3 rolls are the missed ones');
 }
 
+// ---- DistributionBoard week 3: one no-break space (decision 0027) ----
+// A raw U+00A0 looks like a plain space in source, so a clean-up could replace it and a cell or label would start
+// breaking where it must not. The week-3 files write it through one named constant; labelWidths.ts imports nothing
+// (the published family boards load it alone), so it writes the escape instead.
+{
+	const { readdirSync } = await import('node:fs');
+	const FOLDER = 'src/components/react/distributionBoard';
+	const parts = await import('../src/components/react/distributionBoard/spokenParts.ts');
+	assert.equal(parts.NO_BREAK_SPACE, '\u00a0');
+	const files = readdirSync(FOLDER).filter((name) => /\.tsx?$/.test(name));
+	for (const name of files) {
+		const source = readText(`${FOLDER}/${name}`);
+		if (!source.includes('NO_BREAK_SPACE') && !/(?<!\\)\\u00a0/i.test(source) && !source.includes('\u00a0')) continue;
+		assert.ok(!source.includes('\u00a0'), `${name} holds a raw no-break space; write NO_BREAK_SPACE`);
+		const declares = /\bconst NO_BREAK_SPACE\b/.test(source);
+		assert.equal(declares, name === 'spokenParts.ts', `${name}: NO_BREAK_SPACE is declared once, in spokenParts.ts`);
+		if (!['spokenParts.ts', 'labelWidths.ts'].includes(name)) assert.ok(!/\\u00a0/i.test(source), `${name} spells the escape out instead of using NO_BREAK_SPACE`);
+	}
+	const { labelWidthPx } = await import('../src/components/react/distributionBoard/labelWidths.ts');
+	assert.equal(labelWidthPx('σ\u00a0≈ 1', 'mark'), labelWidthPx('σ ≈ 1', 'mark'), 'a no-break space is as wide as a space');
+}
+
 console.log('Board check passed.');

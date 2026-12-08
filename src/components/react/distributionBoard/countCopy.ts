@@ -9,7 +9,7 @@ import type { CountPreset } from './countSetups.ts';
 import { activePreset, countModelOf, countSetupOf, parameterOf, readsLump, unitOf, visibleGhost, type CountState } from './countState.ts';
 import { gateVerdictLead } from './guessGate.ts';
 import { presetById } from './sharedState.ts';
-import { aside, chanceOf, EQUALS, LAMBDA, line, OVER, SIGMA, TIMES, withValue } from './spokenParts.ts';
+import { aside, chanceOf, EQUALS, LAMBDA, line, NO_BREAK_SPACE, OVER, SIGMA, TIMES, withValue } from './spokenParts.ts';
 import type { Lump } from './supportAxis.ts';
 import type { TableCell } from './tableCell.ts';
 
@@ -56,7 +56,6 @@ export interface CountCopy {
 	tableBody: Say<SpokenLine>;
 }
 
-const NO_BREAK_SPACE = '\u00a0';
 
 /** The unit's singular for an amount of exactly 1 ("1 star"), else its plural ("5.5 stars"). */
 export function unitFor(state: CountState, value: Fraction): string {

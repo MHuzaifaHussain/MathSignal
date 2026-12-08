@@ -9,7 +9,7 @@ import { amountLine, countChanceLine, positionLine, rootLine, sigmaLine } from '
 import { gateVerdictLead, PICK_A_GUESS } from './guessGate.ts';
 import { PAIRINGS, pairMoments, pairsOf, tallestTotals, totals, type DicePair, type PairingId } from './pairings.ts';
 import { presetById } from './sharedState.ts';
-import { aside, chanceOf, EQUALS, line, MU, SIGMA } from './spokenParts.ts';
+import { aside, chanceOf, EQUALS, line, MU, NO_BREAK_SPACE, SIGMA } from './spokenParts.ts';
 import type { SumPreset, SumSetupId } from './sumSetups.ts';
 import { chartCovered, controlsFor, marksUncovered, sumSetupOf, visibleGhost, type SumAction, type SumRefusal, type SumState } from './sumState.ts';
 import type { TableCell } from './tableCell.ts';
@@ -27,7 +27,6 @@ export const SUM_LABELS = {
 	axis: 'Total of the two dice',
 } as const;
 
-const NO_BREAK_SPACE = '\u00a0';
 const PLUS: SpokenLine = { visible: ' + ', spoken: ' plus ' };
 /** "×" between two short factors, with no pause: "6 times 1 over 36". */
 const TIMES_PLAIN: SpokenLine = { visible: ' × ', spoken: ' times ' };

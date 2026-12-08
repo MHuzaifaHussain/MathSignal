@@ -5,6 +5,9 @@ import type { SpokenLine } from '../guided/spokenLine.ts';
 
 export type LinePart = string | SpokenLine;
 
+/** Holds two words on one line: "≈ 0.2240" and "(2, 5)" never break inside. Escaped, so it can't pass for a space. */
+export const NO_BREAK_SPACE = '\u00a0';
+
 /** Joins parts; a plain string is shown and spoken alike. */
 export function line(...parts: readonly LinePart[]): SpokenLine {
 	const half = (key: keyof SpokenLine) => parts.map((part) => (typeof part === 'string' ? part : part[key])).join('');

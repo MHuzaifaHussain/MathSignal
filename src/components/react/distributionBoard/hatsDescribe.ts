@@ -11,7 +11,7 @@ import { distributionOf, mean } from './model.ts';
 import { isWeek3OutcomeSetupId } from './setupIds.ts';
 import { presetValues, zipValues, type Setup } from './setups.ts';
 import { outcomesOf } from './sources.ts';
-import { EQUALS, line } from './spokenParts.ts';
+import { EQUALS, line, NO_BREAK_SPACE } from './spokenParts.ts';
 import { distributionNow, setupOf, type Action, type DistributionState } from './state.ts';
 
 // ---- Spoken forms ----
@@ -85,10 +85,10 @@ export interface OutcomeTable {
 	rows: readonly { key: string; cells: readonly SpokenLine[] }[];
 }
 
-const HATS_TABLE_HEADERS: readonly SpokenLine[] = [line('X'), line('Outcomes'), { visible: 'P(X = x)', spoken: 'the chance that X is x' }];
+const HATS_TABLE_HEADERS: readonly SpokenLine[] = [line('X'), line('Outcomes'), { visible: `P(X${NO_BREAK_SPACE}=${NO_BREAK_SPACE}x)`, spoken: 'the chance that X is x' }];
 
 /** A cell breaks only before "=" and between outcomes, so "≈ 0.67" and "and cba" stay whole at 320 px. */
-const boundCell = (text: string) => text.replace(/(?<=[=≈]|\band) | (?=≈)/g, ' ');
+const boundCell = (text: string) => text.replace(/(?<=[=≈]|\band) | (?=≈)/g, NO_BREAK_SPACE);
 
 /** tableRows with spoken cells, or null for a setup that shows tableRows as they are. */
 export function hatsTableRows(state: DistributionState): OutcomeTable | null {

@@ -23,7 +23,7 @@ export const PAIR_EM = { digit: 0.64, comma: 0.26 } as const;
 const MARK_SYMBOLS = new Set(['≈', '=', '+', 'μ', 'σ']);
 const MARK_PUNCTUATION = new Set(['.', ',', ':', '(', ')']);
 /** The ordinary space, and the no-break space chanceNumbers.ts holds "≈" to its number with. */
-const MARK_SPACES = new Set([' ', ' ']);
+const MARK_SPACES = new Set([' ', '\u00a0']);
 
 function markGlyphEm(glyph: string, text: string): number {
 	if (/^\d$/u.test(glyph)) return MARK_EM.digit;
