@@ -102,7 +102,7 @@ Changing any of them would rewrite what the published boards are checked against
 
 17. **Property tables for the Poisson and geometric pages** go through a second list, `WEEK3_DISTRIBUTIONS` in `src/data/distributions.mjs`, read by a new `propertiesFamily(id)`. `DISTRIBUTIONS` and `getDistribution` are unchanged, so their asserts keep passing ([0023](0023-page-footer-and-properties-table.md)).
 
-18. **A count or sums table scrolls inside its own box when it can't fit** (amends 0017's "No sideways scrolling"; extends 0024). Two count tables can't fit the tray at 320 px with a 20 or 24 px default font, even with every named break taken: `stars-slices` after Check, with three columns of unbreakable "≈ 0.0461" cells, and `geometric-memory` after Check with misses. Before this, they made the whole page scroll sideways. The sums tables fit with almost nothing to spare at a 24 px font, so they take the same box.
+18. **A count or sums table scrolls inside its own box when it can't fit** (amends 0017's "No sideways scrolling", and 0024 by extending its script). Two count tables can't fit the tray at 320 px with a 20 or 24 px default font, even with every named break taken: `stars-slices` after Check, with three columns of unbreakable "≈ 0.0461" cells, and `geometric-memory` after Check with misses. Before this, they made the whole page scroll sideways. The sums tables fit at a 16 and a 20 px font and need the box at 24 px, so they take it too (widths under Consequences).
     - `ValueTable` gains an optional `fit`, set only by the count and sums boards. It wraps the table in a box that takes the tray's width and never widens it (`contain: inline-size`), scrolls sideways inside itself, and is `position: relative` so the cells' screen-reader-only spans stay inside it. In print the box shows the whole table. Without `fit`, `ValueTable` renders exactly what it did, so the published tables are unchanged.
     - The box is focusable and named only while it overflows, by the script 0024 added for content tables, extended to these boxes. Its name comes from the table's caption. A box that fits gets no tab stop. `ValueTable` itself still holds no `tabIndex`, so 0017's rule that a fold holds no control keeps holding.
     - 0017 kept tables from scrolling because a scrolling region needs its own focus stop. This keeps that reason: the box gets one, and only while it needs one. The page itself never scrolls sideways.
@@ -118,40 +118,43 @@ Changing any of them would rewrite what the published boards are checked against
 21. **Announcements and motion.** `useGuidedBoard` gains an optional `announceDelay`, so a run of − or + presses on a read pair is said once, after its last press, as on the published boards; a refusal is said at once. Boards that don't set it behave as before. Nothing animates on the count and sums charts: a dial move, a preset or Check redraws the columns at once, without the height transition the family and density columns have when motion is allowed.
 
 ## Consequences
-- Heights at 375 px with the table folded, measured on the lab page. None meets the 480 px guideline, as no 0018 setup does; every row holds a control or readout the pages' flows use.
+- Heights at 375 px with the table folded, measured on the lab page in a production build (Microsoft Edge), with the right guess picked. None meets the 480 px guideline, as no 0018 setup does; every row holds a control or readout the pages' flows use.
 
   | Setup | Opening | Right after Check (Balance it on `hats-balance`) | Tallest common state |
   |---|---|---|---|
-  | `stars-slices` | pending: measured in the batch-2 browser pass | pending | pending |
-  | `poisson-rate` | pending | no Check | pending |
-  | `first-six` | pending | pending | pending |
-  | `geometric-memory` | pending | pending | pending |
-  | `hats-balance` | pending | pending | pending |
-  | `two-dice-sum` | pending | pending | pending |
-  | `dice-pairings` | pending | pending | pending |
+  | `stars-slices` | 902 px | 1,036 px | 1,085 px (the 4 slices preset after Check) |
+  | `poisson-rate` | 901 px | no Check | 1,086 px (spread on, Two an hour with the ghost) |
+  | `first-six` | 731 px (covered) | 824 px | 824 px (after Check) |
+  | `geometric-memory` | 975 px | 1,169 px | 1,241 px (Rare, 5 missed) |
+  | `hats-balance` | 1,105 px (pencil parked) | 1,430 px | 1,430 px (Hats returned after Balance it; Ana's hat after Balance it, with the parts line, is 1,351 px) |
+  | `two-dice-sum` | 1,071 px (chart covered) | 1,082 px | 1,082 px (after Check) |
+  | `dice-pairings` | 1,192 px | 1,476 px | 1,476 px (after Check, and Mirror with the ghost) |
 
   The levers, if wanted later: the convolution line on `two-dice-sum`, the "no 2" line on `hats-balance`, the memory line folded into the given line on `geometric-memory`, and the preset rows as one row.
-- Tables at 320 px, each setup's widest state against the tray's 254 px inner width:
+- Tables at 320 px, each setup's widest state against the tray's inner width: 254 px at a 16 px default font, 238 px at 20 px and 222 px at 24 px. A larger default font was set as `html { font-size: 125% }` and `150%`, which grows every rem as a reader's default font does.
 
-  | Setup, widest state | Table width | Fits, or scrolls in its box |
+  | Setup, widest state | Table width at 16 / 20 / 24 px | Result |
   |---|---|---|
-  | `stars-slices`, after Check at 60 slices | pending: measured in the batch-2 browser pass | pending |
-  | `poisson-rate` | pending | pending |
-  | `first-six` | pending | pending |
-  | `geometric-memory`, after Check with 5 missed | pending | pending |
-  | `hats-balance` | pending | pending |
-  | `two-dice-sum`, total 7 | pending | pending |
-  | `dice-pairings`, total 7 | pending | pending |
+  | `stars-slices`, after Check (60 slices at 16 px; every slice count at 20 and 24 px) | 254 / 276 / 331 px | Fits at 16 px; scrolls in its box at 20 and 24 px |
+  | `poisson-rate`, any state | 192 / 238 / 222 px | Fits |
+  | `first-six`, after Check | 166 / 207 / 222 px | Fits |
+  | `geometric-memory`, after Check with 5 missed | 254 / 276 / 331 px | Fits at 16 px; scrolls in its box at 20 and 24 px |
+  | `hats-balance`, any state | 254 / 258 / 309 px | Fits at 16 px; at 20 px it runs past the tray's inner edge, and at 24 px the page scrolls sideways (below) |
+  | `two-dice-sum`, after Check | 254 / 238 / 272 px | Fits at 16 and 20 px; scrolls in its box at 24 px |
+  | `dice-pairings`, any state | 254 / 238 / 272 px | Fits at 16 and 20 px; scrolls in its box at 24 px |
 
+  Every box that scrolled was a tab stop named from its caption ("Chances of each star count with 3,600 slices, scrolls sideways", "The 11 totals of two dice, scrolls sideways"), and the page stayed 320 px wide on every count and sums board.
+- The `hats-balance` table is the outcome mode's table, which has no fitting box, and it is wider than `candy-balance`'s (309 px against 227 px at 24 px). At a 24 px default font it makes the page 334 px wide, so the page scrolls sideways. Item 18's box covers only the count and sums tables, so until the browser pass settles a fix, this is the one new board state that makes the page scroll sideways.
 - Chrome at 320 px with a larger default font, against the model's 78s px around the column area and 66s px around the tray (screen pixels, so 320 − 78s and 320 − 66s):
 
   | Default font | Column area, measured | Model | Tray inner width, measured | Model |
   |---|---|---|---|---|
-  | 20 px (s = 1.25) | pending: measured in the batch-2 browser pass | 222.5 px | pending | 237.5 px |
-  | 24 px (s = 1.5) | pending | 203 px | pending | 221 px |
+  | 20 px (s = 1.25) | 223 px | 222.5 px | 238 px | 237.5 px |
+  | 24 px (s = 1.5) | 204 px | 203 px | 222 px | 221 px |
 
-- The column floor at the scaled chrome: the 14 px floor holds at text scale 1. At scale 1.5 with the chrome scaled the model gives columns of about 11.9 px on `poisson-rate` and 12.7 px on the geometric setups, accepted under item 13; the measured columns are pending, from the batch-2 browser pass.
-- Entry-chunk growth on the published DistributionBoard pages: pending, measured in the batch-2 browser pass against the batch-2 base. The hats code, two `React.lazy` imports and the new id lists ride with the static `OutcomeBoard`; the estimate is 2 to 3 KB gzip. The family chunk, which the binomial page loads, grew too, because `ColumnChart` renders the clamped mark row and that row imports the label width model. Moving the model into a small file of its own changes that figure, so it is measured after the move.
+  The model is at most 1 px narrower than the page, so the label asserts it drives stay on the safe side.
+- The column floor at the scaled chrome: the 14 px floor holds at text scale 1 (242 px over 17 columns is 14.2 px on `poisson-rate`). At scale 1.5 with the chrome scaled the columns measure 12.0 px on `poisson-rate` (204 px over 17) and 12.75 px on the geometric setups (204 px over 16), each bar 6 and 6.75 px beside its 6 px gap, against the model's 11.9 and 12.7 px. Accepted under item 13.
+- Entry-chunk growth on the four published DistributionBoard pages (random variables and distributions, expectation and variance, the binomial distribution, probability density functions), as the gzip size (level 9) of the island's chunk and every chunk it imports statically, from production builds before and after this change. Each page loads one island chunk, so the figure is the same on all four: 39,367 bytes before, 42,269 after, +2,902 bytes (2.8 KB), inside the 2 to 3 KB estimate. The hats record, the two `React.lazy` imports and the new id lists ride with the static `OutcomeBoard`. The lazy chunks grew too, because the chunk `ColumnChart` shares now holds the clamped mark row and its width model, and the read pair became a chunk of its own, shared with the new modes: the family chunk from 8,222 to 9,242 bytes (+1,020; it was 9,915 before the width model moved into `labelWidths.ts`) and the density chunk from 7,466 to 8,276 (+810). In all, the binomial page loads 51,511 bytes (+3,922) and the density page 50,545 (+3,712).
 - The eight published setups render byte for byte what they did before this change, checked by the snapshot on every `npm run check:boards` run and by the markup fixtures whenever a shared board file changes and at release.
 - A new number on a count or sums setup goes through `chanceNumbers.ts`; no new describe or chart file formats a number itself.
 - The dashed outline is checked for steps at least as tall as their bar. Where a step is shorter than its bar (`stars-slices`, where the Poisson chance is below the binomial one), the browser pass checks it on a pinned state.
