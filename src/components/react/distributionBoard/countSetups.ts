@@ -123,8 +123,10 @@ function slicesIndex(slices: (typeof SLICE_COUNTS)[number]): number {
 }
 
 const HOUR_SECONDS = 3600;
-/** The Die's place among geometric-memory's three p: Coin, Die, Rare. */
+/** The places of geometric-memory's three p on its dial, one per preset: Coin, Die, Rare. */
+const COIN = 0;
 const DIE = 1;
+const RARE = 2;
 
 /**
  * One slice of the hour: "15 minutes" long, so there is one "every 15 minutes" and each is a "15-minute" slice; "1 minute",
@@ -263,9 +265,9 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		},
 		overlay: null,
 		presets: [
-			{ id: 'coin', label: line('Coin, p', EQUALS, ratioLine(1, 2)), dial: 0 },
+			{ id: 'coin', label: line('Coin, p', EQUALS, ratioLine(1, 2)), dial: COIN },
 			{ id: 'die', label: line('Die, p', EQUALS, ratioLine(1, 6)), dial: DIE },
-			{ id: 'rare', label: line('Rare, p', EQUALS, ratioLine(1, 8)), dial: 2 },
+			{ id: 'rare', label: line('Rare, p', EQUALS, ratioLine(1, 8)), dial: RARE },
 		],
 	},
 };

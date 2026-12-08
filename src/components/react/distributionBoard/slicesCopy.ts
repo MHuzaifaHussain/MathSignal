@@ -4,7 +4,7 @@
 import { fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { amountLine, chanceClause, chanceLine, chanceTableCell, countChanceLine, expLine, floatChance, LE_CAM_BOUND_LINE, positionText, powerLine, ratioLine, ROUNDED_TABLE_SENTENCE, sizeLine } from './chanceNumbers.ts';
-import { barAt, chanceRows, lumpOf, poissonFormula, starTarget, tallestSentence, verdictWith, type CountCopy } from './countCopy.ts';
+import { barAt, chanceRows, coverFrom, lumpColumn, lumpFrom, lumpOf, poissonFormula, starTarget, tallestSentence, valueSpan, verdictWith, type CountCopy } from './countCopy.ts';
 import { SLICES_RATE, slicesGap } from './countFamilies.ts';
 import { chanceNumber, sliceLength } from './countSetups.ts';
 import { chartCovered, countModelOf, countSetupOf, overlayOf, parameterOf, readsLump, type CountState } from './countState.ts';
@@ -87,14 +87,14 @@ function verdict(state: CountState): SpokenLine {
 }
 
 export const starsSlicesCopy: CountCopy = {
-	boardLabel: ({ checked }) =>
-		checked
-			? 'Stars in one hour, counted in slices that each hold at most one star, with the 12-or-more column hatched and the Poisson chances as a dashed outline. Choose the slices with the Slices in the hour slider and read a bar with Read the bar for.'
-			: 'Stars in one hour, counted in slices that each hold at most one star, with the 12-or-more column hatched. Choose the slices with the Slices in the hour slider and read a bar with Read the bar for. From 6 slices on, lock in your guess first.',
+	boardLabel: (state) =>
+		state.checked
+			? `Stars in one hour, counted in slices that each hold at most one star, with ${lumpColumn(state)} hatched and the Poisson chances as a dashed outline. Choose the slices with the Slices in the hour slider and read a bar with Read the bar for.`
+			: `Stars in one hour, counted in slices that each hold at most one star, with ${lumpColumn(state)} hatched. Choose the slices with the Slices in the hour slider and read a bar with Read the bar for. From ${coverFrom(state)} slices on, lock in your guess first.`,
 	status,
 	axisCaption: () => 'Number of stars',
 	cover: {
-		panel: 'The chart for 6 or more slices appears once you lock in your guess.',
+		panel: (state) => `The chart for ${coverFrom(state)} or more slices appears once you lock in your guess.`,
 		moved: (state) => `${slicesWords(state)}. ${COVERED_SENTENCE}`,
 	},
 	readTarget: starTarget,
@@ -113,5 +113,5 @@ export const starsSlicesCopy: CountCopy = {
 		const { chances } = overlayOf(state);
 		return { caption, headers: ['Stars', 'Binomial', 'Poisson'], rows: rows.map((row, index) => [...row, chanceTableCell(chances[index])]) };
 	},
-	tableBody: () => line('It lists the chances of 0 to 11 stars and of 12 or more; each column adds up to 1. ', ROUNDED_TABLE_SENTENCE),
+	tableBody: (state) => line(`It lists the chances of ${valueSpan(state)} stars and of ${lumpFrom(state)}; each column adds up to 1. `, ROUNDED_TABLE_SENTENCE),
 };

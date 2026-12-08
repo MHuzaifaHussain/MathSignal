@@ -5,7 +5,7 @@ import { addFractions, fraction, type Fraction } from '../boardMath.ts';
 import { capitalize } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { amountLine, chanceClause, chanceTableCell, powerLine, ratioLine, ROUNDED_TABLE_SENTENCE, type ChanceValue } from './chanceNumbers.ts';
-import { amountOf, barAt, chanceRows, countOf, deviationSentence, lumpColumn, lumpOf, lumpWords, verdictWith, type CountCopy } from './countCopy.ts';
+import { amountOf, barAt, chanceRows, countOf, deviationSentence, itsLumpColumn, lumpColumn, lumpOf, lumpWords, valueSpan, verdictWith, type CountCopy } from './countCopy.ts';
 import { bigCompare, bigFraction, geometricTail } from './countFamilies.ts';
 import type { Trial } from './countSetups.ts';
 import { countModelOf, countSetupOf, parameterOf, readsLump, unitOf, type CountState } from './countState.ts';
@@ -97,13 +97,13 @@ function firstSixFacts(state: CountState): SpokenLine {
 }
 
 export const firstSixCopy: CountCopy = {
-	boardLabel: ({ checked }) =>
-		checked
-			? 'Rolls until the first six on a fair die, with the 16-or-more column hatched. Read a bar with Read the bar for, and a longer wait with More than.'
-			: 'Rolls until the first six on a fair die. Set Your guess for the most likely roll, then press Check; the chart, with its 16-or-more column hatched, appears after.',
+	boardLabel: (state) =>
+		state.checked
+			? `Rolls until the first six on a fair die, with ${lumpColumn(state)} hatched. Read a bar with Read the bar for, and a longer wait with More than.`
+			: `Rolls until the first six on a fair die. Set Your guess for the most likely roll, then press Check; the chart, with ${itsLumpColumn(state)} hatched, appears after.`,
 	status: ({ checked }) => line('A fair die, rolled until the first six. T counts the rolls.', checked ? '' : ' Pick the most likely roll, then press Check.'),
 	axisCaption: () => 'Rolls until the first six',
-	cover: { panel: 'The chart appears once you lock in your guess.', moved: null },
+	cover: { panel: () => 'The chart appears once you lock in your guess.', moved: null },
 	readTarget: tryTarget,
 	readButtons: tryButtons,
 	mean: meanFromStart,
@@ -127,7 +127,7 @@ export const firstSixCopy: CountCopy = {
 			firstSixFacts(state),
 		),
 	table: (state) => ({ caption: line('Chances of the first six on each roll'), headers: ['Roll', 'Chance'], rows: chanceRows(state) }),
-	tableBody: () => line('It lists rolls 1 to 15 and the 16-or-more column; together they add up to 1. ', ROUNDED_TABLE_SENTENCE),
+	tableBody: (state) => line(`It lists ${unitOf(state).many} ${valueSpan(state)} and ${lumpColumn(state)}; together they add up to 1. `, ROUNDED_TABLE_SENTENCE),
 };
 
 // ---- geometric-memory ----
@@ -252,10 +252,10 @@ function memoryVerdict(state: CountState): SpokenLine {
 }
 
 export const geometricMemoryCopy: CountCopy = {
-	boardLabel: ({ checked }) =>
-		checked
-			? 'Waiting for the first success, with the 16-or-more column hatched. Switch Coin, Die and Rare with the presets, set Tries already missed, and read a bar with Read the bar for. After misses, the bars show the chances given the misses, with the starting chart as a dashed outline.'
-			: 'Rolls until the first six on a fair die, with the chances from the start and the 16-or-more column hatched. Set Tries already missed to turn the rolls that missed into dotted outlines; the other bars keep their chances from the start. Set Your guess, then press Check to see the chances given the misses.',
+	boardLabel: (state) =>
+		state.checked
+			? `Waiting for the first success, with ${lumpColumn(state)} hatched. Switch Coin, Die and Rare with the presets, set Tries already missed, and read a bar with Read the bar for. After misses, the bars show the chances given the misses, with the starting chart as a dashed outline.`
+			: `Rolls until the first six on a fair die, with the chances from the start and ${lumpColumn(state)} hatched. Set Tries already missed to turn the rolls that missed into dotted outlines; the other bars keep their chances from the start. Set Your guess, then press Check to see the chances given the misses.`,
 	status: memoryStatus,
 	axisCaption: (state) => `${capitalize(unitOf(state).many)} until the first ${experimentOf(state).success}`,
 	cover: null,
@@ -270,5 +270,5 @@ export const geometricMemoryCopy: CountCopy = {
 	verdict: memoryVerdict,
 	table: memoryTable,
 	tableBody: (state) =>
-		line(`It lists ${unitOf(state).many} 1 to 15 and the 16-or-more column from the start`, givenShown(state) ? `, and given ${state.missed} missed` : '', '; each column adds up to 1. ', ROUNDED_TABLE_SENTENCE),
+		line(`It lists ${unitOf(state).many} ${valueSpan(state)} and ${lumpColumn(state)} from the start`, givenShown(state) ? `, and given ${state.missed} missed` : '', '; each column adds up to 1. ', ROUNDED_TABLE_SENTENCE),
 };

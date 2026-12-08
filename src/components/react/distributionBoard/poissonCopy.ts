@@ -2,7 +2,7 @@
 // the star words and the tallest-bars sentence, which `stars-slices` also uses, are in countCopy.ts.
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { amountLine, chanceClause, ROUNDED_TABLE_SENTENCE } from './chanceNumbers.ts';
-import { amountOf, barAt, chanceRows, deviationSentence, lumpOf, poissonFormula, starTarget, tallestSentence, type CountCopy } from './countCopy.ts';
+import { amountOf, barAt, chanceRows, deviationSentence, lumpColumn, lumpFrom, lumpOf, poissonFormula, starTarget, tallestSentence, valueSpan, type CountCopy } from './countCopy.ts';
 import { activePreset, countModelOf, countSetupOf, parameterOf, readsLump, type CountState } from './countState.ts';
 import { chanceOf, EQUALS, LAMBDA, line, MU, withValue } from './spokenParts.ts';
 
@@ -37,8 +37,8 @@ function read(state: CountState): SpokenLine {
 const tallest = (state: CountState): SpokenLine => tallestSentence(state, 'Tallest', countModelOf(state).tallest, (value) => barAt(state, value));
 
 export const poissonRateCopy: CountCopy = {
-	boardLabel: () =>
-		'Star counts with an average count lambda you set, with the mean marked and the 16-or-more column hatched. Set it with the Average count lambda slider, turn on the spread, and switch presets to compare how far the count spreads.',
+	boardLabel: (state) =>
+		`Star counts with an average count lambda you set, with the mean marked and ${lumpColumn(state)} hatched. Set it with the Average count lambda slider, turn on the spread, and switch presets to compare how far the count spreads.`,
 	status,
 	axisCaption: () => 'Number of stars',
 	cover: null,
@@ -55,5 +55,5 @@ export const poissonRateCopy: CountCopy = {
 	closing: () => null,
 	verdict: null,
 	table: (state) => ({ caption: line('Chances of each star count, ', lambdaEquals(state)), headers: ['Stars', 'Chance'], rows: chanceRows(state) }),
-	tableBody: () => line('It lists the chances of 0 to 15 stars and of 16 or more; together they add up to 1. ', ROUNDED_TABLE_SENTENCE),
+	tableBody: (state) => line(`It lists the chances of ${valueSpan(state)} stars and of ${lumpFrom(state)}; together they add up to 1. `, ROUNDED_TABLE_SENTENCE),
 };

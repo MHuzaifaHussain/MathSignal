@@ -4,7 +4,7 @@
 import type { Fraction } from '../boardMath.ts';
 import { plural } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { amountLine, chanceClause, chanceLine, chanceTableCell, expLine, factorialLine, powerLine, rootLine, sigmaLine, type ChanceValue } from './chanceNumbers.ts';
+import { amountLine, chanceClause, chanceLine, chanceTableCell, expLine, factorialLine, positionText, powerLine, rootLine, sigmaLine, type ChanceValue } from './chanceNumbers.ts';
 import type { CountPreset } from './countSetups.ts';
 import { activePreset, countModelOf, countSetupOf, parameterOf, readsLump, unitOf, visibleGhost, type CountState } from './countState.ts';
 import { gateVerdictLead } from './guessGate.ts';
@@ -32,7 +32,7 @@ export interface CountCopy {
 	 * What a covered board says: the panel in the chart's place, and what a slider's move says while it stays covered (null
 	 * when no slider moves then). Null when nothing ever covers the chart.
 	 */
-	cover: { panel: string; moved: Say<string> | null } | null;
+	cover: { panel: Say<string>; moved: Say<string> | null } | null;
 	/** What the read pair points at, inside a sentence: "3 stars", "roll 4", "16 or more rolls". */
 	readTarget: Say<string>;
 	readButtons: Say<{ fewer: string; more: string }>;
@@ -88,8 +88,27 @@ export function lumpOf(state: CountState): { lump: Lump; chance: ChanceValue } {
 
 /** "16 or more stars". */
 export const lumpWords = (state: CountState): string => `${lumpOf(state).lump.words} ${unitOf(state).many}`;
+/** "16-or-more", as it names its column. */
+const lumpName = (state: CountState): string => lumpOf(state).lump.words.replaceAll(' ', '-');
 /** "the 16-or-more column". */
-export const lumpColumn = (state: CountState): string => `the ${lumpOf(state).lump.words.replaceAll(' ', '-')} column`;
+export const lumpColumn = (state: CountState): string => `the ${lumpName(state)} column`;
+/** "its 16-or-more column". */
+export const itsLumpColumn = (state: CountState): string => `its ${lumpName(state)} column`;
+/** "16 or more", with no unit after it. */
+export const lumpFrom = (state: CountState): string => lumpOf(state).lump.words;
+
+/** "1 to 15": the value columns before the "K or more" one. */
+export function valueSpan(state: CountState): string {
+	const { first, last } = countSetupOf(state).axis;
+	return `${first} to ${last}`;
+}
+
+/** "6": the dial value the gate starts to cover the chart from. */
+export function coverFrom(state: CountState): string {
+	const { dial, gate } = countSetupOf(state);
+	if (gate?.cover.kind !== 'dial-from') throw new Error(`CountBoard: setup "${state.setupId}" covers from no dial position`);
+	return positionText(dial.values[gate.cover.index]);
+}
 
 // ---- Star counts (poisson-rate and stars-slices) ----
 

@@ -43,7 +43,7 @@ export const axisCaption = (state: CountState): string => copyOf(state).axisCapt
 export function coveredText(state: CountState): string {
 	const { cover } = copyOf(state);
 	if (!cover) throw new Error(`CountBoard: setup "${state.setupId}" covers its chart but has no panel text`);
-	return cover.panel;
+	return cover.panel(state);
 }
 
 // ---- Read pairs ----

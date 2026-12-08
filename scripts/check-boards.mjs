@@ -16883,4 +16883,25 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	}
 }
 
+// ---- DistributionBoard week 3: axis facts come from the axis (decision 0027) ----
+// The copy names the "K or more" column, the value range and the first covered slice count from the setup, so a changed
+// axis or gate can't leave a sentence stating the old one. The pinned strings in the setup blocks stay the proof that
+// the words came out the same.
+{
+	const FOLDER = 'src/components/react/distributionBoard';
+	const code = (name) => readText(`${FOLDER}/${name}`).replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '');
+	const STATED = [/\d+-or-more/, /\d+ or more/, /\b\d+ to \d+\b/, /\b\d+ slices\b/];
+	for (const name of ['geometricCopy.ts', 'poissonCopy.ts', 'slicesCopy.ts']) {
+		for (const pattern of STATED) assert.ok(!pattern.test(code(name)), `${name} states an axis fact by hand: ${pattern}`);
+	}
+	const setups = code('countSetups.ts');
+	assert.ok(!/\bdial: \d\b/.test(setups), 'every geometric-memory preset names its dial position');
+	const copy = await import('../src/components/react/distributionBoard/countCopy.ts');
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const at = (id) => st.initialCountState(id);
+	assert.deepEqual(['first-six', 'poisson-rate', 'stars-slices', 'geometric-memory'].map((id) => [copy.valueSpan(at(id)), copy.lumpFrom(at(id))]), [['1 to 15', '16 or more'], ['0 to 15', '16 or more'], ['0 to 11', '12 or more'], ['1 to 15', '16 or more']]);
+	assert.equal(copy.coverFrom(at('stars-slices')), '6');
+	assert.throws(() => copy.coverFrom(at('first-six')), /setup "first-six" covers from no dial position/);
+}
+
 console.log('Board check passed.');
