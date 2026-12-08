@@ -2,10 +2,11 @@
 // first and a last value, an optional "K or more" lump, and which tick labels a narrow chart keeps, by the label width
 // model in labelWidths.ts. Mode-neutral, so 0028's density lump can reuse it. Pure, so scripts/check-boards.mjs checks
 // every threshold against the CSS container queries that apply it.
-import { compareFractions, fraction, multiplyFractions, subtractFractions, type Fraction } from '../boardMath.ts';
+import { compareFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import type { ChartTick } from './chartTypes.ts';
-import { across, fitsAt320, MIN_LABELED_COLUMN_PX, tickEvery } from './columnAxis.ts';
+import type { ChartColumn, ChartGridline, ChartTick } from './chartTypes.ts';
+import { across, columnHeight, fitsAt320, MIN_LABELED_COLUMN_PX, tickEvery } from './columnAxis.ts';
+import type { Gridline } from './familySetups.ts';
 import { labelWidthPx, REM_PX } from './labelWidths.ts';
 
 // The width model's names, for the checks that read the axis and its labels together.
@@ -191,4 +192,22 @@ export function markLabelBox(middlePercent: number, labelPx: number, rowPx: numb
 	const centeredLeft = (middlePercent / 100) * rowPx - labelPx / 2;
 	const left = Math.min(Math.max(centeredLeft, 0), rowPx - labelPx);
 	return { leftPercent: (left / rowPx) * 100 };
+}
+
+// ---- Columns and gridlines, shared by the count and sums charts ----
+
+/**
+ * The column for one value (or the lump) at its chance, on a chart whose top is `yMax`. A column with no chance is
+ * hidden, but the one being read keeps a dotted stub at the baseline (decision 0027 item 15): you are reading here, and
+ * nothing is here.
+ */
+export function chanceColumn(axis: SupportAxis, value: number | 'lump', chance: number, look: boolean, yMax: number): ChartColumn {
+	const width = 100 / columnsOf(axis);
+	const column: ChartColumn = { key: String(value), left: columnCenter(axis, value) - width / 2, width, height: columnHeight(chance, yMax), nonzero: chance > 0, look };
+	return look && chance === 0 ? { ...column, impossible: true, outlineHeight: 0 } : column;
+}
+
+/** A setup's gridlines at their heights on a chart whose top is `yMax`. */
+export function gridlinesOf(gridlines: readonly Gridline[], yMax: number): ChartGridline[] {
+	return gridlines.map(({ value, label, solid }) => ({ y: columnHeight(toNumber(value), yMax), label, solid }));
 }

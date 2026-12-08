@@ -4,11 +4,11 @@ import { toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { markLabel } from './chanceNumbers.ts';
 import type { ChartColumn, ChartGridline, ChartMarks, ChartTick } from './chartTypes.ts';
-import { across, columnHeight } from './columnAxis.ts';
+import { across } from './columnAxis.ts';
 import { PAIRINGS, pairMoments, totals, type DicePair } from './pairings.ts';
 import { squareLine } from './sumDescribe.ts';
 import { chartCovered, marksUncovered, sumSetupOf, visibleGhost, type SumState } from './sumState.ts';
-import { columnCenter, columnsOf, tickPlan } from './supportAxis.ts';
+import { chanceColumn, columnsOf, gridlinesOf, tickPlan } from './supportAxis.ts';
 
 export interface GridCell {
 	id: string;
@@ -45,22 +45,11 @@ function gridOf(state: SumState): GridRow[] {
 
 function columnsFor(state: SumState): ChartColumn[] {
 	const { axis, yMax } = sumSetupOf(state);
-	const width = 100 / columnsOf(axis);
 	const chances = new Map(totals(state.pairing).bars.map((bar) => [bar.value, toNumber(bar.probability)]));
 	return Array.from({ length: columnsOf(axis) }, (_, index) => {
 		const total = axis.first + index;
-		const chance = chances.get(total) ?? 0;
-		const look = total === state.read;
-		const column: ChartColumn = {
-			key: String(total),
-			left: columnCenter(axis, total) - width / 2,
-			width,
-			height: columnHeight(chance, toNumber(yMax)),
-			nonzero: chance > 0,
-			look,
-		};
-		// A total no pair reaches has no squares to mark, so its column is a dotted stub: the read stays visible.
-		return look && chance === 0 ? { ...column, impossible: true, outlineHeight: 0 } : column;
+		// A total no pair reaches has no squares to mark, so a read there keeps the stub: the read stays visible.
+		return chanceColumn(axis, total, chances.get(total) ?? 0, total === state.read, toNumber(yMax));
 	});
 }
 
@@ -91,7 +80,7 @@ export function sumChart(state: SumState): SumChart {
 	return {
 		columns: columnsFor(state),
 		ticks: tickPlan(axis),
-		gridlines: gridlines.map((gridline) => ({ y: columnHeight(toNumber(gridline.value), toNumber(yMax)), label: gridline.label, solid: gridline.solid })),
+		gridlines: gridlinesOf(gridlines, toNumber(yMax)),
 		marks: marksOf(state),
 		grid,
 	};

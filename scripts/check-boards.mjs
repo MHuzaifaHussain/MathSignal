@@ -17228,4 +17228,23 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.equal(captionScrollLabel('Odds of 1.5'), 'Odds of 1.5, scrolls sideways', 'only a closing period goes');
 }
 
+// ---- DistributionBoard week 3: one column and gridline rule for the count and sums charts (decision 0027) ----
+// The two chart builders each wrote the column width, its left edge, the zero-chance read stub (item 15) and the
+// gridline heights. One copy in supportAxis.ts now, so a change to the stub rule can't reach one mode and miss the other.
+{
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const axis = { first: 2, last: 12, lump: null };
+	const width = 100 / 11;
+	assert.deepEqual(S.chanceColumn(axis, 7, 0.25, false, 0.5), { key: '7', left: S.columnCenter(axis, 7) - width / 2, width, height: 50, nonzero: true, look: false });
+	assert.equal(S.columnCenter(axis, 7), 50, 'total 7 is the middle of eleven columns');
+	assert.deepEqual(S.chanceColumn(axis, 3, 0, true, 0.5), { key: '3', left: S.columnCenter(axis, 3) - width / 2, width, height: 0, nonzero: false, look: true, impossible: true, outlineHeight: 0 }, 'a read with no chance keeps its dotted stub');
+	assert.equal(S.chanceColumn(axis, 3, 0, false, 0.5).impossible, undefined, 'a column with no chance that is not read stays hidden');
+	assert.deepEqual(S.gridlinesOf([{ value: fraction(1, 4), label: '0.25', solid: false }, { value: fraction(1, 2), label: '0.5', solid: true }], 0.5), [{ y: 50, label: '0.25', solid: false }, { y: 100, label: '0.5', solid: true }]);
+	for (const file of ['countChart.ts', 'sumChart.ts']) {
+		const source = readText(`src/components/react/distributionBoard/${file}`);
+		assert.ok(source.includes('chanceColumn(') && source.includes('gridlinesOf('), `${file} builds its columns and gridlines with the shared rules`);
+		assert.ok(!/impossible: true, outlineHeight: 0|100 \/ columnsOf\(|\.map\(\((grid|gridline)\) => \(\{ y:/.test(source), `${file} keeps no copy of the column, stub or gridline rule`);
+	}
+}
+
 console.log('Board check passed.');

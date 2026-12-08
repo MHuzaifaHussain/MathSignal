@@ -9,7 +9,7 @@ import { chanceNumber, columnsClassOf } from './countSetups.ts';
 import { chartCovered, countModelOf, countSetupOf, overlayOf, spreadVisible, visibleGhost, type CountState } from './countState.ts';
 import type { OutlineStep } from './outlinePath.ts';
 import { missedView, startingOutline, type MissedColumn } from './missedView.ts';
-import { columnCenter, columnsOf, tickPlan } from './supportAxis.ts';
+import { chanceColumn, columnsOf, gridlinesOf, tickPlan } from './supportAxis.ts';
 
 export interface CountChart {
 	columns: ChartColumn[];
@@ -63,25 +63,19 @@ export function countChart(state: CountState): CountChart {
 	if (chartCovered(state)) return { columns: [], ticks: [], gridlines: [], marks: {}, outline: null, columnsClass: columnsClassOf(axis) };
 	const { bars, lump } = countModelOf(state);
 	const top = toNumber(yMax);
-	const width = 100 / columnsOf(axis);
-	const column = (key: string, center: number, probability: number, look: boolean): ChartColumn => {
-		const drawn = { key, left: center - width / 2, width, height: columnHeight(probability, top), nonzero: probability > 0, look };
-		// A bar with no chance is hidden, but the one being read keeps a dotted stub: you are reading here, and nothing is here.
-		return look && probability === 0 ? { ...drawn, impossible: true, outlineHeight: 0 } : drawn;
-	};
 	const columns = bars.map((chance, index) => {
 		const value = axis.first + index;
-		return column(String(value), columnCenter(axis, value), chanceNumber(chance), value === state.read);
+		return chanceColumn(axis, value, chanceNumber(chance), value === state.read, top);
 	});
 	const drawing = {
 		ticks: tickPlan(axis),
-		gridlines: gridlines.map((grid) => ({ y: columnHeight(toNumber(grid.value), top), label: grid.label, solid: grid.solid })),
+		gridlines: gridlinesOf(gridlines, top),
 		marks: marksOf(state),
 		columnsClass: columnsClassOf(axis),
 	};
-	if (axis.lump && lump) columns.push({ ...column('lump', columnCenter(axis, 'lump'), chanceNumber(lump), state.read === axis.lump.from), lump: true });
+	if (axis.lump && lump) columns.push({ ...chanceColumn(axis, 'lump', chanceNumber(lump), state.read === axis.lump.from, top), lump: true });
 	if (missed) return { ...drawing, ...afterMisses(columns, axis.first, state.missed, state.checked) };
-	const outline = overlay && state.checked ? overlayOf(state).chances.map((chance, index) => ({ left: columns[index].left, width, height: columnHeight(chanceNumber(chance), top) })) : null;
+	const outline = overlay && state.checked ? overlayOf(state).chances.map((chance, index) => ({ left: columns[index].left, width: columns[index].width, height: columnHeight(chanceNumber(chance), top) })) : null;
 	return {
 		...drawing,
 		columns,
