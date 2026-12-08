@@ -204,10 +204,12 @@ function watchScrollBoxes() {
 	const boxes = [...document.querySelectorAll<HTMLElement>(`${TABLE_SELECTOR}, ${FORMULA_SELECTOR}`)];
 	// Only a React island can hold a board table.
 	const islands = [...document.querySelectorAll(ISLAND_SELECTOR)];
-	const formulaBlockList = watchInlineFormulas();
-	if (boxes.length === 0 && islands.length === 0 && formulaBlockList.length === 0) return;
 	for (const box of boxes) resizes.observe(box);
 	watchBoardBoxes(islands);
+	// Last, so an error in the inline formulas (a KaTeX class renamed) fails loudly without taking the tables and the
+	// board boxes down with it.
+	const formulaBlockList = watchInlineFormulas();
+	if (boxes.length === 0 && islands.length === 0 && formulaBlockList.length === 0) return;
 	// A web font can widen a box or a formula's piece without resizing it.
 	const recheck = () => {
 		formulaBlockList.forEach(fitFormulas);
