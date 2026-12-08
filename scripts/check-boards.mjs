@@ -16825,4 +16825,16 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.equal(labelWidthPx('σ\u00a0≈ 1', 'mark'), labelWidthPx('σ ≈ 1', 'mark'), 'a no-break space is as wide as a space');
 }
 
+// ---- DistributionBoard week 3: the hats copy fails loudly (decision 0027) ----
+// Two string steps in hatsDescribe.ts could go wrong without a sound: "each 1/3" for parts that balance at different
+// points, and a readout with no ". " losing its first character. Each now throws, naming what it got.
+{
+	const hats = await import('../src/components/react/distributionBoard/hatsDescribe.ts');
+	assert.deepEqual(hats.sharedPoint([fraction(1, 3), fraction(2, 6), fraction(1, 3)], 'hats-balance'), fraction(1, 3));
+	assert.throws(() => hats.sharedPoint([fraction(1, 3), fraction(1, 2)], 'hats-balance'), (error) => error.message === 'DistributionBoard: setup "hats-balance" has parts that balance at 1/3 and 1/2, so no one point is "each".');
+	assert.throws(() => hats.sharedPoint([], 'hats-balance'), /setup "hats-balance" has no parts/);
+	assert.equal(hats.chanceAfterOutcome('X = 1: abc. P(X = 1) = 1/6 ≈ 0.17'), 'P(X = 1) = 1/6 ≈ 0.17');
+	assert.throws(() => hats.chanceAfterOutcome('X = 1: abc, P(X = 1) = 1/6'), (error) => error.message === 'DistributionBoard: the readout "X = 1: abc, P(X = 1) = 1/6" has no ". " before its chance.');
+}
+
 console.log('Board check passed.');

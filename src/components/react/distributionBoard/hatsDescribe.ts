@@ -1,7 +1,7 @@
 // What hats-balance says beyond the outcome mode's own sentences (decision 0027): what X counts on each preset, how the
 // three kids' balance points add up to the whole's, and every line's spoken form. The four published outcome setups get
 // nothing from here, so their words can't move. Pure; scripts/check-boards.mjs pins the strings.
-import { addFractions, type Fraction } from '../boardMath.ts';
+import { addFractions, compareFractions, type Fraction } from '../boardMath.ts';
 import { fractionText, joinWords } from '../boardText.ts';
 import type { OutcomeId } from '../eventSpace/model.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
@@ -66,6 +66,13 @@ export function presetNote(state: DistributionState): SpokenLine | null {
 
 // ---- The readouts and the table ----
 
+/** The chance half of a readout, "X = 1: abc. P(X = 1) = …"; throws rather than cut a line that has no ". ". */
+export function chanceAfterOutcome(visible: string): string {
+	const at = visible.indexOf('. ');
+	if (at < 0) throw new Error(`DistributionBoard: the readout "${visible}" has no ". " before its chance.`);
+	return visible.slice(at + '. '.length);
+}
+
 /** readoutLines with each outcome spoken as who gets which hat. The visible halves are readoutLines' own. */
 export function hatsReadoutLines(state: DistributionState): readonly SpokenLine[] {
 	if (!isWeek3OutcomeSetupId(state.setupId)) return [];
@@ -74,8 +81,7 @@ export function hatsReadoutLines(state: DistributionState): readonly SpokenLine[
 	return readoutLines(state).map((visible, index) => {
 		// The last line adds the bars up and names no outcome.
 		if (index >= bars.length) return { visible, spoken: hatsSpoken(visible) };
-		const chance = visible.slice(visible.indexOf('. ') + '. '.length);
-		return { visible, spoken: `${setup.wording.valueText(bars[index].value)}: ${spokenMembers(setup, bars[index].members)}. ${hatsSpoken(chance)}` };
+		return { visible, spoken: `${setup.wording.valueText(bars[index].value)}: ${spokenMembers(setup, bars[index].members)}. ${hatsSpoken(chanceAfterOutcome(visible))}` };
 	});
 }
 
@@ -114,6 +120,14 @@ function balancePoint(setup: Setup, preset: string): Fraction {
 	return mean(distributionOf(outcomesOf(setup.source), zipValues(setup, presetValues(setup, preset))));
 }
 
+/** The one point every part balances at, which the whole's line calls "each"; throws when the parts differ. */
+export function sharedPoint(points: readonly Fraction[], setupId: string): Fraction {
+	if (points.length === 0) throw new Error(`DistributionBoard: setup "${setupId}" has no parts to balance.`);
+	const other = points.find((point) => compareFractions(point, points[0]) !== 0);
+	if (other) throw new Error(`DistributionBoard: setup "${setupId}" has parts that balance at ${fractionText(points[0])} and ${fractionText(other)}, so no one point is "each".`);
+	return points[0];
+}
+
 /** "Ana's" from the preset "Ana's hat". */
 const ownerOf = (preset: string) => preset.replace(/ hat$/, '');
 
@@ -133,7 +147,7 @@ export function hatsLines(state: DistributionState): readonly SpokenLine[] {
 	const total = numberLine(points.reduce(addFractions));
 	const balances = line(`${activePreset} balances at `, numberLine(balancePoint(setup, activePreset)));
 	if (activePreset === whole) {
-		const equalParts = line(balances, { visible: ' = ', spoken: ', which equals ' }, sum, `: ${joinWords(parts.map(ownerOf))} hats, each `, numberLine(points[0]), '.');
+		const equalParts = line(balances, { visible: ' = ', spoken: ', which equals ' }, sum, `: ${joinWords(parts.map(ownerOf))} hats, each `, numberLine(sharedPoint(points, setup.id)), '.');
 		return [...(revealed ? [equalParts] : []), ...(wholeBalanced ? [NO_TWO_LINE] : [])];
 	}
 	if (!revealed) return [];
