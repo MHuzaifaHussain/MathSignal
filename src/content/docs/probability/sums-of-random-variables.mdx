@@ -87,7 +87,7 @@ With three dice instead of two, is the most likely total as likely as before, or
 
 The grid has one square for each of the 36 ways the dice can land, first die down, second die across, so "2,5" is a 2 on the first die and a 5 on the second. Every square has chance 1/36. The chart of the totals stays covered until you press Check. After that, the Lower total and Higher total buttons step through the totals and mark the squares that make each one.
 
-Your task: pick an answer under Your guess for the totals, press Check, then read a few totals, 4 and 12 among them, and watch which squares are marked.
+Your task: pick an answer under Your guess for the totals, press Check, then read a few totals, 4 and 12 among them, and look up at the grid to see which squares are marked.
 
 <div class="not-content">
   <DistributionBoard client:visible setup="two-dice-sum" />
@@ -97,7 +97,7 @@ A total of 7 stands alone, six times as likely as 12. The board reads "Total 7: 
 
 The squares for one total lie on a diagonal, from lower left to upper right, and 7 has the longest one, from corner to corner. Each step to the next total adds or removes one square, so the chances climb from 1/36 at 2 to 6/36 at 7 and fall back to 1/36 at 12, the list in Grinstead and Snell's Example 7.1 (pp. 286–287) <Cite id="grinstead2003" />.
 
-With three dice the top chance shrinks. The totals 10 and 11 tie, each with chance 27/216 = 1/8, because each three-dice chance is an average of six two-dice chances, and only 7's reaches 6/36. Worked example 2 does the count.
+With three dice the top chance shrinks. The totals 10 and 11 tie, each with chance 27/216 = 1/8, because each three-dice chance is an average of six two-dice chances, and only one of those, the chance of 7, is as high as 6/36. Worked example 2 does the count.
 
 ## The distribution of a sum is a convolution
 
@@ -126,7 +126,7 @@ The first die's face carries no news about the second's. So of the 1/6 of rolls 
 
 ### Add the chances along each diagonal
 
-The formula is the board's diagonal written out. The total is s exactly when X = k and Y = s − k for some k. Two different values of k can't both happen, so their chances add, and independence turns each one into a product (Grinstead and Snell, §7.1, p. 285) <Cite id="grinstead2003" />. For a total of 4, the board's line under the squares reads "P(X + Y = 4) = P(1)P(3) + P(2)P(2) + P(3)P(1) = 3 × 1/36." Here P(1) is short for the chance that a die shows 1.
+The formula is the board's diagonal written out. The total is s exactly when X = k and Y = s − k for some k. Two different values of k can't both happen, so their chances add, and independence turns each one into a product (Grinstead and Snell, §7.1, p. 285) <Cite id="grinstead2003" />. For a total of 4, the board's last line reads "P(X + Y = 4) = P(1)P(3) + P(2)P(2) + P(3)P(1) = 3 × 1/36." Here P(1) is short for the chance that a die shows 1.
 
 Grinstead and Snell call this the convolution of the two distributions (Definition 7.1, p. 286). Write $p_X$ for the distribution of X, so that $p_X(k) = P(X = k)$; then the sum's distribution is written $p_X * p_Y$, where the asterisk is not multiplication. The order doesn't matter, and to add a third variable you convolve again <Cite id="grinstead2003" />.
 
@@ -158,7 +158,7 @@ Some families are closed under convolution: add two independent members and you 
 - Independent Poisson counts with averages 1 and 2 add to a [Poisson](/probability/poisson-distribution/) count with average 3. Worked example 4 checks it.
 - Two independent normal variables add to a [normal variable](/statistics/normal-distribution/) (Example 7.5, p. 294) <Cite id="grinstead2003" />.
 
-Other sums land in a new family. Add k independent [geometric waits](/probability/waiting-times-geometric-distribution/) with the same p and you get the wait for the k-th success, whose distribution is called negative binomial (p. 289) <Cite id="grinstead2003" />.
+Other sums land in a new family. Add k independent [geometric waits](/probability/waiting-times-geometric-distribution/) with the same p and you get the wait for the k-th success, whose distribution is called negative binomial (p. 289) <Cite id="grinstead2003" />. The [Poisson page](/probability/poisson-distribution/#when-real-counts-spread-too-much) uses the same name for a different variable, a count that starts at 0.
 
 </GoDeeper>
 
@@ -180,7 +180,7 @@ Your task: pick an answer under Your guess for the standard deviation <Var name=
   <DistributionBoard client:visible setup="dice-pairings" />
 </div>
 
-About 2.4. On Two dice the board reads "Var[X + Y] = Var[X] + Var[Y] + 2Cov[X, Y] = 35/12 + 35/12 + 2 × 0 = 35/6 ≈ 5.8333. σ = √(35/6) ≈ 2.4152." Cov[X, Y] is the covariance, which says whether the dice move together; the next section defines it. Here it is 0, so the variances add. The standard deviations don't add up: 1.71 + 1.71 = 3.42 is what Copy gives.
+About 2.4. On Two dice the board reads "Var[X + Y] = Var[X] + Var[Y] + 2Cov[X, Y] = 35/12 + 35/12 + 2 × 0 = 35/6 ≈ 5.8333. σ = √(35/6) ≈ 2.4152." Cov[X, Y] is the covariance, which says whether the dice move together; the next section defines it. Here it is 0, so the variances add. The standard deviations don't add: 1.71 + 1.71 = 3.42 is what Copy gives.
 
 On Copy a high face always meets a high face, so the total is 2X and spreads twice as far as one die: "Var[X + Y] = 35/12 + 35/12 + 2 × 35/12 = 35/3 ≈ 11.6667. σ = √(35/3) ≈ 3.4157." On Mirror a high face always meets a low one, and no spread is left: "Var[X + Y] = 35/12 + 35/12 + 2 × (−35/12) = 0. The total is always 7." Mirror is the expected value page's [X plus −X](/probability/expectation-and-variance/#shifting-and-scaling), moved up by 7.
 
@@ -221,7 +221,7 @@ Averaged, the left side is Var[X + Y], and the right side is Var[X] + Var[Y] + 2
 
 So the covariance is the average product of the two distances, $\operatorname{Cov}[X, Y] = \mathbb{E}[(X - \vmu_X)(Y - \vmu_Y)]$, which also equals 𝔼[XY] − 𝔼[X] 𝔼[Y] (Definition 6.5 and equation (6.36), p. 190) <Cite id="deisenroth2020" />. It is positive when X and Y tend to be above their means together, and negative when one tends to be high while the other is low.
 
-The dice show all three cases. In (6, 6) both dice are 2.5 above their mean, a product of 6.25. In (6, 1) one is 2.5 above and the other 2.5 below, a product of −6.25. Over the whole grid every plus meets such a minus, so independent dice have covariance 0. Copy keeps only pairs with a positive product and gets 35/12, the variance of one die. Mirror keeps only negative ones and gets −35/12.
+The dice show all three cases. In (6, 6) both dice are 2.5 above their mean, a product of 6.25. In (6, 1) one is 2.5 above and the other 2.5 below, a product of −6.25. Flip the second die to 7 minus its face and every square meets its opposite, as (6, 6) meets (6, 1), so the 36 products cancel and independent dice have covariance 0. Copy keeps only pairs with a positive product and gets 35/12, the variance of one die. Mirror keeps only negative ones and gets −35/12.
 
 In general, independence makes the average of a product the product of the averages, 𝔼[XY] = 𝔼[X] 𝔼[Y] (Grinstead and Snell, Theorem 6.4, pp. 233–234). That makes the covariance 0 and leaves Var[X + Y] = Var[X] + Var[Y], their Theorem 6.8 (p. 259) <Cite id="grinstead2003" />. The formal definition below has both proofs.
 
@@ -231,7 +231,7 @@ The variances add whenever Cov[X, Y] = 0; such variables are called uncorrelated
 
 Try it with X equal to −1, 0 or 1, each with chance 1/3. Var[X] = 2/3 and Var[Y] = 2/9. The sum X + Y is 0, 0 or 2, with variance 8/9, and 2/3 + 2/9 = 8/9. The variances add, and X and Y are still not independent: X = 0 and Y = 1 never happen together, while P(X = 0) P(Y = 1) = 2/9.
 
-A network unit relies on this. With weights that are independent, have mean 0 and are independent of the inputs, the terms wₖxₖ of its sum are uncorrelated even when the inputs are not, so their variances still add.
+A network unit relies on this, as [One unit adds up its inputs](#one-unit-adds-up-its-inputs) shows: with weights that are independent, have mean 0 and are independent of the inputs, the terms wₖxₖ of its sum are uncorrelated even when the inputs are not, so their variances still add.
 
 </GoDeeper>
 
@@ -249,7 +249,7 @@ $$
 \vsigma_{X + Y} = \sqrt{\vsigma_X^2 + \vsigma_Y^2},
 $$
 
-which is less than $\vsigma_X + \vsigma_Y$ whenever both are above 0. For two dice it is √(35/6) ≈ 2.42, against 3.42 for the plain sum. Only terms that move in perfect step, as on Copy, reach the plain sum.
+which is less than $\vsigma_X + \vsigma_Y$ whenever both are above 0. For two dice it is √(35/6) ≈ 2.42, against 1.71 + 1.71 = 3.42. Only terms that move in perfect step, as on Copy, reach 3.42.
 
 ### The variance of a difference
 
@@ -257,11 +257,11 @@ Subtracting an independent term adds its variance: Var[X − Y] = Var[X] + Var[Y
 
 ### Many terms: how a sum and an average spread
 
-For n independent terms, each with variance <Var name="sigma" />², the sum has variance n<Var name="sigma" />² and the average has variance <Var name="sigma" />²/n. Write $S_n = X_1 + \cdots + X_n$ for the sum and $\bar{X}_n = S_n/n$ for the average. Take square roots: the sum's standard deviation grows like √n, as <Var name="sigma" />√n, and the average's shrinks, as <Var name="sigma" />/√n (Grinstead and Snell, Theorem 6.9, p. 260) <Cite id="grinstead2003" />.
+For n independent terms, each with variance <Var name="sigma" />², the sum has variance n<Var name="sigma" />² and the average has variance <Var name="sigma" />²/n. Write $S_n = X_1 + \cdots + X_n$ for the sum and $\bar{X}_n = S_n/n$ for the average. Take square roots: the sum's standard deviation is <Var name="sigma" />√n and grows with n; the average's is <Var name="sigma" />/√n and shrinks (Grinstead and Snell, Theorem 6.9, p. 260) <Cite id="grinstead2003" />.
 
 One die has standard deviation ≈ 1.71. The total of three has variance 3 × 35/12 = 35/4 and standard deviation ≈ 2.96. The average of 10 dice has variance (35/12)/10 = 7/24 and standard deviation ≈ 0.54, a case of their Example 6.18 (p. 261) <Cite id="grinstead2003" />.
 
-<Var name="sigma" />/√n is the standard error quoted for [noisy gradients](/probability/expectation-and-variance/#noisy-gradients-why-variance-costs-compute), and <Var name="sigma" />²/n is why a test accuracy has [variance p(1 − p)/n](/probability/binomial-distribution/#the-spread-is-np1--p).
+<Var name="sigma" />/√n, called the standard error, is quoted for [noisy gradients](/probability/expectation-and-variance/#noisy-gradients-why-variance-costs-compute), and <Var name="sigma" />²/n is why a test accuracy has [variance p(1 − p)/n](/probability/binomial-distribution/#the-spread-is-np1--p).
 
 <GoDeeper label="the √n rule, step by step" id="why-the-square-root">
 
@@ -273,7 +273,7 @@ The average's expected value stays at <Var name="mu" /> for every n, so as n gro
 
 ## Notation
 
-<NotationKey symbols={["random-variable", "independent-variables", "pmf", "convolution", "expectation", "variance", "covariance", "sum-of-variables", "average-of-variables", "number-of-trials"]} />
+<NotationKey symbols={["random-variable", "independent-variables", "pmf", "convolution", "expectation", "variance", "covariance", "sum-of-variables", "average-of-variables", "number-of-trials", "fan-in"]} />
 
 <PreciseStatement>
 
@@ -356,7 +356,7 @@ Boundary cases. A constant adds nothing: $\operatorname{Var}[X + c] = \operatorn
 
 <WorkedExample number={1} title="High totals on two dice">
 
-What is the chance that two dice total at least 10? The totals 10, 11 and 12 have 3, 2 and 1 squares, so the chance is $(3 + 2 + 1)/36 = 6/36 = 1/6$. A total of at most 4 has the same chance, $(1 + 2 + 3)/36$, because the chart is symmetric around 7.
+What is the chance that two dice total at least 10? The totals 10, 11 and 12 have 3, 2 and 1 squares, so the chance is $(3 + 2 + 1)/36 = 6/36 = 1/6$.
 
 </WorkedExample>
 
@@ -371,7 +371,7 @@ P(S_3 = 10) = \frac{4 + 5 + 6 + 5 + 4 + 3}{36 \times 6} \\
 \end{gathered}
 $$
 
-A total of 11 is just as likely, because replacing every face $f$ by $7 - f$ turns a total of 10 into $21 - 10 = 11$. The mean, $3 \times 7/2 = 21/2$, sits halfway between them.
+A total of 11 is just as likely, because replacing each of the three faces $f$ by $7 - f$ turns a total $t$ into $21 - t$, so 10 into 11, one roll for one roll. The mean, $3 \times 7/2 = 21/2$, sits halfway between them.
 
 </WorkedExample>
 
@@ -399,9 +399,9 @@ The variance rule sets how large a network's starting weights should be, and how
 
 ### One unit adds up its inputs
 
-When training starts, a neural network's unit is a sum of random variables, because its weights are random draws. With $n_{\text{in}}$ inputs $x_k$ and weights $w_k$, it computes $z = w_1 x_1 + \cdots + w_{n_{\text{in}}} x_{n_{\text{in}}}$, called its pre-activation (the bias starts at 0). If every layer makes its sums larger, or smaller, than its inputs, the signal blows up or dies out along the network.
+When training starts, a neural network's unit is a sum of random variables, because its weights are random draws. With $n_{\text{in}}$ inputs $x_k$ and weights $w_k$, it computes $z = w_1 x_1 + \cdots + w_{n_{\text{in}}} x_{n_{\text{in}}}$, called its pre-activation. If every layer makes its sums larger, or smaller, than its inputs, the signal blows up or dies out along the network.
 
-He and coauthors take the weights as independent draws from one distribution with mean 0, and the inputs as independent draws from another, independent of the weights (§2.2, p. 4) <Cite id="he2015" />. Then the $n_{\text{in}}$ terms are independent and their variances add. Each term has mean $\mathbb{E}[w]\,\mathbb{E}[x] = 0$, so its variance is $\mathbb{E}[w^2 x^2] = \mathbb{E}[w^2]\,\mathbb{E}[x^2] = \operatorname{Var}[w]\,\mathbb{E}[x^2]$. Together, their equations (6) and (7) <Cite id="he2015" />:
+He and coauthors take the weights as independent draws from one distribution with mean 0, and the inputs as independent draws from another, independent of the weights (§2.2, p. 4) <Cite id="he2015" />. Then the $n_{\text{in}}$ terms are independent and their variances add. Each term has mean $\mathbb{E}[w]\,\mathbb{E}[x] = 0$, so its variance is $\mathbb{E}[w^2 x^2] = \mathbb{E}[w^2]\,\mathbb{E}[x^2] = \operatorname{Var}[w]\,\mathbb{E}[x^2]$ (the second step is [the shortcut](/probability/expectation-and-variance/#the-shortcut-mean-of-the-square-minus-square-of-the-mean) with 𝔼[w] = 0). Together, their equations (6) and (7) <Cite id="he2015" />:
 
 $$
 \operatorname{Var}[z] = n_{\text{in}} \operatorname{Var}[w]\, \mathbb{E}[x^2].
@@ -409,7 +409,7 @@ $$
 
 Take 100 inputs with mean 0 and variance 1. Weights with Var[w] = 1/100 give Var[z] = 100 × 1/100 = 1, the same as the inputs. An older habit, weights uniform between $-1/\sqrt{n_{\text{in}}}$ and $1/\sqrt{n_{\text{in}}}$, has variance [$1/(3n_{\text{in}})$](/probability/probability-density-functions/#uniform-weight-initialization), so a layer keeps only a third of the variance (Glorot and Bengio, equation (15), p. 253). Ten such layers in a row, with no activation between them, multiply it by (1/3)¹⁰ = 1/59,049 ≈ 0.000017 (the product in their equation (5), p. 253) <Cite id="glorot2010" />.
 
-A ReLU replaces negative values by 0, so after it the inputs no longer have mean 0. If the previous layer's pre-activations are symmetric around 0, $\mathbb{E}[x^2]$ is half their variance, and keeping the size steady takes ½ $n_{\text{in}}$ Var[w] = 1. For 100 inputs that is a standard deviation of √(2/100) ≈ 0.141 (equation (10), p. 4) <Cite id="he2015" />, the [He initialization](/statistics/normal-distribution/#weight-initialization) of the normal distribution page.
+A ReLU replaces negative values by 0, so after it the inputs no longer have mean 0. If the previous layer's pre-activations are symmetric around 0, $\mathbb{E}[x^2]$ is half their variance, because the ReLU zeroes the negative half, and keeping the size steady takes ½ $n_{\text{in}}$ Var[w] = 1. For 100 inputs that is a standard deviation of √(2/100) ≈ 0.141 (equation (10), p. 4) <Cite id="he2015" />, the [He initialization](/statistics/normal-distribution/#weight-initialization) of the normal distribution page.
 
 ### Comparing two models on the same questions
 
@@ -417,7 +417,7 @@ When two models answer the same questions, their scores tend to move together, w
 
 Say A is right on 80% of questions, B on 75%, and both on 70% (made-up numbers). A 0/1 score has variance p(1 − p), so the two variances are 0.16 and 0.1875. The product of the scores is 1 only when both are right, so the covariance is 0.70 − 0.80 × 0.75 = 0.10. The difference on one question then has variance 0.16 + 0.1875 − 0.20 = 0.1475. On separate questions the covariance would be 0 and the variance 0.3475.
 
-Over 400 independent questions, the gap in accuracy averages 0.05, with standard deviation √(0.1475/400) ≈ 0.019 instead of ≈ 0.029: an error bar 35% narrower from the same number of answers.
+Over 400 independent questions the gap in accuracy is the average of 400 such differences, so it averages 0.05 with standard deviation √(0.1475/400) ≈ 0.019 instead of ≈ 0.029: an error bar 35% narrower from the same number of answers.
 
 ## Check the sums in code
 
@@ -667,9 +667,9 @@ for n in (1, 4, 16):
 
 <ResearchFrontier reviewed="2026-11-28">
 
-**Error bars when test questions come in groups.** The $\vsigma/\sqrt{n}$ error bar assumes that the questions are independent. Miller points out that many evaluations break this: several questions ask about one reading passage, or one question appears in many languages. Scores within such a group are correlated, so the covariance terms in the variance of the sum don't vanish, and leaving them out can make the error bar too narrow. His clustered standard error adds the cross terms within each group back in (§2.2, equation (4), p. 4), and on two real evaluations it comes out up to about three times the naive one (Table 4, p. 4) <Cite id="miller2024" />. What counts as a group is a choice each evaluation has to make, and the formula can't make it for you.
+**Error bars when test questions come in groups.** The $\vsigma/\sqrt{n}$ error bar assumes that the questions are independent. Miller points out that many evaluations break this: several questions ask about one reading passage, or one question appears in many languages. Scores within such a group are correlated, so the covariance terms in the variance of the sum don't vanish, and leaving them out can make the error bar too narrow. His clustered standard error adds the cross terms within each group back in (§2.2, equation (4), p. 4), and on two real evaluations it comes out up to about three times the naive one (Table 4, p. 4) <Cite id="miller2024" />. What counts as a group is a choice each evaluation has to make.
 
-**A residual network is a running sum.** A residual block outputs its input plus a correction, $x + f(x)$. De and Smith show that at initialization the two parts have covariance 0, so their variances add: $\operatorname{Var}(x_{\ell+1}) = \operatorname{Var}(x_\ell) + \operatorname{Var}(f(x_\ell))$ after block $\ell$. They need only covariance 0, as in the fold [covariance 0 is enough](#uncorrelated-is-enough). Without normalization the variance doubles in every block, $2^\ell$ after $\ell$ blocks. With batch normalization on the branch $f$ it grows only like $\ell$, so the $\ell$-th branch contributes about $1/(\ell + 1)$ of its block's output variance, and deep blocks start out close to passing their input through unchanged (§2, pp. 2–3) <Cite id="de2020" />. They call the reason why this combination lets very deep networks train "poorly understood" (§1, p. 1), and propose this shrinking of the branch as the main effect. Their test of the idea, SkipInit, scales each branch by a learned number that starts at 0 <Cite id="de2020" />. How far the explanation carries to other architectures is open.
+**A residual network is a running sum.** A residual block outputs its input plus a correction, $x + f(x)$. De and Smith show that at initialization the two parts have covariance 0, so their variances add: $\operatorname{Var}[x_{\ell+1}] = \operatorname{Var}[x_\ell] + \operatorname{Var}[f(x_\ell)]$ after block $\ell$. They need only covariance 0, as in the fold [covariance 0 is enough](#uncorrelated-is-enough). Without normalization the variance doubles in every block, $2^\ell$ after $\ell$ blocks. With batch normalization on the branch $f$ it grows only like $\ell$, so the $\ell$-th branch contributes about $1/(\ell + 1)$ of its block's output variance, and deep blocks start out close to passing their input through unchanged (§2, pp. 2–3) <Cite id="de2020" />. They call the reason why this combination lets very deep networks train "poorly understood" (§1, p. 1), and propose this shrinking of the branch as the main effect. Their test of the idea, SkipInit, scales each branch by a learned number that starts at 0 <Cite id="de2020" />. How far the explanation carries to other architectures is open.
 
 </ResearchFrontier>
 
