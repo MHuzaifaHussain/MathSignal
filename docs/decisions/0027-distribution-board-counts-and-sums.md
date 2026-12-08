@@ -139,12 +139,12 @@ Changing any of them would rewrite what the published boards are checked against
   | `poisson-rate`, any state | 192 / 238 / 222 px | Fits |
   | `first-six`, after Check | 166 / 207 / 222 px | Fits |
   | `geometric-memory`, after Check with 5 missed | 254 / 276 / 331 px | Fits at 16 px; scrolls in its box at 20 and 24 px |
-  | `hats-balance`, any state | 254 / 258 / 309 px | Fits at 16 px; at 20 px it runs past the tray's inner edge, and at 24 px the page scrolls sideways (below) |
+  | `hats-balance`, any state | 254 / 258 / 309 px | Fits at 16 px; at 20 px it runs past the tray's inner edge, and at 24 px, with Table view on, the page scrolls sideways (below) |
   | `two-dice-sum`, after Check | 254 / 238 / 272 px | Fits at 16 and 20 px; scrolls in its box at 24 px |
   | `dice-pairings`, any state | 254 / 238 / 272 px | Fits at 16 and 20 px; scrolls in its box at 24 px |
 
   Every box that scrolled was a tab stop named from its caption ("Chances of each star count with 3,600 slices, scrolls sideways", "The 11 totals of two dice, scrolls sideways"), and the page stayed 320 px wide on every count and sums board.
-- The `hats-balance` table is the outcome mode's table, which has no fitting box, and it is wider than `candy-balance`'s (309 px against 227 px at 24 px). At a 24 px default font it makes the page 334 px wide, so the page scrolls sideways. Item 18's box covers only the count and sums tables, so until the browser pass settles a fix, this is the one new board state that makes the page scroll sideways.
+- The `hats-balance` table is the outcome mode's table, which has no fitting box, and it is wider than `candy-balance`'s (309 px against 227 px at 24 px). At a 24 px default font with Table view on, the table runs past the tray and the page grows to 334 px, so it scrolls sideways; with the table folded the page stays 320 px wide, and `candy-balance` stays 320 px either way. Item 18's box covers only the count and sums tables, so until the browser pass settles a fix, this is the one new board state that makes the page scroll sideways.
 - Chrome at 320 px with a larger default font, against the model's 78s px around the column area and 66s px around the tray (screen pixels, so 320 − 78s and 320 − 66s):
 
   | Default font | Column area, measured | Model | Tray inner width, measured | Model |
