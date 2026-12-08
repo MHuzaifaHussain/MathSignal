@@ -120,7 +120,7 @@ Changing any of them would rewrite what the published boards are checked against
 ## Consequences
 - Heights at 375 px with the table folded, measured on the lab page in a production build (Microsoft Edge), with the right guess picked. None meets the 480 px guideline, as no 0018 setup does; every row holds a control or readout the pages' flows use.
 
-  | Setup | Opening | Right after Check (Balance it on `hats-balance`) | Tallest common state |
+  | Setup | Opening | Right after Check (Balance it on `hats-balance`) | Tallest state measured |
   |---|---|---|---|
   | `stars-slices` | 902 px | 1,036 px | 1,085 px (the 4 slices preset after Check) |
   | `poisson-rate` | 901 px | no Check | 1,086 px (spread on, Two an hour with the ghost) |
@@ -130,18 +130,20 @@ Changing any of them would rewrite what the published boards are checked against
   | `two-dice-sum` | 1,071 px (chart covered) | 1,082 px | 1,082 px (after Check) |
   | `dice-pairings` | 1,192 px | 1,476 px | 1,476 px (after Check, and Mirror with the ghost) |
 
+  Each walk measured only these states: `stars-slices` opening, after Check and the three presets; `poisson-rate` opening, spread on, then Two an hour and Eight an hour with the spread on; `first-six` covered and after Check; `geometric-memory` opening, after Check and the three presets with 5 missed; `hats-balance` Hats returned and Ana's hat, each before and after Balance it; `two-dice-sum` covered and after Check; `dice-pairings` opening, after Check, Copy and Mirror. Ben's and Cy's hat and the 6, 12 and 600 slices were not measured.
+
   The levers, if wanted later: the convolution line on `two-dice-sum`, the "no 2" line on `hats-balance`, the memory line folded into the given line on `geometric-memory`, and the preset rows as one row.
-- Tables at 320 px, each setup's widest state against the tray's inner width: 254 px at a 16 px default font, 238 px at 20 px and 222 px at 24 px. A larger default font was set as `html { font-size: 125% }` and `150%`, which grows every rem as a reader's default font does.
+- Tables at 320 px, the widest state each walk measured (the same states as the heights) against the tray's inner width: 254 px at a 16 px default font, 238 px at 20 px and 222 px at 24 px. A larger default font was set as `html { font-size: 125% }` and `150%`, which grows every rem as a reader's default font does.
 
   | Setup, widest state | Table width at 16 / 20 / 24 px | Result |
   |---|---|---|
-  | `stars-slices`, after Check (60 slices at 16 px; every slice count at 20 and 24 px) | 254 / 276 / 331 px | Fits at 16 px; scrolls in its box at 20 and 24 px |
-  | `poisson-rate`, any state | 192 / 238 / 222 px | Fits |
+  | `stars-slices`, after Check (60 slices at 16 px; 4, 60 and 3,600 slices alike at 20 and 24 px) | 254 / 276 / 331 px | Fits at 16 px; scrolls in its box at 20 and 24 px |
+  | `poisson-rate`, opening, spread on, or Two an hour (Eight an hour is narrower: 166 / 207 px at 16 / 20 px) | 192 / 238 / 222 px | Fits |
   | `first-six`, after Check | 166 / 207 / 222 px | Fits |
   | `geometric-memory`, after Check with 5 missed | 254 / 276 / 331 px | Fits at 16 px; scrolls in its box at 20 and 24 px |
-  | `hats-balance`, any state | 254 / 258 / 309 px | Fits at 16 px; at 20 px it runs past the tray's inner edge, and at 24 px, with Table view on, the page scrolls sideways (below) |
+  | `hats-balance`, Hats returned or Ana's hat, before or after Balance it (all four alike) | 254 / 258 / 309 px | Fits at 16 px; at 20 px it runs past the tray's inner edge, and at 24 px, with Table view on, the page scrolls sideways (below) |
   | `two-dice-sum`, after Check | 254 / 238 / 272 px | Fits at 16 and 20 px; scrolls in its box at 24 px |
-  | `dice-pairings`, any state | 254 / 238 / 272 px | Fits at 16 and 20 px; scrolls in its box at 24 px |
+  | `dice-pairings`, opening, after Check, or Mirror (Copy is narrower: 181 / 227 px at 16 / 20 px) | 254 / 238 / 272 px | Fits at 16 and 20 px; scrolls in its box at 24 px |
 
   Every box that scrolled was a tab stop named from its caption ("Chances of each star count with 3,600 slices, scrolls sideways", "The 11 totals of two dice, scrolls sideways"), and the page stayed 320 px wide on every count and sums board.
 - The `hats-balance` table is the outcome mode's table, which has no fitting box, and it is wider than `candy-balance`'s (309 px against 227 px at 24 px). At a 24 px default font with Table view on, the table runs past the tray and the page grows to 334 px, so it scrolls sideways; with the table folded the page stays 320 px wide, and `candy-balance` stays 320 px either way. Item 18's box covers only the count and sums tables, so until the browser pass settles a fix, this is the one new board state that makes the page scroll sideways.
