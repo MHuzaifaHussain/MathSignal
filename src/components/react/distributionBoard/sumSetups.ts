@@ -1,15 +1,14 @@
 // The sums-mode setups (decision 0027): two dice as a grid of pairs and a chart of their totals, behind a one-shot guess.
 // Every setup is validated over every pairing it can show before it renders.
-import { compareFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
+import { fraction, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { boardModeOf } from './boardSetups.ts';
 import type { Gridline } from './familySetups.ts';
 import { gateProblem, opensOnCheckRead, type GuessGate } from './guessGate.ts';
 import { pairMoments, totals, type PairMoments, type PairingId } from './pairings.ts';
 import { isSumSetupId, type SumSetupId } from './setupIds.ts';
-import { MAX_PRESETS } from './sharedState.ts';
+import { MAX_PRESETS, setupIdGuard, validatedSetups } from './sharedState.ts';
 import { line } from './spokenParts.ts';
-import { validateAxis, type SupportAxis } from './supportAxis.ts';
+import { spreadFitsColumns, validateAxis, type SupportAxis } from './supportAxis.ts';
 
 export { isSumSetupId, type SumSetupId };
 
@@ -107,10 +106,8 @@ const pairingsOf = (setup: SumSetup): readonly PairingId[] => (setup.presets.len
  * True when μ ± σ stays over the columns, [first − 1/2, last + 1/2]; compared exactly by σ². A column for every total
  * isn't enough: (1, 1), (5, 6), (6, 5) and (6, 6) would put μ + σ near 13.06.
  */
-export function spreadFits({ meanTotal, varianceTotal }: Pick<PairMoments, 'meanTotal' | 'varianceTotal'>, { first, last }: SupportAxis): boolean {
-	const room = [subtractFractions(meanTotal, fraction(2 * first - 1, 2)), subtractFractions(fraction(2 * last + 1, 2), meanTotal)];
-	return room.every((distance) => distance.numerator >= 0 && compareFractions(varianceTotal, multiplyFractions(distance, distance)) <= 0);
-}
+export const spreadFits = ({ meanTotal, varianceTotal }: Pick<PairMoments, 'meanTotal' | 'varianceTotal'>, axis: SupportAxis): boolean =>
+	spreadFitsColumns(meanTotal, varianceTotal, axis);
 
 /** Throws, naming the setup and the first problem, so a bad setup fails before the board renders. */
 export function validateSumSetup(setup: SumSetup): SumSetup {
@@ -148,18 +145,6 @@ export function validateSumSetup(setup: SumSetup): SumSetup {
 }
 
 /** Returns for a sums setup's id; throws the unknown-id message, or names the mode a known id belongs to. */
-export function assertSumSetupId(id: string): asserts id is SumSetupId {
-	if (isSumSetupId(id)) return;
-	throw new Error(`SumBoard: setup "${id}" belongs to the ${boardModeOf(id)} mode`);
-}
+export const assertSumSetupId: (id: string) => asserts id is SumSetupId = setupIdGuard(isSumSetupId, 'SumBoard');
 
-const validated = new Map<SumSetupId, SumSetup>();
-
-export function getSumSetup(id: SumSetupId): SumSetup {
-	const known = validated.get(id);
-	if (known) return known;
-	if (!isSumSetupId(id)) throw new Error(`SumBoard: unknown setup "${String(id)}"`);
-	const setup = validateSumSetup(SUM_SETUPS[id]);
-	validated.set(id, setup);
-	return setup;
-}
+export const getSumSetup = validatedSetups(SUM_SETUPS, isSumSetupId, validateSumSetup, 'SumBoard');

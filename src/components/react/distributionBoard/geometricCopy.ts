@@ -10,7 +10,7 @@ import { bigCompare, bigFraction, geometricTail } from './countFamilies.ts';
 import type { Trial } from './countSetups.ts';
 import { countModelOf, countSetupOf, parameterOf, readsLump, unitOf, type CountState } from './countState.ts';
 import type { TableCell } from './tableCell.ts';
-import { byFormula, chanceOf, EQUALS, line, MU, PAUSE, TIMES, withValue } from './spokenParts.ts';
+import { byFormula, chanceOf, EQUALS, line, MU, PAUSE, PLUS, TIMES, withValue } from './spokenParts.ts';
 
 // ---- Formulas ----
 
@@ -191,7 +191,7 @@ function memoryMean(state: CountState): SpokenLine | null {
 	const r = fraction(state.missed, 1);
 	const { mean } = countModelOf(state);
 	const sum = addFractions(r, mean);
-	return line(`Given ${state.missed} missed, the mean wait is `, amountLine(r), { visible: ' + ', spoken: ' plus ' }, amountLine(mean), EQUALS, amountOf(state, sum), '.');
+	return line(`Given ${state.missed} missed, the mean wait is `, amountLine(r), PLUS, amountLine(mean), EQUALS, amountOf(state, sum), '.');
 }
 
 /** "(5/6)" / "5 over 6": a fraction grouped where it divides or is divided. */

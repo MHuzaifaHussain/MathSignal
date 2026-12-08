@@ -16837,4 +16837,50 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.throws(() => hats.chanceAfterOutcome('X = 1: abc, P(X = 1) = 1/6'), (error) => error.message === 'DistributionBoard: the readout "X = 1: abc, P(X = 1) = 1/6" has no ". " before its chance.');
 }
 
+// ---- DistributionBoard week 3: one copy of each shared piece (decision 0027) ----
+// The count and sums modes grew the same helpers twice: the μ ± σ room check, the spoken-sentence join, the spoken
+// "plus", the capital first letter, the validated-setup cache and the one-shot Check with its reason. One each now, so
+// the two modes can't drift.
+{
+	const FOLDER = 'src/components/react/distributionBoard';
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const parts = await import('../src/components/react/distributionBoard/spokenParts.ts');
+	const shared = await import('../src/components/react/distributionBoard/sharedState.ts');
+	const totalsAxis = { first: 2, last: 12 };
+	assert.equal(S.spreadFitsColumns(fraction(7, 1), fraction(121, 4), totalsAxis), true, 'σ = 5.5 reaches 12.5 exactly');
+	assert.equal(S.spreadFitsColumns(fraction(7, 1), fraction(122, 4), totalsAxis), false);
+	assert.equal(S.spreadFitsColumns(fraction(1, 1), fraction(1, 100), totalsAxis), false, 'a mean left of the first column never fits');
+	assert.deepEqual(parts.PLUS, { visible: ' + ', spoken: ' plus ' });
+	assert.equal(parts.spokenSentences({ visible: 'A.', spoken: 'a.' }, null, { visible: 'B.', spoken: 'b.' }), 'a. b.');
+	assert.equal(parts.spokenSentences(), '');
+
+	// The cache validates once, and names the board in the unknown-id message.
+	let runs = 0;
+	const lookup = shared.validatedSetups({ one: { id: 'one' } }, (id) => id === 'one', (setup) => (runs++, setup), 'TestBoard');
+	assert.equal(lookup('one'), lookup('one'));
+	assert.equal(runs, 1, 'a setup is validated once');
+	assert.throws(() => lookup('two'), (error) => error.message === 'TestBoard: unknown setup "two"');
+	const guard = shared.setupIdGuard((id) => id === 'one', 'TestBoard');
+	assert.doesNotThrow(() => guard('one'));
+	assert.throws(() => guard('binomial-spread'), (error) => error.message === 'TestBoard: setup "binomial-spread" belongs to the family mode');
+
+	for (const [file, gone] of [
+		['countSetups.ts', [/fraction\(2 \* first - 1, 2\)/, /new Map</, /belongs to the \$\{boardModeOf/]],
+		['sumSetups.ts', [/fraction\(2 \* first - 1, 2\)/, /new Map</, /belongs to the \$\{boardModeOf/]],
+		['countDescribe.ts', [/const spokenSentences =/]],
+		['sumDescribe.ts', [/const spokenSentences =/, /toUpperCase\(\)/, /const PLUS\b/]],
+		['hatsDescribe.ts', [/const PLUS\b/]],
+		['geometricCopy.ts', [/\{ visible: ' \+ ', spoken: ' plus ' \}/]],
+	]) {
+		const source = readText(`${FOLDER}/${file}`);
+		for (const pattern of gone) assert.ok(!pattern.test(source), `${file} keeps its own copy of ${pattern}`);
+	}
+	const check = readText('src/components/react/guided/GuessCheck.tsx');
+	assert.ok(check.includes('{...refusedBy(picked ? null : reasonId)}') && check.includes('<RefusalNote id={reasonId}>'), 'Check points at its reason until a guess is picked');
+	for (const file of ['CountBoard.tsx', 'SumBoard.tsx']) {
+		const source = readText(`${FOLDER}/${file}`);
+		assert.ok(source.includes('<GuessCheck ') && !source.includes('ms-board-button-primary'), `${file} draws the shared one-shot Check`);
+	}
+}
+
 console.log('Board check passed.');

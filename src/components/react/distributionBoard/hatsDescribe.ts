@@ -11,7 +11,7 @@ import { distributionOf, mean } from './model.ts';
 import { isWeek3OutcomeSetupId } from './setupIds.ts';
 import { presetValues, zipValues, type Setup } from './setups.ts';
 import { outcomesOf } from './sources.ts';
-import { EQUALS, line, NO_BREAK_SPACE } from './spokenParts.ts';
+import { EQUALS, line, NO_BREAK_SPACE, PLUS } from './spokenParts.ts';
 import { distributionNow, setupOf, type Action, type DistributionState } from './state.ts';
 
 // ---- Spoken forms ----
@@ -110,7 +110,6 @@ export function hatsTableRows(state: DistributionState): OutcomeTable | null {
 
 // ---- The parts and the whole ----
 
-const PLUS: SpokenLine = { visible: ' + ', spoken: ' plus ' };
 const NO_TWO_LINE = line('No outcome returns exactly 2 hats: if two kids have their own, so does the third.');
 
 const numberLine = (value: Fraction): SpokenLine => ({ visible: fractionText(value), spoken: spokenFractions(fractionText(value)) });

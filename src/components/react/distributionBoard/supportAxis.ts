@@ -2,6 +2,7 @@
 // first and a last value, an optional "K or more" lump, and which tick labels a narrow chart keeps, by the label width
 // model in labelWidths.ts. Mode-neutral, so 0028's density lump can reuse it. Pure, so scripts/check-boards.mjs checks
 // every threshold against the CSS container queries that apply it.
+import { compareFractions, fraction, multiplyFractions, subtractFractions, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import type { ChartTick } from './chartTypes.ts';
 import { across, fitsAt320, MIN_LABELED_COLUMN_PX, tickEvery } from './columnAxis.ts';
@@ -71,6 +72,12 @@ function queryAreaPx(queryRem: number): number {
 }
 
 /** Throws, naming the setup, when the axis is malformed or has more columns than fit at 320 px. */
+/** True when μ ± σ stays over the value columns, [first − 1/2, last + 1/2], never a lump; compared exactly by σ². */
+export function spreadFitsColumns(mean: Fraction, variance: Fraction, { first, last }: Pick<SupportAxis, 'first' | 'last'>): boolean {
+	const room = [subtractFractions(mean, fraction(2 * first - 1, 2)), subtractFractions(fraction(2 * last + 1, 2), mean)];
+	return room.every((distance) => distance.numerator >= 0 && compareFractions(variance, multiplyFractions(distance, distance)) <= 0);
+}
+
 export function validateAxis(axis: SupportAxis, setupId: string): void {
 	if (!Number.isInteger(axis.first) || !Number.isInteger(axis.last) || axis.first > axis.last) {
 		throw new Error(`DistributionBoard: setup "${setupId}" has an axis from ${axis.first} to ${axis.last}; it needs whole values, first up to last.`);

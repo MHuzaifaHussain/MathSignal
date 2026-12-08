@@ -15,6 +15,7 @@ export function line(...parts: readonly LinePart[]): SpokenLine {
 }
 
 export const EQUALS: SpokenLine = { visible: ' = ', spoken: ' equals ' };
+export const PLUS: SpokenLine = { visible: ' + ', spoken: ' plus ' };
 export const MINUS: SpokenLine = { visible: ' − ', spoken: ' minus ' };
 export const TIMES: SpokenLine = { visible: ' × ', spoken: ', times ' };
 /** A breath between two relations: "the chance that T is more than 15, equals the quantity 5 over 6, …". */
@@ -57,6 +58,9 @@ export function byFormula(name: SpokenLine, formula: SpokenLine, value: SpokenLi
 	const expression = line(name, EQUALS, formula);
 	return value.spoken.startsWith('equals ') ? line(expression, PAUSE, ' ', value) : withValue(expression, value);
 }
+
+/** The spoken halves of the lines there are, as one announcement; a missing line is skipped. */
+export const spokenSentences = (...lines: readonly (SpokenLine | null)[]): string => lines.flatMap((found) => (found ? [found.spoken] : [])).join(' ');
 
 /** "(Two an hour)" after a value, spoken after a pause, because a screen reader drops the parentheses. */
 export function aside(name: SpokenLine): SpokenLine {

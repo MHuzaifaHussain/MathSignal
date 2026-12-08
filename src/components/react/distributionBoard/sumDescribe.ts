@@ -2,14 +2,14 @@
 // visible text and the live region can't drift. Every chance is a count of equally likely squares, written by
 // chanceNumbers.ts with no decimal: "6/36 = 1/6". Plain Unicode, no KaTeX.
 import type { Fraction } from '../boardMath.ts';
-import { joinWords } from '../boardText.ts';
+import { capitalize, joinWords } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
 import { amountLine, countChanceLine, positionLine, rootLine, sigmaLine } from './chanceNumbers.ts';
 import { gateVerdictLead, PICK_A_GUESS } from './guessGate.ts';
 import { PAIRINGS, pairMoments, pairsOf, tallestTotals, totals, type DicePair, type PairingId } from './pairings.ts';
 import { presetById } from './sharedState.ts';
-import { aside, chanceOf, EQUALS, line, MU, NO_BREAK_SPACE, SIGMA } from './spokenParts.ts';
+import { aside, chanceOf, EQUALS, line, MU, NO_BREAK_SPACE, PLUS, SIGMA, spokenSentences } from './spokenParts.ts';
 import type { SumPreset, SumSetupId } from './sumSetups.ts';
 import { chartCovered, controlsFor, marksUncovered, sumSetupOf, visibleGhost, type SumAction, type SumRefusal, type SumState } from './sumState.ts';
 import type { TableCell } from './tableCell.ts';
@@ -27,7 +27,6 @@ export const SUM_LABELS = {
 	axis: 'Total of the two dice',
 } as const;
 
-const PLUS: SpokenLine = { visible: ' + ', spoken: ' plus ' };
 /** "×" between two short factors, with no pause: "6 times 1 over 36". */
 const TIMES_PLAIN: SpokenLine = { visible: ' × ', spoken: ' times ' };
 /** "+" and "=" after a long expression, heard after a pause. */
@@ -38,11 +37,8 @@ const BARE_CHANCE: SpokenLine = { visible: 'P = ', spoken: 'the chance is ' };
 const BARE_VARIANCE: SpokenLine = { visible: 'Var = ', spoken: 'the variance is ' };
 const VARIANCE_OF_TOTAL: SpokenLine = { visible: 'Var[X + Y]', spoken: 'the variance of the total X plus Y' };
 
-const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** A notation that opens a sentence: "Var[X + Y]" / "The variance of the total X plus Y". */
-const opening = ({ visible, spoken }: SpokenLine): SpokenLine => ({ visible, spoken: upperFirst(spoken) });
-
-const spokenSentences = (lines: readonly (SpokenLine | null)[]): string => lines.flatMap((found) => (found ? [found.spoken] : [])).join(' ');
+const opening = ({ visible, spoken }: SpokenLine): SpokenLine => ({ visible, spoken: capitalize(spoken) });
 
 // ---- Chances and pairs ----
 
@@ -62,7 +58,7 @@ const pairLine = ({ first, second, spoken }: DicePair): SpokenLine => ({ visible
 function pairSentence(pairs: readonly DicePair[]): SpokenLine {
 	const spoken = pairs.map((pair) => pair.spoken);
 	const heard = spoken.length === 1 ? spoken[0] : `${spoken.slice(0, -1).join('; ')}; and ${spoken[spoken.length - 1]}`;
-	return { visible: `${joinWords(pairs.map((pair) => pairLine(pair).visible))}.`, spoken: `${upperFirst(heard)}.` };
+	return { visible: `${joinWords(pairs.map((pair) => pairLine(pair).visible))}.`, spoken: `${capitalize(heard)}.` };
 }
 
 /** A square's label and words, as the grid shows and speaks it; one the pairing rules out is empty. */
@@ -354,9 +350,9 @@ export function sumAnnouncement(state: SumState, action: SumAction): string | nu
 			// Once checked, focus moves to the verdict, which is read there (decision 0019).
 			return state.refusal ? refusalText(state.refusal) : null;
 		case 'spread':
-			return state.spreadShown ? spokenSentences(spreadLines(state)) : 'Spread hidden.';
+			return state.spreadShown ? spokenSentences(...spreadLines(state)) : 'Spread hidden.';
 		case 'preset':
-			return spokenSentences([statusLine(state), meanLine(state), ghostLine(state)]);
+			return spokenSentences(statusLine(state), meanLine(state), ghostLine(state));
 		case 'table':
 			return controlsFor(state).includes('table') ? tableFoldAnnouncement(action.open, tableFoldBody(state).spoken) : null;
 		case 'reset':

@@ -10,7 +10,7 @@ import { firstSixCopy, geometricMemoryCopy } from './geometricCopy.ts';
 import { PICK_A_GUESS } from './guessGate.ts';
 import { poissonRateCopy } from './poissonCopy.ts';
 import { starsSlicesCopy } from './slicesCopy.ts';
-import { line } from './spokenParts.ts';
+import { line, spokenSentences } from './spokenParts.ts';
 
 export { ghostLine, type CountTable };
 
@@ -125,7 +125,6 @@ export const tableFoldBody = (state: CountState): SpokenLine => copyOf(state).ta
 
 export const alreadyShowingLine = (state: CountState, presetId: string): string => `${presetNamed(state, presetId).label.spoken} is already showing.`;
 
-const spokenSentences = (...lines: readonly (SpokenLine | null)[]): string => lines.flatMap((found) => (found ? [found.spoken] : [])).join(' ');
 
 /**
  * What the live region says once `action` has led to `state`; null when something else says it. `missedBefore` is the

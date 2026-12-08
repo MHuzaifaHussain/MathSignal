@@ -1,18 +1,17 @@
 // The count-mode setups (decision 0027): distributions of a count with no upper end, on a fixed axis whose last column
 // gathers "K or more" and on a fixed scale. Every setup is validated over every position of its dial before it renders.
-import { compareFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
+import { fraction, toNumber, type Fraction } from '../boardMath.ts';
 import { plural } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { boardModeOf } from './boardSetups.ts';
 import { amountLine, positionText, ratioLine, type ChanceValue } from './chanceNumbers.ts';
 import type { ColumnsClass } from './chartClasses.ts';
 import { binomialSlices, geometric, geometricTail, poisson, RATE_GRID, SLICE_COUNTS, SLICES_RATE, type CountFamily, type CountModel } from './countFamilies.ts';
 import type { Gridline } from './familySetups.ts';
 import { gateProblem, opensOnCheckRead, type GuessGate } from './guessGate.ts';
 import { isCountSetupId, type CountSetupId } from './setupIds.ts';
-import { MAX_PRESETS } from './sharedState.ts';
+import { MAX_PRESETS, setupIdGuard, validatedSetups } from './sharedState.ts';
 import { EQUALS, line } from './spokenParts.ts';
-import { columnsOf, validateAxis, type Lump, type SupportAxis } from './supportAxis.ts';
+import { columnsOf, spreadFitsColumns, validateAxis, type Lump, type SupportAxis } from './supportAxis.ts';
 
 export { isCountSetupId, type CountSetupId };
 
@@ -316,12 +315,6 @@ const readable = (axis: SupportAxis, value: number): boolean => Number.isInteger
 /** "More than" runs from 0 tries to the last value: past it, the "K or more" column holds the rest. */
 export const tailReaches = (axis: SupportAxis, tries: number): boolean => Number.isInteger(tries) && tries >= 0 && tries <= axis.last;
 
-/** True when μ ± σ stays over the value columns, [first − 1/2, last + 1/2], never the lump; compared exactly by σ². */
-function spreadFits({ mean, variance }: CountModel, { first, last }: SupportAxis): boolean {
-	const room = [subtractFractions(mean, fraction(2 * first - 1, 2)), subtractFractions(fraction(2 * last + 1, 2), mean)];
-	return room.every((distance) => distance.numerator >= 0 && compareFractions(variance, multiplyFractions(distance, distance)) <= 0);
-}
-
 const onDial = ({ dial }: CountSetup, position: number): boolean => Number.isInteger(position) && position >= 0 && position < dial.values.length;
 
 /** The gate's first problem, or null: its own (guessGate), then Check sets only values its controls can reach. */
@@ -372,24 +365,12 @@ export function validateCountSetup(setup: CountSetup): CountSetup {
 		const lumps = missed && axis.lump ? Array.from({ length: missed.max + 1 }, (_, r) => geometricTail(value, (axis.lump?.from ?? 0) - 1 - r)) : [];
 		if (lumps.some((lump) => chanceNumber(lump) > top)) fail(`draws its last column above its scale after misses ${at}`);
 		if (columnsOfModel(model).some((chance) => chanceNumber(chance) > top)) fail(`draws a column above its scale ${at}`);
-		if (setup.spread && !spreadFits(model, axis)) fail(`draws μ ± σ past the value columns ${at}`);
+		if (setup.spread && !spreadFitsColumns(model.mean, model.variance, axis)) fail(`draws μ ± σ past the value columns ${at}`);
 	});
 	return setup;
 }
 
 /** Returns for a count setup's id; throws the unknown-id message, or names the mode a known id belongs to. */
-export function assertCountSetupId(id: string): asserts id is CountSetupId {
-	if (isCountSetupId(id)) return;
-	throw new Error(`CountBoard: setup "${id}" belongs to the ${boardModeOf(id)} mode`);
-}
+export const assertCountSetupId: (id: string) => asserts id is CountSetupId = setupIdGuard(isCountSetupId, 'CountBoard');
 
-const validated = new Map<CountSetupId, CountSetup>();
-
-export function getCountSetup(id: CountSetupId): CountSetup {
-	const known = validated.get(id);
-	if (known) return known;
-	if (!isCountSetupId(id)) throw new Error(`CountBoard: unknown setup "${String(id)}"`);
-	const setup = validateCountSetup(COUNT_SETUPS[id]);
-	validated.set(id, setup);
-	return setup;
-}
+export const getCountSetup = validatedSetups(COUNT_SETUPS, isCountSetupId, validateCountSetup, 'CountBoard');

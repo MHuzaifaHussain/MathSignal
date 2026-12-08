@@ -2,8 +2,9 @@ import { useId, useRef } from "react";
 import Board from "../Board";
 import TrayChoice from "../TrayChoice";
 import TraySlider from "../TraySlider";
+import GuessCheck from "../guided/GuessCheck.tsx";
 import PresetButtons from "../guided/PresetButtons.tsx";
-import { RefusalNote, refusedBy } from "../guided/refusal.tsx";
+import { RefusalNote } from "../guided/refusal.tsx";
 import SpokenText from "../guided/SpokenText.tsx";
 import TableFold from "../guided/TableFold.tsx";
 import useGuidedBoard from "../guided/useGuidedBoard.ts";
@@ -75,7 +76,7 @@ export default function CountBoard({ setup: setupId }: { setup: string }) {
     setupId,
     initialCountState,
   );
-  const ids = { fewer: useId(), more: useId(), shorter: useId(), longer: useId(), check: useId(), locked: useId() };
+  const ids = { fewer: useId(), more: useId(), shorter: useId(), longer: useId(), locked: useId() };
 
   const controls = controlsFor(state);
   const draws = (control: CountControlId) => controls.includes(control);
@@ -131,15 +132,7 @@ export default function CountBoard({ setup: setupId }: { setup: string }) {
       {gate && draws("guess") && (
         <TrayChoice legend={gate.question} options={gate.options.map(({ id, label }) => ({ value: id, label }))} value={state.guess} onChange={(id) => send({ type: "guess", id })} />
       )}
-      {draws("check") && (
-        <>
-          {/* One-shot: any pick reveals, so there is no "Show the answer". */}
-          <button type="button" className="ms-board-button ms-board-button-primary" {...refusedBy(state.guess ? null : ids.check)} onClick={() => send({ type: "check" })}>
-            {COUNT_LABELS.check}
-          </button>
-          {!state.guess && <RefusalNote id={ids.check}>{PICK_A_GUESS}</RefusalNote>}
-        </>
-      )}
+      {draws("check") && <GuessCheck label={COUNT_LABELS.check} reason={PICK_A_GUESS} picked={state.guess !== null} onCheck={() => send({ type: "check" })} />}
       {draws("read") && (
         <ReadPair
           label={COUNT_LABELS.read}

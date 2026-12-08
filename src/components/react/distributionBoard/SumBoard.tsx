@@ -2,8 +2,9 @@ import { useId } from "react";
 import Board from "../Board";
 import ChalkNote from "../ChalkNote";
 import TrayChoice from "../TrayChoice";
+import GuessCheck from "../guided/GuessCheck.tsx";
 import PresetButtons from "../guided/PresetButtons.tsx";
-import { RefusalNote, refusedBy } from "../guided/refusal.tsx";
+import { RefusalNote } from "../guided/refusal.tsx";
 import SpokenText from "../guided/SpokenText.tsx";
 import TableFold from "../guided/TableFold.tsx";
 import useGuidedBoard from "../guided/useGuidedBoard.ts";
@@ -34,7 +35,7 @@ export default function SumBoard({ setup: setupId }: { setup: string }) {
     setupId,
     initialSumState,
   );
-  const ids = { check: useId(), locked: useId(), fewer: useId(), more: useId() };
+  const ids = { locked: useId(), fewer: useId(), more: useId() };
 
   const controls = controlsFor(state);
   const draws = (control: SumControlId) => controls.includes(control);
@@ -58,15 +59,7 @@ export default function SumBoard({ setup: setupId }: { setup: string }) {
           onChange={(guess) => send({ type: "guess", guess })}
         />
       )}
-      {draws("check") && (
-        <>
-          {/* One-shot: any pick reveals, so Check is the only button. */}
-          <button type="button" className="ms-board-button ms-board-button-primary" {...refusedBy(state.guess === null ? ids.check : null)} onClick={() => send({ type: "check" })}>
-            {SUM_LABELS.check}
-          </button>
-          {state.guess === null && <RefusalNote id={ids.check}>{refusalText("no-guess")}</RefusalNote>}
-        </>
-      )}
+      {draws("check") && <GuessCheck label={SUM_LABELS.check} reason={refusalText("no-guess")} picked={state.guess !== null} onCheck={() => send({ type: "check" })} />}
       {draws("read") && (
         <>
           <ReadPair
