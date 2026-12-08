@@ -1860,6 +1860,7 @@
 /* "Read the bar for": a − / + pair around its output. */
 .ms-read-pair {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.25rem;
 }
 
@@ -1874,9 +1875,28 @@
 	gap: 0.5rem;
 }
 
+/* The − and + keep their full size; the output between them wraps instead, and on a tray too narrow to leave it 8rem
+ * it takes a line of its own under the pair (only its place on screen moves: it is not a tab stop). */
+.ms-read-pair-row > .ms-dist-step {
+	flex: none;
+}
+
+@container (max-width: 14rem) {
+	.ms-read-pair-row {
+		flex-wrap: wrap;
+		justify-content: space-between;
+	}
+
+	.ms-read-pair-output {
+		flex-basis: 100%;
+		order: 1;
+	}
+}
+
 .ms-read-pair-output {
 	flex: 1 1 auto;
 	min-inline-size: 0;
+	overflow-wrap: anywhere;
 	font-size: 0.9375rem;
 	text-align: center;
 	color: var(--ms-board-ink);
