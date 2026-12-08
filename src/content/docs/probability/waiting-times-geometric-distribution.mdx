@@ -122,7 +122,7 @@ Two misses in a row: (5/6)² = 25/36 ≈ 0.6944. P(T = 3) also needs a six on ro
 </CheckYourself>
 
 <SideNote>
-Some books and libraries count only the misses before the first success, from 0. That count is T − 1: the same bars one step left, with a mean one smaller ([an example](#common-mistakes)).
+Some books and libraries count only the misses before the first success, from 0. That count is T − 1: the same bars one step left, with a mean one smaller ([the PyTorch mistake below](#common-mistakes)).
 </SideNote>
 
 ## Does a run of misses make a six due?
@@ -169,17 +169,17 @@ Subtract the last term from both sides: $p\,\mathbb{E}[T] = 1$, so $\mathbb{E}[T
 
 <GoDeeper label="why the average is finite: add up the chances of waiting longer" id="tail-sum">
 
-You always make try 1, you make try 2 if T > 1, try 3 if T > 2, and so on. So T is the sum over k = 0, 1, 2, … of the [indicator](/probability/random-variables-and-distributions/#equally-likely-outcomes-unequal-values) of T > k, which averages P(T > k). [Averages of sums add](/probability/linearity-of-expectation/), even for infinitely many terms when none is negative. So $\mathbb{E}[T] = 1 + (1 - p) + (1 - p)^2 + \cdots$, a geometric series that adds up to 1/p.
+You always make try 1, you make try 2 if T > 1, try 3 if T > 2, and so on. So T is the sum over k = 0, 1, 2, … of the [indicator](/probability/random-variables-and-distributions/#equally-likely-outcomes-unequal-values) of T > k, which averages P(T > k). [Averages of sums add](/probability/linearity-of-expectation/), even for infinitely many terms when none is negative and their averages have a finite total, as here. So $\mathbb{E}[T] = 1 + (1 - p) + (1 - p)^2 + \cdots$, a geometric series that adds up to 1/p.
 
 </GoDeeper>
 
 ### Three ways to describe a wait
 
-For the die, the most likely wait is 1 roll, the median is 4 (just over half of all waits are over by then), and the mean is 6. The long waits pull up the mean, which describes [the long run, not the likely](/probability/expectation-and-variance/#what-expected-means-the-long-run-not-the-likely).
+For the die, the most likely wait is 1 roll, the median is 4, and the mean is 6. The long waits pull up the mean, which describes [the long run, not the likely](/probability/expectation-and-variance/#what-expected-means-the-long-run-not-the-likely).
 
 <GoDeeper label="the median wait in one formula" id="median-wait">
 
-The median wait is the smallest $k$ with $(1 - p)^k \le 1/2$. [Take the natural log](/calculus/logarithms-and-exponentials/#logs-turn-multiplying-into-adding) (ln on a calculator) of both sides: $k$ is $\log 2 / (-\log(1 - p))$, rounded up. For the die that is $\log 2 / \log(6/5) \approx 3.80$, so 4. When $p$ is small, $-\log(1 - p)$ is close to $p$, so the median is about $0.69/p$, or 69% of the mean.
+The median wait is the smallest $k$ with $(1 - p)^k \le 1/2$. [Take the natural log](/calculus/logarithms-and-exponentials/#logs-turn-multiplying-into-adding) of both sides: $k$ is $\log 2 / (-\log(1 - p))$, rounded up. For the die that is $\log 2 / \log(6/5) \approx 3.80$, so 4. When $p$ is small, $-\log(1 - p)$ is close to $p$, so the median is about $0.69/p$, or 69% of the mean.
 
 </GoDeeper>
 
