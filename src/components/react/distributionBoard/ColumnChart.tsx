@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { MeanGuide, MeanMark, SigmaSpan, type Position } from "../chartMarks.tsx";
-import { chartClassName, columnClassName, columnHidden, drawnColumnHeight, tickClassName, type ColumnsClass } from "./chartClasses.ts";
+import { chartClassName, columnClassName, columnHidden, columnLayers, drawnColumnHeight, tickClassName, type ColumnsClass } from "./chartClasses.ts";
 import type { ChartColumn, ChartGridline, ChartMarks, ChartTick } from "./chartTypes.ts";
 import ClampedMarkRow from "./ClampedMarkRow.tsx";
 
@@ -22,6 +22,15 @@ interface ColumnChartProps {
 
 const percent = (value: number) => `${value}%`;
 
+const drawColumn = (column: ChartColumn) => (
+  <span
+    key={column.key}
+    className={columnClassName(column)}
+    hidden={columnHidden(column)}
+    style={{ "--left": percent(column.left), "--width": percent(column.width), "--h": percent(drawnColumnHeight(column)) } as Position}
+  />
+);
+
 /**
  * DistributionBoard's plain column chart for every mode but outcomes (decisions 0018 and 0027): ink columns on a fixed
  * scale, labeled gridlines in a gutter on the left, at most one ochre column, and the shared μ and σ marks. It is
@@ -29,6 +38,7 @@ const percent = (value: number) => `${value}%`;
  */
 export default function ColumnChart({ columns, ticks, gridlines, marks, touching = false, columnsClass, overlay, unit, heightUnit }: ColumnChartProps) {
   const hasMarks = Boolean(marks?.mu || marks?.sigma || marks?.ghost);
+  const layers = columnLayers(columns);
   return (
     <div className={chartClassName(touching, columnsClass)} aria-hidden="true">
       {hasMarks && (
@@ -67,15 +77,9 @@ export default function ColumnChart({ columns, ticks, gridlines, marks, touching
           </span>
         ))}
         <div className="ms-cols-area">
-          {columns.map((column) => (
-            <span
-              key={column.key}
-              className={columnClassName(column)}
-              hidden={columnHidden(column)}
-              style={{ "--left": percent(column.left), "--width": percent(column.width), "--h": percent(drawnColumnHeight(column)) } as Position}
-            />
-          ))}
+          {layers.under.map(drawColumn)}
           {overlay}
+          {layers.over.map(drawColumn)}
           {marks?.mu && <MeanGuide x={marks.mu.x} />}
         </div>
       </div>

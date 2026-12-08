@@ -28,6 +28,16 @@ export function drawnColumnHeight(column: ChartColumn): number {
 	return column.impossible ? (column.outlineHeight ?? 0) : column.height;
 }
 
+/**
+ * The columns drawn under the chart's overlay, and the one drawn over it. The read column that can't happen is the
+ * dotted ochre stub at the baseline, where a dashed outline with a tiny height runs; under the outline's casing the
+ * board would lose its one ochre element. A published chart has no impossible column, so nothing moves there.
+ */
+export function columnLayers(columns: readonly ChartColumn[]): { under: ChartColumn[]; over: ChartColumn[] } {
+	const isStub = (column: ChartColumn) => Boolean(column.look && column.impossible);
+	return { under: columns.filter((column) => !isStub(column)), over: columns.filter(isStub) };
+}
+
 const NEAR_LUMP_CLASSES = { 1: 'is-near-lump', 2: 'is-near-lump-2' } as const;
 
 export function tickClassName(tick: ChartTick): string {

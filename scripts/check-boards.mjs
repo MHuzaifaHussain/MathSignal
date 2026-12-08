@@ -17683,5 +17683,58 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.deepEqual(failures, [], 'every page quote is on its page and on its board, and every quoted span is listed');
 	if (process.env.PAGE_QUOTES_TIMING) console.log(`page quotes: ${QUOTES.length} quotes and ${spanCount} prose spans; states walked ${Object.entries(walked).map(([setupId, count]) => `${setupId} ${count}`).join(', ')}; ${((Date.now() - began) / 1000).toFixed(1)} s`);
 }
+// ---- DistributionBoard week 3: the zero-chance stub draws over the outline (decision 0027) ----
+// Gate D1: after Check, the dashed Poisson outline's board-colored casing runs along the baseline where the Poisson
+// chance is tiny, and covered the dotted ochre stub of a read bar that can't happen, so the board showed no ochre. The
+// read impossible column now draws after the overlay; every other column, and every published chart, keeps its place.
+{
+	const K = await import('../src/components/react/distributionBoard/chartClasses.ts');
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const { countChart } = await import('../src/components/react/distributionBoard/countChart.ts');
+	const FOLDER = './src/components/react/distributionBoard';
+	const start = st.initialCountState('stars-slices');
+	const checked = st.countReducer({ ...start, guess: 'settles' }, { type: 'check' });
+	const FOUR_SLICES = 0;
+	const keys = (columns) => columns.map((column) => column.key);
+
+	// The layer rule: only the read impossible column goes over; the rest keep their order under the overlay.
+	for (let read = 0; read <= 12; read += 1) {
+		const { columns, outline } = countChart({ ...checked, dial: FOUR_SLICES, read });
+		assert.ok(outline, `4 slices after Check, read ${read}: the Poisson outline is drawn`);
+		const { under, over } = K.columnLayers(columns);
+		const stub = columns.find((column) => column.look && column.impossible);
+		assert.deepEqual(keys(over), stub ? [stub.key] : [], `read ${read}: only the zero-chance read stub draws over the outline`);
+		assert.deepEqual(keys(under), keys(columns.filter((column) => column !== stub)), `read ${read}: every other column keeps its order under it`);
+		assert.equal(Boolean(stub), read >= 5, `read ${read}: the stub exists exactly where 4 slices can't reach`);
+	}
+	const plain = [
+		{ key: '0', left: 0, width: 50, height: 10, nonzero: true },
+		{ key: '1', left: 50, width: 50, height: 0, nonzero: false, look: true },
+	];
+	assert.deepEqual(K.columnLayers(plain), { under: plain, over: [] }, 'a published chart (no impossible columns) draws as before');
+	const missed = [{ ...plain[0], impossible: true, outlineHeight: 20, nonzero: false }, { ...plain[1], look: undefined }];
+	assert.deepEqual(keys(K.columnLayers(missed).over), [], 'an impossible column nobody reads stays under the outline');
+
+	// The island: rendered with its outline, the stub's span comes after the outline's svg; nothing else does.
+	const chartOf = (read) => {
+		const { columns, ticks, gridlines, outline } = countChart({ ...checked, dial: FOUR_SLICES, read });
+		return { columns, ticks, gridlines, outline };
+	};
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: ColumnChart } = await import('${FOLDER}/ColumnChart.tsx');
+		const { default: OutlinePath } = await import('${FOLDER}/OutlinePath.tsx');
+		const charts = ${JSON.stringify({ stub: chartOf(12), seven: chartOf(7), bar: chartOf(3) })};
+		const html = ({ columns, ticks, gridlines, outline }) => renderToStaticMarkup(createElement(ColumnChart, { columns, ticks, gridlines, unit: 'Number of stars', overlay: createElement(OutlinePath, { steps: outline }) }));
+		process.stdout.write(JSON.stringify({ stub: html(charts.stub), seven: html(charts.seven), bar: html(charts.bar) }));
+	`);
+	const OUTLINE = '<svg class="ms-cols-outline"';
+	const after = (html) => html.slice(html.indexOf(OUTLINE));
+	assert.ok([rendered.stub, rendered.seven, rendered.bar].every((html) => html.includes(OUTLINE)), 'every chart draws the outline');
+	assert.equal((after(rendered.stub).match(/class="ms-cols-column[^"]*"/g) ?? []).join(' '), 'class="ms-cols-column is-look is-lump is-impossible"', 'reading 12 or more at 4 slices: the lump stub is the one column after the outline');
+	assert.equal((after(rendered.seven).match(/class="ms-cols-column[^"]*"/g) ?? []).join(' '), 'class="ms-cols-column is-look is-impossible"', 'reading 7 at 4 slices: the stub is the one column after the outline');
+	assert.equal((after(rendered.bar).match(/class="ms-cols-column/g) ?? []).length, 0, 'reading a bar with a chance: every column stays under the outline');
+}
 
 console.log('Board check passed.');
