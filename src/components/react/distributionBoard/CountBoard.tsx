@@ -63,7 +63,7 @@ const sliderHolds = (state: CountState, key: CountSliderKey, value: number) => (
 export default function CountBoard({ setup: setupId }: { setup: string }) {
   assertCountSetupId(setupId);
   const { dial, gate, missed, presets } = getCountSetup(setupId);
-  // The tries missed when a slider run began, so the missed notice is said only when a run leaves 0 (the G5 ruling).
+  // The tries missed when a slider run began, so the missed notice is said only when a run leaves 0 (decision 0027 item 19).
   const missedAtRunStart = useRef<number | null>(null);
   const { state, stateRef, announcement, feedbackRef, send, moveSlider, commitSlider, pickPreset } = useGuidedBoard(
     {

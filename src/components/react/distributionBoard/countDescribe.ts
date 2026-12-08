@@ -96,7 +96,7 @@ export const meanLine = (state: CountState): SpokenLine | null => copyOf(state).
 export const spreadLine = (state: CountState): SpokenLine | null => (spreadVisible(state) ? copyOf(state).spread(state) : null);
 /**
  * With tries already missed, μ + σ would run past the last column, so the μ and σ marks are hidden. This says so, as its
- * own readout whenever there are misses, before and after Check (the ruling on spec G5).
+ * own readout whenever there are misses, before and after Check (decision 0027 item 19).
  */
 export function missedNoticeLine(state: CountState): SpokenLine | null {
 	const { missed } = countSetupOf(state);

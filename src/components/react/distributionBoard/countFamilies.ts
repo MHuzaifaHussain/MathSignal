@@ -1,4 +1,4 @@
-// The count mode's models (decision 0027, spec "Family catalog"): Poisson and large slice counts as floats, geometric
+// The count mode's models (decision 0027 item 2): Poisson and large slice counts as floats, geometric
 // and small slice counts as exact Fractions, each over a SupportAxis whose last column holds every value from K on.
 // Means and variances are closed forms, because the axis holds no value for that column. Pure, so
 // scripts/check-boards.mjs checks every reachable model.

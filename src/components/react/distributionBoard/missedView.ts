@@ -1,4 +1,4 @@
-// The "already missed" view (decision 0027, spec Architecture `missedView.ts`): with r tries already missed, the
+// The "already missed" view (decision 0027 item 5): with r tries already missed, the
 // first r columns can't happen and draw as dotted outlines at their starting heights. Only once revealed do the rest
 // take the conditional heights P(k | T > r) = P(k − r), the starting chart shifted r columns right, which the
 // starting outline then traces. Mode-neutral: 0028's "Minutes already waited" feeds it stretches instead of rolls.
