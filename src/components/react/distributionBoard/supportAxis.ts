@@ -121,7 +121,7 @@ function nearLumpRanks(axis: SupportAxis): Map<number, NearLumpRank> {
 	for (const rank of [1, 2, 3]) {
 		const threshold = rankThresholdPx(axis, rank);
 		if (threshold === null || threshold <= SMALLEST_REACHABLE_AREA) break;
-		if (rank === 3) throw new Error(`supportAxis: the axis ${axis.first}..${axis.last} needs a third near-lump query at ${threshold.toFixed(1)} px; only two exist.`);
+		if (rank === 3) throw new Error(`supportAxis: the axis ${axis.first}..${axis.last} needs a third near-lump query at ${Math.round(threshold * 10) / 10} px; only two exist.`);
 		ranks.set(kept[kept.length - rank], rank as NearLumpRank);
 	}
 	return ranks;
