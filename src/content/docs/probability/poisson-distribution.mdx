@@ -403,11 +403,11 @@ When many cases each fail with a small chance, independently of the others, the 
 
 ### When real counts spread too much
 
-Counts often vary more than a Poisson allows, which is called over-dispersion. Rodríguez's example is the number of articles published by each of 915 Ph.D. biochemists. The mean is 1.69 and the variance 3.71, which is 2.19 times the mean, as his worked analysis in R shows <Cite id="rodriguez-overdispersion-r" />.
+Counts often vary more than a Poisson allows, which is called over-dispersion. Rodríguez's example is the number of articles published by each of 915 Ph.D. biochemists <Cite id="rodriguez-overdispersion" />. The mean is 1.69 and the variance 3.71, which is 2.19 times the mean, as his worked analysis in R shows <Cite id="rodriguez-overdispersion-r" />.
 
 A model that predicts a separate λ for each person can explain part of that, because the raw variance also contains the differences between the λs. So check a fitted model by how far the counts fall from their own predictions. In his Poisson model with five inputs, that spread is still about 1.8 times what the model allows (§1, p. 2), and the model's standard errors come out too small (Table 1, p. 4) <Cite id="rodriguez-overdispersion" />.
 
-The notes give two repairs <Cite id="rodriguez-overdispersion" />. One keeps the Poisson mean and lets the variance be φ times the mean (§1). The other lets people with the same predicted λ still have different rates, spread around it by a gamma distribution. Their counts then follow a negative binomial distribution, a count from 0 (the [sums page](/probability/sums-of-random-variables/#families-that-stay-families) uses the name for a waiting time), with mean λ and variance λ(1 + αλ), where α says how much the rates differ (§2, p. 3).
+The notes give two repairs <Cite id="rodriguez-overdispersion" />. One keeps the Poisson mean and lets the variance be φ times the mean (§1). The other lets people with the same predicted λ still have different rates, spread around it by a gamma distribution. Their counts then follow a negative binomial distribution with mean λ and variance λ(1 + αλ), where α says how much the rates differ (§2, p. 3). This one counts from 0; the [sums page](/probability/sums-of-random-variables/#families-that-stay-families) uses the name for a waiting time.
 
 ## Check the Poisson in code
 

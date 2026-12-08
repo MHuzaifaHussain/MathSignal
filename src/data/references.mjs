@@ -1463,7 +1463,7 @@ export const REFERENCES = [
 		title: 'Models for count data with overdispersion',
 		venue: 'Addendum to the lecture notes on generalized linear models, Princeton University',
 		url: 'https://grodri.github.io/glms/notes/c4a.pdf',
-		note: 'Revised 2022-10-14. Section 1, "The Over-Dispersed Poisson Model", p. 1: the Ph.D. biochemist data (Long 1990) are said to have a variance about 1.8 times the mean, and var(Y) = φμ. The 1.8 is Pearson\'s χ²/(n − p) = 1662.55/909 = 1.829 after a Poisson model with five predictors, p. 2, not the raw variance-to-mean ratio, which is 2.19 in the R version of the analysis. Table 1, p. 4: ordinary Poisson regression substantially underestimates the standard errors. Section 2, "Negative Binomial", p. 3: a gamma-distributed multiplicative effect gives the negative binomial, with E(Y) = μ and var(Y) = μ(1 + σ²μ); Table 1 compares Poisson, over-dispersed Poisson and negative binomial estimates.',
+		note: 'Revised 2022-10-14. Section 1, "The Over-Dispersed Poisson Model", p. 1: the Ph.D. biochemist data (Long 1990) are said to have a variance about 1.8 times the mean, and var(Y) = φμ. The 1.8 is Pearson\'s χ²/(n − p) = 1662.55/909 = 1.829 after a Poisson model with five predictors, p. 2, not the raw variance-to-mean ratio. Table 1, p. 4: ordinary Poisson regression substantially underestimates the standard errors. Section 2, "Negative Binomial", p. 3: a gamma-distributed multiplicative effect gives the negative binomial, with E(Y) = μ and var(Y) = μ(1 + σ²μ); Table 1 compares Poisson, over-dispersed Poisson and negative binomial estimates.',
 		checked: '2026-11-28',
 	},
 	{
