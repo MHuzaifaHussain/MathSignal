@@ -10,6 +10,7 @@ import useGuidedBoard from "../guided/useGuidedBoard.ts";
 import ColumnChart from "./ColumnChart.tsx";
 import OutlinePath from "./OutlinePath.tsx";
 import ReadPair from "./ReadPair.tsx";
+import SpreadSwitch from "./SpreadSwitch.tsx";
 import ValueTable from "./ValueTable.tsx";
 import { countChart } from "./countChart.ts";
 import {
@@ -163,9 +164,7 @@ export default function CountBoard({ setup: setupId }: { setup: string }) {
       )}
       {covered && <RefusalNote id={ids.locked}>{LOCKED_TEXT}</RefusalNote>}
       {draws("spread") && (
-        <button type="button" role="switch" aria-checked={state.spreadShown} className="ms-board-button ms-board-switch" onClick={() => send({ type: "spread", on: !state.spreadShown })}>
-          {COUNT_LABELS.spread}
-        </button>
+        <SpreadSwitch on={state.spreadShown} label={COUNT_LABELS.spread} onToggle={(on) => send({ type: "spread", on })} />
       )}
       {draws("presets") && (
         <PresetButtons

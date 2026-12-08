@@ -61,6 +61,16 @@ export function checkRefusal(state: GateState): string | null {
 	return !state.checked && state.guess === null ? PICK_A_GUESS : null;
 }
 
+/** The gate's own first problem, or null, for a setup's validator: its guesses have distinct ids, and one is the answer. */
+export function gateProblem(gate: GuessGate): string | null {
+	if (new Set(gate.options.map((option) => option.id)).size !== gate.options.length) return 'has two guesses with the same id';
+	if (!gate.options.some((option) => option.id === gate.answer)) return `has the answer "${gate.answer}", which is not one of its guesses`;
+	return null;
+}
+
+/** Whether a gate that covers the whole chart would open reading the very value Check sets, so the read gives it away. */
+export const opensOnCheckRead = (gate: GuessGate, readOpening: number): boolean => gate.cover.kind === 'all' && gate.onCheck.read === readOpening;
+
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** The verdict's first words: "Yes, roll 1." for the answer only, "Not quite:" for every other pick (the 78dd34c rule). */

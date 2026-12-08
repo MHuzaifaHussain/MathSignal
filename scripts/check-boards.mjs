@@ -15452,8 +15452,8 @@ function assertTableFits(island, where) {
 	fails({ axis: { ...setup.axis, lump: { from: 13, relation: '≥', short: '13+', words: '13 or more' } } }, /has an "or more" column; the totals of two dice end at 12/);
 	fails({ readOpening: 13 }, /opens reading 13, outside 2 to 12/);
 	fails({ readOpening: 7 }, /opens reading 7, the total Check sets/);
-	fails(gateWith({ answer: 'nope' }), /has the answer "nope", which is not one of its options/);
-	fails(gateWith({ options: [...setup.gate.options, setup.gate.options[0]] }), /has two options with the same id/);
+	fails(gateWith({ answer: 'nope' }), /has the answer "nope", which is not one of its guesses/);
+	fails(gateWith({ options: [...setup.gate.options, setup.gate.options[0]] }), /has two guesses with the same id/);
 	fails(gateWith({ onCheck: { read: 13 } }), /has Check set the total 13, outside 2 to 12/);
 	fails(gateWith({ cover: { kind: 'conditional' } }), /has a "conditional" cover, which this mode doesn't draw/);
 
@@ -15788,7 +15788,7 @@ function assertTableFits(island, where) {
 	fails({ presets: [copy, mirror] }, /has no preset for its opening pairing "two-dice"/);
 	fails({ spread: false }, /has Check turn on a spread it doesn't have/);
 	fails({ spread: false, gate: { ...setup.gate, onCheck: {} } }, /has a "marks" cover but marks no mean or spread/);
-	fails({ gate: { ...setup.gate, answer: 'nope' } }, /has the answer "nope", which is not one of its options/);
+	fails({ gate: { ...setup.gate, answer: 'nope' } }, /has the answer "nope", which is not one of its guesses/);
 
 	// The notation page names what the board shows.
 	const covariance = NOTATION.find((entry) => entry.key === 'covariance');
@@ -16570,6 +16570,24 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	for (const file of ['countState.ts', 'sumState.ts', 'countCopy.ts', 'sumDescribe.ts', 'countSetups.ts', 'sumSetups.ts']) {
 		const source = readText(`${FOLDER}/${file}`);
 		assert.ok(!/function change\(|function sigmaValue\(|const MAX_PRESETS|const plain =|\.presets\.find\(\((\w+)\) => \1\.id === id\)/.test(source), `${file} uses the shared rules instead of its own copy`);
+	}
+	const spreadSwitch = readText(`${FOLDER}/SpreadSwitch.tsx`);
+	assert.ok(spreadSwitch.includes('role="switch" aria-checked={on}'), 'the spread control says whether it is on');
+	for (const file of ['CountBoard.tsx', 'SumBoard.tsx']) {
+		const source = readText(`${FOLDER}/${file}`);
+		assert.ok(source.includes('<SpreadSwitch on={state.spreadShown}') && !source.includes('role="switch"'), `${file} draws the shared spread switch`);
+	}
+	// One set of gate rules for both validators; each mode words only the reads its own controls make.
+	const G = await import('../src/components/react/distributionBoard/guessGate.ts');
+	const gate = { question: { visible: 'Q', spoken: 'Q' }, options: [{ id: 'a', label: { visible: 'A', spoken: 'A' } }, { id: 'b', label: { visible: 'B', spoken: 'B' } }], answer: 'b', cover: { kind: 'all' }, onCheck: { read: 7 } };
+	assert.equal(G.gateProblem(gate), null);
+	assert.equal(G.gateProblem({ ...gate, answer: 'c' }), 'has the answer "c", which is not one of its guesses');
+	assert.equal(G.gateProblem({ ...gate, options: [gate.options[0], gate.options[0]] }), 'has two guesses with the same id');
+	assert.deepEqual([7, 6].map((read) => G.opensOnCheckRead(gate, read)), [true, false]);
+	assert.equal(G.opensOnCheckRead({ ...gate, cover: { kind: 'marks' } }, 7), false, 'a gate that leaves the chart showing may open on the bar Check reads');
+	for (const file of ['countSetups.ts', 'sumSetups.ts']) {
+		const source = readText(`${FOLDER}/${file}`);
+		assert.ok(source.includes('gateProblem(gate)') && source.includes('opensOnCheckRead(gate, readOpening)') && !/options\.some\(/.test(source), `${file} validates its gate with the shared rules`);
 	}
 }
 

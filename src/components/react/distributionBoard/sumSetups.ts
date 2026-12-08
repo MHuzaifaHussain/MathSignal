@@ -4,7 +4,7 @@ import { compareFractions, fraction, multiplyFractions, subtractFractions, toNum
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { boardModeOf } from './boardSetups.ts';
 import type { Gridline } from './familySetups.ts';
-import type { GuessGate } from './guessGate.ts';
+import { gateProblem, opensOnCheckRead, type GuessGate } from './guessGate.ts';
 import { pairMoments, totals, type PairMoments, type PairingId } from './pairings.ts';
 import { isSumSetupId, type SumSetupId } from './setupIds.ts';
 import { MAX_PRESETS } from './sharedState.ts';
@@ -131,11 +131,11 @@ export function validateSumSetup(setup: SumSetup): SumSetup {
 	if (gate.cover.kind !== 'all' && gate.cover.kind !== 'marks') fail(`has a "${gate.cover.kind}" cover, which this mode doesn't draw`);
 	if (gate.onCheck.spreadShown && !spread) fail("has Check turn on a spread it doesn't have");
 	if (gate.cover.kind === 'marks' && !spread) fail('has a "marks" cover but marks no mean or spread');
-	if (new Set(gate.options.map((option) => option.id)).size !== gate.options.length) fail('has two options with the same id');
-	if (!gate.options.some((option) => option.id === gate.answer)) fail(`has the answer "${gate.answer}", which is not one of its options`);
+	const badGate = gateProblem(gate);
+	if (badGate) fail(badGate);
 	const { read } = gate.onCheck;
 	if (read !== undefined && !onAxis(read)) fail(`has Check set the total ${read}, outside ${range}`);
-	if (gate.cover.kind === 'all' && read === readOpening) fail(`opens reading ${readOpening}, the total Check sets`);
+	if (opensOnCheckRead(gate, readOpening)) fail(`opens reading ${readOpening}, the total Check sets`);
 
 	for (const pairing of pairingsOf(setup)) {
 		const { bars } = totals(pairing);

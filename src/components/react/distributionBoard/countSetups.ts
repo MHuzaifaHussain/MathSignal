@@ -8,7 +8,7 @@ import { amountLine, positionText, ratioLine, type ChanceValue } from './chanceN
 import type { ColumnsClass } from './chartClasses.ts';
 import { binomialSlices, geometric, geometricTail, poisson, RATE_GRID, SLICE_COUNTS, SLICES_RATE, type CountFamily, type CountModel } from './countFamilies.ts';
 import type { Gridline } from './familySetups.ts';
-import type { GuessGate } from './guessGate.ts';
+import { gateProblem, opensOnCheckRead, type GuessGate } from './guessGate.ts';
 import { isCountSetupId, type CountSetupId } from './setupIds.ts';
 import { MAX_PRESETS } from './sharedState.ts';
 import { EQUALS, line } from './spokenParts.ts';
@@ -324,13 +324,13 @@ function spreadFits({ mean, variance }: CountModel, { first, last }: SupportAxis
 
 const onDial = ({ dial }: CountSetup, position: number): boolean => Number.isInteger(position) && position >= 0 && position < dial.values.length;
 
-/** The gate's first problem, or null: the answer is an option, and Check sets only values its controls can reach. */
-function gateProblem(setup: CountSetup): string | null {
+/** The gate's first problem, or null: its own (guessGate), then Check sets only values its controls can reach. */
+function countGateProblem(setup: CountSetup): string | null {
 	const { axis, dial, gate, readOpening, tailOpening } = setup;
 	if (!gate) return null;
-	const { answer, cover, onCheck, options } = gate;
-	if (new Set(options.map((option) => option.id)).size !== options.length) return 'has two guesses with the same id';
-	if (!options.some((option) => option.id === answer)) return `has the answer "${answer}", which is not one of its guesses`;
+	const { cover, onCheck } = gate;
+	const own = gateProblem(gate);
+	if (own) return own;
 	if (!readable(axis, onCheck.read)) return `has Check read ${onCheck.read}, outside ${axis.first} to ${lastRead(axis)}`;
 	if (onCheck.tail !== undefined && (tailOpening === null || !tailReaches(axis, onCheck.tail))) return `has Check set More than ${onCheck.tail}, which its pair can't reach`;
 	if (onCheck.dial !== undefined && !onDial(setup, onCheck.dial)) return `has Check set dial position ${onCheck.dial}, which is off the dial`;
@@ -339,7 +339,7 @@ function gateProblem(setup: CountSetup): string | null {
 		if (!onDial(setup, cover.index)) return `covers from dial position ${cover.index}, which is off the dial`;
 		if (cover.index <= dial.opening) return `covers from dial position ${cover.index}, which hides its opening`;
 	}
-	if (cover.kind === 'all' && readOpening === onCheck.read) return `opens reading ${readOpening}, the bar Check reveals as the answer`;
+	if (opensOnCheckRead(gate, readOpening)) return `opens reading ${readOpening}, the bar Check reveals as the answer`;
 	return null;
 }
 
@@ -355,7 +355,7 @@ export function validateCountSetup(setup: CountSetup): CountSetup {
 	if (dial.trials && dial.trials.length !== dial.values.length) fail(`names the tries at ${dial.trials.length} dial positions, but its dial has ${dial.values.length}`);
 	if (!readable(axis, readOpening)) fail(`opens reading ${readOpening}, outside ${axis.first} to ${lastRead(axis)}`);
 	if (tailOpening !== null && !tailReaches(axis, tailOpening)) fail(`opens at More than ${tailOpening}, outside 0 to ${axis.last}`);
-	const badGate = missedProblem(setup) ?? gateProblem(setup);
+	const badGate = missedProblem(setup) ?? countGateProblem(setup);
 	if (badGate) fail(badGate);
 	if (presets.length > MAX_PRESETS) fail(`has ${presets.length} presets, more than ${MAX_PRESETS}`);
 	for (const preset of presets) if (!onDial(setup, preset.dial)) fail(`has preset "${preset.id}" off the dial`);

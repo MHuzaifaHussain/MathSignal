@@ -10,6 +10,7 @@ import useGuidedBoard from "../guided/useGuidedBoard.ts";
 import ColumnChart from "./ColumnChart.tsx";
 import PairGrid from "./PairGrid.tsx";
 import ReadPair from "./ReadPair.tsx";
+import SpreadSwitch from "./SpreadSwitch.tsx";
 import ValueTable from "./ValueTable.tsx";
 import { sumChart } from "./sumChart.ts";
 import { SUM_LABELS, alreadyShowingLine, boardLabel, chalkNote, readOutput, readoutLines, refusalText, statusLine, sumAnnouncement, tableOf, verdictLine } from "./sumDescribe.ts";
@@ -82,9 +83,7 @@ export default function SumBoard({ setup: setupId }: { setup: string }) {
         </>
       )}
       {draws("spread") && (
-        <button type="button" role="switch" aria-checked={state.spreadShown} className="ms-board-button ms-board-switch" onClick={() => send({ type: "spread", on: !state.spreadShown })}>
-          {SUM_LABELS.spread}
-        </button>
+        <SpreadSwitch on={state.spreadShown} label={SUM_LABELS.spread} onToggle={(on) => send({ type: "spread", on })} />
       )}
       {draws("presets") && (
         <PresetButtons
