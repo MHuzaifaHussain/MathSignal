@@ -4,6 +4,8 @@
 // 0024). Expressive Code does the same for code blocks. Boxes that fit get no extra tab stop.
 // The count and sums boards' tables and the hats-balance table (`.ms-dist-table-fit`, decision 0027) get the same: their box mounts with the table,
 // after Check or a Reset, and their caption follows the board, so they are found and renamed as the page changes.
+// An inline formula gets the same when one of its pieces is wider than its line: KaTeX breaks it only between pieces,
+// so this script marks it, and global.css turns it into a box that scrolls on the text's baseline.
 import { captionScrollLabel, FORMULA_SCROLL_LABEL, tableScrollLabels, type ContentTable } from './labels.ts';
 
 const TABLE_SELECTOR = '.sl-markdown-content table:not(:where(.not-content *))';
@@ -11,6 +13,11 @@ const FORMULA_SELECTOR = '.sl-markdown-content .katex-display';
 const HEADING_SELECTOR = '.sl-markdown-content :is(h2, h3, h4)';
 const BOARD_TABLE_SELECTOR = '.ms-dist-table-fit';
 const ISLAND_SELECTOR = 'astro-island';
+const INLINE_FORMULA_SELECTOR = '.sl-markdown-content .katex:not(:where(.not-content *, .katex-display *))';
+/** The pieces KaTeX can break an inline formula between (after a top-level relation or operator). */
+const FORMULA_PIECE_SELECTOR = ':scope > .katex-html > .katex-base';
+/** Set on an inline formula with a piece wider than its line; global.css makes it scroll. */
+const WIDE_FORMULA_CLASS = 'ms-formula-scroll';
 /** Marks a box this script changed, holding what it added, so it can undo exactly that when the box fits again. */
 const ADDED_ATTRIBUTE = 'data-ms-scroll-box';
 /** Sub-pixel rounding can leave scrollWidth one pixel over clientWidth on a box that fits. */
@@ -149,15 +156,63 @@ function watchBoardBoxes(islands: readonly Element[]) {
 	}
 }
 
+/** The block whose lines an inline formula is laid out in. */
+function lineBlockOf(formula: HTMLElement): HTMLElement {
+	let block = formula.parentElement;
+	while (block && getComputedStyle(block).display.startsWith('inline')) block = block.parentElement;
+	if (!block) throw new Error('focusableScrollBoxes: an inline formula sits in no block.');
+	return block;
+}
+
+/** Whether a piece of `formula` that KaTeX can't break is wider than the lines of `block`. */
+function hasWidePiece(formula: HTMLElement, block: HTMLElement): boolean {
+	const pieces = [...formula.querySelectorAll(FORMULA_PIECE_SELECTOR)];
+	if (pieces.length === 0) throw new Error('focusableScrollBoxes: an inline formula has no KaTeX pieces; check the KaTeX class names.');
+	const style = getComputedStyle(block);
+	const lineWidth = block.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+	const widest = Math.max(...pieces.map((piece) => piece.getBoundingClientRect().width));
+	return widest - lineWidth > OVERFLOW_TOLERANCE_PX;
+}
+
+/** Inline formulas by the block their lines sit in. */
+const formulasByBlock = new Map<HTMLElement, HTMLElement[]>();
+
+/** Marks or unmarks each formula of a block, then gives a marked one that overflows its tab stop and name. */
+function fitFormulas(block: HTMLElement) {
+	const formulas = formulasByBlock.get(block) ?? [];
+	// Every width is read before any class changes, so the page lays out once.
+	const wide = formulas.map((formula) => hasWidePiece(formula, block));
+	formulas.forEach((formula, index) => formula.classList.toggle(WIDE_FORMULA_CLASS, wide[index]));
+	formulas.forEach(update);
+}
+
+// Fires once per block on observe, again when a fold opens or the column resizes.
+const formulaBlocks = new ResizeObserver((entries) => {
+	for (const entry of entries) fitFormulas(entry.target as HTMLElement);
+});
+
+function watchInlineFormulas(): HTMLElement[] {
+	for (const formula of document.querySelectorAll<HTMLElement>(INLINE_FORMULA_SELECTOR)) {
+		const block = lineBlockOf(formula);
+		formulasByBlock.set(block, [...(formulasByBlock.get(block) ?? []), formula]);
+	}
+	for (const block of formulasByBlock.keys()) formulaBlocks.observe(block);
+	return [...formulasByBlock.keys()];
+}
+
 function watchScrollBoxes() {
 	const boxes = [...document.querySelectorAll<HTMLElement>(`${TABLE_SELECTOR}, ${FORMULA_SELECTOR}`)];
 	// Only a React island can hold a board table.
 	const islands = [...document.querySelectorAll(ISLAND_SELECTOR)];
-	if (boxes.length === 0 && islands.length === 0) return;
+	const formulaBlockList = watchInlineFormulas();
+	if (boxes.length === 0 && islands.length === 0 && formulaBlockList.length === 0) return;
 	for (const box of boxes) resizes.observe(box);
 	watchBoardBoxes(islands);
-	// A web font can widen a box without resizing it.
-	const recheck = () => [...boxes, ...boardBoxes.keys()].forEach(update);
+	// A web font can widen a box or a formula's piece without resizing it.
+	const recheck = () => {
+		formulaBlockList.forEach(fitFormulas);
+		[...boxes, ...boardBoxes.keys()].forEach(update);
+	};
 	document.fonts.ready.then(recheck, (error: unknown) => console.error('focusableScrollBoxes: waiting for fonts failed', error));
 }
 

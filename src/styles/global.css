@@ -351,6 +351,30 @@ mark {
 	padding-block: 0.5rem;
 }
 
+/* An inline formula with a piece wider than its line (focusableScrollBoxes.ts marks it: KaTeX breaks only between
+ * pieces) scrolls inside its own box, as a display formula does, instead of widening the page. `baseline-source: last`
+ * keeps it on the text's baseline, where a scrolling inline-block would otherwise sit on its bottom edge. The padding
+ * keeps tall pieces unclipped and the matching negative margin keeps the line height. No formula needs it at desktop
+ * widths. */
+.katex.ms-formula-scroll {
+	display: inline-block;
+	max-inline-size: 100%;
+	overflow-x: auto;
+	overflow-y: hidden;
+	padding-block: 0.35em;
+	margin-block: -0.35em;
+	baseline-source: last;
+}
+
+@media print {
+	.katex.ms-formula-scroll {
+		display: inline;
+		overflow: visible;
+		padding-block: 0;
+		margin-block: 0;
+	}
+}
+
 .ms-mu {
 	color: var(--ms-mu);
 }

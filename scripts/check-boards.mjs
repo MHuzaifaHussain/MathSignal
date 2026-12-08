@@ -17809,4 +17809,31 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.match(week3, /\n\.ms-cols-tick\.is-clamped \{\s*left: clamp\(0rem, calc\(var\(--x\) - var\(--label-width\) \/ 2\), calc\(100% - var\(--label-width\)\)\);\s*inline-size: var\(--label-width\);\s*text-align: center;\s*transform: none;\s*\}/);
 }
 
+// ---- Page components: an inline formula too wide for its line scrolls in its own box (decision 0024) ----
+// Gate D4: KaTeX breaks an inline formula only between its pieces (after a top-level = or +), and in a nested list at
+// 320 px with a 20 or 24 px font, or at 200 % zoom, one piece can be wider than the line, so the page scrolled sideways.
+// The page script marks just those formulas; CSS turns each into a box that scrolls on its own, on the text's baseline.
+// Every other formula, and every formula at desktop widths, stays inline as before. The box gets decision 0024's tab
+// stop and name while it overflows, as a display formula does.
+{
+	const { FORMULA_SCROLL_LABEL } = await import('../src/components/scrollBoxes/labels.ts');
+	const script = readText('src/components/scrollBoxes/focusableScrollBoxes.ts');
+	assert.ok(script.includes("const INLINE_FORMULA_SELECTOR = '.sl-markdown-content .katex:not(:where(.not-content *, .katex-display *))';"), 'the script finds the inline formulas in page content');
+	assert.ok(script.includes("const WIDE_FORMULA_CLASS = 'ms-formula-scroll';"), 'and marks the too-wide ones with one class');
+	assert.ok(script.includes("const FORMULA_PIECE_SELECTOR = ':scope > .katex-html > .katex-base';"), 'it measures the pieces KaTeX can break between');
+	assert.ok(script.includes('formulaBlocks.observe(') && script.includes('classList.toggle(WIDE_FORMULA_CLASS'), 'a block that resizes rechecks its own formulas, both ways');
+	assert.ok(!/observe\(document\.body/.test(script), 'still no page-wide observer');
+	assert.equal(FORMULA_SCROLL_LABEL, 'Formula, scrolls sideways', 'an inline formula box takes the display formula\'s name');
+
+	const css = readText('src/styles/global.css');
+	const rule = css.match(/\n\.katex\.ms-formula-scroll \{([^}]*)\}/);
+	assert.ok(rule, 'global.css styles the marked formula');
+	for (const declaration of ['display: inline-block;', 'max-inline-size: 100%;', 'overflow-x: auto;', 'overflow-y: hidden;', 'baseline-source: last;']) assert.ok(rule[1].includes(declaration), `the marked formula sets ${declaration}`);
+	// The padding that keeps tall pieces unclipped is taken back by the margin, so the line keeps its height.
+	const padding = rule[1].match(/padding-block: ([\d.]+)em;/);
+	const margin = rule[1].match(/margin-block: -([\d.]+)em;/);
+	assert.ok(padding && margin && padding[1] === margin[1], 'padding and negative margin match');
+	assert.match(css, /@media print \{\s*\.katex\.ms-formula-scroll \{\s*display: inline;\s*overflow: visible;\s*padding-block: 0;\s*margin-block: 0;\s*\}\s*\}/, 'paper gets the inline formula back');
+}
+
 console.log('Board check passed.');
