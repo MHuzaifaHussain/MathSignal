@@ -2475,14 +2475,25 @@
 }
 
 @container (max-width: 24.9375rem) {
-	/* Tray sliders: the label takes its own line, so the track and readout fit at 320px. */
+	/* Tray sliders: the label takes its own line, so the track and readout fit at 320px. A readout too long to sit
+	 * beside a 4rem track ("3,600 slices, 1 second each", or any readout at 200 % zoom) drops to a line of its own,
+	 * so the track never shrinks to nothing; a short one stays beside the track, as before. */
 	.ms-slider {
-		grid-template-columns: minmax(0, 1fr) auto;
+		display: flex;
+		flex-wrap: wrap;
 		gap: 0 0.75rem;
 	}
 
 	.ms-slider-label {
-		grid-column: 1 / -1;
+		flex: 1 0 100%;
+	}
+
+	.ms-slider-root {
+		flex: 1 0 min(4rem, 100%);
+	}
+
+	.ms-slider-readout {
+		margin-inline-start: auto;
 	}
 
 	.ms-event-grid {
