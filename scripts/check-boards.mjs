@@ -13743,6 +13743,218 @@ function collectBoardLines(setupId, lines) {
 	}
 }
 
+/** Every column area a reader can reach, at scale 1: the three viewports at each text size, and 320 px with the chrome scaled. */
+const labelAreas = (S) => [...S.AREAS.flatMap((area) => [1, 1.25, 1.5].map((scale) => area / scale)), ...S.SCALED_CHROME_AREAS];
+/** A table's cells, caption and headers, each as a visible and a spoken half. */
+const tableCells = (table) => [table.caption, ...table.headers, ...table.rows.flat()].map((cell) => (typeof cell === 'string' ? { visible: cell, spoken: cell } : cell));
+
+/** No cell breaks except at a named point, and no header or row header is wider than the family tables' (Table view). */
+function assertTableBreaks(table, where) {
+	const NAMED_BREAKS = [/ (?=or\u00a0more$)/gu, /(?<=^under) /gu, /(?<=^can't) /gu, /(?<=\),) /gu, / (?==\u00a0)/gu];
+	const visible = (cell) => (typeof cell === 'string' ? cell : cell.visible);
+	// Column headers are words of at most 14 characters, and may wrap between them; only the cells are held together.
+	for (const cell of table.rows.flat()) {
+		const rest = NAMED_BREAKS.reduce((text, point) => text.replace(point, ''), visible(cell));
+		assert.ok(!rest.includes(' '), `${where}: the table cell "${visible(cell)}" may break only at a named point`);
+	}
+	for (const head of [...table.headers, ...table.rows.map((row) => row[0])]) assert.ok(visible(head).length <= 14, `${where}: the header "${visible(head)}" is at most 14 characters`);
+	// "Given 5 missed" must wrap between its words to fit 254 px, but a header never breaks inside notation: no ordinary
+	// space next to "=", "≈", "(", ")" or "|", so "P(X = 3)" as a header fails.
+	for (const head of table.headers) assert.ok(!/ [=≈()|]|[=≈()|] /u.test(visible(head)), `${where}: the header "${visible(head)}" may break only between words`);
+}
+
+/**
+ * A count or sums chart in one state: exactly one ochre column unless the state is a named exception, heights on the
+ * scale, μ ± σ over the value columns, and every label clear of its neighbors and inside its row at every reachable area.
+ */
+function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
+	const { columns, ticks, gridlines, marks } = chart;
+	assert.equal(columns.filter((column) => column.look).length, ochre, `${where}: ${ochre} ochre column`);
+	for (const column of columns) {
+		assert.ok(column.height >= 0 && column.height <= 100, `${where}: column ${column.key} is on the scale`);
+		if (column.look) assert.ok(column.nonzero || column.impossible, `${where}: the ochre column ${column.key} is drawn`);
+	}
+	if (columns.length > 0) assert.deepEqual(ticks, S.tickPlan(axis), `${where}: the ticks follow the plan the spacing checks read`);
+	for (const line of gridlines) assert.ok(line.y > 0 && line.y <= 100, `${where}: gridline ${line.label}`);
+	const widest = S.labelWidthPx('Before: σ ≈ 1.58', 'mark');
+	const valueEdge = ((axis.last - axis.first + 1) / S.columnsOf(axis)) * 100;
+	if (marks.sigma) assert.ok(marks.sigma.from >= -1e-9 && marks.sigma.to <= valueEdge + 1e-9, `${where}: μ ± σ stays over the value columns`);
+	// An earlier σ around a new, smaller mean can start left of the first column; the shared mark stops it at the chart's
+	// edge, as it does on binomial-spread. It never reaches the last column.
+	if (marks.ghost) assert.ok(marks.ghost.to <= valueEdge + 1e-9, `${where}: the ghost stays off the last column`);
+	const labels = [marks.mu && { middle: marks.mu.x, label: marks.mu.label }, ...[marks.sigma, marks.ghost].map((span) => span && { middle: (span.from + span.to) / 2, label: span.label })].filter(Boolean);
+	if (labels.length > 0) assert.equal(marks.placement, 'clamped', `${where}: the marks keep their labels inside the chart`);
+	for (const { middle, label } of labels) {
+		const width = S.labelWidthPx(label, 'mark');
+		assert.ok(width <= widest, `${where}: the mark label "${label}" is no wider than the widest published one`);
+		for (const area of labelAreas(S)) {
+			const left = (S.markLabelBox(middle, width, area).leftPercent / 100) * area;
+			assert.ok(left >= -1e-9 && left + width <= area + 1e-9, `${where}: "${label}" stays in its row at ${area} px`);
+		}
+	}
+}
+
+/** What the reader can have picked before Check: nothing, or one of the options. */
+const guessStates = (setup) => [null, ...setup.gate.options.map((option) => option.id)];
+
+/**
+ * A sums board in one state: the chart rules every count chart keeps, and the read total drawn as one ochre group, its
+ * column and the squares that reach it. `cells` are the pairs the group should hold.
+ */
+function assertSumDrawing({ chart, axis, where, cells, S, covered = false }) {
+	assertCountDrawing({ chart, axis, where, ochre: covered ? 0 : 1, S });
+	assert.ok(!('columnsClass' in chart), `${where}: 11 columns use the shared thinning rule`);
+	assert.deepEqual(chart.grid.map((row) => row.cells.length), [6, 6, 6, 6, 6, 6], `${where}: six squares a row`);
+	const looking = chart.grid.flatMap((row) => row.cells).filter((cell) => cell.className === 'is-look').map((cell) => cell.id);
+	assert.deepEqual(looking, cells.map(([first, second]) => `${first}-${second}`), `${where}: the read total's squares`);
+}
+
+/** Every label of the totals axis clears its neighbors at every area a reader can reach and every text size. */
+function assertTotalLabelsClear(axis, where, S) {
+	for (const area of labelAreas(S)) {
+		const boxes = S.tickBoxes(axis, area);
+		for (let i = 1; i < boxes.length; i += 1) assert.ok(boxes[i].left - boxes[i - 1].right >= S.MIN_LABEL_GAP_PX - 1e-9, `${where} at ${area} px: "${boxes[i - 1].label}" and "${boxes[i].label}"`);
+	}
+}
+
+/**
+ * The states whose chart draws nothing, so it has no ochre column. Named here and not read from the board, so a state that
+ * loses its ochre column fails until it is added.
+ */
+const COVERED_COUNT_STATES = { 'first-six': (state) => !state.checked };
+
+/** Every action the tray offers now, the presses the board refuses included. */
+function countActions(state, st) {
+	const setup = st.countSetupOf(state);
+	const steps = (type) => [-1, 1].map((direction) => ({ type, direction }));
+	const offered = {
+		dial: () => setup.dial.values.map((_, index) => ({ type: 'dial', index })),
+		missed: () => Array.from({ length: setup.missed.max + 1 }, (_, count) => ({ type: 'missed', count })),
+		guess: () => setup.gate.options.map(({ id }) => ({ type: 'guess', id })),
+		check: () => [{ type: 'check' }],
+		read: () => steps('read'),
+		tail: () => steps('tail'),
+		spread: () => [true, false].map((on) => ({ type: 'spread', on })),
+		presets: () => setup.presets.map(({ id }) => ({ type: 'preset', id })),
+		table: () => [true, false].map((open) => ({ type: 'table', open })),
+	};
+	return [...st.controlsFor(state).flatMap((control) => offered[control]()), { type: 'reset' }];
+}
+
+/**
+ * Everything one count state shows or says, as { visible, spoken } pairs, plus what each action on it would announce. The
+ * guess's own question and options are left out: they are the one place an answer may be written before Check.
+ */
+function countStateLines(state, { say, st }) {
+	const same = (text) => ({ visible: text, spoken: text });
+	const { dial } = st.countSetupOf(state);
+	const controls = st.controlsFor(state);
+	const table = say.tableOf(state);
+	const lines = [same(say.boardLabel(state)), say.statusLine(state), ...say.readoutLines(state), same(say.readOutput(state)), same(say.axisCaption(state))];
+	for (const direction of [-1, 1]) lines.push(same(say.readButtonName(state, direction)));
+	if (controls.includes('tail')) lines.push(same(say.tailOutput(state)), ...[-1, 1].map((direction) => same(say.tailButtonName(state, direction))));
+	if (dial.kind === 'slider') lines.push(dial.label, { visible: dial.format(dial.values[state.dial]), spoken: dial.describe(dial.values[state.dial]) });
+	if (controls.includes('missed')) lines.push(same(st.countSetupOf(state).missed.label), { visible: say.missedValueText(state, state.missed), spoken: say.missedDescription(state, state.missed) });
+	if (say.verdictLine(state)) lines.push(say.verdictLine(state));
+	if (st.chartCovered(state)) lines.push(same(say.coveredText(state)));
+	if (table) lines.push(...tableCells(table), say.tableFoldBody(state));
+	if (controls.includes('presets')) for (const { id, label } of st.countSetupOf(state).presets) lines.push(label, same(say.alreadyShowingLine(state, id)));
+	for (const action of countActions(state, st)) {
+		const said = say.countAnnouncement(st.countReducer(state, action), action);
+		if (said !== null) lines.push(same(said));
+	}
+	return lines;
+}
+
+/** One count state in full: its drawing, its labels, its table's breaks, and its spoken lines, added to `spoken`. */
+function sweepCountState(state, where, spoken, { say, st, countChart, S }) {
+	const { axis } = st.countSetupOf(state);
+	assertCountDrawing({ chart: countChart(state), axis, where, ochre: COVERED_COUNT_STATES[state.setupId]?.(state) ? 0 : 1, S });
+	const readouts = say.readoutLines(state);
+	assert.equal(new Set(readouts.map((readout) => readout.visible)).size, readouts.length, `${where}: readout keys`);
+	const table = say.tableOf(state);
+	if (table) assertTableBreaks(table, where);
+	for (const action of countActions(state, st)) {
+		const next = st.countReducer(state, action);
+		if (action.type === 'guess' || (action.type === 'check' && next.checked)) assert.equal(say.countAnnouncement(next, action), null, `${where}: ${action.type} is said by its radio or the verdict`);
+		else assert.ok(say.countAnnouncement(next, action).length > 0, `${where}: ${action.type} says something`);
+	}
+	for (const { spoken: said } of countStateLines(state, { say, st })) spoken.add(said);
+}
+
+/** The tick labels of an axis clear each other by the smallest gap at every area a reader can reach. */
+function assertTickSpacing(axis, where, S) {
+	for (const area of labelAreas(S)) {
+		const boxes = S.tickBoxes(axis, area);
+		for (let i = 1; i < boxes.length; i += 1) assert.ok(boxes[i].left - boxes[i - 1].right >= S.MIN_LABEL_GAP_PX - 1e-9, `${where} at ${area} px: "${boxes[i - 1].label}" and "${boxes[i].label}"`);
+	}
+}
+
+/** The guess's words, spoken, and a one-shot Check that refuses until a guess is picked and sets only what its gate names. */
+function assertCountGate(start, { say, st }, spoken) {
+	const { gate } = st.countSetupOf(start);
+	const where = start.setupId;
+	for (const { spoken: said } of [gate.question, ...gate.options.map((option) => option.label)]) spoken.add(said);
+	// A spoken name may add words ("1 over 6"), never drop or reorder the visible ones (WCAG 2.5.3).
+	for (const { visible, spoken: said } of [gate.question, ...gate.options.map((option) => option.label)]) if (visible !== said) assert.deepEqual(nameTokens(said).filter((token) => nameTokens(visible).includes(token)), nameTokens(visible), `${where}: "${said}" keeps the words of "${visible}"`);
+	assert.deepEqual([start.guess, start.checked, start.failedChecks], [null, false, 0], `${where} opens with no guess`);
+	const refused = st.countReducer(start, { type: 'check' });
+	assert.deepEqual(refused, { ...start, refusal: 'no-guess' }, `${where}: a refused Check sets the refusal and nothing else`);
+	assert.equal(say.countAnnouncement(refused, { type: 'check' }), 'Pick a guess first.');
+	assert.notEqual(st.countReducer(refused, { type: 'check' }), refused, 'each refused press is said');
+	for (const { id } of gate.options) {
+		const picked = st.countReducer(refused, { type: 'guess', id });
+		assert.deepEqual(picked, { ...start, guess: id }, `${where}: a pick clears the refusal and changes nothing else`);
+		assert.equal(st.countReducer(picked, { type: 'guess', id }), picked);
+		const checked = st.countReducer(picked, { type: 'check' });
+		const { checked: passed, failedChecks, ...rest } = checked;
+		assert.deepEqual([passed, failedChecks], [true, id === gate.answer ? 0 : 1], `${where}: any guess reveals`);
+		assert.deepEqual(rest, { ...Object.fromEntries(Object.entries(picked).filter(([key]) => !['checked', 'failedChecks'].includes(key))), ...gate.onCheck }, `${where}: Check sets only what its gate names`);
+		assert.equal(st.countReducer(checked, { type: 'check' }), checked);
+		assert.equal(st.countReducer(checked, { type: 'guess', id: gate.options.find((option) => option.id !== id).id }), checked, 'the guess is locked in');
+		assert.equal(say.verdictLine(checked).visible.startsWith('Yes'), id === gate.answer, `${where}: only the answer's verdict starts with Yes`);
+		assert.equal(say.verdictLine(checked).spoken.startsWith('Yes'), id === gate.answer);
+		assert.deepEqual(st.countReducer(checked, { type: 'reset' }), start);
+	}
+	assert.throws(() => st.countReducer(start, { type: 'guess', id: 'nope' }), /has no guess "nope"/);
+}
+
+/**
+ * An outline path drawn from real steps, as the shared chart pieces block checks a made-up one: it starts and ends on
+ * the baseline, each top spans its slot at its height, and every riser stands on a slot edge.
+ */
+function assertOutlineGeometry(path, steps, where) {
+	const points = [];
+	let pen = null;
+	for (const [, command, args] of path.matchAll(/([MHV])([^MHV]*)/g)) {
+		const numbers = args.trim().split(/[\s,]+/).map(Number);
+		assert.ok(numbers.every(Number.isFinite), `${where}: finite path numbers in ${command}${args}`);
+		if (command === 'M') pen = { x: numbers[0], y: numbers[1] };
+		else pen = command === 'H' ? { x: numbers[0], y: pen.y } : { x: pen.x, y: numbers[0] };
+		points.push({ command, ...pen });
+	}
+	const near = (a, b) => Math.abs(a - b) < 1e-9;
+	assert.deepEqual(points[0], { command: 'M', x: steps[0].left, y: 100 }, `${where}: the outline starts on the baseline`);
+	assert.ok(near(points.at(-1).x, 100) && points.at(-1).y === 100, `${where}: and ends on it at the right edge`);
+	const tops = points.flatMap((point, i) => (point.command === 'H' ? [{ from: points[i - 1].x, to: point.x, y: point.y }] : []));
+	assert.equal(tops.length, steps.length, `${where}: one top per slot`);
+	tops.forEach((top, i) => assert.ok(near(top.from, steps[i].left) && near(top.to, steps[i].left + steps[i].width) && near(top.y, 100 - steps[i].height), `${where}: slot ${i}'s top spans it at its height`));
+	const edges = steps.flatMap((step) => [step.left, step.left + step.width]);
+	for (const point of points.filter(({ command }) => command === 'V')) assert.ok(edges.some((edge) => near(edge, point.x)), `${where}: a riser at ${point.x} is a slot edge`);
+}
+
+/** The count tables keep inside the tray: a box that scrolls on its own when a row can't fit even with its breaks. */
+function assertTableFits(island, where) {
+	assert.ok(island.includes('<ValueTable fit '), `${where} draws its table in the fitting box`);
+	const table = readText('src/components/react/distributionBoard/ValueTable.tsx');
+	assert.ok(table.includes('return fit ? <div className="ms-dist-table-fit">{table}</div> : table;'), 'only a fitting table gets the box; the published tables render as before');
+	const css = readText('src/styles/components.css');
+	const week3 = css.slice(css.indexOf('/* ---- DistributionBoard week 3 (decision 0027) ---- */'), css.indexOf('/* ---- end DistributionBoard week 3 ---- */'));
+	// Positioned, or the cells' absolute screen-reader text escapes the box and widens the page (measured at 24 px: 356 px).
+	assert.match(week3, /\.ms-dist-table-fit \{\s*position: relative;\s*contain: inline-size;\s*overflow-x: auto;\s*\}/);
+	assert.match(week3, /@media print \{\s*\.ms-dist-table-fit \{\s*overflow-x: visible;\s*\}\s*\}/);
+}
+
 // ---- DistributionBoard week 3: the chance formatter (decision 0027) ----
 // Spec "Number formatting" rules 1 to 14, "Spoken powers" and the table's cell rule, through chanceNumbers.ts.
 {
@@ -14318,53 +14530,6 @@ function collectBoardLines(setupId, lines) {
 // Spec "Setup poisson-rate" and the setup checklist: every string over every reachable state, the drawing, the labels'
 // room, the table's breaks, the reducer contract and the validation.
 
-/** Every column area a reader can reach, at scale 1: the three viewports at each text size, and 320 px with the chrome scaled. */
-const labelAreas = (S) => [...S.AREAS.flatMap((area) => [1, 1.25, 1.5].map((scale) => area / scale)), ...S.SCALED_CHROME_AREAS];
-/** A table's cells, caption and headers, each as a visible and a spoken half. */
-const tableCells = (table) => [table.caption, ...table.headers, ...table.rows.flat()].map((cell) => (typeof cell === 'string' ? { visible: cell, spoken: cell } : cell));
-
-/** No cell breaks except at a named point, and no header or row header is wider than the family tables' (Table view). */
-function assertTableBreaks(table, where) {
-	const NAMED_BREAKS = [/ (?=or\u00a0more$)/gu, /(?<=^under) /gu, /(?<=^can't) /gu, /(?<=\),) /gu, / (?==\u00a0)/gu];
-	const visible = (cell) => (typeof cell === 'string' ? cell : cell.visible);
-	// Column headers are words of at most 14 characters, and may wrap between them; only the cells are held together.
-	for (const cell of table.rows.flat()) {
-		const rest = NAMED_BREAKS.reduce((text, point) => text.replace(point, ''), visible(cell));
-		assert.ok(!rest.includes(' '), `${where}: the table cell "${visible(cell)}" may break only at a named point`);
-	}
-	for (const head of [...table.headers, ...table.rows.map((row) => row[0])]) assert.ok(visible(head).length <= 14, `${where}: the header "${visible(head)}" is at most 14 characters`);
-}
-
-/**
- * A count or sums chart in one state: exactly one ochre column unless the state is a named exception, heights on the
- * scale, μ ± σ over the value columns, and every label clear of its neighbors and inside its row at every reachable area.
- */
-function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
-	const { columns, ticks, gridlines, marks } = chart;
-	assert.equal(columns.filter((column) => column.look).length, ochre, `${where}: ${ochre} ochre column`);
-	for (const column of columns) {
-		assert.ok(column.height >= 0 && column.height <= 100, `${where}: column ${column.key} is on the scale`);
-		if (column.look) assert.ok(column.nonzero || column.impossible, `${where}: the ochre column ${column.key} is drawn`);
-	}
-	if (columns.length > 0) assert.deepEqual(ticks, S.tickPlan(axis), `${where}: the ticks follow the plan the spacing checks read`);
-	for (const line of gridlines) assert.ok(line.y > 0 && line.y <= 100, `${where}: gridline ${line.label}`);
-	const widest = S.labelWidthPx('Before: σ ≈ 1.58', 'mark');
-	const valueEdge = ((axis.last - axis.first + 1) / S.columnsOf(axis)) * 100;
-	if (marks.sigma) assert.ok(marks.sigma.from >= -1e-9 && marks.sigma.to <= valueEdge + 1e-9, `${where}: μ ± σ stays over the value columns`);
-	// An earlier σ around a new, smaller mean can start left of the first column; the shared mark stops it at the chart's
-	// edge, as it does on binomial-spread. It never reaches the last column.
-	if (marks.ghost) assert.ok(marks.ghost.to <= valueEdge + 1e-9, `${where}: the ghost stays off the last column`);
-	const labels = [marks.mu && { middle: marks.mu.x, label: marks.mu.label }, ...[marks.sigma, marks.ghost].map((span) => span && { middle: (span.from + span.to) / 2, label: span.label })].filter(Boolean);
-	if (labels.length > 0) assert.equal(marks.placement, 'clamped', `${where}: the marks keep their labels inside the chart`);
-	for (const { middle, label } of labels) {
-		const width = S.labelWidthPx(label, 'mark');
-		assert.ok(width <= widest, `${where}: the mark label "${label}" is no wider than the widest published one`);
-		for (const area of labelAreas(S)) {
-			const left = (S.markLabelBox(middle, width, area).leftPercent / 100) * area;
-			assert.ok(left >= -1e-9 && left + width <= area + 1e-9, `${where}: "${label}" stays in its row at ${area} px`);
-		}
-	}
-}
 
 {
 	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
@@ -15007,28 +15172,6 @@ function assertCountDrawing({ chart, axis, where, ochre = 1, S }) {
 // Spec "Setup two-dice-sum" and the setup checklist: the pairings' model, every string over every reachable state, what
 // the covered board may show, the drawing, the pair grid's room, the table's breaks, the reducer contract and validation.
 
-/** What the reader can have picked before Check: nothing, or one of the options. */
-const guessStates = (setup) => [null, ...setup.gate.options.map((option) => option.id)];
-
-/**
- * A sums board in one state: the chart rules every count chart keeps, and the read total drawn as one ochre group, its
- * column and the squares that reach it. `cells` are the pairs the group should hold.
- */
-function assertSumDrawing({ chart, axis, where, cells, S, covered = false }) {
-	assertCountDrawing({ chart, axis, where, ochre: covered ? 0 : 1, S });
-	assert.ok(!('columnsClass' in chart), `${where}: 11 columns use the shared thinning rule`);
-	assert.deepEqual(chart.grid.map((row) => row.cells.length), [6, 6, 6, 6, 6, 6], `${where}: six squares a row`);
-	const looking = chart.grid.flatMap((row) => row.cells).filter((cell) => cell.className === 'is-look').map((cell) => cell.id);
-	assert.deepEqual(looking, cells.map(([first, second]) => `${first}-${second}`), `${where}: the read total's squares`);
-}
-
-/** Every label of the totals axis clears its neighbors at every area a reader can reach and every text size. */
-function assertTotalLabelsClear(axis, where, S) {
-	for (const area of labelAreas(S)) {
-		const boxes = S.tickBoxes(axis, area);
-		for (let i = 1; i < boxes.length; i += 1) assert.ok(boxes[i].left - boxes[i - 1].right >= S.MIN_LABEL_GAP_PX - 1e-9, `${where} at ${area} px: "${boxes[i - 1].label}" and "${boxes[i].label}"`);
-	}
-}
 
 {
 	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
@@ -15659,107 +15802,6 @@ function assertTotalLabelsClear(axis, where, S) {
 // Spec "Setup first-six" and the setup checklist: the covered chart, the guess, the More than pair, and every string
 // before and after Check. The helpers also serve the later count blocks.
 
-/**
- * The states whose chart draws nothing, so it has no ochre column. Named here and not read from the board, so a state that
- * loses its ochre column fails until it is added.
- */
-const COVERED_COUNT_STATES = { 'first-six': (state) => !state.checked };
-
-/** Every action the tray offers now, the presses the board refuses included. */
-function countActions(state, st) {
-	const setup = st.countSetupOf(state);
-	const steps = (type) => [-1, 1].map((direction) => ({ type, direction }));
-	const offered = {
-		dial: () => setup.dial.values.map((_, index) => ({ type: 'dial', index })),
-		missed: () => Array.from({ length: setup.missed.max + 1 }, (_, count) => ({ type: 'missed', count })),
-		guess: () => setup.gate.options.map(({ id }) => ({ type: 'guess', id })),
-		check: () => [{ type: 'check' }],
-		read: () => steps('read'),
-		tail: () => steps('tail'),
-		spread: () => [true, false].map((on) => ({ type: 'spread', on })),
-		presets: () => setup.presets.map(({ id }) => ({ type: 'preset', id })),
-		table: () => [true, false].map((open) => ({ type: 'table', open })),
-	};
-	return [...st.controlsFor(state).flatMap((control) => offered[control]()), { type: 'reset' }];
-}
-
-/**
- * Everything one count state shows or says, as { visible, spoken } pairs, plus what each action on it would announce. The
- * guess's own question and options are left out: they are the one place an answer may be written before Check.
- */
-function countStateLines(state, { say, st }) {
-	const same = (text) => ({ visible: text, spoken: text });
-	const { dial } = st.countSetupOf(state);
-	const controls = st.controlsFor(state);
-	const table = say.tableOf(state);
-	const lines = [same(say.boardLabel(state)), say.statusLine(state), ...say.readoutLines(state), same(say.readOutput(state)), same(say.axisCaption(state))];
-	for (const direction of [-1, 1]) lines.push(same(say.readButtonName(state, direction)));
-	if (controls.includes('tail')) lines.push(same(say.tailOutput(state)), ...[-1, 1].map((direction) => same(say.tailButtonName(state, direction))));
-	if (dial.kind === 'slider') lines.push(dial.label, { visible: dial.format(dial.values[state.dial]), spoken: dial.describe(dial.values[state.dial]) });
-	if (controls.includes('missed')) lines.push(same(st.countSetupOf(state).missed.label), { visible: say.missedValueText(state, state.missed), spoken: say.missedDescription(state, state.missed) });
-	if (say.verdictLine(state)) lines.push(say.verdictLine(state));
-	if (st.chartCovered(state)) lines.push(same(say.coveredText(state)));
-	if (table) lines.push(...tableCells(table), say.tableFoldBody(state));
-	if (controls.includes('presets')) for (const { id, label } of st.countSetupOf(state).presets) lines.push(label, same(say.alreadyShowingLine(state, id)));
-	for (const action of countActions(state, st)) {
-		const said = say.countAnnouncement(st.countReducer(state, action), action);
-		if (said !== null) lines.push(same(said));
-	}
-	return lines;
-}
-
-/** One count state in full: its drawing, its labels, its table's breaks, and its spoken lines, added to `spoken`. */
-function sweepCountState(state, where, spoken, { say, st, countChart, S }) {
-	const { axis } = st.countSetupOf(state);
-	assertCountDrawing({ chart: countChart(state), axis, where, ochre: COVERED_COUNT_STATES[state.setupId]?.(state) ? 0 : 1, S });
-	const readouts = say.readoutLines(state);
-	assert.equal(new Set(readouts.map((readout) => readout.visible)).size, readouts.length, `${where}: readout keys`);
-	const table = say.tableOf(state);
-	if (table) assertTableBreaks(table, where);
-	for (const action of countActions(state, st)) {
-		const next = st.countReducer(state, action);
-		if (action.type === 'guess' || (action.type === 'check' && next.checked)) assert.equal(say.countAnnouncement(next, action), null, `${where}: ${action.type} is said by its radio or the verdict`);
-		else assert.ok(say.countAnnouncement(next, action).length > 0, `${where}: ${action.type} says something`);
-	}
-	for (const { spoken: said } of countStateLines(state, { say, st })) spoken.add(said);
-}
-
-/** The tick labels of an axis clear each other by the smallest gap at every area a reader can reach. */
-function assertTickSpacing(axis, where, S) {
-	for (const area of labelAreas(S)) {
-		const boxes = S.tickBoxes(axis, area);
-		for (let i = 1; i < boxes.length; i += 1) assert.ok(boxes[i].left - boxes[i - 1].right >= S.MIN_LABEL_GAP_PX - 1e-9, `${where} at ${area} px: "${boxes[i - 1].label}" and "${boxes[i].label}"`);
-	}
-}
-
-/** The guess's words, spoken, and a one-shot Check that refuses until a guess is picked and sets only what its gate names. */
-function assertCountGate(start, { say, st }, spoken) {
-	const { gate } = st.countSetupOf(start);
-	const where = start.setupId;
-	for (const { spoken: said } of [gate.question, ...gate.options.map((option) => option.label)]) spoken.add(said);
-	// A spoken name may add words ("1 over 6"), never drop or reorder the visible ones (WCAG 2.5.3).
-	for (const { visible, spoken: said } of [gate.question, ...gate.options.map((option) => option.label)]) if (visible !== said) assert.deepEqual(nameTokens(said).filter((token) => nameTokens(visible).includes(token)), nameTokens(visible), `${where}: "${said}" keeps the words of "${visible}"`);
-	assert.deepEqual([start.guess, start.checked, start.failedChecks], [null, false, 0], `${where} opens with no guess`);
-	const refused = st.countReducer(start, { type: 'check' });
-	assert.deepEqual(refused, { ...start, refusal: 'no-guess' }, `${where}: a refused Check sets the refusal and nothing else`);
-	assert.equal(say.countAnnouncement(refused, { type: 'check' }), 'Pick a guess first.');
-	assert.notEqual(st.countReducer(refused, { type: 'check' }), refused, 'each refused press is said');
-	for (const { id } of gate.options) {
-		const picked = st.countReducer(refused, { type: 'guess', id });
-		assert.deepEqual(picked, { ...start, guess: id }, `${where}: a pick clears the refusal and changes nothing else`);
-		assert.equal(st.countReducer(picked, { type: 'guess', id }), picked);
-		const checked = st.countReducer(picked, { type: 'check' });
-		const { checked: passed, failedChecks, ...rest } = checked;
-		assert.deepEqual([passed, failedChecks], [true, id === gate.answer ? 0 : 1], `${where}: any guess reveals`);
-		assert.deepEqual(rest, { ...Object.fromEntries(Object.entries(picked).filter(([key]) => !['checked', 'failedChecks'].includes(key))), ...gate.onCheck }, `${where}: Check sets only what its gate names`);
-		assert.equal(st.countReducer(checked, { type: 'check' }), checked);
-		assert.equal(st.countReducer(checked, { type: 'guess', id: gate.options.find((option) => option.id !== id).id }), checked, 'the guess is locked in');
-		assert.equal(say.verdictLine(checked).visible.startsWith('Yes'), id === gate.answer, `${where}: only the answer's verdict starts with Yes`);
-		assert.equal(say.verdictLine(checked).spoken.startsWith('Yes'), id === gate.answer);
-		assert.deepEqual(st.countReducer(checked, { type: 'reset' }), start);
-	}
-	assert.throws(() => st.countReducer(start, { type: 'guess', id: 'nope' }), /has no guess "nope"/);
-}
 
 {
 	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
@@ -15950,41 +15992,6 @@ function assertCountGate(start, { say, st }, spoken) {
 // covered from 6 slices on until the guess is in, and the dotted stub that marks a read bar with no chance.
 COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >= 1;
 
-/**
- * An outline path drawn from real steps, as the shared chart pieces block checks a made-up one: it starts and ends on
- * the baseline, each top spans its slot at its height, and every riser stands on a slot edge.
- */
-function assertOutlineGeometry(path, steps, where) {
-	const points = [];
-	let pen = null;
-	for (const [, command, args] of path.matchAll(/([MHV])([^MHV]*)/g)) {
-		const numbers = args.trim().split(/[\s,]+/).map(Number);
-		assert.ok(numbers.every(Number.isFinite), `${where}: finite path numbers in ${command}${args}`);
-		if (command === 'M') pen = { x: numbers[0], y: numbers[1] };
-		else pen = command === 'H' ? { x: numbers[0], y: pen.y } : { x: pen.x, y: numbers[0] };
-		points.push({ command, ...pen });
-	}
-	const near = (a, b) => Math.abs(a - b) < 1e-9;
-	assert.deepEqual(points[0], { command: 'M', x: steps[0].left, y: 100 }, `${where}: the outline starts on the baseline`);
-	assert.ok(near(points.at(-1).x, 100) && points.at(-1).y === 100, `${where}: and ends on it at the right edge`);
-	const tops = points.flatMap((point, i) => (point.command === 'H' ? [{ from: points[i - 1].x, to: point.x, y: point.y }] : []));
-	assert.equal(tops.length, steps.length, `${where}: one top per slot`);
-	tops.forEach((top, i) => assert.ok(near(top.from, steps[i].left) && near(top.to, steps[i].left + steps[i].width) && near(top.y, 100 - steps[i].height), `${where}: slot ${i}'s top spans it at its height`));
-	const edges = steps.flatMap((step) => [step.left, step.left + step.width]);
-	for (const point of points.filter(({ command }) => command === 'V')) assert.ok(edges.some((edge) => near(edge, point.x)), `${where}: a riser at ${point.x} is a slot edge`);
-}
-
-/** The count tables keep inside the tray: a box that scrolls on its own when a row can't fit even with its breaks. */
-function assertTableFits(island, where) {
-	assert.ok(island.includes('<ValueTable fit '), `${where} draws its table in the fitting box`);
-	const table = readText('src/components/react/distributionBoard/ValueTable.tsx');
-	assert.ok(table.includes('return fit ? <div className="ms-dist-table-fit">{table}</div> : table;'), 'only a fitting table gets the box; the published tables render as before');
-	const css = readText('src/styles/components.css');
-	const week3 = css.slice(css.indexOf('/* ---- DistributionBoard week 3 (decision 0027) ---- */'), css.indexOf('/* ---- end DistributionBoard week 3 ---- */'));
-	// Positioned, or the cells' absolute screen-reader text escapes the box and widens the page (measured at 24 px: 356 px).
-	assert.match(week3, /\.ms-dist-table-fit \{\s*position: relative;\s*contain: inline-size;\s*overflow-x: auto;\s*\}/);
-	assert.match(week3, /@media print \{\s*\.ms-dist-table-fit \{\s*overflow-x: visible;\s*\}\s*\}/);
-}
 {
 	const ids = await import('../src/components/react/distributionBoard/setupIds.ts');
 	const board = await import('../src/components/react/distributionBoard/boardSetups.ts');
@@ -16237,10 +16244,16 @@ function assertTableFits(island, where) {
 	// The count mode's final registry
 	assert.deepEqual(ids.COUNT_SETUP_IDS, ['stars-slices', 'poisson-rate', 'first-six', 'geometric-memory']);
 	assert.deepEqual(Object.keys(setups.COUNT_SETUPS), ids.COUNT_SETUP_IDS);
+	const openingControls = {
+		'stars-slices': ['dial', 'guess', 'check', 'read', 'table'],
+		'poisson-rate': ['dial', 'read', 'spread', 'presets', 'table'],
+		'first-six': ['guess', 'check', 'read', 'tail'],
+		'geometric-memory': ['missed', 'guess', 'check', 'read', 'spread', 'table'],
+	};
 	for (const id of ids.COUNT_SETUP_IDS) {
 		assert.equal(board.boardModeOf(id), 'count');
 		assert.doesNotThrow(() => setups.assertCountSetupId(id));
-		assert.ok(st.controlsFor(st.initialCountState(id)).length > 0);
+		assert.deepEqual(st.controlsFor(st.initialCountState(id)), openingControls[id], `${id}: the controls it opens with`);
 	}
 	for (const id of board.allBoardSetupIds().filter((known) => !ids.COUNT_SETUP_IDS.includes(known))) {
 		assert.throws(() => setups.assertCountSetupId(id), (error) => error.message === `CountBoard: setup "${id}" belongs to the ${board.boardModeOf(id)} mode`);
@@ -16393,6 +16406,8 @@ function assertTableFits(island, where) {
 	assert.deepEqual([before.caption, before.headers], [pair('Chances of the first six on each roll, p = 1/6', 'Chances of the first six on each roll, p equals 1 over 6'), ['Roll', 'From the start']]);
 	const after = say.tableOf(open('die', 5));
 	assert.deepEqual(after.headers, ['Roll', 'From the start', 'Given 5 missed']);
+	assert.doesNotThrow(() => assertTableBreaks(after, 'geometric-memory, 5 missed'));
+	assert.throws(() => assertTableBreaks({ ...after, headers: ['Roll', 'P(X = 3)'] }, 'a made-up header'), /may break only between words/);
 	assert.deepEqual(after.rows[2], ['3', pair(`≈${NBSP}0.1157`, 'about 0.1157'), pair('can\'t happen')]);
 	assert.deepEqual(after.rows.at(-1), [pair(`16 or${NBSP}more`, '16 or more'), pair(`≈${NBSP}0.0649`, 'about 0.0649'), pair(`≈${NBSP}0.1615`, 'about 0.1615')]);
 	assert.deepEqual(say.tableOf(open('die')).headers, before.headers, 'no third column with no misses');
@@ -16431,8 +16446,9 @@ function assertTableFits(island, where) {
 	const startHeights = (preset) => countChart(at(preset)).columns.map((column) => column.height);
 	const die = startHeights('die');
 	for (let r = 0; r <= 5; r += 1) for (let k = 1; k <= 16; k += 1) {
-		const { columns, outline } = countChart(at('die', r, k));
+		const { columns, outline, marks } = countChart(at('die', r, k));
 		assert.equal(outline, null, 'no starting outline before Check');
+		if (r > 0) assert.deepEqual(marks, {}, 'no μ, σ or ghost with misses before Check either');
 		columns.forEach((column, index) => {
 			if (index < r) assert.deepEqual([column.impossible, column.outlineHeight, column.height], [true, die[index], 0], 'a missed roll is a dotted outline at its starting height');
 			else assert.equal(column.height, die[index], 'every other bar keeps its starting height before Check');
