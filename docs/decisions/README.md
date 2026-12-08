@@ -29,7 +29,7 @@ Format: context, decision, consequences, alternatives considered. Number them in
 | [0021](0021-norm-balls-and-normball-model.md) | Norm balls on VectorBoard2D, and the NormBall model | Accepted; amends [0014](0014-vector-board.md); copy provisional, NormBall's UI follows its page specs |
 | [0022](0022-regression-board-model.md) | The regression board, rebuilt on an exact model | Accepted for the model and data sets; the UI follows its page specs |
 | [0023](0023-page-footer-and-properties-table.md) | The full page footer and PropertiesTable | Accepted; extends [0009](0009-single-sources-of-truth.md) |
-| [0024](0024-focusable-scroll-boxes.md) | Wide tables and formulas scroll in focusable, named boxes | Accepted |
+| [0024](0024-focusable-scroll-boxes.md) | Wide tables and formulas scroll in focusable, named boxes | Accepted; amended by [0027](0027-distribution-board-counts-and-sums.md) |
 | [0025](0025-large-screen-scaling.md) | The site grows on very large screens | Accepted |
 | [0026](0026-function-curve-float-curves.md) | FunctionCurve week 3: one number formatter, float curves, and the composition, area and layer setups | Accepted; the drawing is provisional until its browser pass; amends [0020](0020-function-curve-board.md) |
-| [0027](0027-distribution-board-counts-and-sums.md) | DistributionBoard week 3: long-tailed counts, sums of two dice and the hats balance | Accepted; the drawing is provisional until its browser pass; amends [0018](0018-distribution-families-and-density.md), [0012](0012-distribution-board.md) and [0017](0017-table-view-fold.md) |
+| [0027](0027-distribution-board-counts-and-sums.md) | DistributionBoard week 3: long-tailed counts, sums of two dice and the hats balance | Accepted; the drawing is provisional until its browser pass; amends [0018](0018-distribution-families-and-density.md), [0012](0012-distribution-board.md), [0017](0017-table-view-fold.md) and [0024](0024-focusable-scroll-boxes.md) |
