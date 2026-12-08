@@ -17112,4 +17112,21 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.match(island, /<SpokenText line=\{verdict\} \/>\s*<\/p>\s*\)\}\s*\{scope && \(\s*<p className="ms-dist-status">\s*<SpokenText line=\{scope\} \/>\s*<\/p>\s*\)\}/);
 }
 
+// ---- DistributionBoard week 3: the read pair near the squares at 375 px (decision 0027) ----
+// Where the pair grid and the chart can't sit side by side, the chart wraps above the grid, so the readouts and then
+// "Read the total" follow the squares they mark (measured at 375 px after Check: 521 px from the grid to Lower total
+// before, 243 px after on two-dice-sum; 755 and 475 px on dice-pairings; side by side at 1280 px, as before). wrap-reverse follows the real wrap, so no
+// width is written twice; the chart is aria-hidden and the grid holds no control, so no focus or reading order moves.
+{
+	const css = readText('src/styles/components.css');
+	const week3 = css.slice(css.indexOf('/* ---- DistributionBoard week 3 (decision 0027) ---- */'), css.indexOf('/* ---- end DistributionBoard week 3 ---- */'));
+	const body = week3.match(/\.ms-pairs-body \{([^}]*)\}/)[1];
+	assert.match(body, /flex-wrap: wrap-reverse;/, 'a wrapped chart goes above the grid');
+	// Under wrap-reverse the cross axis runs bottom to top, so flex-end keeps side-by-side items aligned at the top.
+	assert.match(body, /align-items: flex-end;/, 'side by side, both still start at the top');
+	assert.ok(!/order:/.test(week3.match(/\.ms-pairs-chart \{([^}]*)\}/)[1]), 'no order property: the wrap decides');
+	const island = readText('src/components/react/distributionBoard/SumBoard.tsx');
+	assert.ok(island.indexOf('<PairGrid ') < island.indexOf('<div className="ms-pairs-chart">'), 'the grid stays first in the markup and in reading order');
+}
+
 console.log('Board check passed.');

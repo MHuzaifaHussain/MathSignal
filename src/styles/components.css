@@ -1698,11 +1698,13 @@
 	color: var(--ms-sigma);
 }
 
-/* Two dice as a 6 by 6 grid of pairs, beside the chart of their totals, or above it on a narrow board. */
+/* Two dice as a 6 by 6 grid of pairs, beside the chart of their totals, or under it on a narrow board, so the readouts
+ * and "Read the total" follow the squares they mark. wrap-reverse puts the wrapped chart's line above the grid's, and
+ * turns the cross axis upward, so flex-end keeps the two top-aligned when they sit side by side. */
 .ms-pairs-body {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-start;
+	flex-wrap: wrap-reverse;
+	align-items: flex-end;
 	gap: 1rem 1.5rem;
 }
 
