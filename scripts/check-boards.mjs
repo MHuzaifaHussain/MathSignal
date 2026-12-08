@@ -16605,4 +16605,19 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	}
 }
 
+// ---- DistributionBoard week 3: the label width model stands alone (decision 0027) ----
+// The published family boards draw their μ and σ labels through ClampedMarkRow, which needs only the width model, so the
+// model lives in its own file with no imports, and the support axis (ticks, thinning, lumps) stays off those pages.
+{
+	const FOLDER = 'src/components/react/distributionBoard';
+	const widths = readText(`${FOLDER}/labelWidths.ts`);
+	assert.ok(!/^import /m.test(widths), 'labelWidths.ts imports nothing');
+	const row = readText(`${FOLDER}/ClampedMarkRow.tsx`);
+	assert.ok(/from "\.\/labelWidths\.ts";/.test(row) && !/supportAxis\.ts"/.test(row), 'ClampedMarkRow takes the width model alone');
+	const W = await import('../src/components/react/distributionBoard/labelWidths.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	assert.equal(S.labelWidthPx, W.labelWidthPx, 'the axis measures its tick labels with the same model');
+	assert.throws(() => W.labelWidthPx('50%', 'mark'), /^Error: labelWidths\.labelWidthPx: no width class for "%" in "50%"$/);
+}
+
 console.log('Board check passed.');

@@ -1,5 +1,5 @@
 import { MeanMark, SigmaSpan, type Position } from "../chartMarks.tsx";
-import { labelWidthPx, REM_PX } from "./supportAxis.ts";
+import { labelWidthPx, REM_PX } from "./labelWidths.ts";
 
 type ClampedMark = { kind: "mu"; x: number; label: string } | { kind: "sigma" | "ghost"; from: number; to: number; label: string };
 
