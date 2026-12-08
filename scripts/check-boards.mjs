@@ -17302,4 +17302,379 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.ok(island.includes('const scope = verdictScopeLine(state);'));
 }
 
+// ---- DistributionBoard week 3: the four pages quote their boards word for word (decision 0027) ----
+// The Poisson, geometric, linearity and sums pages tell the reader what a board says and which control to press. This
+// block keeps that prose true to the boards: each quote is found on its page by its text (not a line number), and in a
+// visible line, or among the control names the tray draws, of some state the board's own reducer reaches. A quote only
+// a screen reader hears fails: a sighted reader never sees it. Every double-quoted or code span in page prose must be
+// listed as a quote or as an exclusion with its reason, so a new quote can't go unchecked.
+// The walk leaves out what no quote needs, to stay fast: Table view (no quote is table text), refused presses (no quote
+// is a refusal), Reset (it only returns to the start) and the announcements (spoken only).
+{
+	const countSt = await import('../src/components/react/distributionBoard/countState.ts');
+	const countSay = await import('../src/components/react/distributionBoard/countDescribe.ts');
+	const sumSt = await import('../src/components/react/distributionBoard/sumState.ts');
+	const sumSay = await import('../src/components/react/distributionBoard/sumDescribe.ts');
+	const { sumChart } = await import('../src/components/react/distributionBoard/sumChart.ts');
+	const outSt = await import('../src/components/react/distributionBoard/state.ts');
+	const outSay = await import('../src/components/react/distributionBoard/describe.ts');
+	const hats = await import('../src/components/react/distributionBoard/hatsDescribe.ts');
+	const began = Date.now();
+
+	// A no-break space reads as a space on both sides.
+	const norm = (text) => text.replace(/ /g, ' ');
+	const PAGES = {
+		poisson: 'src/content/docs/probability/poisson-distribution.mdx',
+		geometric: 'src/content/docs/probability/waiting-times-geometric-distribution.mdx',
+		linearity: 'src/content/docs/probability/linearity-of-expectation.mdx',
+		sums: 'src/content/docs/probability/sums-of-random-variables.mdx',
+	};
+	const pageLines = Object.fromEntries(Object.entries(PAGES).map(([page, path]) => [page, norm(readText(path)).split('\n')]));
+	const proseOf = (text) => text.replace(/<Var name="sigma" \/>/g, 'σ').replace(/<Var name="mu" \/>/g, 'μ');
+
+	// kind "board": the board's own words; "control": a name the prose tells the reader to use.
+	const QUOTES = [
+		// Poisson, board 1: stars-slices
+		{ page: 'poisson', setup: 'stars-slices', kind: 'board', text: '4 slices, one every 15 minutes, each with chance 3/4 of a star.' },
+		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: 'Read the bar for' },
+		{ page: 'poisson', setup: 'stars-slices', kind: 'board', text: '0 stars: P(X = 0) = (1 − 3/4)⁴ = 1/256 ≈ 0.0039.' },
+		// "its − and + buttons": the read pair's visible faces.
+		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: '−' },
+		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: '+' },
+		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: 'Slices in the hour' },
+		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: 'Your guess for no stars in an hour, as the slices get finer' },
+		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: 'Check' },
+		{ page: 'poisson', setup: 'stars-slices', kind: 'board', text: 'Yes, it rises, then settles. With 3,600 one-second slices, P(X = 0) = (1 − 3/3600)³⁶⁰⁰ ≈ 0.0497, and it settles at e^(−3) ≈ 0.0498, about 1 hour in 20.' },
+		{ page: 'poisson', setup: 'stars-slices', kind: 'board', text: 'Not quite:' },
+		// Poisson, board 2: poisson-rate
+		{ page: 'poisson', setup: 'poisson-rate', kind: 'control', text: 'Average count λ' },
+		{ page: 'poisson', setup: 'poisson-rate', kind: 'control', text: 'Show the spread' },
+		{ page: 'poisson', setup: 'poisson-rate', kind: 'control', text: 'Two an hour' },
+		{ page: 'poisson', setup: 'poisson-rate', kind: 'control', text: 'Eight an hour' },
+		{ page: 'poisson', setup: 'poisson-rate', kind: 'board', text: 'Variance: λ = 2. Standard deviation: σ = √2 ≈ 1.4142 stars.' },
+		{ page: 'poisson', setup: 'poisson-rate', kind: 'board', text: 'Variance: λ = 8. Standard deviation: σ = √8 ≈ 2.8284 stars.' },
+		{ page: 'poisson', setup: 'poisson-rate', kind: 'board', text: 'Before: σ ≈ 1.4142 (Two an hour). Now: σ ≈ 2.8284 (Eight an hour).' },
+		{ page: 'poisson', setup: 'poisson-rate', kind: 'control', text: 'Two hours of stars' },
+		{ page: 'poisson', setup: 'poisson-rate', kind: 'board', text: 'Stars at 3 an hour on average, counted for two hours: λ = 6.' },
+		// Geometric, board 1: first-six
+		{ page: 'geometric', setup: 'first-six', kind: 'control', text: 'Your guess for the most likely roll' },
+		{ page: 'geometric', setup: 'first-six', kind: 'control', text: 'Check' },
+		{ page: 'geometric', setup: 'first-six', kind: 'control', text: 'More than' },
+		{ page: 'geometric', setup: 'first-six', kind: 'control', text: 'More rolls' },
+		{ page: 'geometric', setup: 'first-six', kind: 'control', text: '+' },
+		{ page: 'geometric', setup: 'first-six', kind: 'board', text: 'Yes, roll 1. Every bar is 5/6 of the one before it, so the first bar is the tallest: P(T = 1) = 1/6 ≈ 0.1667.' },
+		{ page: 'geometric', setup: 'first-six', kind: 'board', text: 'More than 3 rolls: P(T > 3) = (5/6)³ = 125/216 ≈ 0.5787.' },
+		{ page: 'geometric', setup: 'first-six', kind: 'board', text: 'More than 4 rolls: P(T > 4) = (5/6)⁴ = 625/1296 ≈ 0.4823.' },
+		{ page: 'geometric', setup: 'first-six', kind: 'control', text: 'Read the bar for' },
+		{ page: 'geometric', setup: 'first-six', kind: 'board', text: '16 or more rolls: P(T ≥ 16) = P(T > 15) = (5/6)¹⁵ ≈ 0.0649.' },
+		// Geometric, board 2: geometric-memory
+		{ page: 'geometric', setup: 'geometric-memory', kind: 'control', text: 'Tries already missed' },
+		{ page: 'geometric', setup: 'geometric-memory', kind: 'control', text: 'Your guess: after 5 misses, a six on roll 6 is' },
+		{ page: 'geometric', setup: 'geometric-memory', kind: 'control', text: 'Check' },
+		{ page: 'geometric', setup: 'geometric-memory', kind: 'board', text: "Yes, exactly 1/6. Given no six in the first 5 rolls, P(T = 6 | T > 5) = 1/6 ≈ 0.1667, the same as P(T = 1): the die doesn't remember the misses." },
+		{ page: 'geometric', setup: 'geometric-memory', kind: 'board', text: 'More than 5 more rolls, given 5 missed: P(T > 10 | T > 5) = (5/6)⁵ = 3125/7776 ≈ 0.4019, the same as P(T > 5) from the start.' },
+		{ page: 'geometric', setup: 'geometric-memory', kind: 'control', text: 'Show the spread' },
+		{ page: 'geometric', setup: 'geometric-memory', kind: 'board', text: 'Variance: (1 − p)/p² = (5/6)/(1/36) = 30. Standard deviation: σ = √30 ≈ 5.4772 rolls.' },
+		{ page: 'geometric', setup: 'geometric-memory', kind: 'control', text: 'Rare, p = 1/8' },
+		{ page: 'geometric', setup: 'geometric-memory', kind: 'control', text: 'Read the bar for' },
+		{ page: 'geometric', setup: 'geometric-memory', kind: 'control', text: 'Coin, p = 1/2' },
+		{ page: 'geometric', setup: 'geometric-memory', kind: 'board', text: 'Flip 5, given no head in the first 4 flips: P(T = 5 | T > 4) = 1/2 = 0.5, the same as P(T = 1).' },
+		// Linearity: hats-balance
+		{ page: 'linearity', setup: 'hats-balance', kind: 'control', text: 'Pencil position' },
+		{ page: 'linearity', setup: 'hats-balance', kind: 'control', text: 'Hats returned' },
+		{ page: 'linearity', setup: 'hats-balance', kind: 'control', text: 'Balance it' },
+		{ page: 'linearity', setup: 'hats-balance', kind: 'control', text: "Ana's hat" },
+		{ page: 'linearity', setup: 'hats-balance', kind: 'board', text: "Ana's hat balances at 1/3. Ana's + Ben's + Cy's: 1/3 + 1/3 + 1/3 = 1, the balance point of Hats returned." },
+		{ page: 'linearity', setup: 'hats-balance', kind: 'board', text: 'No outcome returns exactly 2 hats: if two kids have their own, so does the third.' },
+		// Sums, board 1: two-dice-sum
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'board', text: '2,5' },
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: 'Check' },
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: 'Lower total' },
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: 'Higher total' },
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: '−' },
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: '+' },
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: 'Your guess for the totals' },
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'board', text: 'Total 7: 6 of the 36 squares, P = 6/36 = 1/6. (1, 6), (2, 5), (3, 4), (4, 3), (5, 2) and (6, 1).' },
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'board', text: 'Total 12: 1 of the 36 squares, P = 1/36. (6, 6).' },
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'board', text: 'P(X + Y = 4) = P(1)P(3) + P(2)P(2) + P(3)P(1) = 3 × 1/36.' },
+		// Sums, board 2: dice-pairings
+		{ page: 'sums', setup: 'dice-pairings', kind: 'control', text: 'Check' },
+		{ page: 'sums', setup: 'dice-pairings', kind: 'control', text: 'Show the spread' },
+		{ page: 'sums', setup: 'dice-pairings', kind: 'control', text: 'Two dice' },
+		{ page: 'sums', setup: 'dice-pairings', kind: 'control', text: 'Copy' },
+		{ page: 'sums', setup: 'dice-pairings', kind: 'control', text: 'Mirror' },
+		// σ is <Var name="sigma" /> in the page.
+		{ page: 'sums', setup: 'dice-pairings', kind: 'control', text: 'Your guess for the standard deviation σ of the total' },
+		{ page: 'sums', setup: 'dice-pairings', kind: 'board', text: 'Var[X + Y] = Var[X] + Var[Y] + 2Cov[X, Y] = 35/12 + 35/12 + 2 × 0 = 35/6 ≈ 5.8333. σ = √(35/6) ≈ 2.4152.' },
+		{ page: 'sums', setup: 'dice-pairings', kind: 'board', text: 'Var[X + Y] = 35/12 + 35/12 + 2 × 35/12 = 35/3 ≈ 11.6667. σ = √(35/3) ≈ 3.4157.' },
+		{ page: 'sums', setup: 'dice-pairings', kind: 'board', text: 'Var[X + Y] = 35/12 + 35/12 + 2 × (−35/12) = 0. The total is always 7.' },
+		{ page: 'sums', setup: 'dice-pairings', kind: 'board', text: 'Mean total: μ = 3.5 + 3.5 = 7.' },
+	];
+	// Quoted or code spans in page prose that are not the boards' words.
+	const EXCLUSIONS = [
+		{ page: 'geometric', text: 'More than 2', why: 'a CheckYourself answer naming the event T > 2' },
+		{ page: 'geometric', text: 'given', why: 'how the "|" is read aloud' },
+		{ page: 'geometric', text: 'the same', why: "the answer to the page's own second guess" },
+		{ page: 'geometric', text: 'Only about 16% of waits go past 10 rolls. I have missed 10 times, so the next roll is very likely a six.', why: "a student's words" },
+		{ page: 'linearity', text: 'Six faces, so 6 rolls.', why: "a student's words" },
+		{ page: 'poisson', text: 'tries', why: 'scare quotes in the analogy' },
+		{ page: 'poisson', text: 'lambda', why: 'how λ is spelled in code' },
+		{ page: 'poisson', text: 'from (1 + 1/m)ᵐ to (1 − λ/n)ⁿ', why: 'the name of a GoDeeper fold on the page' },
+		{ page: 'poisson', text: 'PoissonNLLLoss', why: 'a PyTorch class name' },
+		{ page: 'poisson', text: 'PoissonRegressor', why: 'a scikit-learn class name' },
+		{ page: 'geometric', text: 'Each roll gives a six with chance 1/6, so 6 rolls give 6 × 1/6 = 1.', why: "a student's words" },
+		{ page: 'geometric', text: 'success', why: 'scare quotes in a CheckYourself answer' },
+		{ page: 'geometric', text: 'geometric_()', why: 'a PyTorch method name' },
+		{ page: 'linearity', text: '$X$ is 1 for heads and $Y = 1 - X$ is 1 for tails. Averages pass straight through, so $\\mathbb{E}[XY] = 1/2 \\times 1/2 = 1/4$.', why: "a student's words" },
+		{ page: 'sums', text: 'and', why: 'how the comma in P(X = x, Y = y) is read' },
+		{ page: 'sums', text: '$X - Y$ has variance $\\operatorname{Var}[X] - \\operatorname{Var}[Y] = 35/12 - 35/12 = 0$.', why: "a student's words" },
+		{ page: 'sums', text: 'poorly understood', why: "a paper's words (De and Smith)" },
+	];
+
+	// Board numbers the prose states without quote marks: each must be on the board, and the prose as written on its page.
+	const UNQUOTED_NUMBERS = [
+		{ page: 'geometric', setup: 'geometric-memory', text: '√56 ≈ 7.4833', pageText: '√56 ≈ 7.4833' },
+		{ page: 'geometric', setup: 'geometric-memory', text: '(7/8)¹⁵ ≈ 0.1349', pageText: '(7/8)¹⁵ ≈ 0.1349' },
+		// Copy's σ, which the page rounds to 3.42.
+		{ page: 'sums', setup: 'dice-pairings', text: '≈ 3.4157', pageText: '1.71 + 1.71 = 3.42 is what Copy gives' },
+	];
+
+	// Deliberately wrong quotes: each must fail, or the matcher is too loose.
+	const NEGATIVE_CONTROLS = [
+		{ setup: 'poisson-rate', kind: 'board', text: 'Variance: λ = 2. Standard deviation: σ = √2 ≈ 1.4143 stars.' },
+		{ setup: 'two-dice-sum', kind: 'board', text: 'Total 7: 6 of the 36 squares, P = 6/36 = 1/6. (1, 6), (2, 5), (3, 4), (4, 3), (6, 1) and (5, 2).' },
+		{ setup: 'first-six', kind: 'control', text: 'Fewer rolls please' },
+	];
+
+	const failures = [];
+
+	// ---- Each quote, exclusion and number is on its page ----
+	const onPage = (page, text) => pageLines[page].some((line) => proseOf(line).includes(text));
+	for (const { page, text, pageText } of [...QUOTES, ...EXCLUSIONS, ...UNQUOTED_NUMBERS]) {
+		if (!onPage(page, pageText ?? text)) failures.push(`${page}: no line holds "${pageText ?? text}"`);
+	}
+
+	// ---- Completeness: every quoted or code span in prose is listed ----
+	function proseSpans(lines) {
+		const spans = [];
+		let inFrontmatter = false;
+		let inFence = false;
+		let inTag = false;
+		let inTemplate = false;
+		lines.forEach((raw, index) => {
+			if (index === 0 && raw === '---') return void (inFrontmatter = true);
+			if (inFrontmatter) {
+				if (raw === '---') inFrontmatter = false;
+				return;
+			}
+			// A code={`...`} attribute (PyRunner) runs over many lines.
+			if (inTemplate) {
+				if (raw.includes('`}')) inTemplate = false;
+				return;
+			}
+			if (raw.includes('{`') && !raw.slice(raw.indexOf('{`') + 2).includes('`}')) {
+				inTemplate = true;
+				return;
+			}
+			// A component's opening tag written over several lines: its attributes are not prose.
+			if (inTag) {
+				if (/(^|[^=])>\s*$/.test(raw)) inTag = false;
+				return;
+			}
+			if (/^\s*<[A-Za-z]/.test(raw) && !/(^|[^=])>/.test(raw.replace(/^\s*</, ''))) {
+				inTag = true;
+				return;
+			}
+			if (/^\s*```/.test(raw)) return void (inFence = !inFence);
+			if (inFence || /^import /.test(raw)) return;
+			// Attribute values inside one-line tags (question=, wrong=, label=) are not prose.
+			const prose = proseOf(raw).replace(/<[A-Za-z][^>]*>/g, ' ');
+			for (const [, text] of prose.matchAll(/"([^"\n]+)"/g)) spans.push({ line: index + 1, text, how: 'double quotes' });
+			for (const [, text] of prose.matchAll(/`([^`\n]+)`/g)) spans.push({ line: index + 1, text, how: 'code' });
+		});
+		return spans;
+	}
+	let spanCount = 0;
+	for (const [page, lines] of Object.entries(pageLines)) {
+		for (const span of proseSpans(lines)) {
+			spanCount += 1;
+			const listed = [...QUOTES, ...EXCLUSIONS].some((entry) => entry.page === page && entry.text === span.text);
+			if (!listed) failures.push(`${page}:${span.line} (${span.how}) "${span.text}" is neither a checked quote nor an exclusion`);
+		}
+	}
+	assert.ok(spanCount >= QUOTES.filter((quote) => quote.kind === 'board').length, 'the span scan found the pages\' quotes');
+
+	// ---- Walking each board ----
+	const stableKey = (value) => JSON.stringify(value, (key, found) => (found && typeof found === 'object' && !Array.isArray(found) ? Object.fromEntries(Object.entries(found).sort(([a], [b]) => (a < b ? -1 : 1))) : found));
+	/** The visible halves of a string, a { visible, spoken } pair, or a structure of them. */
+	function visibleOf(found) {
+		if (found === null || found === undefined || found === false || typeof found === 'number') return [];
+		if (typeof found === 'string') return [found];
+		if (Array.isArray(found)) return found.flatMap(visibleOf);
+		if (typeof found === 'object' && typeof found.visible === 'string') return [found.visible];
+		if (typeof found === 'object') return Object.values(found).flatMap(visibleOf);
+		return [];
+	}
+	/** Breadth first from `start`, through `reducer`, over `actionsOf(state)`; a refused press is not followed. */
+	function walk(start, reducer, actionsOf, visit) {
+		const seen = new Set([stableKey(start)]);
+		const queue = [start];
+		for (let head = 0; head < queue.length; head += 1) {
+			const state = queue[head];
+			visit(state);
+			for (const action of actionsOf(state)) {
+				const next = reducer(state, action);
+				if (next.refusal) continue;
+				const key = stableKey(next);
+				if (seen.has(key)) continue;
+				seen.add(key);
+				queue.push(next);
+			}
+			queue[head] = null;
+		}
+		return seen.size;
+	}
+	const makePool = () => ({ lines: new Set(), controls: new Set() });
+	// The faces ReadPair draws on its − and + buttons; the names (More rolls, Lower total) are aria-labels.
+	const readPair = readText('src/components/react/distributionBoard/ReadPair.tsx');
+	const READ_GLYPHS = ['−', '+'].filter((glyph) => readPair.includes(`>${glyph}<`));
+	assert.deepEqual(READ_GLYPHS, ['−', '+'], 'ReadPair draws a visible − and + on its buttons');
+	const addTo = (set, texts) => texts.forEach((text) => set.add(norm(text)));
+
+	const pairSteps = (type) => [-1, 1].map((direction) => ({ type, direction }));
+	function countActions(state) {
+		const setup = countSt.countSetupOf(state);
+		const offered = {
+			dial: () => setup.dial.values.map((_, index) => ({ type: 'dial', index })),
+			missed: () => Array.from({ length: setup.missed.max + 1 }, (_, count) => ({ type: 'missed', count })),
+			guess: () => setup.gate.options.map(({ id }) => ({ type: 'guess', id })),
+			check: () => [{ type: 'check' }],
+			read: () => pairSteps('read'),
+			tail: () => pairSteps('tail'),
+			spread: () => [true, false].map((on) => ({ type: 'spread', on })),
+			presets: () => setup.presets.map(({ id }) => ({ type: 'preset', id })),
+			table: () => [],
+		};
+		return countSt.controlsFor(state).flatMap((control) => offered[control]());
+	}
+	const countVisit = (pool) => (state) => {
+		const setup = countSt.countSetupOf(state);
+		const controls = countSt.controlsFor(state);
+		const shown = [countSay.statusLine(state), ...countSay.readoutLines(state), countSay.verdictLine(state), countSay.verdictScopeLine(state), countSay.readOutput(state), countSay.axisCaption(state)];
+		if (controls.includes('tail')) shown.push(countSay.tailOutput(state));
+		if (setup.dial.kind === 'slider') shown.push(setup.dial.format(setup.dial.values[state.dial]));
+		if (controls.includes('missed')) shown.push(countSay.missedValueText(state, state.missed));
+		if (countSt.chartCovered(state)) shown.push(countSay.coveredText(state), countSay.LOCKED_TEXT);
+		addTo(pool.lines, visibleOf(shown));
+		const names = [];
+		if (controls.includes('dial')) names.push(setup.dial.label.visible ?? setup.dial.label);
+		if (controls.includes('missed')) names.push(setup.missed.label);
+		if (controls.includes('guess')) names.push(...visibleOf(setup.gate.question), ...setup.gate.options.flatMap((option) => visibleOf(option.label)));
+		if (controls.includes('check')) names.push(countSay.COUNT_LABELS.check);
+		if (controls.includes('read')) names.push(countSay.COUNT_LABELS.read, countSay.readButtonName(state, -1), countSay.readButtonName(state, 1), ...READ_GLYPHS);
+		if (controls.includes('tail')) names.push(countSay.COUNT_LABELS.tail, countSay.tailButtonName(state, -1), countSay.tailButtonName(state, 1), ...READ_GLYPHS);
+		if (controls.includes('spread')) names.push(countSay.COUNT_LABELS.spread);
+		if (controls.includes('presets')) names.push(countSay.COUNT_LABELS.presets, ...setup.presets.flatMap((preset) => visibleOf(preset.label)));
+		addTo(pool.controls, names);
+	};
+
+	function sumActions(state) {
+		const setup = sumSt.sumSetupOf(state);
+		const offered = {
+			guess: () => setup.gate.options.map(({ id }) => ({ type: 'guess', guess: id })),
+			check: () => [{ type: 'check' }],
+			read: () => pairSteps('read'),
+			spread: () => [true, false].map((on) => ({ type: 'spread', on })),
+			presets: () => setup.presets.map(({ id }) => ({ type: 'preset', id })),
+			table: () => [],
+		};
+		return sumSt.controlsFor(state).flatMap((control) => offered[control]());
+	}
+	const sumVisit = (pool) => (state) => {
+		const setup = sumSt.sumSetupOf(state);
+		const controls = sumSt.controlsFor(state);
+		const grid = sumChart(state).grid.flatMap((row) => row.cells.map((cell) => cell.line));
+		const shown = [sumSay.statusLine(state), ...sumSay.readoutLines(state), sumSay.verdictLine(state), sumSay.verdictScopeLine(state), ...grid, sumSay.readOutput(state), sumSay.chalkNote(state), sumSay.SUM_LABELS.gridCaption, sumSay.SUM_LABELS.axis];
+		if (sumSt.chartCovered(state)) shown.push(sumSay.SUM_LABELS.covered);
+		addTo(pool.lines, visibleOf(shown));
+		const names = [];
+		if (controls.includes('guess')) names.push(...visibleOf(setup.gate.question), ...setup.gate.options.flatMap((option) => visibleOf(option.label)));
+		if (controls.includes('check')) names.push(sumSay.SUM_LABELS.check);
+		if (controls.includes('read')) names.push(sumSay.SUM_LABELS.read, sumSay.SUM_LABELS.lower, sumSay.SUM_LABELS.higher, ...READ_GLYPHS);
+		if (controls.includes('spread')) names.push(sumSay.SUM_LABELS.spread);
+		if (controls.includes('presets')) names.push(sumSay.SUM_LABELS.presets, ...setup.presets.flatMap((preset) => visibleOf(preset.label)));
+		addTo(pool.controls, names);
+	};
+
+	function hatsActions(state) {
+		const setup = outSt.setupOf(state);
+		// The quoted hats lines follow the preset and Balance it, not where the pencil stands, so the pencil visits only its
+		// parked place and the two ends of the plank (a full sweep of its 19 places took 7 of this block's seconds).
+		const parked = outSt.parkedPencil(setup);
+		const ends = [setup.range[0], setup.range[1]].map((end) => end * setup.stepDenominator);
+		const pencils = [...new Set([parked, ...ends])].map((k) => ({ type: 'pencil', k }));
+		return [...pencils, { type: 'balance' }, ...setup.presets.map((name) => ({ type: 'preset', name }))];
+	}
+	const hatsVisit = (pool) => (state) => {
+		const setup = outSt.setupOf(state);
+		const shown = [outSay.statusLine(state), hats.presetNote(state), ...hats.hatsReadoutLines(state), ...outSay.meanLines(state), ...hats.hatsLines(state), outSay.pencilLine(state), outSay.balanceLine(state), outSay.chartLabels(state), outSay.formatPencil(setup, state.pencil), outSay.ghostLine(state), ...outSay.spreadLines(state)];
+		addTo(pool.lines, visibleOf(shown));
+		addTo(pool.controls, [outSay.CONTROL_LABELS.pencil, outSay.CONTROL_LABELS.balance, outSay.CONTROL_LABELS.presets, ...setup.presets]);
+	};
+
+	const SETUPS = {
+		'stars-slices': [countSt.initialCountState('stars-slices'), countSt.countReducer, countActions, countVisit],
+		'poisson-rate': [countSt.initialCountState('poisson-rate'), countSt.countReducer, countActions, countVisit],
+		'first-six': [countSt.initialCountState('first-six'), countSt.countReducer, countActions, countVisit],
+		'geometric-memory': [countSt.initialCountState('geometric-memory'), countSt.countReducer, countActions, countVisit],
+		'hats-balance': [outSt.initialState('hats-balance'), outSt.reducer, hatsActions, hatsVisit],
+		'two-dice-sum': [sumSt.initialSumState('two-dice-sum'), sumSt.sumReducer, sumActions, sumVisit],
+		'dice-pairings': [sumSt.initialSumState('dice-pairings'), sumSt.sumReducer, sumActions, sumVisit],
+	};
+	const pools = {};
+	const walked = {};
+	for (const [setupId, [start, reducer, actionsOf, visitor]] of Object.entries(SETUPS)) {
+		pools[setupId] = makePool();
+		walked[setupId] = walk(start, reducer, actionsOf, visitor(pools[setupId]));
+	}
+
+	// ---- Matching ----
+	const onBoard = (setupId, text) => [...pools[setupId].lines].some((line) => line.includes(norm(text)));
+	const isControl = (setupId, text) => pools[setupId].controls.has(norm(text));
+	const found = ({ setup, kind, text }) => (kind === 'control' ? isControl(setup, text) : onBoard(setup, text));
+	for (const quote of QUOTES) {
+		if (!found(quote)) failures.push(`${quote.page}: ${quote.setup} ${quote.kind === 'control' ? 'draws no control named' : 'shows no line holding'} "${quote.text}"`);
+	}
+	for (const { page, setup, text } of UNQUOTED_NUMBERS) {
+		if (!onBoard(setup, text)) failures.push(`${page}: ${setup} shows no line holding "${text}"`);
+	}
+	for (const quote of NEGATIVE_CONTROLS) assert.ok(!found(quote), `the matcher is too loose: "${quote.text}" matched on ${quote.setup}`);
+
+	// ---- Claims next to the quotes that a quote alone doesn't pin ----
+	/** The number a slider's readout starts with: "3,600 slices" gives "3,600". */
+	const dialNumber = (setup, index) => norm(setup.dial.format(setup.dial.values[index])).match(/^[\d,.]+/)?.[0] ?? null;
+	{
+		const start = countSt.initialCountState('stars-slices');
+		const setup = countSt.countSetupOf(start);
+		const after = (id) => [{ type: 'guess', id }, { type: 'check' }].reduce(countSt.countReducer, start);
+		assert.equal(dialNumber(setup, after(setup.gate.answer).dial), '3,600', 'poisson: Check moves the board to 3,600 slices');
+		const numbers = 'P(X = 0) = (1 − 3/3600)³⁶⁰⁰ ≈ 0.0497, and it settles at e^(−3) ≈ 0.0498, about 1 hour in 20.';
+		for (const { id } of setup.gate.options.filter((option) => option.id !== setup.gate.answer)) {
+			const verdict = norm(countSay.verdictLine(after(id)).visible);
+			assert.ok(verdict.startsWith('Not quite:') && verdict.includes(numbers), `poisson: the pick "${id}" starts with "Not quite:" and gives the same numbers`);
+		}
+		const shown = setup.dial.values.map((_, index) => dialNumber(setup, index));
+		assert.deepEqual(shown, ['4', '6', '12', '60', '600', '3,600'], 'poisson: the slices slider goes 4, 6, 12, 60, 600, 3,600');
+		assert.equal(shown[setup.dial.opening], '4', 'poisson: the slices slider opens on 4');
+	}
+	{
+		const setup = countSt.countSetupOf(countSt.initialCountState('poisson-rate'));
+		const shown = setup.dial.values.map((_, index) => dialNumber(setup, index));
+		assert.deepEqual([shown[0], shown.at(-1), shown[setup.dial.opening]], ['1', '8', '3'], 'poisson: the λ slider runs from 1 to 8 and opens at 3');
+	}
+
+	assert.deepEqual(failures, [], 'every page quote is on its page and on its board, and every quoted span is listed');
+	if (process.env.PAGE_QUOTES_TIMING) console.log(`page quotes: ${QUOTES.length} quotes and ${spanCount} prose spans; states walked ${Object.entries(walked).map(([setupId, count]) => `${setupId} ${count}`).join(', ')}; ${((Date.now() - began) / 1000).toFixed(1)} s`);
+}
+
 console.log('Board check passed.');
