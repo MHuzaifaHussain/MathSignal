@@ -17086,4 +17086,30 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	);
 }
 
+// ---- DistributionBoard week 3: the dice-pairings verdict on another pairing (decision 0027) ----
+// The verdict stays about two independent dice on every pairing (pinned above). On Copy, "Not quite: twice one die's σ…"
+// sat beside σ ≈ 3.4157, the value the reader had guessed, and read as the board contradicting itself (sums-page beginner
+// review). A line under the verdict says which pairing it was about and what this one does; Two dice needs none.
+{
+	const st = await import('../src/components/react/distributionBoard/sumState.ts');
+	const say = await import('../src/components/react/distributionBoard/sumDescribe.ts');
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const checked = [{ type: 'guess', guess: 'twice' }, { type: 'check' }].reduce(st.sumReducer, st.initialSumState('dice-pairings'));
+	const on = (id) => st.sumReducer(checked, { type: 'preset', id });
+	assert.equal(say.verdictScopeLine(checked), null, 'on Two dice the verdict speaks for itself');
+	assert.equal(say.verdictScopeLine(on('two-dice')), null);
+	assert.deepEqual(say.verdictScopeLine(on('copy')), pair("That verdict is for two independent dice, as on Two dice. On Copy the dice move together, so σ is twice one die's.", "That verdict is for two independent dice, as on Two dice. On Copy the dice move together, so sigma is twice one die's."));
+	assert.deepEqual(say.verdictScopeLine(on('mirror')), pair('That verdict is for two independent dice, as on Two dice. On Mirror the dice move against each other, so σ is 0.', 'That verdict is for two independent dice, as on Two dice. On Mirror the dice move against each other, so sigma is 0.'));
+	assert.deepEqual(say.verdictScopeLine({ ...on('copy'), spreadShown: false }), say.verdictScopeLine(on('copy')), 'the line follows the pairing, not the switch');
+	for (const id of ['copy', 'mirror']) assertStrictSpoken(say.verdictScopeLine(on(id)).spoken, `dice-pairings on ${id}`);
+	// Before Check there is no verdict, and two-dice-sum shows one pairing only.
+	assert.equal(say.verdictScopeLine(st.initialSumState('dice-pairings')), null);
+	const totals = [{ type: 'guess', guess: 'seven' }, { type: 'check' }].reduce(st.sumReducer, st.initialSumState('two-dice-sum'));
+	assert.equal(say.verdictScopeLine(totals), null);
+	// Drawn as a plain line under the verdict, outside the paragraph focus moves to, and not added to the preset's
+	// announcement (pinned above): it is read when the reader reaches it.
+	const island = readText('src/components/react/distributionBoard/SumBoard.tsx');
+	assert.match(island, /<SpokenText line=\{verdict\} \/>\s*<\/p>\s*\)\}\s*\{scope && \(\s*<p className="ms-dist-status">\s*<SpokenText line=\{scope\} \/>\s*<\/p>\s*\)\}/);
+}
+
 console.log('Board check passed.');

@@ -14,7 +14,7 @@ import ReadPair from "./ReadPair.tsx";
 import SpreadSwitch from "./SpreadSwitch.tsx";
 import ValueTable from "./ValueTable.tsx";
 import { sumChart } from "./sumChart.ts";
-import { SUM_LABELS, alreadyShowingLine, boardLabel, chalkNote, readOutput, readoutLines, refusalText, statusLine, sumAnnouncement, tableOf, verdictLine } from "./sumDescribe.ts";
+import { SUM_LABELS, alreadyShowingLine, boardLabel, chalkNote, readOutput, readoutLines, refusalText, statusLine, sumAnnouncement, tableOf, verdictLine, verdictScopeLine } from "./sumDescribe.ts";
 import { assertSumSetupId, getSumSetup } from "./sumSetups.ts";
 import { announceDelay, chartCovered, controlsFor, initialSumState, readBlocked, sumReducer, type SumControlId, type SumState } from "./sumState.ts";
 
@@ -42,6 +42,7 @@ export default function SumBoard({ setup: setupId }: { setup: string }) {
   const chart = sumChart(state);
   const covered = chartCovered(state);
   const verdict = verdictLine(state);
+  const scope = verdictScopeLine(state);
   const note = chalkNote(state);
   const lockedText = refusalText("locked");
   const blockedText = (direction: 1 | -1) => {
@@ -104,6 +105,11 @@ export default function SumBoard({ setup: setupId }: { setup: string }) {
         {verdict && (
           <p ref={feedbackRef} className="ms-dist-feedback ms-dist-verdict" tabIndex={-1}>
             <SpokenText line={verdict} />
+          </p>
+        )}
+        {scope && (
+          <p className="ms-dist-status">
+            <SpokenText line={scope} />
           </p>
         )}
         <div className="ms-pairs-body">

@@ -180,6 +180,24 @@ export function verdictLine(state: SumState): SpokenLine | null {
 	return line(gateVerdictLead(gate, state.guess), ' ', why, VERDICT_TAILS[state.setupId](state));
 }
 
+/** What a pairing other than the guess's own does, said under the verdict so the two don't read as a contradiction. */
+const VERDICT_SCOPES: Readonly<Partial<Record<PairingId, SpokenLine>>> = {
+	copy: line('On Copy the dice move together, so ', SIGMA, " is twice one die's."),
+	mirror: line('On Mirror the dice move against each other, so ', SIGMA, ' is 0.'),
+};
+
+/**
+ * Under the verdict, on a pairing the guess wasn't about: "That verdict is for two independent dice, as on Two dice. On
+ * Copy …". Null before Check and on the pairing the guess was about.
+ */
+export function verdictScopeLine(state: SumState): SpokenLine | null {
+	const asked = sumSetupOf(state).pairing;
+	if (!verdictLine(state) || state.pairing === asked) return null;
+	const instead = VERDICT_SCOPES[state.pairing];
+	if (!instead) throw new Error(`SumBoard: setup "${state.setupId}" says nothing under its verdict on the pairing "${state.pairing}"`);
+	return line('That verdict is for two independent dice, as on ', presetNamed(state, asked).label, '. ', instead);
+}
+
 // ---- Mean and spread ----
 
 /** "Mean total: μ = 3.5 + 3.5 = 7.", the same on every pairing: means always add. */
