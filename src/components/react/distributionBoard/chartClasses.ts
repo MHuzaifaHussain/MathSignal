@@ -20,8 +20,11 @@ export function columnHidden(column: ChartColumn): boolean {
 	return !column.nonzero && !column.impossible;
 }
 
-/** Percent of the plot. An impossible column stands at its outline's height, or at the stub when it has none. */
-export function columnHeight(column: ChartColumn): number {
+/**
+ * The height a column is drawn at, in percent of the plot: an impossible column stands at its outline's height, or at the
+ * stub when it has none. (columnAxis.columnHeight turns a chance into a height; this reads a column already built.)
+ */
+export function drawnColumnHeight(column: ChartColumn): number {
 	return column.impossible ? (column.outlineHeight ?? 0) : column.height;
 }
 

@@ -14286,11 +14286,11 @@ function assertTableFits(island, where) {
 		const where = JSON.stringify(column);
 		assert.equal(K.columnClassName(column), ['ms-cols-column', look && 'is-look', lump && 'is-lump', impossible && 'is-impossible'].filter(Boolean).join(' '), where);
 		assert.equal(K.columnHidden(column), !nonzero && !impossible, where);
-		assert.equal(K.columnHeight(column), impossible ? (outlineHeight ?? 0) : 40, where);
+		assert.equal(K.drawnColumnHeight(column), impossible ? (outlineHeight ?? 0) : 40, where);
 		if (!lump && !impossible) {
 			assert.equal(K.columnClassName(column), look ? 'ms-cols-column is-look' : 'ms-cols-column');
 			assert.equal(K.columnHidden(column), !nonzero);
-			assert.equal(K.columnHeight(column), 40);
+			assert.equal(K.drawnColumnHeight(column), 40);
 		}
 	}
 	const tick = { key: '3', x: 5, label: '3' };
@@ -14334,7 +14334,7 @@ function assertTableFits(island, where) {
 
 	// The component wiring Node can't render: the chart goes through the pure rules, and swaps one mark row for one.
 	const chart = readText('src/components/react/distributionBoard/ColumnChart.tsx');
-	for (const call of ['chartClassName(touching, columnsClass)', 'columnClassName(column)', 'columnHidden(column)', 'columnHeight(column)', 'tickClassName(tick)']) assert.ok(chart.includes(call), `ColumnChart.tsx calls ${call}`);
+	for (const call of ['chartClassName(touching, columnsClass)', 'columnClassName(column)', 'columnHidden(column)', 'drawnColumnHeight(column)', 'tickClassName(tick)']) assert.ok(chart.includes(call), `ColumnChart.tsx calls ${call}`);
 	assert.ok(!/useId/.test(readText('src/components/react/distributionBoard/OutlinePath.tsx')), 'the outline takes no id');
 
 	// CSS: the week-3 rules sit between their markers, once each.
@@ -15506,7 +15506,7 @@ function assertTableFits(island, where) {
 	const st = await import('../src/components/react/distributionBoard/sumState.ts');
 	const say = await import('../src/components/react/distributionBoard/sumDescribe.ts');
 	const { sumChart } = await import('../src/components/react/distributionBoard/sumChart.ts');
-	const { columnClassName, columnHeight, columnHidden } = await import('../src/components/react/distributionBoard/chartClasses.ts');
+	const { columnClassName, drawnColumnHeight, columnHidden } = await import('../src/components/react/distributionBoard/chartClasses.ts');
 	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
 	const { NOTATION } = await import('../src/data/notation.mjs');
 	const pair = (visible, spoken = visible) => ({ visible, spoken });
@@ -15679,7 +15679,7 @@ function assertTableFits(island, where) {
 	assert.deepEqual(sumChart(start).gridlines.map(({ label, y }) => [label, y]), [['0.25', 25], ['0.5', 50], ['0.75', 75], ['1', 100]]);
 	assert.equal(sumChart(to('mirror')).columns.find((column) => column.key === '7').height, 100);
 	const stub = sumChart(reading(to('copy'), 7)).columns.find((column) => column.look);
-	assert.deepEqual([stub.key, columnClassName(stub), columnHidden(stub), columnHeight(stub)], ['7', 'ms-cols-column is-look is-impossible', false, 0]);
+	assert.deepEqual([stub.key, columnClassName(stub), columnHidden(stub), drawnColumnHeight(stub)], ['7', 'ms-cols-column is-look is-impossible', false, 0]);
 	const unread = sumChart(reading(to('copy'), 8)).columns.find((column) => column.key === '7');
 	assert.deepEqual([columnClassName(unread), columnHidden(unread)], ['ms-cols-column', true], 'a zero column nobody reads stays hidden');
 

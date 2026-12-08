@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { MeanGuide, MeanMark, SigmaSpan, type Position } from "../chartMarks.tsx";
-import { chartClassName, columnClassName, columnHeight, columnHidden, tickClassName, type ColumnsClass } from "./chartClasses.ts";
+import { chartClassName, columnClassName, columnHidden, drawnColumnHeight, tickClassName, type ColumnsClass } from "./chartClasses.ts";
 import type { ChartColumn, ChartGridline, ChartMarks, ChartTick } from "./chartTypes.ts";
 import ClampedMarkRow from "./ClampedMarkRow.tsx";
 
@@ -72,7 +72,7 @@ export default function ColumnChart({ columns, ticks, gridlines, marks, touching
               key={column.key}
               className={columnClassName(column)}
               hidden={columnHidden(column)}
-              style={{ "--left": percent(column.left), "--width": percent(column.width), "--h": percent(columnHeight(column)) } as Position}
+              style={{ "--left": percent(column.left), "--width": percent(column.width), "--h": percent(drawnColumnHeight(column)) } as Position}
             />
           ))}
           {overlay}
