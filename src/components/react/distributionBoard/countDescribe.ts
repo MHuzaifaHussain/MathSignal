@@ -125,7 +125,6 @@ export const tableFoldBody = (state: CountState): SpokenLine => copyOf(state).ta
 
 export const alreadyShowingLine = (state: CountState, presetId: string): string => `${presetNamed(state, presetId).label.spoken} is already showing.`;
 
-
 /**
  * What the live region says once `action` has led to `state`; null when something else says it. `missedBefore` is the
  * tries missed when a slider run began: the missed notice is said only when a run leaves 0, so a walk doesn't repeat it.

@@ -56,7 +56,6 @@ export interface CountCopy {
 	tableBody: Say<SpokenLine>;
 }
 
-
 /** The unit's singular for an amount of exactly 1 ("1 star"), else its plural ("5.5 stars"). */
 export function unitFor(state: CountState, value: Fraction): string {
 	const unit = unitOf(state);
