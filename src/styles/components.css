@@ -1774,7 +1774,7 @@
 	outline: 0.0625rem dotted var(--ms-board-ink);
 	outline-offset: -0.0625rem;
 }
-/* A count or sums table (ValueTable's fit): the box takes the tray's width and never widens it, so the table's cells break
+/* A count or sums table (ValueTable's fit) or the hats-balance table (DistributionTable's fit): the box takes the tray's width and never widens it, so the table's cells break
  * at their named spaces first; a row that still can't fit scrolls inside the box, never the page. Print shows it whole.
  * Positioned, so the cells' screen-reader text (.sr-only, absolute) stays inside the box instead of widening the page. */
 .ms-dist-table-fit {

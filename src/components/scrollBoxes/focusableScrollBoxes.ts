@@ -2,7 +2,7 @@
 // table rule, `.katex-display` in global.css). This makes each one focusable and named while, and only while, it
 // overflows, so a keyboard reader can scroll it with the arrow keys and a screen reader hears what it is (decision
 // 0024). Expressive Code does the same for code blocks. Boxes that fit get no extra tab stop.
-// The count and sums boards' tables (`.ms-dist-table-fit`, decision 0027) get the same: their box mounts with the table,
+// The count and sums boards' tables and the hats-balance table (`.ms-dist-table-fit`, decision 0027) get the same: their box mounts with the table,
 // after Check or a Reset, and their caption follows the board, so they are found and renamed as the page changes.
 import { captionScrollLabel, FORMULA_SCROLL_LABEL, tableScrollLabels, type ContentTable } from './labels.ts';
 

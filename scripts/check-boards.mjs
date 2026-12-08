@@ -17220,12 +17220,12 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.ok(source.includes('isWeek3OutcomeSetupId(state.setupId)'), 'DistributionTable gates the box on the week-3 setup id');
 	assert.ok(source.includes(`<div className="ms-dist-table-fit">{drawn}</div>`), 'the same box as the count and sums tables');
 
-	// The page-wide script names the box from the caption as a screen reader hears it, without the caption's full stop.
+	// The page-wide script names the box from the caption as a screen reader hears it, without the caption's closing period.
 	const { captionScrollLabel } = await import('../src/components/scrollBoxes/labels.ts');
 	assert.equal(captionScrollLabel('The bars as a table.'), 'The bars as a table, scrolls sideways');
 	assert.equal(captionScrollLabel(' The bars as a table. \n'), 'The bars as a table, scrolls sideways');
-	assert.equal(captionScrollLabel('Chances of each star count, lambda equals 3'), 'Chances of each star count, lambda equals 3, scrolls sideways', 'a caption with no full stop is unchanged');
-	assert.equal(captionScrollLabel('Odds of 1.5'), 'Odds of 1.5, scrolls sideways', 'only a closing full stop goes');
+	assert.equal(captionScrollLabel('Chances of each star count, lambda equals 3'), 'Chances of each star count, lambda equals 3, scrolls sideways', 'a caption with no closing period is unchanged');
+	assert.equal(captionScrollLabel('Odds of 1.5'), 'Odds of 1.5, scrolls sideways', 'only a closing period goes');
 }
 
 console.log('Board check passed.');

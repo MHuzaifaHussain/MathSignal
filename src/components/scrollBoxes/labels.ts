@@ -31,7 +31,7 @@ export function tableScrollLabel(headerTexts: readonly string[], heading: string
 /**
  * A board table's box (the count, sums and hats tables' `.ms-dist-table-fit`) is named from the table's caption as a
  * screen reader hears it: "Chances of each star count, lambda equals 3, scrolls sideways". The caption already tells it
- * apart. A closing full stop ("The bars as a table.") is dropped, so the name doesn't end a sentence before "scrolls".
+ * apart. A closing period ("The bars as a table.") is dropped, so the name doesn't end a sentence before "scrolls".
  */
 export const captionScrollLabel = (caption: string): string => tableScrollLabel([], clean(caption).replace(/\.$/, ''));
 
