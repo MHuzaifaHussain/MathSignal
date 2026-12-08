@@ -71,13 +71,13 @@ function queryAreaPx(queryRem: number): number {
 	return queryRem * REM_PX - GUTTER_PX;
 }
 
-/** Throws, naming the setup, when the axis is malformed or has more columns than fit at 320 px. */
 /** True when μ ± σ stays over the value columns, [first − 1/2, last + 1/2], never a lump; compared exactly by σ². */
 export function spreadFitsColumns(mean: Fraction, variance: Fraction, { first, last }: Pick<SupportAxis, 'first' | 'last'>): boolean {
 	const room = [subtractFractions(mean, fraction(2 * first - 1, 2)), subtractFractions(fraction(2 * last + 1, 2), mean)];
 	return room.every((distance) => distance.numerator >= 0 && compareFractions(variance, multiplyFractions(distance, distance)) <= 0);
 }
 
+/** Throws, naming the setup, when the axis is malformed or has more columns than fit at 320 px. */
 export function validateAxis(axis: SupportAxis, setupId: string): void {
 	if (!Number.isInteger(axis.first) || !Number.isInteger(axis.last) || axis.first > axis.last) {
 		throw new Error(`DistributionBoard: setup "${setupId}" has an axis from ${axis.first} to ${axis.last}; it needs whole values, first up to last.`);
