@@ -23,6 +23,7 @@ references:
   - openstax-introstat-poisson
   - rodriguez-glm-poisson
   - rodriguez-overdispersion
+  - rodriguez-overdispersion-r
   - pytorch-poissonnllloss
   - sklearn-glm
 author: Muhammad Huzaifa Hussain
@@ -110,7 +111,7 @@ The dashed outline the board draws after Check is the Poisson distribution for 3
 
 <Simpler label="why finer slices make a starless hour more likely">
 
-Look at one quarter of an hour, where 0.75 stars are expected. As a single slice it can hold only one star, so it has a star with chance 3/4 and is empty with chance 1/4. Now cut it into 15 one-minute slices with chance 1/20 each. It can now hold two or three stars, and since the average is still 0.75, the quarters with several stars are made up for by more quarters with none. The chance that this one is empty goes up to 0.95¹⁵ ≈ 0.4633. An empty hour needs four empty quarters, and 0.4633⁴ is about 0.046 where (1/4)⁴ was about 0.004.
+Look at one quarter of an hour, where 0.75 stars are expected. As a single slice it can hold only one star, so it has a star with chance 3/4 and is empty with chance 1/4. Now cut it into 15 one-minute slices with chance 1/20 each. It can now hold more than one star, and since the average is still 0.75, the quarters with several stars are made up for by more quarters with none. The chance that this one is empty goes up to 0.95¹⁵ ≈ 0.4633. An empty hour needs four empty quarters, and 0.4633⁴ is about 0.046 where (1/4)⁴ was about 0.004.
 
 The climb stops because two stars almost never fall within the same very short stretch, so cutting it again changes next to nothing.
 
@@ -262,7 +263,7 @@ All three tend to push the variance of the counts above their mean. When the win
 
 ## Notation
 
-<NotationKey symbols={["random-variable", "poisson", "rate", "event-count", "euler-number", "factorial", "pmf", "distributed-as", "expectation", "variance", "mu", "sigma", "sigma2", "sample-variance", "binomial", "number-of-trials", "success-probability", "limit-n-infinity", "sum", "independent", "log", "exp"]} />
+<NotationKey symbols={["random-variable", "poisson", "rate", "event-count", "euler-number", "factorial", "pmf", "distributed-as", "expectation", "variance", "mu", "sigma", "sigma2", "sample-variance", "binomial", "number-of-trials", "success-probability", "limit-n-infinity", "sum", "log", "exp"]} />
 
 <PreciseStatement>
 
@@ -402,11 +403,11 @@ When many cases each fail with a small chance, independently of the others, the 
 
 ### When real counts spread too much
 
-Counts often vary more than a Poisson allows, which is called over-dispersion. Rodríguez's example is the number of articles published by each of 915 Ph.D. biochemists. The mean is 1.69 and the variance 3.71, which is 2.19 times the mean ([his worked analysis](https://grodri.github.io/glms/r/overdispersion)).
+Counts often vary more than a Poisson allows, which is called over-dispersion. Rodríguez's example is the number of articles published by each of 915 Ph.D. biochemists. The mean is 1.69 and the variance 3.71, which is 2.19 times the mean, as his worked analysis in R shows <Cite id="rodriguez-overdispersion-r" />.
 
 A model that predicts a separate λ for each person can explain part of that, because the raw variance also contains the differences between the λs. So check a fitted model by how far the counts fall from their own predictions. In his Poisson model with five inputs, that spread is still about 1.8 times what the model allows (§1, p. 2), and the model's standard errors come out too small (Table 1, p. 4) <Cite id="rodriguez-overdispersion" />.
 
-The notes give two repairs <Cite id="rodriguez-overdispersion" />. One keeps the Poisson mean and lets the variance be φ times the mean (§1). The other lets people with the same predicted λ still have different rates, spread around it by a gamma distribution. Their counts then follow a negative binomial distribution with mean λ and variance λ(1 + αλ), where α says how much the rates differ (§2, p. 3).
+The notes give two repairs <Cite id="rodriguez-overdispersion" />. One keeps the Poisson mean and lets the variance be φ times the mean (§1). The other lets people with the same predicted λ still have different rates, spread around it by a gamma distribution. Their counts then follow a negative binomial distribution, a count from 0 (the [sums page](/probability/sums-of-random-variables/#families-that-stay-families) uses the name for a waiting time), with mean λ and variance λ(1 + αλ), where α says how much the rates differ (§2, p. 3).
 
 ## Check the Poisson in code
 
