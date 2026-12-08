@@ -117,6 +117,11 @@ Changing any of them would rewrite what the published boards are checked against
       - Mirror: "That verdict is for two independent dice, as on Two dice. On Mirror the dice move against each other, so σ is 0." / "That verdict is for two independent dice, as on Two dice. On Mirror the dice move against each other, so sigma is 0."
 
       The line shows only after Check, follows the pairing whether the spread is on or not, and is absent on Two dice and on `two-dice-sum`. It sits under the verdict, outside the paragraph focus moves to, and it is not announced: a preset still says its status, mean and ghost lines, and the line is read where it sits.
+    - The `geometric-memory` verdict is about the die, the preset Check sets, and stays after Coin or Rare, where it sat beside a chart of flips or tries. A line under it, built the same way and shown on the same terms (after Check, on a preset other than Die, whatever the misses, the read pair or the spread switch; not announced), says so and that the other preset forgets its misses too:
+      - Coin: "That verdict is for the die, as on Die, p = 1/6. On Coin the coin doesn't remember its misses either: after any misses, the next flip is a head with chance 1/2." / "That verdict is for the die, as on Die, p equals 1 over 6. On Coin the coin doesn't remember its misses either: after any misses, the next flip is a head with chance 1 over 2."
+      - Rare: "That verdict is for the die, as on Die, p = 1/6. On Rare the tries don't remember their misses either: after any misses, the next try succeeds with chance 1/8." / "That verdict is for the die, as on Die, p equals 1 over 6. On Rare the tries don't remember their misses either: after any misses, the next try succeeds with chance 1 over 8."
+
+      `stars-slices`, whose verdict is about the slices growing finer, and `first-six` say nothing under theirs.
 
 20. **The tray, in one order:** the dial, "Tries already missed", the guess, Check, the read pair, "More than", the spread switch, the presets, Table view. The question comes before the read pairs it unlocks. The sums boards use the same order with the controls they have.
 
