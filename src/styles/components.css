@@ -1786,6 +1786,12 @@
 		overflow-x: visible;
 	}
 }
+
+/* The count and sums charts redraw at once on a dial, preset or Check (spec: nothing animates): a column that grew while
+ * the dashed outline and the readouts were already there would show numbers that don't match the bars yet. */
+.ms-dist-still .ms-cols-column {
+	transition: none;
+}
 /* ---- end DistributionBoard week 3 ---- */
 
 /* The density curve and the shaded stretch, an SVG stretched over the column area; its labels are HTML. */

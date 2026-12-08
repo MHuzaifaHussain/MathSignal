@@ -16591,4 +16591,18 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	}
 }
 
+// ---- DistributionBoard week 3: count and sums charts redraw at once (decision 0027) ----
+// Spec, Accessibility: "Nothing animates. Dial, preset and Check redraw at once." The shared columns grow on the
+// published family and density boards, so the week-3 boards opt out by their own class, and the published rule stays.
+{
+	const css = readText('src/styles/components.css');
+	const week3 = css.slice(css.indexOf('/* ---- DistributionBoard week 3 (decision 0027) ---- */'), css.indexOf('/* ---- end DistributionBoard week 3 ---- */'));
+	assert.match(week3, /\.ms-dist-still \.ms-cols-column \{\s*transition: none;\s*\}/, 'the week-3 columns never animate');
+	assert.match(css, /\.ms-cols-column \{\s*transition: block-size 150ms ease;\s*\}/, 'the published columns still grow');
+	for (const file of ['CountBoard.tsx', 'SumBoard.tsx']) {
+		const source = readText(`src/components/react/distributionBoard/${file}`);
+		assert.ok(source.includes('<div className="ms-dist ms-dist-still">') && !source.includes('<div className="ms-dist">'), `${file} marks its chart as still`);
+	}
+}
+
 console.log('Board check passed.');

@@ -104,7 +104,7 @@ export default function SumBoard({ setup: setupId }: { setup: string }) {
 
   return (
     <Board label={boardLabel(state)} tray={tray} onReset={() => send({ type: "reset" })} announcement={announcement}>
-      <div className="ms-dist">
+      <div className="ms-dist ms-dist-still">
         <p className="ms-dist-status">
           <SpokenText line={statusLine(state)} />
         </p>
