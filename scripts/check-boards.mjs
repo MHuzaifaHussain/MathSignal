@@ -16783,4 +16783,11 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.notEqual(sums.sumReducer(refused, { type: 'preset', id: 'copy' }), refused, 'another pairing is still a change');
 }
 
+// ---- DistributionBoard week 3: the chart data's own description (decision 0027) ----
+// chartTypes.ts is the data every ColumnChart mode hands over; its opening comment names the week-3 modes and fields too.
+{
+	const head = readText('src/components/react/distributionBoard/chartTypes.ts').split('\n').slice(0, 3).join(' ');
+	for (const word of ['family', 'density', 'count', 'sums', '0018', '0027']) assert.ok(head.includes(word), `chartTypes.ts says it serves "${word}"`);
+}
+
 console.log('Board check passed.');

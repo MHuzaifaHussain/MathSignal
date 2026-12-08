@@ -1,5 +1,6 @@
-// The plain data the family and density modes hand to ColumnChart (decision 0018). Types only, so the pure modules
-// never import a React component.
+// The plain data the family and density modes (decision 0018) and the count and sums modes (decision 0027, with the
+// lump, impossible, nearLump, end and placement fields) hand to ColumnChart. Types only, so the pure modules never import
+// a React component.
 
 /** One drawn column. Positions are percents of the column area, worked out by the mode (columnAxis or the ruler). */
 export interface ChartColumn {
