@@ -16790,4 +16790,17 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	for (const word of ['family', 'density', 'count', 'sums', '0018', '0027']) assert.ok(head.includes(word), `chartTypes.ts says it serves "${word}"`);
 }
 
+// ---- DistributionBoard week 3: a column's value comes from the axis (decision 0027) ----
+// The React key is a rendering detail. The missed view takes each column's value from the axis, so a key that stops
+// being the bare value can't turn into NaN and a wrong "consecutive whole numbers" error.
+{
+	const source = readText('src/components/react/distributionBoard/countChart.ts');
+	assert.ok(!/Number\(\s*\w+\.key\s*\)/.test(source), 'countChart.ts never reads a value back from a key');
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const { countChart } = await import('../src/components/react/distributionBoard/countChart.ts');
+	const missed = [{ type: 'guess', id: 'exactly' }, { type: 'check' }, { type: 'missed', count: 3 }].reduce(st.countReducer, st.initialCountState('geometric-memory'));
+	const { columns } = countChart(missed);
+	assert.deepEqual(columns.slice(0, 4).map((column) => [column.key, Boolean(column.impossible)]), [['1', true], ['2', true], ['3', true], ['4', false]], 'the first 3 rolls are the missed ones');
+}
+
 console.log('Board check passed.');

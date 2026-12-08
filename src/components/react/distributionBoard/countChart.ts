@@ -44,8 +44,9 @@ function marksOf(state: CountState): ChartMarks {
  * The chart after r tries missed: the missed rolls as dotted outlines at their starting heights; once Check has passed,
  * the rest at the chances given the misses, under the starting chart moved r columns right as a dashed outline.
  */
-function afterMisses(start: readonly ChartColumn[], r: number, revealed: boolean): { columns: ChartColumn[]; outline: OutlineStep[] | null } {
-	const startColumns = start.map((column): MissedColumn => ({ value: column.lump ? 'lump' : Number(column.key), height: column.height }));
+function afterMisses(start: readonly ChartColumn[], first: number, r: number, revealed: boolean): { columns: ChartColumn[]; outline: OutlineStep[] | null } {
+	// The columns run from the axis's first value, one per value, the lump last.
+	const startColumns = start.map((column, index): MissedColumn => ({ value: column.lump ? 'lump' : first + index, height: column.height }));
 	const view = missedView(startColumns, r, revealed);
 	const columns = start.map((column, index) => {
 		const { height, impossible, outlineHeight } = view[index];
@@ -79,7 +80,7 @@ export function countChart(state: CountState): CountChart {
 		columnsClass: columnsClassOf(axis),
 	};
 	if (axis.lump && lump) columns.push({ ...column('lump', columnCenter(axis, 'lump'), chanceNumber(lump), state.read === axis.lump.from), lump: true });
-	if (missed) return { ...drawing, ...afterMisses(columns, state.missed, state.checked) };
+	if (missed) return { ...drawing, ...afterMisses(columns, axis.first, state.missed, state.checked) };
 	const outline = overlay && state.checked ? overlayOf(state).chances.map((chance, index) => ({ left: columns[index].left, width, height: columnHeight(chanceNumber(chance), top) })) : null;
 	return {
 		...drawing,
