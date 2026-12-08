@@ -394,6 +394,13 @@ export const NOTATION = [
 		note: 'Grinstead and Snell call this mutually independent and then just independent (Definition 4.4). Between two events, the same symbol means the events are independent.',
 	},
 	{
+		key: 'number-of-terms',
+		tex: 'n',
+		say: '"n"',
+		meaning: 'How many random variables are added in a sum or an average',
+		note: 'Not the number of trials of a binomial. A unit\'s inputs are counted by the fan-in n_in instead.',
+	},
+	{
 		key: 'sum-of-variables',
 		tex: 'S_n',
 		say: '"S n"',
