@@ -1,13 +1,14 @@
 // Every sentence the sums mode shows or speaks, as { visible, spoken } pairs built from state (decision 0027), so the
 // visible text and the live region can't drift. Every chance is a count of equally likely squares, written by
 // chanceNumbers.ts with no decimal: "6/36 = 1/6". Plain Unicode, no KaTeX.
-import { squareRoot, type Fraction } from '../boardMath.ts';
+import type { Fraction } from '../boardMath.ts';
 import { joinWords } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
-import { amountLine, countChanceLine, floatChance, positionLine, rootLine, sizeLine } from './chanceNumbers.ts';
+import { amountLine, countChanceLine, positionLine, rootLine, sigmaLine } from './chanceNumbers.ts';
 import { gateVerdictLead, PICK_A_GUESS } from './guessGate.ts';
 import { PAIRINGS, pairMoments, pairsOf, tallestTotals, totals, type DicePair, type PairingId } from './pairings.ts';
+import { presetById } from './sharedState.ts';
 import { aside, chanceOf, EQUALS, line, MU, SIGMA } from './spokenParts.ts';
 import type { SumPreset, SumSetupId } from './sumSetups.ts';
 import { chartCovered, controlsFor, marksUncovered, sumSetupOf, visibleGhost, type SumAction, type SumRefusal, type SumState } from './sumState.ts';
@@ -124,12 +125,6 @@ export const refusalText = (refusal: SumRefusal): string => REFUSALS[refusal];
 
 // ---- Verdict ----
 
-/** σ from its variance: "σ ≈ 2.4152" / "sigma about 2.4152", "σ = 0" / "sigma equals 0". */
-function sigmaValue(variance: Fraction): SpokenLine {
-	const root = squareRoot(variance);
-	return root.exact ? line(SIGMA, EQUALS, amountLine(root.value)) : line(SIGMA, ' ', sizeLine(floatChance(root.value)));
-}
-
 /** Why each wrong pick misses; the answer's own lead already says it. */
 const WHY_NOT: Readonly<Record<SumSetupId, Readonly<Record<string, SpokenLine>>>> = {
 	'two-dice-sum': {
@@ -176,7 +171,7 @@ function spreadTail(): SpokenLine {
 		EQUALS,
 		rootLine(varianceTotal),
 		", more than one die's ",
-		sigmaValue(varianceX),
+		sigmaLine(varianceX),
 		' and less than twice it.',
 	);
 }
@@ -230,23 +225,19 @@ export function spreadLines(state: SumState): readonly SpokenLine[] {
 	if (!state.spreadShown) return [];
 	const { varianceX, covariance } = pairMoments(state.pairing);
 	return [
-		line('Each die alone: ', BARE_VARIANCE, amountLine(varianceX), ', ', sigmaValue(varianceX), '.'),
+		line('Each die alone: ', BARE_VARIANCE, amountLine(varianceX), ', ', sigmaLine(varianceX), '.'),
 		line({ visible: 'Cov[X, Y]', spoken: 'The covariance of X and Y' }, EQUALS, positionLine(covariance), COVARIANCE_MEANS[state.pairing]),
 		varianceLine(state.pairing, sumSetupOf(state).pairing),
 	];
 }
 
-function presetNamed(state: SumState, id: string): SumPreset {
-	const found = sumSetupOf(state).presets.find((preset) => preset.id === id);
-	if (!found) throw new Error(`SumBoard: setup "${state.setupId}" has no preset "${id}"`);
-	return found;
-}
+const presetNamed = (state: SumState, id: string): SumPreset => presetById(sumSetupOf(state).presets, id, `SumBoard: setup "${state.setupId}"`);
 
 /** "Before: σ ≈ 2.4152 (Two dice). Now: σ ≈ 3.4157 (Copy)." */
 export function ghostLine(state: SumState): SpokenLine | null {
 	const ghost = visibleGhost(state);
 	if (!ghost) return null;
-	const sigmaOn = (pairing: PairingId) => line(sigmaValue(pairMoments(pairing).varianceTotal), aside(presetNamed(state, pairing).label), '.');
+	const sigmaOn = (pairing: PairingId) => line(sigmaLine(pairMoments(pairing).varianceTotal), aside(presetNamed(state, pairing).label), '.');
 	return line('Before: ', sigmaOn(ghost), ' Now: ', sigmaOn(state.pairing));
 }
 

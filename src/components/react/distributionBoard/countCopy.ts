@@ -1,13 +1,14 @@
 // What one count-mode setup says, and the sentence parts the setups share (decision 0027). Each setup has one copy
 // object (poissonCopy.ts, slicesCopy.ts, geometricCopy.ts); countDescribe.ts picks it and adds the refusals and announcements. Every
 // number goes through chanceNumbers.ts.
-import { squareRoot, type Fraction } from '../boardMath.ts';
+import type { Fraction } from '../boardMath.ts';
 import { plural } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { amountLine, chanceClause, chanceLine, chanceTableCell, expLine, factorialLine, floatChance, powerLine, rootLine, sizeLine, type ChanceValue } from './chanceNumbers.ts';
+import { amountLine, chanceClause, chanceLine, chanceTableCell, expLine, factorialLine, powerLine, rootLine, sigmaLine, type ChanceValue } from './chanceNumbers.ts';
 import type { CountPreset } from './countSetups.ts';
 import { activePreset, countModelOf, countSetupOf, parameterOf, readsLump, unitOf, visibleGhost, type CountState } from './countState.ts';
 import { gateVerdictLead } from './guessGate.ts';
+import { presetById } from './sharedState.ts';
 import { aside, chanceOf, EQUALS, LAMBDA, line, OVER, SIGMA, TIMES, withValue } from './spokenParts.ts';
 import type { Lump } from './supportAxis.ts';
 import type { TableCell } from './tableCell.ts';
@@ -121,17 +122,7 @@ export function tallestSentence(state: CountState, lead: string, values: readonl
 export const deviationSentence = (state: CountState, variance: Fraction): SpokenLine =>
 	line('Standard deviation: ', SIGMA, EQUALS, rootLine(variance), ' ', unitFor(state, variance), '.');
 
-/** "σ ≈ 1.4142" / "sigma about 1.4142", "σ = 2" / "sigma equals 2". */
-function sigmaValue(variance: Fraction): SpokenLine {
-	const root = squareRoot(variance);
-	return root.exact ? line(SIGMA, EQUALS, amountLine(root.value)) : line(SIGMA, ' ', sizeLine(floatChance(root.value)));
-}
-
-export function presetNamed(state: CountState, id: string): CountPreset {
-	const found = countSetupOf(state).presets.find((preset) => preset.id === id);
-	if (!found) throw new Error(`CountBoard: setup "${state.setupId}" has no preset "${id}"`);
-	return found;
-}
+export const presetNamed = (state: CountState, id: string): CountPreset => presetById(countSetupOf(state).presets, id, `CountBoard: setup "${state.setupId}"`);
 
 /** The state's name in a comparison: its preset, or "λ = 5.5", spoken as the dial says it. */
 function stateName(state: CountState): SpokenLine {
@@ -143,7 +134,7 @@ export function ghostLine(state: CountState): SpokenLine | null {
 	const ghost = visibleGhost(state);
 	if (!ghost) return null;
 	const now = countModelOf(state).variance;
-	return line('Before: ', sigmaValue(ghost.variance), aside(presetNamed(state, ghost.preset).label), '. Now: ', sigmaValue(now), aside(stateName(state)), '.');
+	return line('Before: ', sigmaLine(ghost.variance), aside(presetNamed(state, ghost.preset).label), '. Now: ', sigmaLine(now), aside(stateName(state)), '.');
 }
 
 // ---- Verdict ----

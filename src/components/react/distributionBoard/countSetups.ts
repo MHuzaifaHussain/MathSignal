@@ -10,6 +10,7 @@ import { binomialSlices, geometric, geometricTail, poisson, RATE_GRID, SLICE_COU
 import type { Gridline } from './familySetups.ts';
 import type { GuessGate } from './guessGate.ts';
 import { isCountSetupId, type CountSetupId } from './setupIds.ts';
+import { MAX_PRESETS } from './sharedState.ts';
 import { EQUALS, line } from './spokenParts.ts';
 import { columnsOf, validateAxis, type Lump, type SupportAxis } from './supportAxis.ts';
 
@@ -97,7 +98,6 @@ export interface CountSetup {
 	presets: readonly CountPreset[];
 }
 
-const MAX_PRESETS = 4;
 const HALF = fraction(1, 2);
 /** Every reachable chance on these boards is at most 1/2. */
 const HALF_SCALE: Pick<CountSetup, 'yMax' | 'gridlines'> = {
@@ -110,8 +110,6 @@ const HALF_SCALE: Pick<CountSetup, 'yMax' | 'gridlines'> = {
 
 /** The column right after the last value: "16+" on the axis, "16 or more" in a sentence. */
 const orMore = (from: number): Lump => ({ from, relation: '≥', short: `${from}+`, words: `${from} or more` });
-
-const plain = (text: string): SpokenLine => ({ visible: text, spoken: text });
 
 /** The position of a rate on the λ dial. */
 function rateIndex(rate: number): number {
@@ -150,11 +148,11 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 			kind: 'slider',
 			values: SLICE_COUNTS.map((slices) => fraction(slices, 1)),
 			opening: slicesIndex(4),
-			label: plain('Slices in the hour'),
+			label: line('Slices in the hour'),
 			format: slicesText,
 			describe: slicesText,
 		},
-		axis: { first: 0, last: 11, lump: orMore(12), variable: plain('X'), unit: { one: 'star', many: 'stars' } },
+		axis: { first: 0, last: 11, lump: orMore(12), variable: line('X'), unit: { one: 'star', many: 'stars' } },
 		...HALF_SCALE,
 		readOpening: 0,
 		missed: null,
@@ -162,11 +160,11 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		mean: false,
 		spread: false,
 		gate: {
-			question: plain('Your guess for no stars in an hour, as the slices get finer'),
+			question: line('Your guess for no stars in an hour, as the slices get finer'),
 			options: [
-				{ id: 'falls', label: plain('It keeps falling toward 0') },
-				{ id: 'settles', label: plain('It rises, then settles') },
-				{ id: 'same', label: plain('It stays the same') },
+				{ id: 'falls', label: line('It keeps falling toward 0') },
+				{ id: 'settles', label: line('It rises, then settles') },
+				{ id: 'same', label: line('It stays the same') },
 			],
 			answer: 'settles',
 			cover: { kind: 'dial-from', index: slicesIndex(6) },
@@ -174,9 +172,9 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		},
 		overlay: fraction(SLICES_RATE, 1),
 		presets: [
-			{ id: 'slices-4', label: plain('4 slices'), dial: slicesIndex(4) },
-			{ id: 'slices-60', label: plain('60 slices'), dial: slicesIndex(60) },
-			{ id: 'slices-3600', label: plain('3,600 slices'), dial: slicesIndex(3600) },
+			{ id: 'slices-4', label: line('4 slices'), dial: slicesIndex(4) },
+			{ id: 'slices-60', label: line('60 slices'), dial: slicesIndex(60) },
+			{ id: 'slices-3600', label: line('3,600 slices'), dial: slicesIndex(3600) },
 		],
 	},
 	'poisson-rate': {
@@ -190,7 +188,7 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 			format: positionText,
 			describe: (rate) => line('lambda ', amountLine(rate), ', so ', amountLine(rate), rate.numerator === rate.denominator ? ' star expected' : ' stars expected').spoken,
 		},
-		axis: { first: 0, last: 15, lump: orMore(16), variable: plain('X'), unit: { one: 'star', many: 'stars' } },
+		axis: { first: 0, last: 15, lump: orMore(16), variable: line('X'), unit: { one: 'star', many: 'stars' } },
 		...HALF_SCALE,
 		readOpening: 3,
 		missed: null,
@@ -200,17 +198,17 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		gate: null,
 		overlay: null,
 		presets: [
-			{ id: 'two-an-hour', label: plain('Two an hour'), dial: rateIndex(2) },
-			{ id: 'shooting-stars', label: plain('Shooting stars: 3 an hour'), dial: rateIndex(3) },
-			{ id: 'two-hours', label: plain('Two hours of stars'), dial: rateIndex(6) },
-			{ id: 'eight-an-hour', label: plain('Eight an hour'), dial: rateIndex(8) },
+			{ id: 'two-an-hour', label: line('Two an hour'), dial: rateIndex(2) },
+			{ id: 'shooting-stars', label: line('Shooting stars: 3 an hour'), dial: rateIndex(3) },
+			{ id: 'two-hours', label: line('Two hours of stars'), dial: rateIndex(6) },
+			{ id: 'eight-an-hour', label: line('Eight an hour'), dial: rateIndex(8) },
 		],
 	},
 	'first-six': {
 		id: 'first-six',
 		family: 'geometric',
 		dial: { kind: 'hidden', values: [fraction(1, 6)], opening: 0 },
-		axis: { first: 1, last: 15, lump: orMore(16), variable: plain('T'), unit: { one: 'roll', many: 'rolls' } },
+		axis: { first: 1, last: 15, lump: orMore(16), variable: line('T'), unit: { one: 'roll', many: 'rolls' } },
 		...HALF_SCALE,
 		// Not roll 1: the pair says which bar it reads before Check, and roll 1 is the answer.
 		readOpening: 2,
@@ -219,11 +217,11 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		mean: true,
 		spread: false,
 		gate: {
-			question: plain('Your guess for the most likely roll'),
+			question: line('Your guess for the most likely roll'),
 			options: [
-				{ id: 'roll-1', label: plain('Roll 1') },
-				{ id: 'roll-3', label: plain('Roll 3') },
-				{ id: 'roll-6', label: plain('Roll 6') },
+				{ id: 'roll-1', label: line('Roll 1') },
+				{ id: 'roll-3', label: line('Roll 3') },
+				{ id: 'roll-6', label: line('Roll 6') },
 			],
 			answer: 'roll-1',
 			cover: { kind: 'all' },
@@ -240,12 +238,12 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 			values: [fraction(1, 2), fraction(1, 6), fraction(1, 8)],
 			opening: DIE,
 			trials: [
-				{ unit: { one: 'flip', many: 'flips' }, success: 'head', experiment: plain('A fair coin, flipped until the first head') },
-				{ unit: { one: 'roll', many: 'rolls' }, success: 'six', experiment: plain('A fair die, rolled until the first six') },
+				{ unit: { one: 'flip', many: 'flips' }, success: 'head', experiment: line('A fair coin, flipped until the first head') },
+				{ unit: { one: 'roll', many: 'rolls' }, success: 'six', experiment: line('A fair die, rolled until the first six') },
 				{ unit: { one: 'try', many: 'tries' }, success: 'success', experiment: line('A try that succeeds with chance ', ratioLine(1, 8), ', repeated until the first success') },
 			],
 		},
-		axis: { first: 1, last: 15, lump: orMore(16), variable: plain('T'), unit: { one: 'roll', many: 'rolls' } },
+		axis: { first: 1, last: 15, lump: orMore(16), variable: line('T'), unit: { one: 'roll', many: 'rolls' } },
 		...HALF_SCALE,
 		readOpening: 1,
 		missed: { label: 'Tries already missed', max: 5, opening: 0 },
@@ -253,7 +251,7 @@ export const COUNT_SETUPS: Readonly<Record<CountSetupId, CountSetup>> = {
 		mean: true,
 		spread: true,
 		gate: {
-			question: plain('Your guess: after 5 misses, a six on roll 6 is'),
+			question: line('Your guess: after 5 misses, a six on roll 6 is'),
 			options: [
 				{ id: 'more', label: line('More likely than ', ratioLine(1, 6)) },
 				{ id: 'exactly', label: line('Exactly ', ratioLine(1, 6)) },

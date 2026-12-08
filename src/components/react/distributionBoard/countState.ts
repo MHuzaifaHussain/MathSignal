@@ -7,6 +7,7 @@ import type { ChanceValue } from './chanceNumbers.ts';
 import { poisson, type CountModel } from './countFamilies.ts';
 import { columnsOfModel, countModelAt, getCountSetup, lastRead, tailReaches, type CountPreset, type CountSetup, type CountSetupId, type Unit } from './countSetups.ts';
 import { applyGateCheck, checkRefusal, isCovered } from './guessGate.ts';
+import { presetById, withChanges } from './sharedState.ts';
 
 /** Why a press was refused; the board says the matching sentence. */
 export type CountRefusal = 'read-first' | 'read-last' | 'tail-first' | 'tail-last' | 'locked' | 'no-guess';
@@ -148,24 +149,16 @@ export function announceDelay(state: CountState, action: CountAction): number {
 	return (action.type === 'read' || action.type === 'tail') && !state.refusal ? KEYBOARD_COMMIT_DELAY_MS : 0;
 }
 
-/** The new values with any stale refusal cleared, or the same object when nothing changes. */
-function change(state: CountState, values: Partial<CountState>): CountState {
-	const next: CountState = { ...state, refusal: null, ...values };
-	const keys = Object.keys(next) as (keyof CountState)[];
-	return keys.every((key) => next[key] === state[key]) ? state : next;
-}
-
 function applyPreset(state: CountState, id: string): CountState {
-	const preset = countSetupOf(state).presets.find((candidate) => candidate.id === id);
-	if (!preset) throw new Error(`CountBoard: setup "${state.setupId}" has no preset "${id}"`);
+	const preset = presetById(countSetupOf(state).presets, id, `CountBoard: setup "${state.setupId}"`);
 	// The board draws no presets then, so a press can only come from a bug.
 	if (asksGuess(state)) throw new Error(`CountBoard: setup "${state.setupId}" shows its presets only after Check`);
 	const before = activePreset(state);
-	if (before?.id === id) return change(state, {});
+	if (before?.id === id) return withChanges(state, {});
 	// Decision 0012's ghost: only a change from one named preset to another, while the spread shows.
 	const ghosted = spreadVisible(state) && before !== null;
 	const ghost = ghosted ? { variance: countModelOf(state).variance, preset: before.id } : spreadVisible(state) ? state.ghost : null;
-	return change(state, { dial: preset.dial, ghost });
+	return withChanges(state, { dial: preset.dial, ghost });
 }
 
 /** A refused Check is a new state every time, so each press says why. */
@@ -180,7 +173,7 @@ function applyCheck(state: CountState): CountState {
 function pickGuess(state: CountState, id: string): CountState {
 	const { gate } = countSetupOf(state);
 	if (!gate?.options.some((option) => option.id === id)) throw new Error(`CountBoard: setup "${state.setupId}" has no guess "${id}"`);
-	return state.checked ? state : change(state, { guess: id });
+	return state.checked ? state : withChanges(state, { guess: id });
 }
 
 export function countReducer(state: CountState, action: CountAction): CountState {
@@ -189,22 +182,22 @@ export function countReducer(state: CountState, action: CountAction): CountState
 			const { dial } = countSetupOf(state);
 			if (dial.kind !== 'slider') throw new Error(`CountBoard: setup "${state.setupId}" has no dial slider`);
 			const last = dial.values.length - 1;
-			return change(state, { dial: Math.min(Math.max(Math.round(action.index), 0), last) });
+			return withChanges(state, { dial: Math.min(Math.max(Math.round(action.index), 0), last) });
 		}
 		case 'read': {
 			const blocked = readBlocked(state, action.direction);
 			// A refused press is a new state every time, so each press says its reason.
-			return blocked ? { ...state, refusal: blocked } : change(state, { read: state.read + action.direction });
+			return blocked ? { ...state, refusal: blocked } : withChanges(state, { read: state.read + action.direction });
 		}
 		case 'missed': {
 			const { missed } = countSetupOf(state);
 			if (!missed) throw new Error(`CountBoard: setup "${state.setupId}" has no Tries already missed`);
-			return change(state, { missed: Math.min(Math.max(Math.round(action.count), 0), missed.max) });
+			return withChanges(state, { missed: Math.min(Math.max(Math.round(action.count), 0), missed.max) });
 		}
 		case 'tail': {
 			if (countSetupOf(state).tailOpening === null) throw new Error(`CountBoard: setup "${state.setupId}" has no More than pair`);
 			const blocked = tailBlocked(state, action.direction);
-			return blocked ? { ...state, refusal: blocked } : change(state, { tail: state.tail + action.direction });
+			return blocked ? { ...state, refusal: blocked } : withChanges(state, { tail: state.tail + action.direction });
 		}
 		case 'guess':
 			return pickGuess(state, action.id);
@@ -212,12 +205,12 @@ export function countReducer(state: CountState, action: CountAction): CountState
 			return applyCheck(state);
 		case 'spread':
 			if (!countSetupOf(state).spread) throw new Error(`CountBoard: setup "${state.setupId}" has no spread switch`);
-			return change(state, action.on ? { spreadShown: true } : { spreadShown: false, ghost: null });
+			return withChanges(state, action.on ? { spreadShown: true } : { spreadShown: false, ghost: null });
 		case 'preset':
 			return applyPreset(state, action.id);
 		case 'table':
 			// A covered board draws no table and so no switch.
-			return chartCovered(state) ? state : change(state, { tableOpen: action.open });
+			return chartCovered(state) ? state : withChanges(state, { tableOpen: action.open });
 		case 'reset':
 			return initialCountState(state.setupId);
 	}

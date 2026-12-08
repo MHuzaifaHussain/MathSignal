@@ -3,6 +3,7 @@
 import { KEYBOARD_COMMIT_DELAY_MS } from '../boardTiming.ts';
 import type { CheckProgress } from '../guided/guided.ts';
 import { applyGateCheck, isCovered } from './guessGate.ts';
+import { presetById, withChanges } from './sharedState.ts';
 import type { PairingId } from './pairings.ts';
 import { getSumSetup, type SumSetup, type SumSetupId } from './sumSetups.ts';
 
@@ -83,21 +84,13 @@ export function readBlocked(state: SumState, direction: 1 | -1): SumRefusal | nu
 /** How long the board waits before saying a press: a run of − or + is said once, after its last press, and a refusal at once. */
 export const announceDelay = (state: SumState, action: SumAction): number => (action.type === 'read' && !state.refusal ? KEYBOARD_COMMIT_DELAY_MS : 0);
 
-/** The new values with any stale refusal cleared, or the same object when nothing changes. */
-function change(state: SumState, values: Partial<SumState>): SumState {
-	const next: SumState = { ...state, refusal: null, ...values };
-	const keys = Object.keys(next) as (keyof SumState)[];
-	return keys.every((key) => next[key] === state[key]) ? state : next;
-}
-
 function applyPreset(state: SumState, id: string): SumState {
-	const preset = sumSetupOf(state).presets.find((candidate) => candidate.id === id);
-	if (!preset) throw new Error(`SumBoard: setup "${state.setupId}" has no preset "${id}"`);
+	const preset = presetById(sumSetupOf(state).presets, id, `SumBoard: setup "${state.setupId}"`);
 	// The board draws no presets then, so a press can only come from a bug.
 	if (!state.checked) throw new Error(`SumBoard: setup "${state.setupId}" shows its presets only after Check`);
 	// Decision 0012's ghost: only a change from one pairing to another, while the spread shows.
 	const ghosted = state.spreadShown && preset.id !== state.pairing;
-	return change(state, { pairing: preset.id, ghost: ghosted ? state.pairing : state.ghost });
+	return withChanges(state, { pairing: preset.id, ghost: ghosted ? state.pairing : state.ghost });
 }
 
 export function sumReducer(state: SumState, action: SumAction): SumState {
@@ -106,11 +99,11 @@ export function sumReducer(state: SumState, action: SumAction): SumState {
 		case 'read': {
 			const blocked = readBlocked(state, action.direction);
 			// A refused press is a new state every time, so each press says its reason.
-			return blocked ? { ...state, refusal: blocked } : change(state, { read: state.read + action.direction });
+			return blocked ? { ...state, refusal: blocked } : withChanges(state, { read: state.read + action.direction });
 		}
 		case 'guess':
 			if (!gate.options.some((option) => option.id === action.guess)) throw new Error(`SumBoard: setup "${state.setupId}" has no guess "${action.guess}"`);
-			return state.checked ? state : change(state, { guess: action.guess });
+			return state.checked ? state : withChanges(state, { guess: action.guess });
 		case 'check':
 			if (state.checked) return state;
 			if (state.guess === null) return { ...state, refusal: 'no-guess' };
@@ -123,11 +116,11 @@ export function sumReducer(state: SumState, action: SumAction): SumState {
 		case 'spread':
 			if (!spread) throw new Error(`SumBoard: setup "${state.setupId}" has no spread switch`);
 			if (!state.checked) throw new Error(`SumBoard: setup "${state.setupId}" shows its spread switch only after Check`);
-			return change(state, action.on ? { spreadShown: true } : { spreadShown: false, ghost: null });
+			return withChanges(state, action.on ? { spreadShown: true } : { spreadShown: false, ghost: null });
 		case 'preset':
 			return applyPreset(state, action.id);
 		case 'table':
-			return chartCovered(state) ? state : change(state, { tableOpen: action.open });
+			return chartCovered(state) ? state : withChanges(state, { tableOpen: action.open });
 		case 'reset':
 			return initialSumState(state.setupId);
 	}

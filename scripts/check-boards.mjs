@@ -16550,4 +16550,27 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.ok(fit.includes('overflow-x: auto;'), 'the box scrolls');
 }
 
+// ---- DistributionBoard week 3: what the count and sums boards share (decision 0027) ----
+// One rule each for a state change, a preset lookup, the preset limit and σ in a comparison, so the two modes can't drift.
+{
+	const shared = await import('../src/components/react/distributionBoard/sharedState.ts');
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const state = { read: 3, refusal: 'read-first' };
+	assert.deepEqual(shared.withChanges(state, { read: 4 }), { read: 4, refusal: null }, 'a change clears a stale refusal');
+	const settled = { read: 3, refusal: null };
+	assert.equal(shared.withChanges(settled, { read: 3 }), settled, 'nothing changed: the same object, so nothing is said');
+	assert.notEqual(shared.withChanges(state, {}), state, 'clearing a refusal is a change');
+	const presets = [{ id: 'die' }, { id: 'coin' }];
+	assert.equal(shared.presetById(presets, 'coin', 'CountBoard: setup "geometric-memory"'), presets[1]);
+	assert.throws(() => shared.presetById(presets, 'nope', 'SumBoard: setup "dice-pairings"'), (error) => error.message === 'SumBoard: setup "dice-pairings" has no preset "nope"');
+	assert.equal(shared.MAX_PRESETS, 4);
+	assert.deepEqual(C.sigmaLine(fraction(4, 1)), { visible: 'σ = 2', spoken: 'sigma equals 2' });
+	assert.deepEqual(C.sigmaLine(fraction(2, 1)), { visible: 'σ ≈ 1.4142', spoken: 'sigma about 1.4142' });
+	const FOLDER = 'src/components/react/distributionBoard';
+	for (const file of ['countState.ts', 'sumState.ts', 'countCopy.ts', 'sumDescribe.ts', 'countSetups.ts', 'sumSetups.ts']) {
+		const source = readText(`${FOLDER}/${file}`);
+		assert.ok(!/function change\(|function sigmaValue\(|const MAX_PRESETS|const plain =|\.presets\.find\(\((\w+)\) => \1\.id === id\)/.test(source), `${file} uses the shared rules instead of its own copy`);
+	}
+}
+
 console.log('Board check passed.');

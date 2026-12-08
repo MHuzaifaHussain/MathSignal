@@ -6,6 +6,7 @@ import { formatFraction, fraction, squareRoot, type Fraction } from '../boardMat
 import { checkedFraction, decimalText, fractionText, groupThousands, joinWords, roundedDecimalText, terminatesWithin } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { underThreshold } from './numberFormat.ts';
+import { EQUALS, line, SIGMA } from './spokenParts.ts';
 
 /** Places of every rounded chance, amount and table cell. */
 export const CHANCE_PLACES = 4;
@@ -304,6 +305,12 @@ export function rootLine(radicand: Fraction): SpokenLine {
 	const value = root.exact ? `= ${amountText(root.value, 'rootLine')}` : `≈ ${floatDigits(root.value, CHANCE_PLACES)}`;
 	const spokenValue = root.exact ? ` ${spokenNumber(value)}` : `, ${spokenNumber(value)}`;
 	return { visible: `√${under.visible} ${value}`, spoken: `the square root of ${under.spoken}${spokenValue}` };
+}
+
+/** σ from its variance, for a comparison: "σ ≈ 1.4142" / "sigma about 1.4142", "σ = 2" / "sigma equals 2". */
+export function sigmaLine(variance: Fraction): SpokenLine {
+	const root = squareRoot(variance);
+	return root.exact ? line(SIGMA, EQUALS, amountLine(root.value)) : line(SIGMA, ' ', sizeLine(floatChance(root.value)));
 }
 
 function superscript(exponent: number): string {

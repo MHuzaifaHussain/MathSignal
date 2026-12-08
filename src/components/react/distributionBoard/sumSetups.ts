@@ -7,6 +7,8 @@ import type { Gridline } from './familySetups.ts';
 import type { GuessGate } from './guessGate.ts';
 import { pairMoments, totals, type PairMoments, type PairingId } from './pairings.ts';
 import { isSumSetupId, type SumSetupId } from './setupIds.ts';
+import { MAX_PRESETS } from './sharedState.ts';
+import { line } from './spokenParts.ts';
 import { validateAxis, type SupportAxis } from './supportAxis.ts';
 
 export { isSumSetupId, type SumSetupId };
@@ -36,10 +38,6 @@ export interface SumSetup {
 	presets: readonly SumPreset[];
 }
 
-const MAX_PRESETS = 4;
-
-const plain = (text: string): SpokenLine => ({ visible: text, spoken: text });
-
 /** Every total of two dice has its own column, so there is no "or more" column. */
 const TOTALS_AXIS: SupportAxis = { first: 2, last: 12, lump: null, variable: { visible: 'X + Y', spoken: 'X plus Y' }, unit: { one: 'total', many: 'totals' } };
 
@@ -56,11 +54,11 @@ export const SUM_SETUPS: Readonly<Record<SumSetupId, SumSetup>> = {
 		// Not 7: the covered board's "Reading total 7." would name the answer.
 		readOpening: 2,
 		gate: {
-			question: plain('Your guess for the totals'),
+			question: line('Your guess for the totals'),
 			options: [
-				{ id: 'equal', label: plain('Every total is equally likely') },
-				{ id: 'tie', label: plain('6, 7 and 8 tie, each about three times as likely as 12') },
-				{ id: 'seven', label: plain('7 alone, six times as likely as 12') },
+				{ id: 'equal', label: line('Every total is equally likely') },
+				{ id: 'tie', label: line('6, 7 and 8 tie, each about three times as likely as 12') },
+				{ id: 'seven', label: line('7 alone, six times as likely as 12') },
 			],
 			answer: 'seven',
 			cover: { kind: 'all' },
@@ -85,9 +83,9 @@ export const SUM_SETUPS: Readonly<Record<SumSetupId, SumSetup>> = {
 		gate: {
 			question: { visible: 'Your guess for the standard deviation σ of the total', spoken: 'Your guess for the standard deviation sigma of the total' },
 			options: [
-				{ id: 'one-die', label: plain('About 1.7, the same as one die') },
-				{ id: 'between', label: plain('About 2.4') },
-				{ id: 'twice', label: plain('About 3.4, twice one die') },
+				{ id: 'one-die', label: line('About 1.7, the same as one die') },
+				{ id: 'between', label: line('About 2.4') },
+				{ id: 'twice', label: line('About 3.4, twice one die') },
 			],
 			answer: 'between',
 			cover: { kind: 'marks' },
@@ -95,9 +93,9 @@ export const SUM_SETUPS: Readonly<Record<SumSetupId, SumSetup>> = {
 		},
 		spread: true,
 		presets: [
-			{ id: 'two-dice', label: plain('Two dice') },
-			{ id: 'copy', label: plain('Copy') },
-			{ id: 'mirror', label: plain('Mirror') },
+			{ id: 'two-dice', label: line('Two dice') },
+			{ id: 'copy', label: line('Copy') },
+			{ id: 'mirror', label: line('Mirror') },
 		],
 	},
 };
