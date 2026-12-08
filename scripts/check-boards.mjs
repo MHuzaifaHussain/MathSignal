@@ -16737,7 +16737,8 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 		assert.ok(!banned.test(source), `${name} uses a banned word`);
 		if (name !== 'chanceNumbers.ts') assert.ok(!NUMBER_FORMATTING.test(source), `${name} formats a number outside chanceNumbers.ts`);
 		// The 0028 hook: every chance is written at the shared depth; no call site picks its own number of places.
-		if (name !== 'chanceNumbers.ts') assert.ok(!/\bplaces\s*:/.test(source), `${name} passes its own places to a chance writer`);
+		// Comments are left out: several say a column moves "r places".
+		if (name !== 'chanceNumbers.ts') assert.ok(!/\bplaces\b/.test(source.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')), `${name} passes its own places to a chance writer`);
 	}
 
 	// The pair grid only shows, and ValueTable is the only table the new boards fold behind Table view.
