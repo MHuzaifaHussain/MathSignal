@@ -259,7 +259,7 @@ export const NOTATION = [
 		tex: '\\operatorname{Cov}[X, Y]',
 		say: '"the covariance of X and Y"',
 		meaning: 'Covariance: the expected product of X\'s and Y\'s distances from their means, 𝔼[XY] − 𝔼[X] 𝔼[Y]',
-		note: 'Positive when X and Y tend to be large together; 0 when they are independent (the converse fails). Cov[X, X] = Var[X]. Grinstead and Snell write cov(X, Y). The sample covariance of a data list is a different quantity.',
+		note: 'Positive when X and Y tend to be large together; 0 when they are independent (the converse fails). Cov[X, X] = Var[X]. Grinstead and Snell write Cov(X, Y) or cov(X, Y). The sample covariance of a data list is a different quantity.',
 	},
 	{
 		key: 'conditional-expectation',
@@ -947,7 +947,7 @@ export const NOTATION = [
 		tex: 'g_i',
 		say: '"g i"',
 		meaning: 'The slope of example i\'s loss with respect to one weight, at the current weight',
-		note: 'One number per example, for a model with one weight; many weights make it a vector (the partial derivatives page, planned).',
+		note: 'One number per example, for a model with one weight; many weights make it a vector.',
 	},
 	{
 		key: 'learning-rate',

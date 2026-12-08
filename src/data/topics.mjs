@@ -192,7 +192,7 @@ export const TOPICS = [
 		id: 'probability/waiting-times-geometric-distribution',
 		title: 'The geometric distribution',
 		description: 'How many tries it takes to get a first success, and what a run of misses says about the next try.',
-		recap: 'The geometric distribution counts the trials up to and including the first success, when each independent trial succeeds with the same chance p: P(T = k) = (1 − p)ᵏ⁻¹ p for k = 1, 2, 3, …. The chance of waiting more than k trials is (1 − p)ᵏ, the mean wait is 1/p and the variance is (1 − p)/p². Past misses never change the chance of the next trial.',
+		recap: 'The geometric distribution counts the trials up to and including the first success, when each independent trial succeeds with the same chance p: P(T = k) = (1 − p)ᵏ⁻¹ p for k = 1, 2, 3, … The chance of waiting more than k trials is (1 − p)ᵏ, the mean wait is 1/p and the variance is (1 − p)/p². Past misses never change the chance of the next trial.',
 		status: 'planned',
 		prerequisites: ['probability/binomial-distribution'],
 		leadsTo: [],
@@ -204,7 +204,7 @@ export const TOPICS = [
 		recap: 'The expected value of a sum is the sum of the expected values, 𝔼[X + Y] = 𝔼[X] + 𝔼[Y], whether or not X and Y depend on each other. To find the average of a count, split it into yes-or-no pieces: each piece averages its own probability, so the count averages the sum of those probabilities.',
 		status: 'planned',
 		prerequisites: ['probability/expectation-and-variance'],
-		leadsTo: [],
+		leadsTo: ['probability/sums-of-random-variables'],
 	},
 	{
 		id: 'probability/sums-of-random-variables',
@@ -212,7 +212,7 @@ export const TOPICS = [
 		description: 'How to find the distribution of a sum, and why variances add for independent terms while standard deviations do not.',
 		recap: 'The sum of two independent random variables has a distribution found by convolution, P(X + Y = s) = Σₖ P(X = k) P(Y = s − k): two dice give 7 with chance 6/36. Expected values always add; variances add when the terms are independent, Var[X + Y] = Var[X] + Var[Y], so n independent terms with variance σ² have a sum with variance nσ² and an average with variance σ²/n.',
 		status: 'planned',
-		prerequisites: ['probability/expectation-and-variance', 'probability/independence'],
+		prerequisites: ['probability/expectation-and-variance', 'probability/independence', 'probability/linearity-of-expectation'],
 		leadsTo: ['probability/central-limit-theorem'],
 	},
 	{

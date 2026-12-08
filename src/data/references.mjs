@@ -1596,7 +1596,7 @@ export const REFERENCES = [
 		title: 'Batch normalization biases residual blocks towards the identity function in deep networks',
 		venue: 'NeurIPS 2020',
 		url: 'https://arxiv.org/abs/2002.10444',
-		note: 'Version 3. Section 1, p. 1: why skip connections with batch normalization allow deep networks to train is poorly understood. Section 2, p. 2: with x_{ℓ+1} = x_ℓ + f_ℓ(x_ℓ) and He initialization, Cov(f(x_ℓ), x_ℓ) = 0, so Var(x_{ℓ+1}) = Var(x_ℓ) + Var(f(x_ℓ)); without normalization the variance doubles in each block (2^ℓ), which a factor 1/√2 fixes, and with batch normalization on the branch Var(x_ℓ) ≈ ℓ. P. 3: the ℓ-th branch contributes about 1/(ℓ + 1) of the block output\'s variance, biasing blocks toward the identity; Figure 2 checks it empirically; SkipInit, a learnable scalar set to 0 at initialization.',
+		note: 'Version 3. Section 1, p. 1: why skip connections with batch normalization allow deep networks to train is poorly understood. Section 2, p. 2: with x_{ℓ+1} = x_ℓ + f_ℓ(x_ℓ) and He initialization, Cov(f(x_ℓ), x_ℓ) = 0, so Var(x_{ℓ+1}) = Var(x_ℓ) + Var(f(x_ℓ)); without normalization the variance doubles in each block (2^ℓ), which a factor 1/√2 fixes, and with batch normalization on the branch Var(x_ℓ) ≈ ℓ. P. 3: the ℓ-th branch contributes about 1/(ℓ + 1) of the block output\'s variance, biasing blocks toward the identity; Figure 2 checks it empirically; SkipInit, a learnable scalar on each branch, initialized to α, with α = 0 recommended (p. 4).',
 		checked: '2026-11-28',
 	},
 ];
