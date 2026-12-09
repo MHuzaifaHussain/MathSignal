@@ -36,4 +36,11 @@ const { number, title, faded = false } = Astro.props;
 		font-size: 0.9375rem;
 		color: var(--ms-ink-muted);
 	}
+
+	/* The numbered title reads as a heading, so on paper it stays on the sheet of the example's text. */
+	@media print {
+		.worked-example > p:first-child {
+			break-after: avoid;
+		}
+	}
 </style>

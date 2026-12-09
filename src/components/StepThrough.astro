@@ -25,4 +25,11 @@ const { title, rigor = 'sketch' } = Astro.props;
 	.step-through :global(ol) {
 		padding-inline-start: 1.5rem;
 	}
+
+	/* The title reads as a heading, so on paper it stays on the sheet of its first step. */
+	@media print {
+		.step-through > p:first-child {
+			break-after: avoid;
+		}
+	}
 </style>

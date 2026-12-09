@@ -190,6 +190,12 @@ starlight-toc a[aria-current='true']:hover {
 		break-inside: avoid;
 		break-after: avoid;
 	}
+
+	/* A heading stays on the sheet of the text under it. Starlight's print rule sets this on the heading itself, but the
+	 * heading sits inline inside its anchor-link wrapper, so the break that matters is after the wrapper. */
+	.sl-markdown-content .sl-heading-wrapper {
+		break-after: avoid;
+	}
 }
 
 /* ── Buttons: 4px corners like every other control (no pills), 44px tall ── */
