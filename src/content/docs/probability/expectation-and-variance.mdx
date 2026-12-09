@@ -125,7 +125,7 @@ No. One play gives 0 or 10 candies, never 1. The 1 is the average over many play
 
 <GoDeeper label="when there is no expected value" id="no-expected-value">
 
-Grinstead and Snell's definition asks for Σ |x| P(X = x) to be finite. Their Example 6.3 (p. 227), the St. Petersburg paradox, shows why: toss a coin until the first head, and if that takes n tosses, win 2ⁿ points. That prize has chance 1/2ⁿ, so each term of the sum is 2ⁿ × 1/2ⁿ = 1. The first N terms add up to N, and the sum grows without end: the game has no expected value <Cite id="grinstead2003" />. The infinite sum suggests paying any fixed fee to play, yet they point out that hardly anyone would pay more than a small amount; that is the paradox. Finite games, like every board on this page, never meet this. Variables with infinitely many values, such as the number of tosses itself, have to be checked.
+Grinstead and Snell's definition asks for Σ |x| P(X = x) to be finite. Their Example 6.3 (p. 227), the St. Petersburg paradox, shows why: toss a coin until the first head, and if that takes n tosses, win 2ⁿ points. That prize has chance 1/2ⁿ, so each term of the sum is 2ⁿ × 1/2ⁿ = 1. The first N terms add up to N, and the sum grows without end: the game has no expected value <Cite id="grinstead2003" />. The infinite sum suggests paying any fixed fee to play, yet they point out that hardly anyone would pay more than a small amount; that is the paradox. Finite games, like every board on this page, never meet this. Variables with infinitely many values, such as the number of tosses itself, have to be checked. The [geometric distribution](/probability/waiting-times-geometric-distribution/) checks it: the mean is 2 tosses.
 
 </GoDeeper>
 
@@ -139,7 +139,7 @@ Straight lines pass through. If playing costs 2 candies, your net gain is X − 
 
 <GoDeeper label="adding two random variables" id="adding-expected-values">
 
-The same theorem adds the finite expected values of any two random variables X and Y on the same experiment, 𝔼[X + Y] = 𝔼[X] + 𝔼[Y], even when one affects the other (p. 232) <Cite id="grinstead2003" />. On the Game card, X + X = 2X has expected value 7/6 + 7/6 = 7/3. Variances don't add this freely, as the variance sections show.
+The same theorem adds the finite expected values of any two random variables X and Y on the same experiment, 𝔼[X + Y] = 𝔼[X] + 𝔼[Y], even when one affects the other (p. 232) <Cite id="grinstead2003" />. [Linearity of expectation](/probability/linearity-of-expectation/) turns this into a counting method. On the Game card, X + X = 2X has expected value 7/6 + 7/6 = 7/3. Variances don't add this freely, as the variance sections show.
 
 </GoDeeper>
 
@@ -197,7 +197,7 @@ Deisenroth and coauthors call this the raw-score formula and warn in a margin no
 
 Adding a number d to every value leaves the variance alone, and multiplying every value by c multiplies it by c², so <Var name="sigma" /> scales by |c| (Theorem 6.7, p. 259) <Cite id="grinstead2003" />. The net game X − 2 has the same variance as X, 113/36; paying out double, 2X, has variance 4 × 113/36 = 113/9. The variance page shows the [same rule for a list](/statistics/variance-and-standard-deviation/#shifting-and-stretching-the-whole-class).
 
-Variances don't always add. With Y = −X and Var[X] > 0, X + Y is always 0, so Var[X + Y] = 0, not Var[X] + Var[Y] (p. 259) <Cite id="grinstead2003" />. They do add for independent variables, a later page.
+Variances don't always add. With Y = −X and Var[X] > 0, X + Y is always 0, so Var[X + Y] = 0, not Var[X] + Var[Y] (p. 259) <Cite id="grinstead2003" />. They do add for independent variables ([sums of random variables](/probability/sums-of-random-variables/#variance-of-a-sum-of-random-variables)).
 
 ### The mean is the best single guess
 
@@ -331,7 +331,7 @@ Dropout keeps each unit with probability p during training. At test time every u
 
 ### Noisy gradients: why variance costs compute
 
-The gradient of the training objective is an expected value over the training set too, estimated from a minibatch that is right on average but noisy (equation (8.6)) <Cite id="goodfellow2016opt" />. For n independent examples, the typical error of their average, its standard error, is $\vsigma/\sqrt{n}$, with $\vsigma$ the standard deviation of one example's gradient. So 10,000 examples cost 100 times more computation than 100 but cut the standard error only by a factor of 10 (§8.1.3) <Cite id="goodfellow2016opt" />.
+The gradient of the training objective is an expected value over the training set too, estimated from a minibatch that is [right on average](/probability/linearity-of-expectation/#a-random-minibatch-gradient-is-right-on-average) but noisy (equation (8.6)) <Cite id="goodfellow2016opt" />. For n independent examples, the typical error of their average, its standard error, is $\vsigma/\sqrt{n}$ ([why averages spread that much](/probability/sums-of-random-variables/#many-terms-how-a-sum-and-an-average-spread)), with $\vsigma$ the standard deviation of one example's gradient. So 10,000 examples cost 100 times more computation than 100 but cut the standard error only by a factor of 10 (§8.1.3) <Cite id="goodfellow2016opt" />.
 
 ## Weight values by their chances in code
 
@@ -566,7 +566,7 @@ $\operatorname{Var}[X] = \sum_x (x - \vmu)^2 P(X = x)$ is a sum of terms that ar
     The variance is in squared units. The standard deviation grows by $\sqrt{6} \approx 2.45$: from about 0.82 to 2 candies on the second board.
   </Mistake>
   <Mistake wrong="Variances add like expected values.">
-    $\mathbb{E}[X + Y] = \mathbb{E}[X] + \mathbb{E}[Y]$ always, but if $\operatorname{Var}[X] > 0$ and $Y = -X$, the sum is always 0, so $\operatorname{Var}[X + Y] = 0$, not $2\operatorname{Var}[X]$. Variances add for independent variables, a later page.
+    $\mathbb{E}[X + Y] = \mathbb{E}[X] + \mathbb{E}[Y]$ always, but if $\operatorname{Var}[X] > 0$ and $Y = -X$, the sum is always 0, so $\operatorname{Var}[X + Y] = 0$, not $2\operatorname{Var}[X]$. Variances add for independent variables ([sums of random variables](/probability/sums-of-random-variables/#variance-of-a-sum-of-random-variables)).
   </Mistake>
 </CommonMistakes>
 
