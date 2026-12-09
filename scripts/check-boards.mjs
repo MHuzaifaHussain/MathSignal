@@ -18018,23 +18018,31 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 // Gate rerun R3: the marked formula's padding reaches into the lines above and below (its negative margin keeps the line
 // height), so the default focus ring, drawn around the padding, crossed both lines. The ring is drawn at the formula's
 // own lines instead: inset by exactly that padding, with the same padding at the sides and a clip just outside the
-// ring, and no halo. Pinned to the padding, so changing one without the other fails here.
+// ring, and no halo. Pinned to the padding, so changing one without the other fails here. In forced colors the glyphs'
+// backplates paint over an inset ring (gate-final review), so the inset and the clip apply only without forced colors
+// and the site's usual ring around the padding stays there; the side padding and margin apply in both, so the formula
+// wraps the same way.
 {
 	const css = readText('src/styles/global.css');
 	const padding = css.match(/\n\.katex\.ms-formula-scroll \{[^}]*padding-block: ([\d.]+em);/)?.[1];
 	assert.ok(padding, 'the marked formula has its block padding');
-	const screen = css.match(/@media screen \{\s*\.katex\.ms-formula-scroll \{([^}]*)\}\s*\.katex\.ms-formula-scroll:focus-visible \{([^}]*)\}\s*\}/);
-	assert.ok(screen, 'global.css draws the marked formula\'s focus ring on screen only, so paper keeps the inline formula');
-	const [, box, focused] = screen;
-	const inset = box.match(/--ms-formula-inset: ([^;]+);/)?.[1];
-	assert.equal(inset, padding, 'the ring is inset by exactly the block padding');
+	const screenBox = css.match(/@media screen \{\s*\.katex\.ms-formula-scroll \{([^}]*)\}\s*\}/);
+	assert.ok(screenBox, 'global.css sets the marked formula\'s side padding on screen only, so paper keeps the inline formula');
+	const inset = css.match(/@media screen and \(forced-colors: none\) \{\s*\.katex\.ms-formula-scroll \{([^}]*)\}\s*\.katex\.ms-formula-scroll:focus-visible \{([^}]*)\}\s*\}/);
+	assert.ok(inset, 'global.css insets the ring and clips the box only on screen without forced colors');
+	const [, box] = screenBox;
+	const [, clip, focused] = inset;
+	assert.ok(!/forced-colors: active\)[^@]*\.katex\.ms-formula-scroll/.test(css), 'forced colors keep the site\'s usual ring around the padding, with nothing of their own');
+	assert.ok(!box.includes('clip-path') && !box.includes('outline-offset'), 'in forced colors nothing clips or insets the ring');
+	assert.equal(clip.trim(), 'clip-path: inset(0 calc(var(--ms-formula-inset) - var(--ms-formula-ring)));', 'the clip sits just outside the inset ring');
+	const insetBy = box.match(/--ms-formula-inset: ([^;]+);/)?.[1];
+	assert.equal(insetBy, padding, 'the ring is inset by exactly the block padding');
 	const ring = box.match(/--ms-formula-ring: ([^;]+);/)?.[1];
 	const focusOutline = css.match(/\n:focus-visible \{\s*outline: (\S+) solid/)?.[1];
 	assert.ok(ring && ring === focusOutline, `the clip leaves room for the focus outline's width (${ring} vs ${focusOutline})`);
 	for (const declaration of [
 		'padding-inline: var(--ms-formula-inset);',
 		'margin-inline-start: calc(-1 * var(--ms-formula-inset));',
-		'clip-path: inset(0 calc(var(--ms-formula-inset) - var(--ms-formula-ring)));',
 	]) assert.ok(box.includes(declaration), `the marked formula sets ${declaration}`);
 	assert.ok(focused.includes('outline-offset: calc(-1 * var(--ms-formula-inset));'), 'the focused ring sits at the formula\'s own lines');
 	assert.ok(focused.includes('box-shadow: none;'), 'no halo over the neighboring lines');
