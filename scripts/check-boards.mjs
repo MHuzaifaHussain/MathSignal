@@ -14894,10 +14894,10 @@ function assertWeek3FileRules(name, source, { markComponent = false } = {}) {
 
 	// week3Spoken: its five rules, on spokenMath's output
 	for (const [input, output] of [
-		['Pencil at −0.33: the bars pull 1 − (−0.33) ≈ 1.33 hats from it, so the plank tips right.', 'Pencil at minus 0.33: the bars pull 1 minus minus 0.33, about 1.33 hats from it, so the plank tips right.'],
+		['Pencil at −0.33: the bars pull 1 − (−0.33) ≈ 1.33 hats from it, so the plank tips right.', 'Pencil at minus 0.33: the bars pull 1 minus negative 0.33, about 1.33 hats from it, so the plank tips right.'],
 		['Pencil at 0.67: the bars pull 1 over 3 − 0.67 ≈ −0.33 hats from it, so the plank tips left.', 'Pencil at 0.67: the bars pull 1 over 3 minus 0.67, about minus 0.33 hats from it, so the plank tips left.'],
-		['Average over the outcomes: (3 + 1 + 1 + 0 + 0 + 1) divided by 6 = 1 hat.', 'Average over the outcomes: 3 plus 1 plus 1 plus 0 plus 0 plus 1, all divided by 6 = 1 hat.'],
-		['6 equally likely outcomes. X = a count of hats back. The mean is mu = 1 over 3 ≈ 0.33 hats.', '6 equally likely outcomes. X = a count of hats back. The mean is mu = 1 over 3, about 0.33 hats.'],
+		['Average over the outcomes: (3 + 1 + 1 + 0 + 0 + 1) divided by 6 = 1 hat.', 'Average over the outcomes: 3 plus 1 plus 1 plus 0 plus 0 plus 1, all divided by 6 equals 1 hat.'],
+		['6 equally likely outcomes. X = a count of hats back. The mean is mu = 1 over 3 ≈ 0.33 hats.', '6 equally likely outcomes. X equals a count of hats back. The mean is mu equals 1 over 3, about 0.33 hats.'],
 		['pencil at −0.33 hats', 'pencil at minus 0.33 hats'],
 	]) assert.equal(hats.week3Spoken(input), output);
 
@@ -14909,20 +14909,20 @@ function assertWeek3FileRules(name, source, { markComponent = false } = {}) {
 		"Ben's hat": "Ben's hat: X is 1 when Ben gets hat b back, and 0 otherwise.",
 		"Cy's hat": "Cy's hat: X is 1 when Cy gets hat c back, and 0 otherwise.",
 	};
-	const STATUS_OPEN = pair('6 equally likely outcomes. X = a count of hats back. Slide the pencil to where you think the bars balance, then press Balance it.');
+	const STATUS_OPEN = pair('6 equally likely outcomes. X = a count of hats back. Slide the pencil to where you think the bars balance, then press Balance it.', '6 equally likely outcomes. X equals a count of hats back. Slide the pencil to where you think the bars balance, then press Balance it.');
 	const STATUS_DONE = {
-		whole: pair('6 equally likely outcomes. X = a count of hats back. The mean is μ = 1 hat.', '6 equally likely outcomes. X = a count of hats back. The mean is mu = 1 hat.'),
-		kid: pair('6 equally likely outcomes. X = a count of hats back. The mean is μ = 1/3 ≈ 0.33 hats.', '6 equally likely outcomes. X = a count of hats back. The mean is mu = 1 over 3, about 0.33 hats.'),
+		whole: pair('6 equally likely outcomes. X = a count of hats back. The mean is μ = 1 hat.', '6 equally likely outcomes. X equals a count of hats back. The mean is mu equals 1 hat.'),
+		kid: pair('6 equally likely outcomes. X = a count of hats back. The mean is μ = 1/3 ≈ 0.33 hats.', '6 equally likely outcomes. X equals a count of hats back. The mean is mu equals 1 over 3, about 0.33 hats.'),
 	};
-	const BARS_ADD_UP = pair('The bars add up to 6/6 = 1.', 'The bars add up to 6 over 6 = 1.');
-	const FOUR_OF_SIX = pair('4 of 6 outcomes, so P(X = 0) = 4/6 = 2/3 ≈ 0.67.', '4 of 6 outcomes, so the chance that X is 0 = 4 over 6 = 2 over 3, about 0.67.');
-	const TWO_OF_SIX = pair('2 of 6 outcomes, so P(X = 1) = 2/6 = 1/3 ≈ 0.33.', '2 of 6 outcomes, so the chance that X is 1 = 2 over 6 = 1 over 3, about 0.33.');
-	const named = (value, labels, spoken, chance) => pair(`X = ${value}: ${labels}. ${chance.visible}`, `X = ${value}: ${spoken}. ${chance.spoken}`);
+	const BARS_ADD_UP = pair('The bars add up to 6/6 = 1.', 'The bars add up to 6 over 6 equals 1.');
+	const FOUR_OF_SIX = pair('4 of 6 outcomes, so P(X = 0) = 4/6 = 2/3 ≈ 0.67.', '4 of 6 outcomes, so the chance that X is 0 equals 4 over 6 equals 2 over 3, about 0.67.');
+	const TWO_OF_SIX = pair('2 of 6 outcomes, so P(X = 1) = 2/6 = 1/3 ≈ 0.33.', '2 of 6 outcomes, so the chance that X is 1 equals 2 over 6 equals 1 over 3, about 0.33.');
+	const named = (value, labels, spoken, chance) => pair(`X = ${value}: ${labels}. ${chance.visible}`, `X equals ${value}: ${spoken}. ${chance.spoken}`);
 	const READOUTS = {
 		[WHOLE]: [
-			pair('X = 0: bca and cab. 2 of 6 outcomes, so P(X = 0) = 2/6 = 1/3 ≈ 0.33.', 'X = 0: Ana gets hat b, Ben gets hat c, Cy gets hat a; and Ana gets hat c, Ben gets hat a, Cy gets hat b. 2 of 6 outcomes, so the chance that X is 0 = 2 over 6 = 1 over 3, about 0.33.'),
-			pair('X = 1: acb, bac and cba. 3 of 6 outcomes, so P(X = 1) = 3/6 = 1/2 = 0.50.', 'X = 1: Ana gets hat a, Ben gets hat c, Cy gets hat b; Ana gets hat b, Ben gets hat a, Cy gets hat c; and Ana gets hat c, Ben gets hat b, Cy gets hat a. 3 of 6 outcomes, so the chance that X is 1 = 3 over 6 = 1 over 2 = 0.50.'),
-			pair('X = 3: abc. 1 of 6 outcomes, so P(X = 3) = 1/6 ≈ 0.17.', 'X = 3: Ana gets hat a, Ben gets hat b, Cy gets hat c. 1 of 6 outcomes, so the chance that X is 3 = 1 over 6, about 0.17.'),
+			pair('X = 0: bca and cab. 2 of 6 outcomes, so P(X = 0) = 2/6 = 1/3 ≈ 0.33.', 'X equals 0: Ana gets hat b, Ben gets hat c, Cy gets hat a; and Ana gets hat c, Ben gets hat a, Cy gets hat b. 2 of 6 outcomes, so the chance that X is 0 equals 2 over 6 equals 1 over 3, about 0.33.'),
+			pair('X = 1: acb, bac and cba. 3 of 6 outcomes, so P(X = 1) = 3/6 = 1/2 = 0.50.', 'X equals 1: Ana gets hat a, Ben gets hat c, Cy gets hat b; Ana gets hat b, Ben gets hat a, Cy gets hat c; and Ana gets hat c, Ben gets hat b, Cy gets hat a. 3 of 6 outcomes, so the chance that X is 1 equals 3 over 6 equals 1 over 2 equals 0.50.'),
+			pair('X = 3: abc. 1 of 6 outcomes, so P(X = 3) = 1/6 ≈ 0.17.', 'X equals 3: Ana gets hat a, Ben gets hat b, Cy gets hat c. 1 of 6 outcomes, so the chance that X is 3 equals 1 over 6, about 0.17.'),
 			BARS_ADD_UP,
 		],
 		"Ana's hat": [
@@ -14944,12 +14944,12 @@ function assertWeek3FileRules(name, source, { markComponent = false } = {}) {
 
 	// Strings after Balance it
 	const FROM_THE_BARS = {
-		whole: pair('The same from the bars: 0 × 1/3 + 1 × 1/2 + 3 × 1/6 = 1.', 'The same from the bars: 0 times 1 over 3 + 1 times 1 over 2 + 3 times 1 over 6 = 1.'),
-		kid: pair('The same from the bars: 0 × 2/3 + 1 × 1/3 = 1/3 ≈ 0.33.', 'The same from the bars: 0 times 2 over 3 + 1 times 1 over 3 = 1 over 3, about 0.33.'),
+		whole: pair('The same from the bars: 0 × 1/3 + 1 × 1/2 + 3 × 1/6 = 1.', 'The same from the bars: 0 times 1 over 3 plus 1 times 1 over 2 plus 3 times 1 over 6 equals 1.'),
+		kid: pair('The same from the bars: 0 × 2/3 + 1 × 1/3 = 1/3 ≈ 0.33.', 'The same from the bars: 0 times 2 over 3 plus 1 times 1 over 3 equals 1 over 3, about 0.33.'),
 	};
-	const kidAverage = (values) => pair(`Average over the outcomes: (${values}) / 6 = 2/6 = 1/3 ≈ 0.33 hats.`, `Average over the outcomes: ${values.replaceAll('+', 'plus')}, all divided by 6 = 2 over 6 = 1 over 3, about 0.33 hats.`);
+	const kidAverage = (values) => pair(`Average over the outcomes: (${values}) / 6 = 2/6 = 1/3 ≈ 0.33 hats.`, `Average over the outcomes: ${values.replaceAll('+', 'plus')}, all divided by 6 equals 2 over 6 equals 1 over 3, about 0.33 hats.`);
 	const MEANS = {
-		[WHOLE]: [pair('Average over the outcomes: (3 + 1 + 1 + 0 + 0 + 1) / 6 = 1 hat.', 'Average over the outcomes: 3 plus 1 plus 1 plus 0 plus 0 plus 1, all divided by 6 = 1 hat.'), FROM_THE_BARS.whole],
+		[WHOLE]: [pair('Average over the outcomes: (3 + 1 + 1 + 0 + 0 + 1) / 6 = 1 hat.', 'Average over the outcomes: 3 plus 1 plus 1 plus 0 plus 0 plus 1, all divided by 6 equals 1 hat.'), FROM_THE_BARS.whole],
 		"Ana's hat": [kidAverage('1 + 1 + 0 + 0 + 0 + 0'), FROM_THE_BARS.kid],
 		"Ben's hat": [kidAverage('1 + 0 + 0 + 0 + 0 + 1'), FROM_THE_BARS.kid],
 		"Cy's hat": [kidAverage('1 + 0 + 1 + 0 + 0 + 0'), FROM_THE_BARS.kid],
@@ -14978,21 +14978,21 @@ function assertWeek3FileRules(name, source, { markComponent = false } = {}) {
 		const side = size.startsWith('−') ? 'left' : 'right';
 		return pair(
 			`Pencil at ${at}: the bars pull ${CENTER[group].visible} − ${at.startsWith('−') ? `(${at})` : at} ${pull} hats from it, so the plank tips ${side}.`,
-			`Pencil at ${saidNumber(at)}: the bars pull ${CENTER[group].spoken} minus ${saidNumber(at)}${relation === '≈' ? ', about' : ' ='} ${saidNumber(size)} hats from it, so the plank tips ${side}.`,
+			`Pencil at ${saidNumber(at)}: the bars pull ${CENTER[group].spoken} minus ${at.startsWith('−') ? `negative ${at.slice(1)}` : at}${relation === '≈' ? ', about' : ' equals'} ${saidNumber(size)} hats from it, so the plank tips ${side}.`,
 		);
 	};
 	// The template above, checked on whole sentences, the negative pencils and pulls included.
 	for (const [group, k, expected] of [
 		['whole', 2, pair('Pencil at 0.33: the bars pull 1 − 0.33 ≈ 0.67 hats from it, so the plank tips right.', 'Pencil at 0.33: the bars pull 1 minus 0.33, about 0.67 hats from it, so the plank tips right.')],
-		['whole', -2, pair('Pencil at −0.33: the bars pull 1 − (−0.33) ≈ 1.33 hats from it, so the plank tips right.', 'Pencil at minus 0.33: the bars pull 1 minus minus 0.33, about 1.33 hats from it, so the plank tips right.')],
-		['whole', 0, pair('Pencil at 0.00: the bars pull 1 − 0.00 = 1.00 hats from it, so the plank tips right.', 'Pencil at 0.00: the bars pull 1 minus 0.00 = 1.00 hats from it, so the plank tips right.')],
-		['whole', 12, pair('Pencil at 2.00: the bars pull 1 − 2.00 = −1.00 hats from it, so the plank tips left.', 'Pencil at 2.00: the bars pull 1 minus 2.00 = minus 1.00 hats from it, so the plank tips left.')],
+		['whole', -2, pair('Pencil at −0.33: the bars pull 1 − (−0.33) ≈ 1.33 hats from it, so the plank tips right.', 'Pencil at minus 0.33: the bars pull 1 minus negative 0.33, about 1.33 hats from it, so the plank tips right.')],
+		['whole', 0, pair('Pencil at 0.00: the bars pull 1 − 0.00 = 1.00 hats from it, so the plank tips right.', 'Pencil at 0.00: the bars pull 1 minus 0.00 equals 1.00 hats from it, so the plank tips right.')],
+		['whole', 12, pair('Pencil at 2.00: the bars pull 1 − 2.00 = −1.00 hats from it, so the plank tips left.', 'Pencil at 2.00: the bars pull 1 minus 2.00 equals minus 1.00 hats from it, so the plank tips left.')],
 		['kid', 4, pair('Pencil at 0.67: the bars pull 1/3 − 0.67 ≈ −0.33 hats from it, so the plank tips left.', 'Pencil at 0.67: the bars pull 1 over 3 minus 0.67, about minus 0.33 hats from it, so the plank tips left.')],
-		['kid', -2, pair('Pencil at −0.33: the bars pull 1/3 − (−0.33) ≈ 0.67 hats from it, so the plank tips right.', 'Pencil at minus 0.33: the bars pull 1 over 3 minus minus 0.33, about 0.67 hats from it, so the plank tips right.')],
+		['kid', -2, pair('Pencil at −0.33: the bars pull 1/3 − (−0.33) ≈ 0.67 hats from it, so the plank tips right.', 'Pencil at minus 0.33: the bars pull 1 over 3 minus negative 0.33, about 0.67 hats from it, so the plank tips right.')],
 	]) assert.deepEqual(pencilPin(group, k + 3), expected);
 
 	// The verdict on each guess: balanced, halfway between the ends, under the tallest bar, or anywhere else.
-	const MU = { whole: pair('μ = 1 hat', 'mu = 1 hat'), kid: pair('μ = 1/3 ≈ 0.33 hats', 'mu = 1 over 3, about 0.33 hats') };
+	const MU = { whole: pair('μ = 1 hat', 'mu equals 1 hat'), kid: pair('μ = 1/3 ≈ 0.33 hats', 'mu equals 1 over 3, about 0.33 hats') };
 	const BALANCED_AT = { whole: 6, kid: 2 };
 	const SPECIAL_VERDICTS = {
 		whole: {
@@ -15097,8 +15097,7 @@ function assertWeek3FileRules(name, source, { markComponent = false } = {}) {
 	}
 	// The scan above can fail: the lines it exists to catch all hit it.
 	for (const text of [PARTS_SUM.visible, 'The mean is μ = 1 hat.', FROM_THE_BARS.whole.visible]) assert.match(text, /= 1(?!\d|\/|\.\d)/);
-	for (const text of ['The mean is mu = 1 hat.', FROM_THE_BARS.whole.spoken]) assert.match(text, /= 1(?!\d|\/|\.\d| over )/);
-	assert.match(PARTS_SUM.spoken, /equals 1(?!\d|\.\d| over )/);
+	for (const text of ['The mean is mu equals 1 hat.', FROM_THE_BARS.whole.spoken, PARTS_SUM.spoken]) assert.match(text, /equals 1(?!\d|\.\d| over )/);
 
 	// What each action says. A preset changes what X counts, so the note that says so is heard before the new game.
 	for (const name of PRESETS) assert.equal(hats.hatsAnnouncement(onPreset(name), { type: 'preset', name }), `${NOTES[name]} New game. Slide the pencil and press Balance it.`);
@@ -15112,7 +15111,7 @@ function assertWeek3FileRules(name, source, { markComponent = false } = {}) {
 	assert.deepEqual(wholeTable.headers, [pair('X'), pair('Outcomes'), pair('P(X = x)', 'the chance that X is x')]);
 	assert.deepEqual(wholeTable.rows.map((row) => row.key), ['0', '1', '3']);
 	assert.deepEqual(wholeTable.rows[2].cells, [pair('3'), pair('abc', 'Ana gets hat a, Ben gets hat b, Cy gets hat c'), pair('1/6 ≈ 0.17', '1 over 6, about 0.17')]);
-	assert.deepEqual(wholeTable.rows[0].cells.map((cell) => cell.spoken), ['0', 'Ana gets hat b, Ben gets hat c, Cy gets hat a; and Ana gets hat c, Ben gets hat a, Cy gets hat b', '2 over 6 = 1 over 3, about 0.33']);
+	assert.deepEqual(wholeTable.rows[0].cells.map((cell) => cell.spoken), ['0', 'Ana gets hat b, Ben gets hat c, Cy gets hat a; and Ana gets hat c, Ben gets hat a, Cy gets hat b', '2 over 6 equals 1 over 3, about 0.33']);
 	assert.equal(say.tableHeaders(setup).caption, 'The bars as a table.');
 	for (const name of PRESETS) {
 		const state = onPreset(name);
@@ -15181,8 +15180,8 @@ function assertWeek3FileRules(name, source, { markComponent = false } = {}) {
 	assert.ok(!hatsIsland.includes('ms-dist-steppers') && !hatsIsland.includes('These values are fixed'), 'nor their group or refusal');
 	for (const name of stepperNames('hats-balance')) assert.ok(!hatsIsland.includes(name), `hats-balance has no button "${name}"`);
 	// What the opening shows: the note right under the status, and each readout's spoken names.
-	assert.match(hatsIsland, /press Balance it\.<\/p><p class="ms-dist-status">Hats returned: X counts every kid who gets their own hat back\.<\/p><div class="ms-dist-body">/);
-	assert.ok(hatsIsland.includes('<span class="sr-only">X = 3: Ana gets hat a, Ben gets hat b, Cy gets hat c. 1 of 6 outcomes, so the chance that X is 3 = 1 over 6, about 0.17.</span>'));
+	assert.match(hatsIsland, /press Balance it\.<\/span><\/p><p class="ms-dist-status">Hats returned: X counts every kid who gets their own hat back\.<\/p><div class="ms-dist-body">/);
+	assert.ok(hatsIsland.includes('<span class="sr-only">X equals 3: Ana gets hat a, Ben gets hat b, Cy gets hat c. 1 of 6 outcomes, so the chance that X is 3 equals 1 over 6, about 0.17.</span>'));
 	assert.ok(hatsIsland.includes('aria-valuetext="pencil at minus 0.50 hats"'), 'the slider says its minus sign');
 	assert.ok(rendered.table.includes('<th scope="col"><span aria-hidden="true">P(X = x)</span><span class="sr-only">the chance that X is x</span></th>'));
 	assert.ok(rendered.table.includes('<th scope="row">3</th><td><span aria-hidden="true">abc</span><span class="sr-only">Ana gets hat a, Ben gets hat b, Cy gets hat c</span></td><td><span aria-hidden="true">1/6 ≈ 0.17</span><span class="sr-only">1 over 6, about 0.17</span></td>'));
@@ -17869,6 +17868,100 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.equal(Number(query[0][1]), S.nearEdgeQueryRem(axis));
 	assert.ok(S.nearEdgeQueryRem(axis) * S.REM_PX - S.GUTTER_PX > ZOOMED_PHONE_AREA, 'the query reaches the zoomed phone');
 	assert.ok(S.nearEdgeQueryRem(axis) * S.REM_PX - S.GUTTER_PX < Math.min(...S.SCALED_CHROME_AREAS), 'and no 320 px reader at any text size');
+}
+
+// ---- DistributionBoard week 3: hats-balance speaks its signs as words (decision 0027) ----
+// A screen reader read the hats lines' "=" as a bare sign, "1 − (−0.33)" as "1 minus minus 0.33", which sounds like a
+// stutter, and the bars' sum kept a bare "+". Every spoken line the board can reach now says "equals", "minus negative"
+// and "plus", like the other week-3 setups, and the visible lines are the same text as before.
+{
+	const st = await import('../src/components/react/distributionBoard/state.ts');
+	const say = await import('../src/components/react/distributionBoard/describe.ts');
+	const hats = await import('../src/components/react/distributionBoard/hatsDescribe.ts');
+	const { outcomesOf } = await import('../src/components/react/distributionBoard/sources.ts');
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+
+	// The rules, one at a time, on spokenMath's output.
+	for (const [input, output] of [
+		['the bars pull 1 − (−0.33) ≈ 1.33 hats', 'the bars pull 1 minus negative 0.33, about 1.33 hats'],
+		['the bars pull 1 − 2.00 = −1.00 hats', 'the bars pull 1 minus 2.00 equals minus 1.00 hats'],
+		['X = a count of hats back. The mean is mu = 1 hat.', 'X equals a count of hats back. The mean is mu equals 1 hat.'],
+		['0 times 1 over 3 + 1 times 1 over 2 + 3 times 1 over 6 = 1.', '0 times 1 over 3 plus 1 times 1 over 2 plus 3 times 1 over 6 equals 1.'],
+		['(3 + 1 + 1 + 0 + 0 + 1) divided by 6 = 1 hat.', '3 plus 1 plus 1 plus 0 plus 0 plus 1, all divided by 6 equals 1 hat.'],
+		['pencil at −0.33 hats', 'pencil at minus 0.33 hats'],
+	]) assert.equal(hats.week3Spoken(input), output);
+
+	// Every state the board can reach, with every line it shows and says there.
+	const start = st.initialState('hats-balance');
+	const setup = st.setupOf(start);
+	const PENCIL_KS = Array.from({ length: setup.range[1] * setup.stepDenominator - st.parkedPencil(setup) + 1 }, (_, index) => st.parkedPencil(setup) + index);
+	const actionsOf = (state) => [
+		...PENCIL_KS.map((k) => ({ type: 'pencil', k })),
+		{ type: 'balance' },
+		...st.setupOf(state).presets.map((name) => ({ type: 'preset', name })),
+		{ type: 'table', open: true },
+		{ type: 'table', open: false },
+		{ type: 'step', id: outcomesOf(setup.source)[0].id, direction: 1 },
+		{ type: 'reset' },
+	];
+	const keyOf = (state) => JSON.stringify(Object.entries(state).sort(([a], [b]) => (a < b ? -1 : 1)));
+	const seen = new Set([keyOf(start)]);
+	const queue = [start];
+	const spokenLines = new Map();
+	const hear = (line, where) => {
+		if (typeof line === 'string' && line !== '' && !spokenLines.has(line)) spokenLines.set(line, where);
+	};
+	for (let head = 0; head < queue.length; head += 1) {
+		const state = queue[head];
+		const where = `${state.activePreset}, pencil k = ${state.pencil}, guess k = ${state.guess}, revealed ${state.revealed}`;
+		const published = [say.statusLine(state), ...say.meanLines(state), say.pencilLine(state), say.balanceLine(state)].filter(Boolean);
+		for (const text of published) hear(hats.hatsSpoken(text), where);
+		const own = [hats.presetNote(state), ...hats.hatsReadoutLines(state), ...hats.hatsLines(state)].filter(Boolean);
+		for (const { spoken } of own) hear(spoken, where);
+		const table = hats.hatsTableRows(state);
+		for (const cell of [...table.headers, ...table.rows.flatMap((row) => row.cells)]) hear(cell.spoken, where);
+		hear(hats.hatsSpoken(say.describePencil(setup, state.pencil)), where);
+		for (const action of actionsOf(state)) {
+			const next = st.reducer(state, action);
+			hear(hats.hatsAnnouncement(next, action), `${where}, then ${JSON.stringify(action)}`);
+			const key = keyOf(next);
+			if (seen.has(key)) continue;
+			seen.add(key);
+			queue.push(next);
+		}
+	}
+	assert.ok(spokenLines.size > 100, `the walk reached the board's lines (${spokenLines.size})`);
+	const SIGNS = [
+		[/=/, 'a bare "="'],
+		[/\bminus minus\b/, '"minus minus"'],
+		[/ \+ /, 'a bare "+"'],
+	];
+	for (const [line, where] of spokenLines) {
+		for (const [sign, name] of SIGNS) assert.doesNotMatch(line, sign, `${where}: "${line}" says ${name}`);
+	}
+	// The scan can fail: the walk did reach the lines that used to hold each sign.
+	for (const expected of [
+		'6 equally likely outcomes. X equals a count of hats back. The mean is mu equals 1 hat.',
+		'Pencil at minus 0.33: the bars pull 1 minus negative 0.33, about 1.33 hats from it, so the plank tips right.',
+		'The same from the bars: 0 times 1 over 3 plus 1 times 1 over 2 plus 3 times 1 over 6 equals 1.',
+		'2 over 6 equals 1 over 3, about 0.33',
+	]) assert.ok(spokenLines.has(expected), `the walk hears "${expected}"`);
+
+	// The visible text is what it was: the spoken pass never touches it.
+	const whole = st.reducer(st.reducer(start, { type: 'pencil', k: 6 }), { type: 'balance' });
+	const atMinus = st.reducer(whole, { type: 'pencil', k: -2 });
+	assert.deepEqual(
+		[say.statusLine(whole), ...say.meanLines(whole), say.pencilLine(atMinus)],
+		[
+			'6 equally likely outcomes. X = a count of hats back. The mean is μ = 1 hat.',
+			'Average over the outcomes: (3 + 1 + 1 + 0 + 0 + 1) / 6 = 1 hat.',
+			'The same from the bars: 0 × 1/3 + 1 × 1/2 + 3 × 1/6 = 1.',
+			'Pencil at −0.33: the bars pull 1 − (−0.33) ≈ 1.33 hats from it, so the plank tips right.',
+		],
+	);
+	// The table cell binds its words with no-break spaces, so it is compared with plain spaces.
+	const { visible, spoken } = hats.hatsTableRows(start).rows[0].cells[2];
+	assert.deepEqual(pair(visible.replaceAll(' ', ' '), spoken), pair('2/6 = 1/3 ≈ 0.33', '2 over 6 equals 1 over 3, about 0.33'));
 }
 
 console.log('Board check passed.');

@@ -16,14 +16,19 @@ import { distributionNow, setupOf, type Action, type DistributionState } from '.
 
 // ---- Spoken forms ----
 
-/** What spokenMath leaves in an outcome-mode line, in order: "1 − (−0.33)" needs its parentheses gone first. */
+/**
+ * What spokenMath leaves in an outcome-mode line, in order: "1 − (−0.33)" needs its parentheses gone first, and is said
+ * "1 minus negative 0.33" so it isn't heard as a stutter. "+" and "=" go last, after the sum rule has read its "+".
+ */
 const WEEK3_RULES: readonly (readonly [RegExp, (...groups: string[]) => string])[] = [
-	[/\(−([\d.]+)\)/g, (_match, size) => `minus ${size}`],
+	[/\(−([\d.]+)\)/g, (_match, size) => `negative ${size}`],
 	[/ − /g, () => ' minus '],
 	[/−(?=\d)/g, () => 'minus '],
 	[/ ≈ /g, () => ', about '],
 	// "(3 + 1 + 0) divided by 6" loses its parentheses when spoken, so the words say that the whole sum is divided.
 	[/\((\d+(?: \+ \d+)+)\) divided by (\d+)/g, (_match, terms, count) => `${terms.replaceAll(' + ', ' plus ')}, all divided by ${count}`],
+	[/ \+ /g, () => PLUS.spoken],
+	[/ = /g, () => EQUALS.spoken],
 ];
 
 /** The week-3 outcome setups' second spoken pass. It reads spokenMath's output, never the visible text. */
@@ -81,7 +86,7 @@ export function hatsReadoutLines(state: DistributionState): readonly SpokenLine[
 	return readoutLines(state).map((visible, index) => {
 		// The last line adds the bars up and names no outcome.
 		if (index >= bars.length) return { visible, spoken: hatsSpoken(visible) };
-		return { visible, spoken: `${setup.wording.valueText(bars[index].value)}: ${spokenMembers(setup, bars[index].members)}. ${hatsSpoken(chanceAfterOutcome(visible))}` };
+		return { visible, spoken: `${hatsSpoken(setup.wording.valueText(bars[index].value))}: ${spokenMembers(setup, bars[index].members)}. ${hatsSpoken(chanceAfterOutcome(visible))}` };
 	});
 }
 
