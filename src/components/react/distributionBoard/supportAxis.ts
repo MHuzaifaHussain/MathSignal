@@ -1,7 +1,7 @@
-// The support a count or sums chart draws (decision 0027 item 3): a
-// first and a last value, an optional "K or more" lump, and which tick labels a narrow chart keeps, by the label width
-// model in labelWidths.ts. Mode-neutral, so 0028's density lump can reuse it. Pure, so scripts/check-boards.mjs checks
-// every threshold against the CSS container queries that apply it.
+// The support a count or sums chart draws (decision 0027 item 3): a first and a last value, an optional "K or more"
+// lump, and which tick labels a narrow chart keeps, by the label width model in labelWidths.ts. Mode-neutral, so
+// 0028's density lump can reuse it. Pure, so scripts/check-boards.mjs checks every threshold against the CSS container
+// queries that apply it.
 import { compareFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import type { ChartColumn, ChartGridline, ChartTick } from './chartTypes.ts';
@@ -207,8 +207,8 @@ export function tickBoxes(axis: SupportAxis, areaPx: number): { label: string; l
 }
 
 /**
- * Where a μ, σ or ghost label sits on its row: centered on its mark, then clamped inside the row (decision 0027 item 12), so a
- * label beside its mark replaces one cut off at the chart's edge.
+ * Where a μ, σ or ghost label sits on its row: centered on its mark, then clamped inside the row
+ * (decision 0027 item 12), so a label beside its mark replaces one cut off at the chart's edge.
  */
 export function markLabelBox(middlePercent: number, labelPx: number, rowPx: number): { leftPercent: number } {
 	if (!(rowPx > 0)) throw new Error(`supportAxis.markLabelBox: the row must be wider than 0 px, got ${rowPx}`);

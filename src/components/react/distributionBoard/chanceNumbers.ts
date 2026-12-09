@@ -1,7 +1,7 @@
-// The count and sums modes' one number formatter (decision 0027 item 2). Exact values print
-// exactly, floats print "≈" and 4 places, and "≈" marks every rounded number and only those. Exactness comes from the
-// input's kind, never from a float's digits. Every rounding goes through boardText, so this module holds the rules,
-// not a second engine. The published modes keep numberFormat.ts and its two-place sentences unchanged.
+// The count and sums modes' one number formatter (decision 0027 item 2). Exact values print exactly, floats print "≈"
+// and 4 places, and "≈" marks every rounded number and only those. Exactness comes from the input's kind, never from a
+// float's digits. Every rounding goes through boardText, so this module holds the rules, not a second engine. The
+// published modes keep numberFormat.ts and its two-place sentences unchanged.
 import { formatFraction, fraction, squareRoot, type Fraction } from '../boardMath.ts';
 import { checkedFraction, decimalText, fractionText, groupThousands, joinWords, roundedDecimalText, terminatesWithin } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
@@ -190,9 +190,9 @@ export function chanceClause(value: ChanceValue, options: ChanceOptions = {}): S
 }
 
 /**
- * A table cell (decision 0027 items 2 and 7): a terminating exact chance prints its decimal ("0.3125"); any other value prints
- * "≈ d.dddd", held to its number by a no-break space; a tiny value "under 0.0001", whose space is a named break point.
- * The row and column name the value, so a large denominator needs no `named`.
+ * A table cell (decision 0027 items 2 and 7): a terminating exact chance prints its decimal ("0.3125"); any other
+ * value prints "≈ d.dddd", held to its number by a no-break space; a tiny value "under 0.0001", whose space is a named
+ * break point. The row and column name the value, so a large denominator needs no `named`.
  */
 export function chanceTableCell(value: ChanceValue, options: { places?: number } = {}): SpokenLine {
 	const parts = chanceParts(value, { ...options, named: true }, 'chanceTableCell');

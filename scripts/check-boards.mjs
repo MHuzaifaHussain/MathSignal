@@ -17682,6 +17682,7 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.deepEqual(failures, [], 'every page quote is on its page and on its board, and every quoted span is listed');
 	if (process.env.PAGE_QUOTES_TIMING) console.log(`page quotes: ${QUOTES.length} quotes and ${spanCount} prose spans; states walked ${Object.entries(walked).map(([setupId, count]) => `${setupId} ${count}`).join(', ')}; ${((Date.now() - began) / 1000).toFixed(1)} s`);
 }
+
 // ---- DistributionBoard week 3: the zero-chance stub draws over the outline (decision 0027) ----
 // Gate D1: after Check, the dashed Poisson outline's board-colored casing runs along the baseline where the Poisson
 // chance is tiny, and covered the dotted ochre stub of a read bar that can't happen, so the board showed no ochre. The

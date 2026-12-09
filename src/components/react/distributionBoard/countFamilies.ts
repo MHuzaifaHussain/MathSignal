@@ -1,7 +1,7 @@
-// The count mode's models (decision 0027 items 2 and 3): Poisson and large slice counts as floats, geometric
-// and small slice counts as exact Fractions, each over a SupportAxis whose last column holds every value from K on.
-// Means and variances are closed forms, because the axis holds no value for that column. Pure, so
-// scripts/check-boards.mjs checks every reachable model.
+// The count mode's models (decision 0027 items 2 and 3): Poisson and large slice counts as floats, geometric and small
+// slice counts as exact Fractions, each over a SupportAxis whose last column holds every value from K on. Means and
+// variances are closed forms, because the axis holds no value for that column. Pure, so scripts/check-boards.mjs
+// checks every reachable model.
 import { fraction, toNumber, type Fraction } from '../boardMath.ts';
 import { exactChance, floatChance, type ChanceValue } from './chanceNumbers.ts';
 import type { SupportAxis } from './supportAxis.ts';

@@ -1,7 +1,7 @@
-// A one-shot guess with a cover rule (decision 0027 item 4): the count and sums modes hold
-// part of the board back until the reader commits a pick, and any committed pick reveals (`recordCheck` with `once`).
-// Mode-neutral, so 0028's cdf-stairs, bus-wait, bus-memory and beta-sure reuse it. Pure, so scripts/check-boards.mjs
-// checks it. The setup's copy writes every sentence after the lead.
+// A one-shot guess with a cover rule (decision 0027 item 4): the count and sums modes hold part of the board back
+// until the reader commits a pick, and any committed pick reveals (`recordCheck` with `once`). Mode-neutral, so 0028's
+// cdf-stairs, bus-wait, bus-memory and beta-sure reuse it. Pure, so scripts/check-boards.mjs checks it. The setup's
+// copy writes every sentence after the lead.
 import { recordCheck, type CheckProgress } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 
