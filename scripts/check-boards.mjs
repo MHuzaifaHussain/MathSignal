@@ -18127,4 +18127,24 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.equal((after(rendered.possible).match(/class="ms-cols-column/g) ?? []).length, 0, `reading roll ${TRIES_MISSED + 1}: every column stays under the outline`);
 }
 
+// ---- Page components: a printed group label stays on the sheet of its list (decision 0023) ----
+// Gate rerun R2: on the sums page "Leads to" sat at the foot of one sheet and its list began the next. The page
+// components' small labels (ConceptMap's groups, ConceptHeader's, PreciseStatement's) are paragraphs, not headings, so
+// the heading-wrapper rule beside the fold labels never reached them. Each component must render its label with the
+// class the print rule names.
+{
+	const css = readText('src/styles/global.css');
+	const printStart = css.indexOf('@media print {\n\t.sl-markdown-content details::details-content');
+	assert.ok(printStart >= 0, 'global.css has the print block that keeps fold labels and headings with their text');
+	const printBlock = css.slice(printStart, css.indexOf('\n}\n', printStart));
+	assert.ok(printBlock.includes('.sl-heading-wrapper'), 'the print block found is the one with the heading rule');
+	const label = printBlock.match(/\.sl-markdown-content \.ms-ui-label \{([^}]*)\}/)?.[1];
+	assert.ok(label, 'the print block keeps the page components\' labels with their text');
+	assert.ok(label.includes('break-after: avoid;'), 'a printed label never ends a sheet');
+	for (const component of ['ConceptMap', 'ConceptHeader', 'PreciseStatement']) {
+		const source = readText(`src/components/${component}.astro`);
+		assert.ok(/<p class="ms-ui-label">/.test(source), `${component} renders its label as the paragraph the print rule names`);
+	}
+}
+
 console.log('Board check passed.');

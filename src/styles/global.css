@@ -196,6 +196,12 @@ starlight-toc a[aria-current='true']:hover {
 	.sl-markdown-content .sl-heading-wrapper {
 		break-after: avoid;
 	}
+
+	/* The page components' small labels ("Leads to", "Precise statement") read as headings but are paragraphs, so the
+	 * heading rule above doesn't reach them. */
+	.sl-markdown-content .ms-ui-label {
+		break-after: avoid;
+	}
 }
 
 /* ── Buttons: 4px corners like every other control (no pills), 44px tall ── */
