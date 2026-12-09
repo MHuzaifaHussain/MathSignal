@@ -17929,4 +17929,89 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.deepEqual(pair(visible.replaceAll(' ', ' '), spoken), pair('2/6 = 1/3 ≈ 0.33', '2 over 6 equals 1 over 3, about 0.33'));
 }
 
+// ---- Page components: a failing inline formula leaves the other scroll boxes working (decision 0024) ----
+// The inline formula boxes were added last to the page script, so that a failure in them (a KaTeX class renamed) fails
+// loudly without stopping the tables and the board boxes. This runs the script on a stub page whose one formula breaks,
+// once while it is set up and once while it is fitted after the fonts load: either way the table still gets its tab
+// stop and name once the fonts are in, and the failure is logged with what failed.
+{
+	const SCRIPT = '../src/components/scrollBoxes/focusableScrollBoxes.ts';
+	const element = ({ tag, display = 'block', parentElement = null, scrollWidth = 0, clientWidth = 0 }) => {
+		const attributes = new Map();
+		return {
+			tag, display, parentElement, scrollWidth, clientWidth, attributes,
+			set tabIndex(value) { attributes.set('tabindex', String(value)); },
+			matches: (selector) => selector === tag,
+			hasAttribute: (name) => attributes.has(name),
+			getAttribute: (name) => attributes.get(name) ?? null,
+			setAttribute: (name, value) => attributes.set(name, String(value)),
+			removeAttribute: (name) => attributes.delete(name),
+			// No KaTeX pieces: what the script's own error warns about.
+			querySelectorAll: () => [],
+			classList: { toggle() {} },
+		};
+	};
+	const STUBS = ['document', 'getComputedStyle', 'ResizeObserver', 'MutationObserver'];
+
+	async function runWithBrokenFormula(caseName, formula) {
+		const table = element({ tag: 'table', scrollWidth: 500, clientWidth: 300 });
+		let fontsLoaded;
+		const pageElements = (selector) => {
+			if (selector.includes('.katex:not')) return [formula];
+			if (selector.includes('table')) return [table];
+			return [];
+		};
+		const saved = Object.fromEntries(STUBS.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+		const errors = [];
+		const consoleError = console.error;
+		// Observers never fire here, so only the after-fonts recheck can give the table its tab stop.
+		class QuietObserver { observe() {} unobserve() {} disconnect() {} }
+		Object.assign(globalThis, {
+			document: {
+				querySelectorAll: pageElements,
+				querySelector: (selector) => pageElements(selector)[0] ?? null,
+				fonts: { ready: new Promise((resolve) => { fontsLoaded = resolve; }) },
+			},
+			getComputedStyle: (found) => ({ display: found.display, paddingInlineStart: '0px', paddingInlineEnd: '0px' }),
+			ResizeObserver: QuietObserver,
+			MutationObserver: QuietObserver,
+		});
+		console.error = (...parts) => errors.push(parts.map(String).join(' '));
+		let setupError = null;
+		try {
+			try {
+				await import(`${SCRIPT}?${caseName}`);
+			} catch (error) {
+				setupError = error;
+			}
+			fontsLoaded();
+			await new Promise((resolve) => setImmediate(resolve));
+		} finally {
+			console.error = consoleError;
+			for (const [name, descriptor] of Object.entries(saved)) {
+				if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+				else delete globalThis[name];
+			}
+		}
+		return { table, errors, setupError };
+	}
+
+	// Fitting fails after the fonts load: a formula with no KaTeX pieces.
+	{
+		const block = element({ tag: 'p' });
+		const fitted = await runWithBrokenFormula('fit-fails', element({ tag: 'span', display: 'inline', parentElement: block }));
+		assert.equal(fitted.setupError, null, 'a formula that only fails when fitted sets up without an error');
+		assert.equal(fitted.table.getAttribute('tabindex'), '0', 'a formula that fails to fit: the table still gets its tab stop after the fonts load');
+		assert.ok(fitted.table.getAttribute('aria-label'), 'and its name');
+		assert.ok(fitted.errors.some((line) => line.includes('focusableScrollBoxes') && line.includes('fitting the inline formulas') && line.includes('no KaTeX pieces')), `the fitting failure is logged with what failed: ${JSON.stringify(fitted.errors)}`);
+	}
+	// Setting up fails: a formula that sits in no block.
+	{
+		const set = await runWithBrokenFormula('setup-fails', element({ tag: 'span', display: 'inline', parentElement: element({ tag: 'span', display: 'inline' }) }));
+		assert.match(String(set.setupError), /sits in no block/, 'a formula the script can\'t set up still fails the script loudly');
+		assert.equal(set.table.getAttribute('tabindex'), '0', 'a formula that fails to set up: the table still gets its tab stop after the fonts load');
+		assert.ok(set.errors.some((line) => line.includes('focusableScrollBoxes') && line.includes('setting up the inline formulas') && line.includes('sits in no block')), `the setup failure is logged with what failed: ${JSON.stringify(set.errors)}`);
+	}
+}
+
 console.log('Board check passed.');

@@ -191,31 +191,43 @@ const formulaBlocks = new ResizeObserver((entries) => {
 	for (const entry of entries) fitFormulas(entry.target as HTMLElement);
 });
 
-function watchInlineFormulas(): HTMLElement[] {
+function watchInlineFormulas() {
 	for (const formula of document.querySelectorAll<HTMLElement>(INLINE_FORMULA_SELECTOR)) {
 		const block = lineBlockOf(formula);
 		formulasByBlock.set(block, [...(formulasByBlock.get(block) ?? []), formula]);
 	}
 	for (const block of formulasByBlock.keys()) formulaBlocks.observe(block);
-	return [...formulasByBlock.keys()];
+}
+
+/** Fits every watched formula again; a failure is logged with when it happened and stops only the formulas. */
+function refitFormulas(when: string) {
+	try {
+		[...formulasByBlock.keys()].forEach(fitFormulas);
+	} catch (error) {
+		console.error(`focusableScrollBoxes: fitting the inline formulas ${when} failed`, error);
+	}
 }
 
 function watchScrollBoxes() {
 	const boxes = [...document.querySelectorAll<HTMLElement>(`${TABLE_SELECTOR}, ${FORMULA_SELECTOR}`)];
 	// Only a React island can hold a board table.
 	const islands = [...document.querySelectorAll(ISLAND_SELECTOR)];
+	if (boxes.length === 0 && islands.length === 0 && !document.querySelector(INLINE_FORMULA_SELECTOR)) return;
 	for (const box of boxes) resizes.observe(box);
 	watchBoardBoxes(islands);
-	// Last, so an error in the inline formulas (a KaTeX class renamed) fails loudly without taking the tables and the
-	// board boxes down with it.
-	const formulaBlockList = watchInlineFormulas();
-	if (boxes.length === 0 && islands.length === 0 && formulaBlockList.length === 0) return;
-	// A web font can widen a box or a formula's piece without resizing it.
+	// A web font can widen a box or a formula's piece without resizing it. The inline formulas come after the tables and
+	// the board boxes, here and in the setup below, so a failure in them (a KaTeX class renamed) stops only the formulas.
 	const recheck = () => {
-		formulaBlockList.forEach(fitFormulas);
 		[...boxes, ...boardBoxes.keys()].forEach(update);
+		refitFormulas('after the fonts loaded');
 	};
 	document.fonts.ready.then(recheck, (error: unknown) => console.error('focusableScrollBoxes: waiting for fonts failed', error));
+	try {
+		watchInlineFormulas();
+	} catch (error) {
+		console.error('focusableScrollBoxes: setting up the inline formulas failed', error);
+		throw error;
+	}
 }
 
 watchScrollBoxes();
