@@ -381,6 +381,27 @@ mark {
 	}
 }
 
+/* The focus ring of a marked formula. Around the padding it would cross the lines above and below (the negative margin
+ * lets the padding reach into them), so it is drawn at the formula's own lines instead. The same padding at the sides
+ * keeps the ring off the first and last glyphs, the clip hides what scrolls into that side padding beyond the ring, and
+ * the margin keeps the formula's start in line with the text. No halo: it would paint over the neighboring lines. */
+@media screen {
+	.katex.ms-formula-scroll {
+		/* The block padding above. */
+		--ms-formula-inset: 0.35em;
+		/* The focus outline's width (:focus-visible below). */
+		--ms-formula-ring: 2px;
+		padding-inline: var(--ms-formula-inset);
+		margin-inline-start: calc(-1 * var(--ms-formula-inset));
+		clip-path: inset(0 calc(var(--ms-formula-inset) - var(--ms-formula-ring)));
+	}
+
+	.katex.ms-formula-scroll:focus-visible {
+		outline-offset: calc(-1 * var(--ms-formula-inset));
+		box-shadow: none;
+	}
+}
+
 .ms-mu {
 	color: var(--ms-mu);
 }
