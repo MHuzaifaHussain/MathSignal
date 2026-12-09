@@ -199,12 +199,12 @@ function watchInlineFormulas() {
 	for (const block of formulasByBlock.keys()) formulaBlocks.observe(block);
 }
 
-/** Fits every watched formula again; a failure is logged with when it happened and stops only the formulas. */
-function refitFormulas(when: string) {
+/** Fits every watched formula again once the fonts have loaded; a failure is logged, after the boxes are already updated. */
+function refitFormulasAfterFonts() {
 	try {
 		[...formulasByBlock.keys()].forEach(fitFormulas);
 	} catch (error) {
-		console.error(`focusableScrollBoxes: fitting the inline formulas ${when} failed`, error);
+		console.error('focusableScrollBoxes: fitting the inline formulas after the fonts loaded failed', error);
 	}
 }
 
@@ -216,10 +216,11 @@ function watchScrollBoxes() {
 	for (const box of boxes) resizes.observe(box);
 	watchBoardBoxes(islands);
 	// A web font can widen a box or a formula's piece without resizing it. The inline formulas come after the tables and
-	// the board boxes, here and in the setup below, so a failure in them (a KaTeX class renamed) stops only the formulas.
+	// the board boxes, here and in the setup below, so a failure in them (a KaTeX class renamed) leaves the tables and
+	// board boxes working. A setup failure partway still fits the formulas collected before it, but never watches them.
 	const recheck = () => {
 		[...boxes, ...boardBoxes.keys()].forEach(update);
-		refitFormulas('after the fonts loaded');
+		refitFormulasAfterFonts();
 	};
 	document.fonts.ready.then(recheck, (error: unknown) => console.error('focusableScrollBoxes: waiting for fonts failed', error));
 	try {
