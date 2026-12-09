@@ -18040,4 +18040,36 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.ok(focused.includes('box-shadow: none;'), 'no halo over the neighboring lines');
 }
 
+// ---- DistributionBoard week 3: a tray slider's focus ring keeps off its readout (decision 0027) ----
+// Gate rerun R7: with the thumb at the track's end, half the thumb and its focus halo reach past the track by more than
+// the gap to the readout, so the ring touched a readout that fills its box ("5 rolls", "10 coins"). And where the label
+// shares the row, a 6ch readout broke "4 flips" over two lines. Pinned to the thumb, halo and gap, so growing one of
+// them without the readout's room fails here.
+{
+	const css = readText('src/styles/components.css');
+	const ROOT_PX = 16;
+	const MIN_GAP_PX = 4;
+	const SHORT_READOUT_CH = 8;
+	const rule = (selector) => {
+		const body = css.match(new RegExp(`\\n${selector.replace(/[.:()-]/g, '\\$&')} \\{([^}]*)\\}`))?.[1];
+		assert.ok(body, `components.css has a top-level ${selector} rule`);
+		return body;
+	};
+	const px = (value, what) => {
+		const found = value?.match(/^([\d.]+)(rem|px)$/);
+		assert.ok(found, `${what} is in rem or px (got ${value})`);
+		return Number(found[1]) * (found[2] === 'rem' ? ROOT_PX : 1);
+	};
+	const declared = (body, property) => body.match(new RegExp(`(?:^|[\\s;])${property}: ([^;]+);`))?.[1];
+	const thumb = px(declared(rule('.ms-slider-thumb'), 'width'), 'the thumb width');
+	const halo = px(declared(rule('.ms-slider-thumb:has(:focus-visible)'), 'box-shadow')?.match(/0 0 0 (\S+)/)?.[1], 'the focus halo');
+	const gap = px(declared(rule('.ms-slider'), 'gap'), 'the slider gap');
+	const readout = rule('.ms-slider-readout');
+	const room = px(declared(readout, '--ms-readout-ring-room'), 'the readout ring room');
+	assert.equal(declared(readout, 'padding-inline-start'), 'var(--ms-readout-ring-room)', 'the readout keeps its ring room at its start');
+	assert.ok(gap + room - (thumb / 2 + halo) >= MIN_GAP_PX, `the ring stops at least ${MIN_GAP_PX}px before the readout (gap ${gap} + room ${room} vs half thumb ${thumb / 2} + halo ${halo})`);
+	assert.equal(declared(readout, 'min-width'), `calc(${SHORT_READOUT_CH}ch + var(--ms-readout-ring-room))`, 'a count and its unit ("10 coins") fit the readout beside its ring room');
+	assert.ok(!/white-space:\s*nowrap/.test(readout), 'a long readout may still wrap (the narrow tray drops it to its own line)');
+}
+
 console.log('Board check passed.');

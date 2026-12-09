@@ -163,8 +163,14 @@
 	box-shadow: 0 0 0 6px var(--ms-attention-fill);
 }
 
+/* With the thumb at the track's end, half the 1.25rem thumb and its 6px focus halo reach 1rem past the track, more than
+ * the 0.75rem gap: the start padding leaves 0.25rem between the ring and the readout's first glyph. 8ch keeps a count
+ * and its unit ("10 coins", "5 rolls") on one line when the label shares the row; a longer readout still wraps, or
+ * drops to its own line on a narrow tray. */
 .ms-slider-readout {
-	min-width: 6ch;
+	--ms-readout-ring-room: 0.5rem;
+	min-width: calc(8ch + var(--ms-readout-ring-room));
+	padding-inline-start: var(--ms-readout-ring-room);
 	text-align: end;
 	font-family: var(--ms-font-mono);
 	font-variant-numeric: tabular-nums;
