@@ -17337,9 +17337,10 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 		{ page: 'poisson', setup: 'stars-slices', kind: 'board', text: '4 slices, one every 15 minutes, each with chance 3/4 of a star.' },
 		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: 'Read the bar for' },
 		{ page: 'poisson', setup: 'stars-slices', kind: 'board', text: '0 stars: P(X = 0) = (1 − 3/4)⁴ = 1/256 ≈ 0.0039.' },
-		// "its − and + buttons": the read pair's visible faces.
-		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: '−' },
-		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: '+' },
+		// "its − and + buttons": the read pair's visible faces. A lone glyph is on any line with a formula, so pageText
+		// finds the sentence that names the buttons, as UNQUOTED_NUMBERS does.
+		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: '−', pageText: 'its − and + buttons step through the counts' },
+		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: '+', pageText: 'its − and + buttons step through the counts' },
 		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: 'Slices in the hour' },
 		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: 'Your guess for no stars in an hour, as the slices get finer' },
 		{ page: 'poisson', setup: 'stars-slices', kind: 'control', text: 'Check' },
@@ -17360,7 +17361,7 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 		{ page: 'geometric', setup: 'first-six', kind: 'control', text: 'Check' },
 		{ page: 'geometric', setup: 'first-six', kind: 'control', text: 'More than' },
 		{ page: 'geometric', setup: 'first-six', kind: 'control', text: 'More rolls' },
-		{ page: 'geometric', setup: 'first-six', kind: 'control', text: '+' },
+		{ page: 'geometric', setup: 'first-six', kind: 'control', text: '+', pageText: 'press + (More rolls)' },
 		{ page: 'geometric', setup: 'first-six', kind: 'board', text: 'Yes, roll 1. Every bar is 5/6 of the one before it, so the first bar is the tallest: P(T = 1) = 1/6 ≈ 0.1667.' },
 		{ page: 'geometric', setup: 'first-six', kind: 'board', text: 'More than 3 rolls: P(T > 3) = (5/6)³ = 125/216 ≈ 0.5787.' },
 		{ page: 'geometric', setup: 'first-six', kind: 'board', text: 'More than 4 rolls: P(T > 4) = (5/6)⁴ = 625/1296 ≈ 0.4823.' },
@@ -17390,8 +17391,8 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: 'Check' },
 		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: 'Lower total' },
 		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: 'Higher total' },
-		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: '−' },
-		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: '+' },
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: '−', pageText: 'the − and + buttons (Lower total, Higher total)' },
+		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: '+', pageText: 'the − and + buttons (Lower total, Higher total)' },
 		{ page: 'sums', setup: 'two-dice-sum', kind: 'control', text: 'Your guess for the totals' },
 		{ page: 'sums', setup: 'two-dice-sum', kind: 'board', text: 'Total 7: 6 of the 36 squares, P = 6/36 = 1/6. (1, 6), (2, 5), (3, 4), (4, 3), (5, 2) and (6, 1).' },
 		{ page: 'sums', setup: 'two-dice-sum', kind: 'board', text: 'Total 12: 1 of the 36 squares, P = 1/36. (6, 6).' },
