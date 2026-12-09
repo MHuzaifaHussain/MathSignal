@@ -17878,7 +17878,6 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	const st = await import('../src/components/react/distributionBoard/state.ts');
 	const say = await import('../src/components/react/distributionBoard/describe.ts');
 	const hats = await import('../src/components/react/distributionBoard/hatsDescribe.ts');
-	const { outcomesOf } = await import('../src/components/react/distributionBoard/sources.ts');
 	const pair = (visible, spoken = visible) => ({ visible, spoken });
 
 	// The rules, one at a time, on spokenMath's output.
@@ -17891,63 +17890,27 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 		['pencil at −0.33 hats', 'pencil at minus 0.33 hats'],
 	]) assert.equal(hats.week3Spoken(input), output);
 
-	// Every state the board can reach, with every line it shows and says there.
-	const start = st.initialState('hats-balance');
-	const setup = st.setupOf(start);
-	const PENCIL_KS = Array.from({ length: setup.range[1] * setup.stepDenominator - st.parkedPencil(setup) + 1 }, (_, index) => st.parkedPencil(setup) + index);
-	const actionsOf = (state) => [
-		...PENCIL_KS.map((k) => ({ type: 'pencil', k })),
-		{ type: 'balance' },
-		...st.setupOf(state).presets.map((name) => ({ type: 'preset', name })),
-		{ type: 'table', open: true },
-		{ type: 'table', open: false },
-		{ type: 'step', id: outcomesOf(setup.source)[0].id, direction: 1 },
-		{ type: 'reset' },
-	];
-	const keyOf = (state) => JSON.stringify(Object.entries(state).sort(([a], [b]) => (a < b ? -1 : 1)));
-	const seen = new Set([keyOf(start)]);
-	const queue = [start];
-	const spokenLines = new Map();
-	const hear = (line, where) => {
-		if (typeof line === 'string' && line !== '' && !spokenLines.has(line)) spokenLines.set(line, where);
-	};
-	for (let head = 0; head < queue.length; head += 1) {
-		const state = queue[head];
-		const where = `${state.activePreset}, pencil k = ${state.pencil}, guess k = ${state.guess}, revealed ${state.revealed}`;
-		const published = [say.statusLine(state), ...say.meanLines(state), say.pencilLine(state), say.balanceLine(state)].filter(Boolean);
-		for (const text of published) hear(hats.hatsSpoken(text), where);
-		const own = [hats.presetNote(state), ...hats.hatsReadoutLines(state), ...hats.hatsLines(state)].filter(Boolean);
-		for (const { spoken } of own) hear(spoken, where);
-		const table = hats.hatsTableRows(state);
-		for (const cell of [...table.headers, ...table.rows.flatMap((row) => row.cells)]) hear(cell.spoken, where);
-		hear(hats.hatsSpoken(say.describePencil(setup, state.pencil)), where);
-		for (const action of actionsOf(state)) {
-			const next = st.reducer(state, action);
-			hear(hats.hatsAnnouncement(next, action), `${where}, then ${JSON.stringify(action)}`);
-			const key = keyOf(next);
-			if (seen.has(key)) continue;
-			seen.add(key);
-			queue.push(next);
-		}
-	}
-	assert.ok(spokenLines.size > 100, `the walk reached the board's lines (${spokenLines.size})`);
+	// Every spoken line the hats-balance block above heard, over the states it proved are the reachable ones.
+	const spokenLines = new Set(distributionWeek3SpokenLines.filter(({ setupId }) => setupId === 'hats-balance').map(({ line }) => line));
+	assert.ok(spokenLines.size > 100, `the hats-balance block collected the board's lines (${spokenLines.size})`);
 	const SIGNS = [
 		[/=/, 'a bare "="'],
 		[/\bminus minus\b/, '"minus minus"'],
 		[/ \+ /, 'a bare "+"'],
 	];
-	for (const [line, where] of spokenLines) {
-		for (const [sign, name] of SIGNS) assert.doesNotMatch(line, sign, `${where}: "${line}" says ${name}`);
+	for (const line of spokenLines) {
+		for (const [sign, name] of SIGNS) assert.doesNotMatch(line, sign, `"${line}" says ${name}`);
 	}
-	// The scan can fail: the walk did reach the lines that used to hold each sign.
+	// The scan can fail: the lines that used to hold each sign are among those scanned.
 	for (const expected of [
 		'6 equally likely outcomes. X equals a count of hats back. The mean is mu equals 1 hat.',
 		'Pencil at minus 0.33: the bars pull 1 minus negative 0.33, about 1.33 hats from it, so the plank tips right.',
 		'The same from the bars: 0 times 1 over 3 plus 1 times 1 over 2 plus 3 times 1 over 6 equals 1.',
 		'2 over 6 equals 1 over 3, about 0.33',
-	]) assert.ok(spokenLines.has(expected), `the walk hears "${expected}"`);
+	]) assert.ok(spokenLines.has(expected), `the scan covers "${expected}"`);
 
 	// The visible text is what it was: the spoken pass never touches it.
+	const start = st.initialState('hats-balance');
 	const whole = st.reducer(st.reducer(start, { type: 'pencil', k: 6 }), { type: 'balance' });
 	const atMinus = st.reducer(whole, { type: 'pencil', k: -2 });
 	assert.deepEqual(
