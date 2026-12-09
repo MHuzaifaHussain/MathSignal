@@ -1798,8 +1798,9 @@
 	}
 }
 
-/* The count and sums charts redraw at once on a dial, preset or Check (spec: nothing animates): a column that grew while
- * the dashed outline and the readouts were already there would show numbers that don't match the bars yet. */
+/* The count and sums charts redraw at once on a dial, preset or Check (decision 0027 item 21: nothing animates): a
+ * column that grew while the dashed outline and the readouts were already there would show numbers that don't match the
+ * bars yet. */
 .ms-dist-still .ms-cols-column {
 	transition: none;
 }
