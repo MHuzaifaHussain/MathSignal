@@ -388,10 +388,10 @@ mark {
 }
 
 /* The focus ring of a marked formula. Around the padding it would cross the lines above and below (the negative margin
- * lets the padding reach into them), so it is drawn at the formula's own lines instead. The same padding at the sides
- * puts the ring at the edge of the first and last glyphs' boxes (an italic glyph's overhang can touch it), the clip
- * hides what scrolls into that side padding beyond the ring, and the margin keeps the formula's start in line with the
- * text. No halo: it would paint over the neighboring lines. */
+ * lets the padding reach into them), so without forced colors it is drawn at the formula's own lines. The same
+ * padding at the sides puts the ring at the edge of the first and last glyphs' boxes (an italic glyph's overhang can
+ * touch it), the clip hides what scrolls into that side padding beyond the ring, and the margin keeps the formula's
+ * start in line with the text. No halo: it would paint over the neighboring lines. */
 @media screen {
 	.katex.ms-formula-scroll {
 		/* The block padding above. */
