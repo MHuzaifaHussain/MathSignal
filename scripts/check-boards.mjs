@@ -18072,4 +18072,59 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.ok(!/white-space:\s*nowrap/.test(readout), 'a long readout may still wrap (the narrow tray drops it to its own line)');
 }
 
+// ---- DistributionBoard week 3: a read missed roll draws over the starting outline (decision 0027) ----
+// Gate rerun V10: the D1 layer rule lifts every read column that can't happen, so on geometric-memory after Check with
+// tries missed, a read missed roll's dotted ochre outline (at its starting height) draws over the dashed starting
+// outline, which runs along the baseline under the missed rolls. Ruling: over, so the board's one ochre element keeps its
+// bottom and side edges (under, the outline's casing cut both). A roll that can still happen stays under the outline.
+{
+	const K = await import('../src/components/react/distributionBoard/chartClasses.ts');
+	const st = await import('../src/components/react/distributionBoard/countState.ts');
+	const { countChart } = await import('../src/components/react/distributionBoard/countChart.ts');
+	const FOLDER = './src/components/react/distributionBoard';
+	const TRIES_MISSED = 3;
+	const LUMP_READ = 16;
+	const start = st.initialCountState('geometric-memory');
+	const checked = st.countReducer({ ...start, guess: 'exactly' }, { type: 'check' });
+	const missed = st.countReducer(checked, { type: 'missed', count: TRIES_MISSED });
+	assert.equal(missed.missed, TRIES_MISSED, `after Check, the slider sets ${TRIES_MISSED} tries missed`);
+	const keys = (columns) => columns.map((column) => column.key);
+
+	for (let read = 1; read <= LUMP_READ; read += 1) {
+		const { columns, outline } = countChart({ ...missed, read });
+		assert.ok(outline, `${TRIES_MISSED} missed after Check, read ${read}: the starting outline is drawn`);
+		const { under, over } = K.columnLayers(columns);
+		const look = columns.find((column) => column.look);
+		assert.ok(look, `read ${read}: one column is read`);
+		const isMissedRoll = read <= TRIES_MISSED;
+		assert.equal(Boolean(look.impossible), isMissedRoll, `read ${read}: the read column can't happen exactly when it is a missed roll`);
+		if (isMissedRoll) {
+			assert.ok(look.outlineHeight > 0, `read ${read}: the missed roll outlines its starting height, not a baseline stub`);
+			assert.equal(outline[read - 1].height, 0, `read ${read}: the starting outline runs along the baseline under the missed roll`);
+		}
+		assert.deepEqual(keys(over), isMissedRoll ? [look.key] : [], `read ${read}: only a read missed roll draws over the outline`);
+		assert.deepEqual(keys(under), keys(columns.filter((column) => !over.includes(column))), `read ${read}: every other column keeps its order under it`);
+	}
+
+	// The island: the read missed roll's span comes after the outline's svg; a read possible roll stays before it.
+	const chartOf = (read) => {
+		const { columns, ticks, gridlines, outline } = countChart({ ...missed, read });
+		return { columns, ticks, gridlines, outline };
+	};
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: ColumnChart } = await import('${FOLDER}/ColumnChart.tsx');
+		const { default: OutlinePath } = await import('${FOLDER}/OutlinePath.tsx');
+		const charts = ${JSON.stringify({ missedRoll: chartOf(2), possible: chartOf(TRIES_MISSED + 1) })};
+		const html = ({ columns, ticks, gridlines, outline }) => renderToStaticMarkup(createElement(ColumnChart, { columns, ticks, gridlines, unit: 'Rolls until the first six', overlay: createElement(OutlinePath, { steps: outline }) }));
+		process.stdout.write(JSON.stringify({ missedRoll: html(charts.missedRoll), possible: html(charts.possible) }));
+	`);
+	const OUTLINE = '<svg class="ms-cols-outline"';
+	const after = (html) => html.slice(html.indexOf(OUTLINE));
+	assert.ok([rendered.missedRoll, rendered.possible].every((html) => html.includes(OUTLINE)), 'both charts draw the starting outline');
+	assert.equal((after(rendered.missedRoll).match(/class="ms-cols-column[^"]*"/g) ?? []).join(' '), 'class="ms-cols-column is-look is-impossible"', 'reading missed roll 2: its dotted outline is the one column after the starting outline');
+	assert.equal((after(rendered.possible).match(/class="ms-cols-column/g) ?? []).length, 0, `reading roll ${TRIES_MISSED + 1}: every column stays under the outline`);
+}
+
 console.log('Board check passed.');

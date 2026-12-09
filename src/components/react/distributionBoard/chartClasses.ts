@@ -29,13 +29,14 @@ export function drawnColumnHeight(column: ChartColumn): number {
 }
 
 /**
- * The columns drawn under the chart's overlay, and the one drawn over it. The read column that can't happen is the
- * dotted ochre stub at the baseline, where a dashed outline with a tiny height runs; under the outline's casing the
- * board would lose its one ochre element. A published chart has no impossible column, so nothing moves there.
+ * The columns drawn under the chart's overlay, and the one drawn over it: the read column that can't happen, either a
+ * zero-chance stub at the baseline or a missed roll's dotted outline at its starting height. The dashed outline runs
+ * along the baseline under both, and its casing would cut their dotted ochre edges, the board's one ochre element. A
+ * published chart has no impossible column, so nothing moves there.
  */
 export function columnLayers(columns: readonly ChartColumn[]): { under: ChartColumn[]; over: ChartColumn[] } {
-	const isStub = (column: ChartColumn) => Boolean(column.look && column.impossible);
-	return { under: columns.filter((column) => !isStub(column)), over: columns.filter(isStub) };
+	const readImpossible = (column: ChartColumn) => Boolean(column.look && column.impossible);
+	return { under: columns.filter((column) => !readImpossible(column)), over: columns.filter(readImpossible) };
 }
 
 const NEAR_LUMP_CLASSES = { 1: 'is-near-lump', 2: 'is-near-lump-2' } as const;
