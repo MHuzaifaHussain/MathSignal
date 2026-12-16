@@ -24,6 +24,7 @@ Cloudflare moves menus from time to time. If a setting isn't where these steps s
 5. **www to the bare domain.** **DNS → Records → Add record**: type CNAME, name `www`, target `mathsignal.dev`, proxied. Then **Rules → Redirect Rules → Create rule** from the template "Redirect from WWW to root": 301, keep the query string.
 6. **Email address on the domain.** **Email → Email Routing → Get started**: create `hello@mathsignal.dev`, forward it to your inbox, confirm the verification email. Cloudflare adds the DNS records.
 7. **Speed.** **Network**: HTTP/3 **on**. **Speed → Settings**: Early Hints **on**. Leave **Rocket Loader off**; it rewrites scripts and can break the interactive boards. **Caching → Configuration**: Browser Cache TTL "Respect existing headers", so `public/_headers` decides.
+8. **Tell search engines about changed pages (IndexNow).** **Caching → Configuration → Crawler Hints → on**. Cloudflare then sends IndexNow notifications to Bing, Yandex, Seznam and Naver when pages change, so there is no IndexNow key file or ping script in the repo. Google doesn't use IndexNow; it reads the sitemap.
 
 ## DNS Setup
 
