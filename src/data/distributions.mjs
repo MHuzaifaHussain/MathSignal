@@ -105,6 +105,49 @@ export const WEEK3_DISTRIBUTIONS = [
 	},
 ];
 
+/**
+ * The batch-3 families (decision 0023), in a third list: the published block pins `allDistributions()` to five ids, so
+ * the exponential and beta families can't join `WEEK3_DISTRIBUTIONS`. `propertiesFamily` and `propertyFamilies` reach
+ * this list.
+ * @type {readonly Family[]}
+ */
+export const BATCH3_DISTRIBUTIONS = [
+	{
+		id: 'exponential',
+		name: 'exponential',
+		ownerTopic: 'probability/exponential-distribution',
+		statementHeading: 'Statement',
+		rows: [
+			{ id: 'density', label: 'Density', statement: '$p(t) = \\lambda e^{-\\lambda t}$ for $t \\ge 0$' },
+			{ id: 'survival', label: 'Longer than $t$', statement: '$P(T > t) = e^{-\\lambda t}$' },
+			{ id: 'cdf', label: 'CDF', statement: '$F(t) = 1 - e^{-\\lambda t}$' },
+			{ id: 'mean', label: 'Mean', statement: '$1/\\lambda$' },
+			{ id: 'variance', label: 'Variance', statement: '$1/\\lambda^2$, so $\\vsigma = 1/\\lambda$' },
+			{ id: 'median', label: 'Median', statement: '$\\log 2 / \\lambda$' },
+			{ id: 'memoryless', label: 'Memoryless', statement: '$P(T > r + t \\mid T > r) = P(T > t)$' },
+			{ id: 'hazard', label: 'Hazard', statement: 'Constant, $h(t) = \\lambda$' },
+			{ id: 'minimum', label: 'First of two', statement: '$\\min(T_1, T_2) \\sim \\operatorname{Exp}(\\lambda_1 + \\lambda_2)$, independent' },
+			{ id: 'poisson', label: 'Counts', statement: 'Events in a window of length $t$: $\\operatorname{Poisson}(\\lambda t)$' },
+		],
+	},
+	{
+		id: 'beta',
+		name: 'beta',
+		ownerTopic: 'probability/beta-distribution',
+		statementHeading: 'Beta(α, β)',
+		rows: [
+			{ id: 'density', label: 'Density', statement: '$p(x) = x^{\\alpha-1}(1-x)^{\\beta-1}/B(\\alpha, \\beta)$ on $[0, 1]$' },
+			{ id: 'constant', label: 'Makes the area 1', statement: 'For whole $\\alpha$ and $\\beta$, $B(\\alpha, \\beta) = (\\alpha-1)!\\,(\\beta-1)!/(\\alpha+\\beta-1)!$' },
+			{ id: 'mean', label: 'Mean', statement: '$\\alpha/(\\alpha+\\beta)$' },
+			{ id: 'mode', label: 'Mode', statement: '$(\\alpha-1)/(\\alpha+\\beta-2)$ for $\\alpha, \\beta > 1$' },
+			{ id: 'variance', label: 'Variance', statement: '$\\alpha\\beta/((\\alpha+\\beta)^2(\\alpha+\\beta+1))$' },
+			{ id: 'uniform', label: 'Flat case', statement: '$\\operatorname{Beta}(1, 1)$ is $\\mathcal{U}(0, 1)$' },
+			{ id: 'mirror', label: 'Mirror', statement: '$1 - X \\sim \\operatorname{Beta}(\\beta, \\alpha)$' },
+			{ id: 'shapes', label: 'Shapes', statement: 'Both numbers above 1: one hump. Both below 1: a U' },
+		],
+	},
+];
+
 /** A family by id, or an error naming it. */
 export function getDistribution(id) {
 	const family = DISTRIBUTIONS.find((entry) => entry.id === id);
@@ -113,7 +156,7 @@ export function getDistribution(id) {
 }
 
 /**
- * Every family PropertiesTable can show: the published list, then the week-3 list.
+ * The families the published pages pin: the published list, then the week-3 list. Frozen at these five ids.
  * @returns {readonly Family[]}
  */
 export function allDistributions() {
@@ -121,10 +164,18 @@ export function allDistributions() {
 }
 
 /**
- * A family from either list by id. An unknown id falls through to `getDistribution`, so the error is its own.
+ * Every family PropertiesTable can show, in order: the published list, the week-3 list, then the batch-3 list.
+ * @returns {readonly Family[]}
+ */
+export function propertyFamilies() {
+	return [...DISTRIBUTIONS, ...WEEK3_DISTRIBUTIONS, ...BATCH3_DISTRIBUTIONS];
+}
+
+/**
+ * A family from any of the three lists by id. An unknown id falls through to `getDistribution`, so the error is its own.
  * @param {string} id
  * @returns {Family}
  */
 export function propertiesFamily(id) {
-	return WEEK3_DISTRIBUTIONS.find((entry) => entry.id === id) ?? getDistribution(id);
+	return [...WEEK3_DISTRIBUTIONS, ...BATCH3_DISTRIBUTIONS].find((entry) => entry.id === id) ?? getDistribution(id);
 }

@@ -22,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseDocument } from 'yaml';
 import { TOPICS } from '../src/data/topics.mjs';
 import { NOTATION } from '../src/data/notation.mjs';
-import { allDistributions } from '../src/data/distributions.mjs';
+import { propertyFamilies } from '../src/data/distributions.mjs';
 import { REFERENCES, shortCitation } from '../src/data/references.mjs';
 import { SITE_NAME } from '../src/seo/site.mjs';
 
@@ -281,7 +281,7 @@ function propertiesTablesOf(source) {
 
 /** Owner pages show their family's table; table ids never collide; every family id exists (decision 0023). */
 function propertiesTableProblems(pages) {
-	const families = allDistributions();
+	const families = propertyFamilies();
 	const familyIds = new Set(families.map((family) => family.id));
 	const problems = [];
 	const byId = new Map(pages.map((page) => [page.id, page]));

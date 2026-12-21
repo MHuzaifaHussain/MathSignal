@@ -18185,5 +18185,52 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.equal(ssr.match(/<astro-island\b/g)?.length, 7, 'the server markup fixture holds seven islands');
 	for (const attribute of STRIPPED_ATTRIBUTES) assert.ok(!ssr.includes(`${attribute}=`), `the server markup fixture has no ${attribute}`);
 }
+// ---- Batch 3: property families ----
+// The exponential and beta tables sit in a third list, because the published block above pins `allDistributions()` to
+// the five families the published pages show. `propertyFamilies()` is every family a table can show, and
+// check-content.mjs reads it, so the two new owner pages are held to their tables once they exist.
+{
+	const dists = await import('../src/data/distributions.mjs');
+	const { resolveRows, proseHtml } = await import('../src/components/properties/resolveRows.mjs');
+	const { TOPICS } = await import('../src/data/topics.mjs');
+	const topicIds = new Set(TOPICS.map((topic) => topic.id));
+
+	assert.deepEqual(dists.propertyFamilies().map((f) => f.id), ['binomial', 'normal', 'uniform', 'poisson', 'geometric', 'exponential', 'beta']);
+	assert.deepEqual(dists.allDistributions().map((f) => f.id), ['binomial', 'normal', 'uniform', 'poisson', 'geometric']);
+	assert.deepEqual(dists.propertiesFamily('exponential').rows.map((r) => r.id), ['density', 'survival', 'cdf', 'mean', 'variance', 'median', 'memoryless', 'hazard', 'minimum', 'poisson']);
+	assert.deepEqual(dists.propertiesFamily('beta').rows.map((r) => r.id), ['density', 'constant', 'mean', 'mode', 'variance', 'uniform', 'mirror', 'shapes']);
+	assert.equal(dists.propertiesFamily('beta').statementHeading, 'Beta(α, β)');
+	assert.equal(dists.propertiesFamily('exponential').ownerTopic, 'probability/exponential-distribution');
+	assert.equal(dists.propertiesFamily('beta').ownerTopic, 'probability/beta-distribution');
+	assert.equal(resolveRows('exponential').caption, 'Properties of the exponential distribution');
+	assert.equal(resolveRows('beta').caption, 'Properties of the beta distribution');
+
+	// The other two lists still answer as before, and an unknown id still gets getDistribution's own message.
+	assert.equal(dists.propertiesFamily('binomial'), dists.getDistribution('binomial'));
+	assert.equal(dists.propertiesFamily('poisson'), dists.WEEK3_DISTRIBUTIONS.find((family) => family.id === 'poisson'));
+	assert.equal(dists.propertiesFamily('exponential'), dists.BATCH3_DISTRIBUTIONS.find((family) => family.id === 'exponential'));
+	assert.throws(() => dists.propertiesFamily('cauchy'), (e) => e.message === 'PropertiesTable: unknown distribution family "cauchy"; add it to src/data/distributions.mjs');
+	assert.throws(() => dists.getDistribution('exponential'), /unknown distribution family "exponential"/, 'the frozen published list does not hold the new families');
+	assert.deepEqual(dists.BATCH3_DISTRIBUTIONS.map((family) => family.id), ['exponential', 'beta']);
+	for (const family of dists.BATCH3_DISTRIBUTIONS) resolveRows(family.id);   // every row's prose and math pass checkedProse
+
+	// Like the week-3 block: unique ids across every list, a registered owner topic, unique row ids, and every cell renders.
+	const everyId = dists.propertyFamilies().map((family) => family.id);
+	assert.equal(new Set(everyId).size, everyId.length, 'no batch-3 family id repeats an earlier one');
+	for (const family of dists.BATCH3_DISTRIBUTIONS) {
+		assert.ok(topicIds.has(family.ownerTopic), `${family.id}: owner topic ${family.ownerTopic} is in topics.mjs`);
+		const rowIds = family.rows.map((row) => row.id);
+		assert.equal(new Set(rowIds).size, rowIds.length, `${family.id}: row ids are unique`);
+		for (const text of [family.name, family.statementHeading, ...family.rows.flatMap((row) => [row.label, row.statement])]) {
+			assert.doesNotThrow(() => proseHtml(text, family.id), `${family.id}: "${text}" renders`);
+		}
+	}
+
+	// check-content.mjs checks owner pages against every family, through one `families` variable that feeds both loops.
+	const contentCheck = readText('scripts/check-content.mjs');
+	assert.ok(/import \{ propertyFamilies \} from '\.\.\/src\/data\/distributions\.mjs';/.test(contentCheck), 'check-content imports propertyFamilies');
+	assert.ok(contentCheck.includes('const families = propertyFamilies();'), 'check-content reads every family through propertyFamilies');
+	assert.ok(!contentCheck.includes('allDistributions'), 'check-content no longer names allDistributions');
+}
 
 console.log('Board check passed.');
