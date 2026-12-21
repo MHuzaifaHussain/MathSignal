@@ -24,7 +24,7 @@ Cloudflare moves menus from time to time. If a setting isn't where these steps s
 5. **www to the bare domain.** **DNS → Records → Add record**: type CNAME, name `www`, target `mathsignal.dev`, proxied. Then **Rules → Redirect Rules → Create rule** from the template "Redirect from WWW to root": 301, keep the query string.
 6. **Email address on the domain.** **Email → Email Routing → Get started**: create `hello@mathsignal.dev`, forward it to your inbox, confirm the verification email. Cloudflare adds the DNS records.
 7. **Speed.** **Network**: HTTP/3 **on**. **Speed → Settings**: Early Hints **on**. Leave **Rocket Loader off**; it rewrites scripts and can break the interactive boards. **Caching → Configuration**: Browser Cache TTL "Respect existing headers", so `public/_headers` decides.
-8. **Tell search engines about changed pages (IndexNow).** **Caching → Configuration → Crawler Hints → on**. Cloudflare then sends IndexNow notifications to Bing, Yandex, Seznam and Naver when pages change, so there is no IndexNow key file or ping script in the repo. Google doesn't use IndexNow; it reads the sitemap.
+8. **Tell search engines about changed pages (IndexNow).** **Caching → Configuration → Crawler Hints → off**. Crawler Hints only reported cached assets (fonts, SVGs), never pages. Instead, `.github/workflows/indexnow.yml` waits until a push to `main` is live (it reads https://mathsignal.dev/build-commit.txt), then sends the pages that push changed to IndexNow, which notifies Bing, Yandex, Seznam and Naver. The key file is `public/<key>.txt` ([decision 0028](docs/decisions/0028-indexnow-after-deploy.md)). Google doesn't use IndexNow; it reads the sitemap.
 
 ## DNS Setup
 
@@ -46,6 +46,7 @@ Cloudflare moves menus from time to time. If a setting isn't where these steps s
 - [ ] Logo and favicon display correctly
 - [ ] https://mathsignal.dev/sitemap-index.xml returns valid XML
 - [ ] https://mathsignal.dev/robots.txt is accessible
+- [ ] https://mathsignal.dev/build-commit.txt shows the deployed commit, and that push's IndexNow workflow run is green
 - [ ] Check mobile layout (sidebar collapses, content readable)
 - [ ] https://mathsignal.dev/llms.txt lists only published pages
 - [ ] https://mathsignal.dev/og/default.png loads (the social card)

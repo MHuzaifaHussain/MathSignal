@@ -33,3 +33,4 @@ Format: context, decision, consequences, alternatives considered. Number them in
 | [0025](0025-large-screen-scaling.md) | The site grows on very large screens | Accepted |
 | [0026](0026-function-curve-float-curves.md) | FunctionCurve week 3: one number formatter, float curves, and the composition, area and layer setups | Accepted; the drawing is provisional until its browser pass; amends [0020](0020-function-curve-board.md) |
 | [0027](0027-distribution-board-counts-and-sums.md) | DistributionBoard week 3: long-tailed counts, sums of two dice and the hats balance | Accepted; the drawing is provisional until its browser pass; amends [0018](0018-distribution-families-and-density.md), [0012](0012-distribution-board.md), [0017](0017-table-view-fold.md) and [0024](0024-focusable-scroll-boxes.md) |
+| [0028](0028-indexnow-after-deploy.md) | Notify IndexNow of changed pages after each deploy, instead of Crawler Hints | Accepted |
