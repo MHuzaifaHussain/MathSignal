@@ -1,6 +1,6 @@
 # 0018: DistributionBoard families and density mode
 
-Status: accepted, 2026-11-25. Amends [0012](0012-distribution-board.md). Amended by [0027](0027-distribution-board-counts-and-sums.md) (count and sums modes).
+Status: accepted, 2026-11-25. Amends [0012](0012-distribution-board.md). Amended by [0027](0027-distribution-board-counts-and-sums.md) (count and sums modes) and [0035](0035-distribution-curve.md) (proposed).
 
 ## Context
 The binomial page needs a distribution with up to 11 values whose chances come from n and p, not from outcomes the reader maps by hand, and its first prediction ("6 heads in 10 flips: about 1 in 2, 1 in 5 or 1 in 50?") must be committed before the board shows anything about 10 coins. The probability density page needs a histogram that turns into a curve and a shaded stretch whose area is a chance. Decision 0012 planned a separate Mafs `DensityBoard` for the continuous case. The tile view caps at 7 columns, and its exact fractions overflow for a binomial with p = 0.3 at n = 10.
