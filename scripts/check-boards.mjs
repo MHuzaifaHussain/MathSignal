@@ -18155,4 +18155,35 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	}
 }
 
+// ---- FunctionCurve batch 3: the batch-1 boards are unchanged (decision 0034) ----
+// The four batch-1 pages' seven boards were frozen before FunctionCurve grew its logit family: every mark, the axis
+// numbers kept and the labels placed at 270, 325 and 400 px, the table data and, on the ruler family, lines B and C and
+// the misses, over every state their batch-1 checks enumerate. Each setup's file is read and compared on its own, so no
+// single parse is large.
+{
+	const { gunzipSync } = await import('node:zlib');
+	const { BATCH1_SETUPS, fixturePath, compareSetup } = await import('./fixtures/make-function-curve-batch1.mjs');
+	const { STRIPPED_ATTRIBUTES } = await import('./fixtures/capture-function-curve-islands.mjs');
+	/** The records each fixture was written with, in page order. */
+	const CURVE_BATCH1_RECORD_COUNTS = {
+		'doubling-jar': 4330,
+		'exp-slope': 1899,
+		'chain-of-rulers': 6660,
+		'strips-to-area': 1104,
+		'area-so-far': 114,
+		'stack-layers': 738,
+		'activation-slopes': 3960,
+	};
+	assert.deepEqual(BATCH1_SETUPS, Object.keys(CURVE_BATCH1_RECORD_COUNTS), 'the seven batch-1 setups, in page order');
+	for (const setupId of BATCH1_SETUPS) {
+		const fixture = JSON.parse(gunzipSync(readFileSync(fixturePath(setupId))).toString('utf8'));
+		assert.equal(fixture.length, CURVE_BATCH1_RECORD_COUNTS[setupId], `${setupId}: the fixture's records`);
+		assert.equal(compareSetup(setupId, fixture), CURVE_BATCH1_RECORD_COUNTS[setupId], `${setupId}: the records compared`);
+	}
+	// The server markup fixture holds the seven boards, without the attributes that name built chunks.
+	const ssr = readText('scripts/fixtures/function-curve-islands-ssr.html');
+	assert.equal(ssr.match(/<astro-island\b/g)?.length, 7, 'the server markup fixture holds seven islands');
+	for (const attribute of STRIPPED_ATTRIBUTES) assert.ok(!ssr.includes(`${attribute}=`), `the server markup fixture has no ${attribute}`);
+}
+
 console.log('Board check passed.');
