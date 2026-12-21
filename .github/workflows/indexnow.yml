@@ -1,0 +1,34 @@
+# After a push to main is live on Cloudflare Pages, tells IndexNow (Bing, Yandex, Seznam, Naver) which pages changed.
+# Google doesn't use IndexNow; it reads the sitemap. See scripts/indexnow.mjs and decision 0028.
+name: IndexNow
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One run at a time, and a new push never cancels a running one, so no batch of changed pages is lost.
+concurrency:
+  group: indexnow
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+
+      - name: Notify IndexNow of changed pages once the deploy is live
+        run: node scripts/indexnow.mjs "$BEFORE" "$AFTER"
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
