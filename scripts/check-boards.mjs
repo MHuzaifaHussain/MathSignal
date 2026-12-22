@@ -18233,4 +18233,74 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.ok(!contentCheck.includes('allDistributions'), 'check-content no longer names allDistributions');
 }
 
+// ---- DistributionCurve (decision 0035): the two hooks ----
+// Spec "Changed files" and Number formatting rules 2 and 3a: guessGate.ts' CoverRule gains the stage and controls
+// covers, and chanceNumbers.ts gains namedAmountLine and amountCell for amounts whose reduced denominator is over
+// 10,000. Both are additive: amountLine still refuses such a value without a name, and isCovered treats the new kinds as
+// every kind but dial-from.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const G = await import('../src/components/react/distributionBoard/guessGate.ts');
+	const NBSP = '\u00a0';
+	// Beta(3, 6)'s tallest height, at 2/7: (2/7)² (5/7)⁵ × 168 = 300000/117649 reduced, a denominator of 7⁶.
+	const BETA_3_6_TALLEST = fraction(300000, 117649);
+	// Beta(31, 11)'s variance, 31 × 11/(42² × 43).
+	const BETA_31_11_VARIANCE = fraction(341, 75852);
+
+	// namedAmountLine: "≈ d.dddd" after a name or expression past a denominator of 10,000, else amountLine's own form.
+	assert.deepEqual(C.namedAmountLine(BETA_3_6_TALLEST), { visible: '≈ 2.5500', spoken: 'about 2.5500' });
+	assert.deepEqual(C.namedAmountLine(BETA_31_11_VARIANCE), { visible: '≈ 0.0045', spoken: 'about 0.0045' });
+	for (const [n, d] of [[5, 4], [135, 64], [6, 1], [0, 1], [35, 6], [1, 10000], [7200, 1]]) {
+		assert.deepEqual(C.namedAmountLine(fraction(n, d)), C.amountLine(fraction(n, d)), `namedAmountLine(${n}/${d}) is amountLine's form`);
+	}
+	assert.equal(C.namedAmountLine(fraction(5, 4)).visible, '1.25');
+	assert.equal(C.namedAmountLine(fraction(135, 64)).visible, '135/64 ≈ 2.1094');
+	assert.equal(C.namedAmountLine(fraction(1, 30000)).visible, 'under 0.0001', 'a tiny named amount never prints "≈ 0.0000"');
+	assert.equal(C.namedAmountLine(fraction(12345678, 10007)).visible, '≈ 1,233.7042', 'a large named amount groups its thousands');
+
+	// amountLine keeps refusing a large denominator with no name.
+	assert.throws(() => C.amountLine(BETA_31_11_VARIANCE), /341\/75852 has a denominator over 10,000/);
+	assert.throws(() => C.amountLine(BETA_3_6_TALLEST), /300000\/117649 has a denominator over 10,000/);
+
+	// amountCell: a terminating amount prints its decimal, any other "≈" held to its digits by a no-break space.
+	assert.deepEqual(C.amountCell(fraction(5, 4)), { visible: '1.25', spoken: '1.25' });
+	assert.deepEqual(C.amountCell(fraction(135, 64)), { visible: `≈${NBSP}2.1094`, spoken: 'about 2.1094' });
+	assert.deepEqual(C.amountCell(fraction(6, 1)), { visible: '6', spoken: '6' });
+	assert.deepEqual(C.amountCell(fraction(0, 1)), { visible: '0', spoken: '0' });
+	assert.deepEqual(C.amountCell(BETA_3_6_TALLEST), { visible: `≈${NBSP}2.5500`, spoken: 'about 2.5500' });
+	assert.deepEqual(C.amountCell(fraction(7200, 1)), { visible: '7,200', spoken: '7,200' });
+	assert.deepEqual(C.amountCell(fraction(1, 30000)), { visible: 'under 0.0001', spoken: 'under 0.0001' });
+	// A beta height above 1 is an amount, which chanceTableCell refuses as more than a chance.
+	assert.throws(() => C.chanceTableCell(C.exactChance(fraction(135, 64))), /a chance is at most 1/);
+
+	// Both refuse what isn't an amount of at least 0, naming themselves.
+	assert.throws(() => C.namedAmountLine(fraction(-1, 30000)), /chanceNumbers\.namedAmountLine: -1\/30000 is negative/);
+	assert.throws(() => C.amountCell(fraction(-5, 4)), /chanceNumbers\.amountCell: -5\/4 is negative/);
+	assert.throws(() => C.amountCell({ numerator: 2 ** 60, denominator: 3 }), /chanceNumbers\.amountCell/);
+
+	// Every spoken form is words only.
+	for (const value of [BETA_3_6_TALLEST, BETA_31_11_VARIANCE, fraction(135, 64), fraction(5, 4), fraction(1, 30000)]) {
+		assertStrictSpoken(C.namedAmountLine(value).spoken, `namedAmountLine(${formatFraction(value)})`);
+		assertStrictSpoken(C.amountCell(value).spoken, `amountCell(${formatFraction(value)})`);
+	}
+
+	// CoverRule lists the two new kinds, each with its line in the doc comment.
+	const gateSource = readText('src/components/react/distributionBoard/guessGate.ts');
+	const union = gateSource.match(/export type CoverRule =([\s\S]*?);\r?\n/);
+	assert.ok(union, 'guessGate.ts declares CoverRule');
+	for (const kind of ['stage', 'controls']) {
+		assert.ok(union[1].includes(`{ kind: '${kind}' }`), `CoverRule lists { kind: '${kind}' }`);
+		assert.ok(new RegExp(`\\* - \`${kind}\`: `).test(gateSource), `CoverRule's comment explains '${kind}'`);
+	}
+	// isCovered reads both as "not yet checked", as for all, conditional and marks.
+	const options = [{ id: 'a', label: { visible: 'A', spoken: 'A' } }, { id: 'b', label: { visible: 'B', spoken: 'B' } }];
+	for (const kind of ['stage', 'controls']) {
+		const gate = { question: { visible: 'Q?', spoken: 'Q?' }, options, answer: 'a', cover: { kind }, onCheck: {} };
+		assert.equal(G.isCovered(gate, { guess: null, checked: false, tries: 0 }), true, `a ${kind} cover holds before Check`);
+		assert.equal(G.isCovered(gate, { guess: 'b', checked: true, tries: 1 }), false, `a ${kind} cover opens after Check`);
+		assert.equal(G.gateProblem(gate), null);
+		assert.equal(G.opensOnCheckRead({ ...gate, onCheck: { read: 3 } }, 3), false, `a ${kind} cover is not a whole-chart cover`);
+	}
+}
+
 console.log('Board check passed.');

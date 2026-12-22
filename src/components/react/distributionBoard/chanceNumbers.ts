@@ -244,6 +244,44 @@ export function amountLine(value: Fraction): SpokenLine {
 	return numberLine(amountText(value, 'amountLine'));
 }
 
+/** The value checked and reduced, refusing a negative one: a height, variance or table amount is never below 0. */
+function nonNegativeAmount(value: Fraction, caller: string): Fraction {
+	const exact = reduced(value, caller);
+	if (exact.numerator < 0) throw new Error(`chanceNumbers.${caller}: ${formatFraction(exact)} is negative`);
+	return exact;
+}
+
+/** An exact amount's 4-place digits, rounded from the fraction itself, so no float guard is needed: "2.5500". */
+const roundedAmountDigits = (exact: Fraction): string => groupedDecimal(roundedDecimalText(exact, CHANCE_PLACES));
+
+/** True when a nonzero amount would round to 0, so it reads "under 0.0001" instead of "≈ 0.0000" (rule 4). */
+const isUnderAmount = (exact: Fraction): boolean => isUnder({ kind: 'exact', value: exact }, CHANCE_PLACES);
+
+/**
+ * An amount after its name or expression (decision 0035): past a reduced denominator of 10,000, "≈ 2.5500" / "about
+ * 2.5500" ("Tallest at 2/7: ≈ 2.5500"), or "under 0.0001" when tiny; otherwise amountLine's own form ("1.25",
+ * "135/64 ≈ 2.1094"). amountLine still refuses a large denominator, because with no name before it the reader would
+ * get digits with nothing saying what they are.
+ */
+export function namedAmountLine(value: Fraction): SpokenLine {
+	const exact = nonNegativeAmount(value, 'namedAmountLine');
+	if (exact.denominator <= MAX_SHOWN_DENOMINATOR) return numberLine(amountText(exact, 'namedAmountLine'));
+	return numberLine(isUnderAmount(exact) ? UNDER_TEXT : `≈ ${roundedAmountDigits(exact)}`);
+}
+
+/**
+ * A table cell for an amount that may be above 1, such as a beta height (decision 0035): a terminating value prints its
+ * decimal ("1.25", "6"), any other "≈ 2.1094" with the "≈" held to its digits by a no-break space, as chanceTableCell
+ * does, and a tiny value "under 0.0001". The row and column name the value, so a large denominator needs no name.
+ */
+export function amountCell(value: Fraction): SpokenLine {
+	const exact = nonNegativeAmount(value, 'amountCell');
+	if (terminatesWithin(exact, CHANCE_PLACES)) return numberLine(amountText(exact, 'amountCell'));
+	if (isUnderAmount(exact)) return numberLine(UNDER_TEXT);
+	const digits = roundedAmountDigits(exact);
+	return { visible: `≈${NO_BREAK_SPACE}${digits}`, spoken: `about ${digits}` };
+}
+
 /** A ratio as the calculation writes it, never reduced: "5/6", "3/3600" / "3 over 3600". */
 export function ratioLine(numerator: number, denominator: number): SpokenLine {
 	if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator < 0 || denominator < 1) {
