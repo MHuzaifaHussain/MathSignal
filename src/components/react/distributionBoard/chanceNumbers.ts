@@ -261,7 +261,8 @@ const isUnderAmount = (exact: Fraction): boolean => isUnder({ kind: 'exact', val
  * An amount after its name or expression (decision 0035): past a reduced denominator of 10,000, "≈ 2.5500" / "about
  * 2.5500" ("Tallest at 2/7: ≈ 2.5500"), or "under 0.0001" when tiny; otherwise amountLine's own form ("1.25",
  * "135/64 ≈ 2.1094"). amountLine still refuses a large denominator, because with no name before it the reader would
- * get digits with nothing saying what they are.
+ * get digits with nothing saying what they are. Throws on a negative value, as amountCell does: a height or variance is
+ * never below 0.
  */
 export function namedAmountLine(value: Fraction): SpokenLine {
 	const exact = nonNegativeAmount(value, 'namedAmountLine');
