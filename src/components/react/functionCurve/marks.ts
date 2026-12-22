@@ -4,7 +4,7 @@
 // Design and reasoning: decision 0020.
 import { absoluteFraction, fraction, toNumber, type Fraction } from '../boardMath.ts';
 import type { LineStyle } from '../planeLines.tsx';
-import type { FloatCurveId } from './floatCurves.ts';
+import type { AnyFloatCurveId } from './floatCurves.ts';
 import { derivativeCoefficients, isFloatCurve, slopeAt, type Piece } from './functions.ts';
 import { asFloat, axisNumber, curveRuler, curveSlope, curveValue, numberText, type Attach, type View } from './model.ts';
 import { numberLine, positionLine, type BoardNumber } from './numbers.ts';
@@ -49,7 +49,7 @@ export type Mark = MarkStyle &
 		| { kind: 'axis-number'; at: Vec }
 		// Week 3 (decision 0026). A float curve is sampled from its value or its slope; on a log plane its values, and a
 		// gridline label's y, are values the plane's yScale transforms (planeModel.ts). Every other coordinate is plotted.
-		| { kind: 'float-curve'; curve: FloatCurveId; of: 'value' | 'slope'; domain: Vec }
+		| { kind: 'float-curve'; curve: AnyFloatCurveId; of: 'value' | 'slope'; domain: Vec }
 		| { kind: 'strip'; from: Vec; to: Vec }
 		| { kind: 'area'; pieces: readonly { coefficients: readonly Fraction[]; domain: Vec }[] }
 		| { kind: 'target-dot'; at: Vec }

@@ -3,19 +3,27 @@
 // (eˣ at 0, sigmoid's 1/2 and 1/4 at 0, log x's slope 1/x everywhere), so exactness comes from the inputs, never
 // from a float's digits. The slope functions are board internals: no string states a slope formula. Pure, so
 // scripts/check-boards.mjs checks it. Design and reasoning: decision 0026.
-import { compareFractions, divideFractions, formatFraction, fraction, toNumber, type Fraction } from '../boardMath.ts';
+import { compareFractions, divideFractions, formatFraction, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { erf } from './erf.ts';
 
 export type FloatCurveId = 'pow2' | 'pow10' | 'exp' | 'pow3' | 'log2' | 'log10' | 'log' | 'sigmoid' | 'tanh' | 'gelu';
 
-export interface FloatFunction {
+/** The logit family's curves (decision 0034): kept apart from FLOAT_CATALOG, whose ten curves are frozen. */
+export type LogitCurveId = 'logit' | 'bce-positive' | 'bce-negative';
+export type AnyFloatCurveId = FloatCurveId | LogitCurveId;
+
+export interface FloatFunction<Id extends string = FloatCurveId> {
 	kind: 'float';
-	id: FloatCurveId;
+	id: Id;
 	name: SpokenLine;
-	variable: 'x';
-	/** The curve exists only for x above `above` (log x: x > 0); null for every x. */
-	domain: { above: number } | null;
+	/** Every FLOAT_CATALOG curve is in x; the logit is in p, the losses in z. */
+	variable: 'x' | 'p' | 'z';
+	/**
+	 * The curve exists only above `above` and, when set, below `below` (log x: x > 0; the logit: 0 < p < 1); null for
+	 * every value of its variable.
+	 */
+	domain: { above: number; below?: number } | null;
 	value(x: number): number;
 	slope(x: number): number;
 	/** The exact value at a grid point where it is a Fraction, else null. */
@@ -26,7 +34,7 @@ export interface FloatFunction {
 
 /** A declared exact value or slope must match the float one this closely (spec "Float catalog"). */
 const EXACT_AGREEMENT = 1e-12;
-/** The centered difference that checks each slope function, and how closely they must agree. */
+/** The centered difference that checks each slope function by default, and how closely they must agree. */
 const SLOPE_CHECK_STEP = 1e-5;
 const SLOPE_CHECK_AGREEMENT = 1e-6;
 
@@ -65,8 +73,22 @@ function exactLog(x: Fraction, base: number): Fraction | null {
 	return power === null ? null : fraction(-power, 1);
 }
 
-function domainError(id: FloatCurveId, x: Fraction): Error {
+function domainError(id: string, x: Fraction): Error {
 	return new Error(`floatCurves: ${id} has no value at x = ${toNumber(x)}`);
+}
+
+/**
+ * The same refusal for the curves in p or z, written in their own variable ("logit has no value at p = 1"). Kept apart
+ * from domainError so the batch-1 message stays one literal.
+ */
+function variableDomainError(f: Pick<FloatFunction<string>, 'id' | 'variable'>, at: number): Error {
+	return new Error(`floatCurves: ${f.id} has no value at ${f.variable} = ${at}`);
+}
+
+/** Whether a value of the curve's variable lies strictly inside its domain. */
+function inFloatDomain(f: Pick<FloatFunction<string>, 'domain'>, at: number): boolean {
+	if (f.domain === null) return true;
+	return at > f.domain.above && (f.domain.below === undefined || at < f.domain.below);
 }
 
 /** bˣ: exact at whole x, never an exact slope (b^x log b is irrational there). */
@@ -192,18 +214,90 @@ export const FLOAT_CATALOG: Readonly<Record<FloatCurveId, FloatFunction>> = {
 };
 
 /**
+ * softplus(t) = log(1 + eᵗ), written so it neither overflows for large t nor loses digits for very negative t: for
+ * t > 0 it is t + log(1 + e⁻ᵗ), else log(1 + eᵗ), and log1p keeps the small remainder exact.
+ */
+function softplus(t: number): number {
+	return t > 0 ? t + Math.log1p(Math.exp(-t)) : Math.log1p(Math.exp(t));
+}
+
+const LOGIT_DOMAIN = { above: 0, below: 1 };
+const HALF = fraction(1, 2);
+
+/** The logit's refusal off 0 < p < 1, shared by value, slope, exactValue and exactSlope. */
+function logitPoint(at: number): number {
+	if (!inFloatDomain({ domain: LOGIT_DOMAIN }, at)) throw variableDomainError({ id: 'logit', variable: 'p' }, at);
+	return at;
+}
+
+export const LOGIT_FAMILY_CURVES: Readonly<Record<LogitCurveId, FloatFunction<LogitCurveId>>> = {
+	logit: {
+		kind: 'float',
+		id: 'logit',
+		name: { visible: 'logit(p)', spoken: 'logit of p' },
+		variable: 'p',
+		domain: LOGIT_DOMAIN,
+		value: (p) => Math.log(logitPoint(p) / (1 - p)),
+		slope: (p) => 1 / (logitPoint(p) * (1 - p)),
+		exactValue: (p) => {
+			logitPoint(toNumber(p));
+			return compareFractions(p, HALF) === 0 ? ZERO : null;
+		},
+		exactSlope: (p) => {
+			logitPoint(toNumber(p));
+			return divideFractions(ONE, multiplyFractions(p, subtractFractions(ONE, p)));
+		},
+	},
+	// The log loss for a positive outcome, −log sigmoid(z), is softplus(−z); its slope is sigmoid(z) − 1.
+	'bce-positive': {
+		kind: 'float',
+		id: 'bce-positive',
+		name: { visible: '−log sigmoid(z)', spoken: 'minus log sigmoid of z' },
+		variable: 'z',
+		domain: null,
+		value: (z) => softplus(-z),
+		slope: (z) => sigmoid(z) - 1,
+		exactValue: never,
+		exactSlope: never,
+	},
+	// The log loss for a negative outcome, −log(1 − sigmoid(z)), is softplus(z); its slope is sigmoid(z).
+	'bce-negative': {
+		kind: 'float',
+		id: 'bce-negative',
+		name: { visible: '−log(1 − sigmoid(z))', spoken: 'minus log of 1 minus sigmoid of z' },
+		variable: 'z',
+		domain: null,
+		value: softplus,
+		slope: sigmoid,
+		exactValue: never,
+		exactSlope: never,
+	},
+};
+
+/** Any float curve by id, from either record; throws on an id neither holds. */
+export function floatCurveOf(id: AnyFloatCurveId): FloatFunction<AnyFloatCurveId> {
+	if (Object.hasOwn(FLOAT_CATALOG, id)) return FLOAT_CATALOG[id as FloatCurveId];
+	if (Object.hasOwn(LOGIT_FAMILY_CURVES, id)) return LOGIT_FAMILY_CURVES[id as LogitCurveId];
+	throw new Error(`floatCurves: unknown float curve "${id}"`);
+}
+
+/**
  * Throws, naming the curve and the point, unless at every grid point the curve is defined, its declared exact value
  * matches `value`, `slope` matches a centered difference, and its declared exact slope matches `slope`. The setup
  * modules call it at import over every x their setups reach on the curve, as a point and as a ruler end. A domain edge
- * must be a whole number, since rulerText.domainEdge writes it as a Fraction over 1.
+ * must be a whole number, since rulerText.domainEdge writes it as a Fraction over 1. A curve with a steep third
+ * derivative (the logit near p = 0 or 1) passes a smaller `slopeCheckStep`, since the default difference is too coarse
+ * there; the tolerance stays absolute.
  */
-export function validateFloatFunction(f: FloatFunction, grid: readonly Fraction[]): void {
-	if (f.domain !== null && !Number.isInteger(f.domain.above)) throw new Error(`floatCurves: ${f.id}'s domain edge ${f.domain.above} is not a whole number`);
+export function validateFloatFunction(f: FloatFunction<string>, grid: readonly Fraction[], slopeCheckStep = SLOPE_CHECK_STEP): void {
+	for (const edge of f.domain === null ? [] : [f.domain.above, f.domain.below]) {
+		if (edge !== undefined && !Number.isInteger(edge)) throw new Error(`floatCurves: ${f.id}'s domain edge ${edge} is not a whole number`);
+	}
 	for (const x of grid) {
 		const at = toNumber(x);
-		if (f.domain !== null && !(at > f.domain.above)) throw domainError(f.id, x);
+		if (!inFloatDomain(f, at)) throw f.variable === 'x' ? domainError(f.id, x) : variableDomainError(f, at);
 		const fail = (why: string) => {
-			throw new Error(`floatCurves: ${f.id} at x = ${at}: ${why}`);
+			throw new Error(`floatCurves: ${f.id} at ${f.variable} = ${at}: ${why}`);
 		};
 		const value = f.value(at);
 		const slope = f.slope(at);
@@ -211,7 +305,7 @@ export function validateFloatFunction(f: FloatFunction, grid: readonly Fraction[
 		if (exactValue !== null && !(Math.abs(toNumber(exactValue) - value) <= EXACT_AGREEMENT)) {
 			fail(`exactValue ${formatFraction(exactValue)} but value ${value}`);
 		}
-		const difference = (f.value(at + SLOPE_CHECK_STEP) - f.value(at - SLOPE_CHECK_STEP)) / (2 * SLOPE_CHECK_STEP);
+		const difference = (f.value(at + slopeCheckStep) - f.value(at - slopeCheckStep)) / (2 * slopeCheckStep);
 		if (!(Math.abs(slope - difference) <= SLOPE_CHECK_AGREEMENT)) fail(`slope ${slope} but a centered difference gives ${difference}`);
 		const exactSlope = f.exactSlope(x);
 		if (exactSlope !== null && !(Math.abs(toNumber(exactSlope) - slope) <= EXACT_AGREEMENT)) {

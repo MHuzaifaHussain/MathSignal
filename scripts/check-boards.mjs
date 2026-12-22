@@ -18233,4 +18233,129 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.ok(!contentCheck.includes('allDistributions'), 'check-content no longer names allDistributions');
 }
 
+// ---- FunctionCurve batch 3: logit curves and registry (decision 0034) ----
+// The logit and the two log-loss curves live in a second record beside the frozen ten-curve catalog, and the logit
+// family's setup lives in a second registry beside the frozen five families, so no published board changes.
+{
+	const F = fraction;
+	const FC = await import('../src/components/react/functionCurve/floatCurves.ts');
+	const S = await import('../src/components/react/functionCurve/setups.ts');
+	const { NOTATION } = await import('../src/data/notation.mjs');
+	const { LOGIT_FAMILY_CURVES, FLOAT_CATALOG, floatCurveOf, validateFloatFunction } = FC;
+	const logit = LOGIT_FAMILY_CURVES.logit;
+	const logitLadder = [F(1, 100), F(1, 10), F(1, 5), F(1, 4), F(1, 2), F(3, 4), F(4, 5), F(9, 10), F(99, 100)];
+	const logitMessageOf = (throwing) => {
+		try {
+			throwing();
+		} catch (error) {
+			return error.message;
+		}
+		return null;
+	};
+
+	// The three curves, their names, variables and domains (spec "Catalog").
+	assert.deepEqual(Object.values(LOGIT_FAMILY_CURVES).map((f) => [f.kind, f.id, f.name.visible, f.name.spoken, f.variable, f.domain]), [
+		['float', 'logit', 'logit(p)', 'logit of p', 'p', { above: 0, below: 1 }],
+		['float', 'bce-positive', '−log sigmoid(z)', 'minus log sigmoid of z', 'z', null],
+		['float', 'bce-negative', '−log(1 − sigmoid(z))', 'minus log of 1 minus sigmoid of z', 'z', null],
+	]);
+	assert.deepEqual(Object.keys(LOGIT_FAMILY_CURVES), ['logit', 'bce-positive', 'bce-negative']);
+	assert.deepEqual(Object.keys(FLOAT_CATALOG), ['pow2', 'pow10', 'exp', 'pow3', 'log2', 'log10', 'log', 'sigmoid', 'tanh', 'gelu']);
+
+	// floatCurveOf finds all thirteen, each the record's own object, and refuses anything else.
+	for (const f of [...Object.values(FLOAT_CATALOG), ...Object.values(LOGIT_FAMILY_CURVES)]) assert.equal(floatCurveOf(f.id), f, f.id);
+	assert.throws(() => floatCurveOf('nope'), (error) => error.message === 'floatCurves: unknown float curve "nope"');
+	assert.throws(() => floatCurveOf('toString'), (error) => error.message === 'floatCurves: unknown float curve "toString"');
+
+	// The logit's exact points: 0 at p = 1/2 only; the slope 1/(p(1 − p)) everywhere on the ladder.
+	for (const p of logitLadder) {
+		const half = compareFractions(p, F(1, 2)) === 0;
+		assert.deepEqual(logit.exactValue(p), half ? F(0, 1) : null, `logit exactValue at ${formatFraction(p)}`);
+		assert.deepEqual(logit.exactSlope(p), divideFractions(F(1, 1), multiplyFractions(p, subtractFractions(F(1, 1), p))), `logit exactSlope at ${formatFraction(p)}`);
+		assert.ok(Math.abs(logit.value(toNumber(p)) - Math.log(toNumber(p) / (1 - toNumber(p)))) <= 1e-12, `logit value at ${formatFraction(p)}`);
+	}
+	assert.ok(Object.is(logit.exactValue(F(1, 2)).numerator, 0));
+	assert.deepEqual(logit.exactSlope(F(1, 100)), F(10000, 99));
+	assert.deepEqual(logit.exactSlope(F(3, 4)), F(16, 3));
+
+	// Off 0 < p < 1 every logit function throws one message, written in p.
+	for (const [p, at] of [[F(0, 1), '0'], [F(1, 1), '1'], [F(-1, 2), '-0.5'], [F(3, 2), '1.5']]) {
+		const message = `floatCurves: logit has no value at p = ${at}`;
+		assert.equal(logitMessageOf(() => logit.value(toNumber(p))), message);
+		assert.equal(logitMessageOf(() => logit.slope(toNumber(p))), message);
+		assert.equal(logitMessageOf(() => logit.exactValue(p)), message);
+		assert.equal(logitMessageOf(() => logit.exactSlope(p)), message);
+		assert.equal(logitMessageOf(() => validateFloatFunction(logit, [p])), message);
+	}
+	assert.equal(logitMessageOf(() => logit.exactSlope(F(1, 1))), 'floatCurves: logit has no value at p = 1');
+
+	// The default slope step is too coarse for the logit near p = 0.01 (its third derivative is about 2 million), so the
+	// logit validates with step 1e-7; the failure message names p.
+	assert.throws(() => validateFloatFunction(logit, logitLadder), (error) => error.message.startsWith('floatCurves: logit at p = 0.01: slope '));
+	validateFloatFunction(logit, logitLadder, 1e-7);
+	const logitHalves = Array.from({ length: 25 }, (_, index) => F(index - 12, 2));
+	validateFloatFunction(LOGIT_FAMILY_CURVES['bce-positive'], logitHalves);
+	validateFloatFunction(LOGIT_FAMILY_CURVES['bce-negative'], logitHalves);
+	const badLoss = { ...LOGIT_FAMILY_CURVES['bce-negative'], slope: (z) => -LOGIT_FAMILY_CURVES['bce-negative'].slope(z) };
+	assert.throws(() => validateFloatFunction(badLoss, [F(1, 1)]), /bce-negative at z = 1: slope/);
+	// A domain edge on either side must be a whole number.
+	assert.throws(() => validateFloatFunction({ ...logit, domain: { above: 0, below: 0.5 } }, [F(1, 4)]), (error) => error.message === "floatCurves: logit's domain edge 0.5 is not a whole number");
+
+	// The losses are softplus written stably: they agree with the textbook forms where those are finite and well
+	// conditioned, and stay finite and accurate far out, where the textbook forms overflow or cancel.
+	const sigmoid = FLOAT_CATALOG.sigmoid.value;
+	for (const half of logitHalves) {
+		const z = toNumber(half);
+		assert.ok(Math.abs(LOGIT_FAMILY_CURVES['bce-positive'].value(z) - -Math.log(sigmoid(z))) <= 1e-12, `bce-positive at z = ${z}`);
+		assert.ok(Math.abs(LOGIT_FAMILY_CURVES['bce-negative'].value(z) - -Math.log(1 - sigmoid(z))) <= 1e-12, `bce-negative at z = ${z}`);
+		assert.ok(Math.abs(LOGIT_FAMILY_CURVES['bce-positive'].slope(z) - (sigmoid(z) - 1)) <= 1e-12, `bce-positive slope at z = ${z}`);
+		assert.ok(Math.abs(LOGIT_FAMILY_CURVES['bce-negative'].slope(z) - sigmoid(z)) <= 1e-12, `bce-negative slope at z = ${z}`);
+	}
+	for (const z of [-800, -40, 40, 800]) {
+		for (const f of [LOGIT_FAMILY_CURVES['bce-positive'], LOGIT_FAMILY_CURVES['bce-negative']]) assert.ok(Number.isFinite(f.value(z)), `${f.id} at z = ${z} is finite`);
+	}
+	assert.equal(LOGIT_FAMILY_CURVES['bce-positive'].value(-800), 800);
+	assert.equal(LOGIT_FAMILY_CURVES['bce-negative'].value(800), 800);
+	assert.ok(Math.abs(LOGIT_FAMILY_CURVES['bce-negative'].value(-40) - Math.exp(-40)) <= 1e-30);
+	assert.deepEqual([0, 0.5, -3].map((z) => LOGIT_FAMILY_CURVES['bce-positive'].value(z) === LOGIT_FAMILY_CURVES['bce-negative'].value(-z)), [true, true, true]);
+	for (const f of [LOGIT_FAMILY_CURVES['bce-positive'], LOGIT_FAMILY_CURVES['bce-negative']]) {
+		assert.equal(f.exactValue(F(0, 1)), null);
+		assert.equal(f.exactSlope(F(0, 1)), null);
+	}
+
+	// Every frozen float-curve message still reads in x.
+	for (const f of Object.values(FLOAT_CATALOG)) assert.equal(f.variable, 'x', f.id);
+	assert.equal(logitMessageOf(() => FLOAT_CATALOG.log.exactSlope(F(0, 1))), 'floatCurves: log has no value at x = 0');
+	assert.equal(logitMessageOf(() => validateFloatFunction(FLOAT_CATALOG.log2, [F(-1, 1)])), 'floatCurves: log2 has no value at x = -1');
+	assert.throws(() => validateFloatFunction(FLOAT_CATALOG.pow2, [F(20, 1)]), /pow2 at x = 20: slope/);
+	assert.throws(() => validateFloatFunction({ ...FLOAT_CATALOG.tanh, slope: (x) => 1 - Math.tanh(x) }, [F(1, 1)]), /tanh at x = 1: slope/);
+	const floatSource = readText('src/components/react/functionCurve/floatCurves.ts');
+	assert.equal(floatSource.split('has no value at x = ').length - 1, 1, 'floatCurves still spells the x message once');
+	// This count pins variableDomainError's doc line; the thrown-text asserts above and the template count below carry
+	// the real guarantee that the p message has one source.
+	assert.equal(floatSource.split('logit has no value at p = 1').length - 1, 1, 'floatCurves spells the logit message once');
+	assert.equal(floatSource.split('has no value at ${f.variable} = ').length - 1, 1, 'one template writes the p and z messages');
+
+	// The second registry: the logit family's setup, and each island told where the other's setup lives.
+	assert.deepEqual(S.LOGIT_SETUP_FAMILIES, { 'sigmoid-logit': 'logit' });
+	assert.deepEqual(S.LOGIT_ISLAND_OF, { logit: 'FunctionCurveLogit' });
+	assert.deepEqual(Object.keys(S.SETUP_FAMILIES).filter((id) => Object.hasOwn(S.LOGIT_SETUP_FAMILIES, id)), []);
+	S.assertSetupFamily('FunctionCurveLogit', 'logit', 'sigmoid-logit');
+	S.assertSetupFamily('FunctionCurve', 'rulers', 'exp-slope');
+	assert.throws(() => S.assertSetupFamily('FunctionCurve', 'rulers', 'sigmoid-logit'), (error) => error.message === 'FunctionCurve: setup "sigmoid-logit" belongs to FunctionCurveLogit');
+	assert.throws(() => S.assertSetupFamily('FunctionCurveLogit', 'logit', 'exp-slope'), (error) => error.message === 'FunctionCurveLogit: setup "exp-slope" belongs to FunctionCurve');
+	assert.throws(() => S.assertSetupFamily('FunctionCurveLogit', 'logit', 'doubling-jar'), (error) => error.message === 'FunctionCurveLogit: setup "doubling-jar" belongs to FunctionCurveJar');
+	assert.throws(() => S.assertSetupFamily('FunctionCurveLogit', 'logit', 'toString'), (error) => error.message === 'FunctionCurve: unknown setup "toString"');
+	assert.throws(() => S.assertSetupFamily('FunctionCurveLogit', 'logit', 'sigmoid'), (error) => error.message === 'FunctionCurve: unknown setup "sigmoid"');
+
+	// Notation (B9): the logit, odds and softplus keys exist, and the catalog writes the logit as the key does.
+	const logitNotation = (key) => NOTATION.find((entry) => entry.key === key);
+	for (const key of ['logit', 'odds', 'softplus']) assert.ok(logitNotation(key), `notation key ${key} is registered`);
+	assert.equal(logitNotation('logit').tex, '\\operatorname{logit}(p)');
+	assert.equal(logit.name.visible, 'logit(p)');
+	assert.equal(logitNotation('logit').say, `"${logit.name.spoken}"`);
+	assert.equal(logitNotation('odds').tex, '\\frac{p}{1 - p}');
+	assert.equal(logitNotation('softplus').tex, '\\operatorname{softplus}(z)');
+}
+
 console.log('Board check passed.');

@@ -3,7 +3,7 @@
 // the label layout (labelLayout.ts) take from a mark, so the two never sample a curve two ways. Pure, so
 // scripts/check-boards.mjs checks it. Design and reasoning: decision 0026.
 import { toNumber } from '../boardMath.ts';
-import { FLOAT_CATALOG, type FloatCurveId } from './floatCurves.ts';
+import { floatCurveOf, type AnyFloatCurveId } from './floatCurves.ts';
 import { pieceCurve } from './functions.ts';
 import { viewNumbers, type View } from './model.ts';
 import { WEIGHTS, type Mark, type Vec } from './marks.ts';
@@ -63,14 +63,14 @@ export function logY(value: number, base: number): number {
 
 /** The y a float curve's mark plots at x: its value or slope, through log_b on a log plane. */
 export function floatCurveY(mark: FloatCurveMark, yScale: YScale): (x: number) => number {
-	const f = FLOAT_CATALOG[mark.curve];
+	const f = floatCurveOf(mark.curve);
 	const y = mark.of === 'value' ? f.value : f.slope;
 	if (yScale.kind === 'linear') return y;
 	return (x) => logY(y(x), yScale.base);
 }
 
 /** The base of each log curve, which leaves the view through an asymptote at x = 0. */
-const LOG_BASES: Partial<Readonly<Record<FloatCurveId, number>>> = { log2: 2, log10: 10, log: Math.E };
+const LOG_BASES: Partial<Readonly<Record<AnyFloatCurveId, number>>> = { log2: 2, log10: 10, log: Math.E };
 
 /**
  * The stretch of x a float curve is drawn over: its mark's domain, except that a log curve starts where it has just
