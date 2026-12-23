@@ -24,7 +24,8 @@ export const QUESTION_P_INDEX = 5;
 /** The outcome y a loss is measured against: 1 it happened, 0 it did not. */
 export type LogitOutcome = 1 | 0;
 
-const complement = (p: Fraction): Fraction => subtractFractions(ONE, p);
+/** 1 − p, exactly. */
+export const complement = (p: Fraction): Fraction => subtractFractions(ONE, p);
 
 /** The odds p/(1 − p) as reduced whole numbers, "3 to 1". Throws unless 0 < p < 1. */
 export function oddsOf(p: Fraction): { forOne: number; againstOne: number } {

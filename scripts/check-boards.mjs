@@ -18941,4 +18941,566 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.equal(underLastPlacePairs.size, 24);
 }
 
+// ---- FunctionCurve batch 3: logit strings (decision 0034) ----
+// Every sentence, table, slider text, control name and announcement of sigmoid-logit, word for word and then over every
+// position. The expected texts come from literals and plain arithmetic here, never from the board's own number writers.
+/** Every spoken line the logit family's sweeps reach, for the strict scan here and in the logit blocks that follow. */
+const logitSpokenLines = [];
+/** What a spoken logit line may never hold. A row header's " (shown)" is the one bracket allowed. */
+const LOGIT_SPOKEN_BANS = [
+	[/[≈÷×·=−]/u, 'a symbol'],
+	[/-\d/u, 'a hyphen-minus before a digit'],
+	[SUPERSCRIPT_OR_SUBSCRIPT, 'a superscript or subscript'],
+	[/\d\s*\/\s*\d/u, 'a "/" between digits'],
+	[/\(/u, 'a bracket'],
+	[/σ|sigma/iu, 'the letter sigma'],
+	[/minus minus/u, 'a doubled minus'],
+];
+function assertLogitSpoken(line) {
+	assert.equal(typeof line, 'string', 'a spoken logit line is a string');
+	const scanned = line.replaceAll(' (shown)', '');
+	for (const [ban, what] of LOGIT_SPOKEN_BANS) assert.ok(!ban.test(scanned), `sigmoid-logit: a spoken line holds ${what}: "${line}"`);
+}
+/** Scans spoken logit lines and keeps them for the family's later blocks. */
+function collectLogitSpoken(lines) {
+	for (const line of new Set(lines)) {
+		assertLogitSpoken(line);
+		logitSpokenLines.push(line);
+	}
+}
+/** A table's text as { visible, spoken } pairs: caption, column headers, row headers and cells. */
+const logitTablePairs = (table) => [table.caption, ...table.columns, ...table.rows.flatMap((row) => [row.header, ...row.cells.map((cell) => cell.line)])];
+/** Every pair a state shows but the verdict, which follows a commit. */
+const logitBoardPairs = (say, state) => [say.statusLine(state), say.boardLabel(state), say.hNote(state), ...say.readoutLines(state), say.scopeLine(state), ...logitTablePairs(say.logitTable(state)), say.tableFoldBody(state)].filter((pair) => pair !== null);
+/** Every action that leaves the board in this state, for its announcements; the guess's is separate, as it states the guess. */
+const logitActionsInto = (state) => [
+	{ type: 'h', index: state.hIndex },
+	{ type: 'point', pIndex: state.pIndex },
+	{ type: 'stage', stage: state.stage },
+	{ type: 'outcome', outcome: state.outcome },
+	{ type: 'table', open: true },
+	{ type: 'table', open: false },
+	{ type: 'reset' },
+];
+{
+	const Say = await import('../src/components/react/functionCurveLogit/logitDescribe.ts');
+	const { allLogitStates, allowedLogitH, initialLogitState, logitReducer } = await import('../src/components/react/functionCurveLogit/logitState.ts');
+	const { wrapPieces } = await import('../src/components/react/functionCurve/curveTable.ts');
+	const logitRun = (state, ...actions) => actions.reduce(logitReducer, state);
+	const opening = initialLogitState();
+	const check = { type: 'check' };
+	const guessAt = (index) => ({ type: 'guess', index });
+	const passed = logitRun(opening, guessAt(3), check);
+	const shown = logitRun(opening, check, check, { type: 'show-answer' });
+	const vis = (pair) => pair.visible;
+	const pinned = (pair, visible, spoken) => assert.deepEqual(pair, { visible, spoken });
+
+	/** The spec's speaking rules, applied to a visible text: the expected spoken half of every sentence. */
+	const spokenFormOf = (visible) =>
+		visible
+			.replaceAll('sigmoid(z)', 'sigmoid of z')
+			.replaceAll('logit(p)', 'logit of p')
+			.replace(/ \(y = ([01])\)(?= at nine)/g, ', y equals $1,')
+			.replace(/ \(y = ([01])\)/g, ', y equals $1')
+			.replace(/1 ÷ \((\S+) × (\S+)\)/g, '1 divided by the product of $1 and $2')
+			.replace(/−log (\S+) ≈ /g, 'minus log $1, about ')
+			.replace(/(\d+)\/(\d+) ≈ /g, '$1 over $2, about ')
+			.replace(/ − (\S+) = /g, ' minus $1, which equals ')
+			.replace('Values with ≈ are', 'Values said with about are')
+			.replaceAll(' × ', ' times ')
+			.replaceAll('≈ ', 'about ')
+			.replaceAll(' = ', ' equals ')
+			.replaceAll('−', 'minus ');
+	const assertPair = (pair, visible) => pinned(pair, visible, spokenFormOf(visible));
+
+	// The nine points: p, 1 − p, p(1 − p), odds, 1/(p(1 − p)) and p − 1, every one exact, as the board prints them.
+	const POINTS = [
+		['0.01', '0.99', '0.0099', '1 to 99', '10000/99 ≈ 101.0101', '−0.99'],
+		['0.1', '0.9', '0.09', '1 to 9', '100/9 ≈ 11.1111', '−0.9'],
+		['0.2', '0.8', '0.16', '1 to 4', '6.25', '−0.8'],
+		['0.25', '0.75', '0.1875', '1 to 3', '16/3 ≈ 5.3333', '−0.75'],
+		['0.5', '0.5', '0.25', '1 to 1', '4', '−0.5'],
+		['0.75', '0.25', '0.1875', '3 to 1', '16/3 ≈ 5.3333', '−0.25'],
+		['0.8', '0.2', '0.16', '4 to 1', '6.25', '−0.2'],
+		['0.9', '0.1', '0.09', '9 to 1', '100/9 ≈ 11.1111', '−0.1'],
+		['0.99', '0.01', '0.0099', '99 to 1', '10000/99 ≈ 101.0101', '−0.01'],
+	].map(([p, rest, slope, odds, logitSlope, lossSlope]) => ({ p, rest, slope, odds, logitSlope, lossSlope }));
+	const HALF_INDEX = 4;
+	const LENGTHS = ['−1', '−0.5', '−0.25', '−0.1', '−0.01', '−0.001', '0.001', '0.01', '0.1', '0.25', '0.5', '1'];
+	const LONG = [0, 1, 2, 9, 10, 11];
+	const valueOf = (text) => Number(text.replace('−', '-'));
+	const four = (value) => `≈ ${value < 0 ? '−' : ''}${Math.abs(value).toFixed(4)}`;
+	const sigmoidAt = (z) => 1 / (1 + Math.exp(-z));
+	const zValue = (pIndex) => Math.log(valueOf(POINTS[pIndex].p) / valueOf(POINTS[pIndex].rest));
+	/** "z ≈ 1.0986", or "z = 0" where it is exact. */
+	const zText = (pIndex) => (pIndex === HALF_INDEX ? 'z = 0' : `z ${four(zValue(pIndex))}`);
+	const endText = (pIndex, hIndex) => (pIndex === HALF_INDEX ? `z = ${LENGTHS[hIndex]}` : `z ${four(zValue(pIndex) + valueOf(LENGTHS[hIndex]))}`);
+	const riseValue = (pIndex, hIndex) => sigmoidAt(zValue(pIndex) + valueOf(LENGTHS[hIndex])) - valueOf(POINTS[pIndex].p);
+	const slopeValue = (pIndex, hIndex) => riseValue(pIndex, hIndex) / valueOf(LENGTHS[hIndex]);
+	/** The (p, h) pairs whose miss is under the last place printed. */
+	const UNDER_LAST_PLACE = [
+		['0.01', '−0.01'], ['0.01', '−0.001'], ['0.01', '0.001'], ['0.01', '0.01'], ['0.1', '−0.001'], ['0.1', '0.001'], ['0.2', '−0.001'], ['0.2', '0.001'],
+		['0.25', '−0.001'], ['0.25', '0.001'], ['0.5', '−0.01'], ['0.5', '−0.001'], ['0.5', '0.001'], ['0.5', '0.01'], ['0.75', '−0.001'], ['0.75', '0.001'],
+		['0.8', '−0.001'], ['0.8', '0.001'], ['0.9', '−0.001'], ['0.9', '0.001'], ['0.99', '−0.01'], ['0.99', '−0.001'], ['0.99', '0.001'], ['0.99', '0.01'],
+	].map((pair) => pair.join('|'));
+	assert.equal(new Set(UNDER_LAST_PLACE).size, 24);
+	const missText = (pIndex, hIndex) => {
+		const gap = slopeValue(pIndex, hIndex) - valueOf(POINTS[pIndex].slope);
+		const size = UNDER_LAST_PLACE.includes(`${POINTS[pIndex].p}|${LENGTHS[hIndex]}`) ? 'under 0.0001' : four(Math.abs(gap));
+		return { size, side: gap > 0 ? 'above' : 'below' };
+	};
+	const lossValue = (pIndex, outcome) => -Math.log(valueOf(outcome === 1 ? POINTS[pIndex].p : POINTS[pIndex].rest));
+	const at = (pIndex, hIndex, stage, outcome = 1) => ({ ...passed, pIndex, hIndex, stage, outcome });
+
+	// ---- Before Check, word for word ----
+	pinned(
+		Say.statusLine(opening),
+		'Find the slope where sigmoid(z) = 0.75: try rulers on both sides, set your guess, then press Check.',
+		'Find the slope where sigmoid of z equals 0.75: try rulers on both sides, set your guess, then press Check.',
+	);
+	pinned(
+		Say.boardLabel(opening),
+		'The curve sigmoid(z) with a ruler from the point where it equals 0.75. Choose the ruler with the Ruler length h slider, set Your slope where sigmoid(z) = 0.75, then press Check.',
+		'The curve sigmoid of z with a ruler from the point where it equals 0.75. Choose the ruler with the Ruler length h slider, set Your slope where sigmoid of z equals 0.75, then press Check.',
+	);
+	pinned(Say.readoutLines(opening)[0], 'Point: z ≈ 1.0986, sigmoid(z) = 0.75.', 'Point: z about 1.0986, sigmoid of z equals 0.75.');
+	const LINE_B_BEFORE = [
+		[11, 'Ruler to z ≈ 2.0986: rise ≈ 0.1408 over run 1, slope ≈ 0.1408.', 'Ruler to z about 2.0986: rise about 0.1408 over run 1, slope about 0.1408.'],
+		[10, 'Ruler to z ≈ 1.5986: rise ≈ 0.0818 over run 0.5, slope ≈ 0.1636.', 'Ruler to z about 1.5986: rise about 0.0818 over run 0.5, slope about 0.1636.'],
+		[9, 'Ruler to z ≈ 1.3486: rise ≈ 0.0439 over run 0.25, slope ≈ 0.1756.', 'Ruler to z about 1.3486: rise about 0.0439 over run 0.25, slope about 0.1756.'],
+		[2, 'Ruler to z ≈ 0.8486: rise ≈ −0.0497 over run −0.25, slope ≈ 0.1989.', 'Ruler to z about 0.8486: rise about minus 0.0497 over run minus 0.25, slope about 0.1989.'],
+		[1, 'Ruler to z ≈ 0.5986: rise ≈ −0.1047 over run −0.5, slope ≈ 0.2093.', 'Ruler to z about 0.5986: rise about minus 0.1047 over run minus 0.5, slope about 0.2093.'],
+		[0, 'Ruler to z ≈ 0.0986: rise ≈ −0.2254 over run −1, slope ≈ 0.2254.', 'Ruler to z about 0.0986: rise about minus 0.2254 over run minus 1, slope about 0.2254.'],
+	];
+	for (const [hIndex, visible, spoken] of LINE_B_BEFORE) {
+		const lines = Say.readoutLines(logitRun(opening, { type: 'h', index: hIndex }));
+		assert.equal(lines.length, 2);
+		pinned(lines[1], visible, spoken);
+	}
+	pinned(
+		Say.hNote(opening),
+		'h = 0 is left out: rise 0 over run 0 has no value. Shorter rulers appear after Check.',
+		'h equals 0 is left out: rise 0 over run 0 has no value. Shorter rulers appear after Check.',
+	);
+	pinned(Say.hNote(passed), 'h = 0 is left out: rise 0 over run 0 has no value.', 'h equals 0 is left out: rise 0 over run 0 has no value.');
+	assert.deepEqual([Say.feedbackLine(opening), Say.scopeLine(opening), Say.chalkNote(opening)], [null, null, null]);
+
+	// ---- Check: the pass, the shown answer and every miss ----
+	const EVIDENCE = ' Rulers to the right gave about 0.1408, 0.1636 and 0.1756; rulers to the left gave about 0.2254, 0.2093 and 0.1989. Both sides close in on 0.1875, which is ';
+	pinned(Say.feedbackLine(passed), `Yes, 0.1875.${EVIDENCE}0.75 × 0.25.`, `Yes, 0.1875.${EVIDENCE}0.75 times 0.25.`);
+	pinned(Say.feedbackLine(shown), `Here it is: 0.1875.${EVIDENCE}0.75 × 0.25.`, `Here it is: 0.1875.${EVIDENCE}0.75 times 0.25.`);
+	const GUESSES = ['0', '0.0625', '0.125', '0.1875', '0.25', '0.3125', '0.375', '0.4375', '0.5'];
+	const MISS_AT_STEEPEST = {
+		visible: 'Not yet: 0.25 is the slope at z = 0, where sigmoid(z) = 0.5. Here the curve has started to flatten: compare a ruler to the right with one to the left.',
+		spoken: 'Not yet: 0.25 is the slope at z equals 0, where sigmoid of z equals 0.5. Here the curve has started to flatten: compare a ruler to the right with one to the left.',
+	};
+	const missOn = (guess) => ({
+		visible: `Not yet: ${guess} is not where the rulers close in. The slope where sigmoid(z) = 0.75 sits between the left and right rulers.`,
+		spoken: `Not yet: ${guess} is not where the rulers close in. The slope where sigmoid of z equals 0.75 sits between the left and right rulers.`,
+	});
+	for (const [guessIndex, guess] of GUESSES.entries()) {
+		if (guessIndex === 3) continue;
+		const expected = guessIndex === 4 ? MISS_AT_STEEPEST : missOn(guess);
+		// Pressed after 0, 1 and 2 misses: the third miss reads as the second, so no string counts past two.
+		let state = logitReducer(opening, guessAt(guessIndex));
+		assert.equal(Say.feedbackLine(state), null, 'no verdict before Check');
+		for (const misses of [1, 2, 3]) {
+			state = logitReducer(state, check);
+			assert.equal(state.failedChecks, misses);
+			const nudge = misses >= 2 ? ' You can now show the answer.' : '';
+			pinned(Say.feedbackLine(state), `${expected.visible}${nudge}`, `${expected.spoken}${nudge}`);
+			assert.equal(Say.announcementFor(state, check), `${expected.spoken}${nudge}`);
+		}
+	}
+
+	// ---- The verdict's scope: at every point and stage, after a pass and after a shown answer ----
+	for (const answered of [passed, shown]) {
+		for (const [pIndex, { p }] of POINTS.entries()) {
+			for (const stage of ['ruler', 'tangent']) {
+				const scope = Say.scopeLine({ ...answered, pIndex, stage });
+				if (p === '0.75') assert.equal(scope, null, `no scope line at the question's own point on ${stage}`);
+				else pinned(scope, `That verdict is for the point where sigmoid(z) = 0.75; the point is now at p = ${p}.`, `That verdict is for the point where sigmoid of z equals 0.75; the point is now at p equals ${p}.`);
+			}
+			for (const outcome of [1, 0]) {
+				pinned(
+					Say.scopeLine({ ...answered, pIndex, stage: 'logit', outcome }),
+					'That verdict is for the slope of sigmoid(z) where it equals 0.75; this plane shows logit(p).',
+					'That verdict is for the slope of sigmoid of z where it equals 0.75; this plane shows logit of p.',
+				);
+				pinned(
+					Say.scopeLine({ ...answered, pIndex, stage: 'loss', outcome }),
+					'That verdict is for the slope of sigmoid(z) where it equals 0.75; this plane shows the loss.',
+					'That verdict is for the slope of sigmoid of z where it equals 0.75; this plane shows the loss.',
+				);
+			}
+		}
+	}
+
+	// ---- After Check, word for word ----
+	const AFTER = [
+		[at(7, 11, 'ruler'), 0, 'Point: z ≈ 2.1972, sigmoid(z) = 0.9.', 'Point: z about 2.1972, sigmoid of z equals 0.9.'],
+		[at(4, 11, 'ruler'), 0, 'Point: z = 0, sigmoid(z) = 0.5.', 'Point: z equals 0, sigmoid of z equals 0.5.'],
+		[at(5, 8, 'ruler'), 1, 'Ruler to z ≈ 1.1986: slope ≈ 0.1828.', 'Ruler to z about 1.1986: slope about 0.1828.'],
+		[at(5, 7, 'ruler'), 1, 'Ruler to z ≈ 1.1086: slope ≈ 0.1870.', 'Ruler to z about 1.1086: slope about 0.1870.'],
+		[at(5, 6, 'ruler'), 1, 'Ruler to z ≈ 1.0996: slope ≈ 0.1875.', 'Ruler to z about 1.0996: slope about 0.1875.'],
+		[at(5, 5, 'ruler'), 1, 'Ruler to z ≈ 1.0976: slope ≈ 0.1875.', 'Ruler to z about 1.0976: slope about 0.1875.'],
+		[at(5, 4, 'ruler'), 1, 'Ruler to z ≈ 1.0886: slope ≈ 0.1880.', 'Ruler to z about 1.0886: slope about 0.1880.'],
+		[at(5, 3, 'ruler'), 1, 'Ruler to z ≈ 0.9986: slope ≈ 0.1921.', 'Ruler to z about 0.9986: slope about 0.1921.'],
+		[at(4, 11, 'ruler'), 1, 'Ruler to z = 1: rise ≈ 0.2311 over run 1, slope ≈ 0.2311.', 'Ruler to z equals 1: rise about 0.2311 over run 1, slope about 0.2311.'],
+		[
+			at(5, 7, 'tangent'), 2,
+			"Tangent at z ≈ 1.0986: slope 0.1875, which is 0.75 × 0.25. This ruler's slope, ≈ 0.1870, is ≈ 0.0005 below it.",
+			"Tangent at z about 1.0986: slope 0.1875, which is 0.75 times 0.25. This ruler's slope, about 0.1870, is about 0.0005 below it.",
+		],
+		[
+			at(5, 6, 'tangent'), 2,
+			"Tangent at z ≈ 1.0986: slope 0.1875, which is 0.75 × 0.25. This ruler's slope, ≈ 0.1875, is under 0.0001 below it.",
+			"Tangent at z about 1.0986: slope 0.1875, which is 0.75 times 0.25. This ruler's slope, about 0.1875, is under 0.0001 below it.",
+		],
+		[at(5, 11, 'logit'), 0, 'p = 0.75: odds 3 to 1, logit ≈ 1.0986.', 'p equals 0.75: odds 3 to 1, logit about 1.0986.'],
+		[
+			at(5, 11, 'logit'), 1,
+			'Tangent of logit(p) at p = 0.75: slope 16/3 ≈ 5.3333, which is 1 ÷ (0.75 × 0.25).',
+			'Tangent of logit of p at p equals 0.75: slope 16 over 3, about 5.3333, which is 1 divided by the product of 0.75 and 0.25.',
+		],
+		[at(5, 11, 'loss'), 0, 'Point: z ≈ 1.0986, sigmoid(z) = 0.75.', 'Point: z about 1.0986, sigmoid of z equals 0.75.'],
+		[
+			at(5, 11, 'loss'), 1,
+			'It rained (y = 1). At p = 0.75 the loss is −log 0.75 ≈ 0.2877; its slope along z is 0.75 − 1 = −0.25.',
+			'It rained, y equals 1. At p equals 0.75 the loss is minus log 0.75, about 0.2877; its slope along z is 0.75 minus 1, which equals minus 0.25.',
+		],
+		[
+			at(5, 11, 'loss', 0), 1,
+			'It stayed dry (y = 0). At p = 0.75 the loss is −log 0.25 ≈ 1.3863; its slope along z is 0.75 − 0 = 0.75.',
+			'It stayed dry, y equals 0. At p equals 0.75 the loss is minus log 0.25, about 1.3863; its slope along z is 0.75 minus 0, which equals 0.75.',
+		],
+	];
+	for (const [state, index, visible, spoken] of AFTER) pinned(Say.readoutLines(state)[index], visible, spoken);
+	const TANGENT_OPENINGS = [
+		[4, 'Tangent at z = 0: slope 0.25, which is 0.5 × 0.5.'],
+		[7, 'Tangent at z ≈ 2.1972: slope 0.09, which is 0.9 × 0.1.'],
+		[8, 'Tangent at z ≈ 4.5951: slope 0.0099, which is 0.99 × 0.01.'],
+		[2, 'Tangent at z ≈ −1.3863: slope 0.16, which is 0.2 × 0.8.'],
+	];
+	for (const [pIndex, visible] of TANGENT_OPENINGS) assert.ok(vis(Say.readoutLines(at(pIndex, 11, 'tangent'))[2]).startsWith(`${visible} This ruler's slope, `), visible);
+	const LOGIT_LINES = [
+		['p = 0.01: odds 1 to 99, logit ≈ −4.5951.', 'Tangent of logit(p) at p = 0.01: slope 10000/99 ≈ 101.0101, which is 1 ÷ (0.01 × 0.99).'],
+		['p = 0.1: odds 1 to 9, logit ≈ −2.1972.', 'Tangent of logit(p) at p = 0.1: slope 100/9 ≈ 11.1111, which is 1 ÷ (0.1 × 0.9).'],
+		['p = 0.2: odds 1 to 4, logit ≈ −1.3863.', 'Tangent of logit(p) at p = 0.2: slope 6.25, which is 1 ÷ (0.2 × 0.8).'],
+		['p = 0.25: odds 1 to 3, logit ≈ −1.0986.', 'Tangent of logit(p) at p = 0.25: slope 16/3 ≈ 5.3333, which is 1 ÷ (0.25 × 0.75).'],
+		['p = 0.5: odds 1 to 1, logit 0.', 'Tangent of logit(p) at p = 0.5: slope 4, which is 1 ÷ (0.5 × 0.5).'],
+		['p = 0.75: odds 3 to 1, logit ≈ 1.0986.', 'Tangent of logit(p) at p = 0.75: slope 16/3 ≈ 5.3333, which is 1 ÷ (0.75 × 0.25).'],
+		['p = 0.8: odds 4 to 1, logit ≈ 1.3863.', 'Tangent of logit(p) at p = 0.8: slope 6.25, which is 1 ÷ (0.8 × 0.2).'],
+		['p = 0.9: odds 9 to 1, logit ≈ 2.1972.', 'Tangent of logit(p) at p = 0.9: slope 100/9 ≈ 11.1111, which is 1 ÷ (0.9 × 0.1).'],
+		['p = 0.99: odds 99 to 1, logit ≈ 4.5951.', 'Tangent of logit(p) at p = 0.99: slope 10000/99 ≈ 101.0101, which is 1 ÷ (0.99 × 0.01).'],
+	];
+	for (const [pIndex, expected] of LOGIT_LINES.entries()) {
+		const lines = Say.readoutLines(at(pIndex, 11, 'logit'));
+		assert.equal(lines.length, 2);
+		for (const [index, visible] of expected.entries()) assertPair(lines[index], visible);
+	}
+	const LOSS_LINES = [
+		[4, 1, 'It rained (y = 1). At p = 0.5 the loss is −log 0.5 ≈ 0.6931; its slope along z is 0.5 − 1 = −0.5.'],
+		[0, 1, 'It rained (y = 1). At p = 0.01 the loss is −log 0.01 ≈ 4.6052; its slope along z is 0.01 − 1 = −0.99.'],
+		[8, 1, 'It rained (y = 1). At p = 0.99 the loss is −log 0.99 ≈ 0.0101; its slope along z is 0.99 − 1 = −0.01.'],
+		[8, 0, 'It stayed dry (y = 0). At p = 0.99 the loss is −log 0.01 ≈ 4.6052; its slope along z is 0.99 − 0 = 0.99.'],
+	];
+	for (const [pIndex, outcome, visible] of LOSS_LINES) assertPair(Say.readoutLines(at(pIndex, 11, 'loss', outcome))[1], visible);
+	pinned(
+		Say.boardLabel(at(5, 11, 'ruler')),
+		'The curve sigmoid(z) with a ruler from the point where it equals 0.75. Move the point with the Probability p slider and choose the ruler with Ruler length h.',
+		'The curve sigmoid of z with a ruler from the point where it equals 0.75. Move the point with the Probability p slider and choose the ruler with Ruler length h.',
+	);
+	pinned(
+		Say.boardLabel(at(5, 11, 'logit')),
+		'The curve logit(p) with its tangent at p = 0.75. Move the point with the Probability p slider.',
+		'The curve logit of p with its tangent at p equals 0.75. Move the point with the Probability p slider.',
+	);
+	pinned(
+		Say.boardLabel(at(5, 11, 'loss')),
+		'The loss if it rained (y = 1), along z, with its tangent where sigmoid(z) = 0.75. Move the point with the Probability p slider and choose the outcome with Outcome.',
+		'The loss if it rained, y equals 1, along z, with its tangent where sigmoid of z equals 0.75. Move the point with the Probability p slider and choose the outcome with Outcome.',
+	);
+
+	// ---- Every sentence, table and body at every point, ruler, stage and outcome ----
+	const NOTE = ' Values with ≈ are rounded to 4 decimal places.';
+	const cellsOf = (table) => table.rows.map((row) => [row.header, ...row.cells.map((cell) => cell.line)].map(vis));
+	const header = (text, isShown) => `${text}${isShown ? ' (shown)' : ''}`;
+	const checkTable = (state, { caption, columns, rows, body }) => {
+		const table = Say.logitTable(state);
+		assertPair(table.caption, caption);
+		assert.deepEqual(table.columns.map(vis), columns);
+		assert.deepEqual(cellsOf(table), rows);
+		assert.equal(table.fitBox, true);
+		assert.equal(new Set(table.rows.map((row) => row.key)).size, rows.length, 'every row has its own key');
+		for (const pair of logitTablePairs(table)) assert.equal(pair.spoken, spokenFormOf(pair.visible));
+		assertPair(Say.tableFoldBody(state), `${body}${NOTE}`);
+		assert.equal(Say.announcementFor(state, { type: 'table', open: true }), `Table shown under the switch. ${spokenFormOf(`${body}${NOTE}`)}`);
+		assert.equal(Say.announcementFor(state, { type: 'table', open: false }), 'Table hidden.');
+		// A cell may wrap only before the "≈" of a fraction, before "above" or "below", and before the "to" of the odds.
+		for (const row of table.rows) {
+			for (const cell of row.cells) {
+				const { visible } = cell.line;
+				const pieces = /^(\d+\/\d+) (≈ .+)$/.exec(visible) ?? /^(.+) (above|below)$/.exec(visible) ?? /^(\d+) (to \d+)$/.exec(visible);
+				assert.equal(cell.wraps === true, pieces !== null, `"${visible}"`);
+				if (pieces) assert.deepEqual(wrapPieces(visible), pieces.slice(1));
+			}
+		}
+	};
+	const rulerRow = (pIndex, hIndex, shownIndex) => [
+		header(LENGTHS[hIndex], hIndex === shownIndex),
+		LONG.includes(hIndex) ? four(riseValue(pIndex, hIndex)) : 'not shown',
+		four(slopeValue(pIndex, hIndex)),
+	];
+	const underSeen = new Set();
+	for (const [pIndex, { p, rest, slope, odds, logitSlope, lossSlope }] of POINTS.entries()) {
+		const lineA = `Point: ${zText(pIndex)}, sigmoid(z) = ${p}.`;
+		for (const [hIndex, h] of LENGTHS.entries()) {
+			const measured = LONG.includes(hIndex) ? `rise ${four(riseValue(pIndex, hIndex))} over run ${h}, ` : '';
+			const lineB = `Ruler to ${endText(pIndex, hIndex)}: ${measured}slope ${four(slopeValue(pIndex, hIndex))}.`;
+			const { size, side } = missText(pIndex, hIndex);
+			const lineC = `Tangent at ${zText(pIndex)}: slope ${slope}, which is ${p} × ${rest}. This ruler's slope, ${four(slopeValue(pIndex, hIndex))}, is ${size} ${side} it.`;
+			const onRuler = at(pIndex, hIndex, 'ruler');
+			const onTangent = at(pIndex, hIndex, 'tangent');
+			const rulerLines = Say.readoutLines(onRuler);
+			const tangentLines = Say.readoutLines(onTangent);
+			assert.deepEqual(rulerLines.map(vis), [lineA, lineB]);
+			assert.deepEqual(tangentLines.map(vis), [lineA, lineB, lineC]);
+			for (const pair of tangentLines) assert.equal(pair.spoken, spokenFormOf(pair.visible));
+			if (vis(tangentLines[2]).includes('under 0.0001')) underSeen.add(`${p}|${h}`);
+			assert.equal(Say.announcementFor(onRuler, { type: 'h', index: hIndex }), spokenFormOf(lineB));
+			assert.equal(Say.announcementFor(onTangent, { type: 'h', index: hIndex }), spokenFormOf(`${lineB} ${lineC}`));
+			assert.equal(Say.announcementFor(onTangent, { type: 'point', pIndex }), spokenFormOf(`${lineA} ${lineB} ${lineC}`));
+			assert.equal(Say.announcementFor(onRuler, { type: 'stage', stage: 'ruler' }), spokenFormOf(`${lineA} ${lineB}`));
+			const rulers = LENGTHS.map((_, index) => rulerRow(pIndex, index, hIndex));
+			const caption = `Rulers of length h on sigmoid(z) from the point where it equals ${p}`;
+			const from = `It lists the 12 rulers from the point where sigmoid(z) = ${p}, with their`;
+			checkTable(onRuler, { caption, columns: ['h', 'Rise', 'Slope'], rows: rulers, body: `${from} rise and slope; rises are shown for rulers of length 0.25 or more.` });
+			const misses = LENGTHS.map((_, index) => {
+				const miss = missText(pIndex, index);
+				return [rulers[index][0], rulers[index][2], `${miss.size} ${miss.side}`];
+			});
+			checkTable(onTangent, { caption, columns: ['h', 'Slope', 'Miss'], rows: misses, body: `${from} slope and how far each misses the tangent's slope.` });
+		}
+		const ruled = `The curve sigmoid(z) with a ruler from the point where it equals ${p}. Move the point with the Probability p slider and choose the ruler with Ruler length h.`;
+		for (const stage of ['ruler', 'tangent']) assertPair(Say.boardLabel(at(pIndex, 11, stage)), ruled);
+		const onLogit = at(pIndex, 11, 'logit');
+		assertPair(Say.boardLabel(onLogit), `The curve logit(p) with its tangent at p = ${p}. Move the point with the Probability p slider.`);
+		const zShown = (index) => (index === HALF_INDEX ? '0' : four(zValue(index)));
+		const logitLines = [`p = ${p}: odds ${odds}, logit ${zShown(pIndex)}.`, `Tangent of logit(p) at p = ${p}: slope ${logitSlope}, which is 1 ÷ (${p} × ${rest}).`];
+		assert.deepEqual(Say.readoutLines(onLogit).map(vis), logitLines);
+		assert.equal(Say.announcementFor(onLogit, { type: 'stage', stage: 'logit' }), spokenFormOf(logitLines.join(' ')));
+		checkTable(onLogit, {
+			caption: 'Odds and logits for nine probabilities',
+			columns: ['p', 'Odds', 'Logit'],
+			rows: POINTS.map((point, index) => [header(point.p, index === pIndex), point.odds, zShown(index)]),
+			body: 'It lists the odds and logit for each of the 9 probabilities.',
+		});
+		for (const outcome of [1, 0]) {
+			const onLoss = at(pIndex, 11, 'loss', outcome);
+			const happened = outcome === 1 ? 'rained (y = 1)' : 'stayed dry (y = 0)';
+			const slopeAlongZ = (point) => (outcome === 1 ? point.lossSlope : point.p);
+			assertPair(Say.boardLabel(onLoss), `The loss if it ${happened}, along z, with its tangent where sigmoid(z) = ${p}. Move the point with the Probability p slider and choose the outcome with Outcome.`);
+			const lossLine = `It ${happened}. At p = ${p} the loss is −log ${outcome === 1 ? p : rest} ${four(lossValue(pIndex, outcome))}; its slope along z is ${p} − ${outcome} = ${outcome === 1 ? lossSlope : p}.`;
+			const lines = Say.readoutLines(onLoss);
+			assert.equal(lines.length, 2);
+			assertPair(lines[0], lineA);
+			assertPair(lines[1], lossLine);
+			assert.equal(Say.announcementFor(onLoss, { type: 'outcome', outcome }), spokenFormOf(`${lineA} ${lossLine}`));
+			checkTable(onLoss, {
+				caption: `The loss if it ${happened} at nine probabilities`,
+				columns: ['p', 'Loss', 'Slope along z'],
+				rows: POINTS.map((point, index) => [header(point.p, index === pIndex), four(lossValue(index, outcome)), slopeAlongZ(point)]),
+				body: 'It lists the loss and its slope along z at each of the 9 probabilities.',
+			});
+		}
+	}
+	assert.deepEqual([...underSeen].sort(), [...UNDER_LAST_PLACE].sort(), 'the 24 pairs that read "under 0.0001"');
+	for (const hIndex of LONG) {
+		checkTable(logitRun(opening, { type: 'h', index: hIndex }), {
+			caption: 'Rulers of length h on sigmoid(z) from the point where it equals 0.75',
+			columns: ['h', 'Rise', 'Slope'],
+			rows: LONG.map((index) => rulerRow(5, index, hIndex)),
+			body: 'It lists the 6 rulers from the point where sigmoid(z) = 0.75, with their rise and slope.',
+		});
+	}
+	assert.equal(Say.logitTable(at(5, 11, 'loss')).caption.spoken, 'The loss if it rained, y equals 1, at nine probabilities');
+	assert.equal(Say.logitTable(at(5, 11, 'loss', 0)).caption.spoken, 'The loss if it stayed dry, y equals 0, at nine probabilities');
+
+	// ---- Slider texts at every position ----
+	assert.deepEqual([Say.sliderTexts(opening).guess.format(3), Say.sliderTexts(opening).guess.describe(3)], ['0.1875', 'your slope 0.1875']);
+	assert.deepEqual([Say.sliderTexts(passed).h.format(10), Say.sliderTexts(passed).h.describe(10)], ['0.5', 'h equals 0.5, ruler to z about 1.5986']);
+	assert.equal(Say.sliderTexts(at(4, 11, 'ruler')).h.describe(10), 'h equals 0.5, ruler to z equals 0.5');
+	assert.deepEqual([Say.sliderTexts(passed).point.format(5), Say.sliderTexts(passed).point.describe(5)], ['0.75', 'p equals 0.75, z about 1.0986']);
+	assert.equal(Say.sliderTexts(passed).point.describe(4), 'p equals 0.5, z equals 0');
+	for (const [index, guess] of GUESSES.entries()) {
+		const { format, describe } = Say.sliderTexts(opening).guess;
+		assert.deepEqual([format(index), describe(index)], [guess, `your slope ${guess}`]);
+		assert.equal(Say.announcementFor(logitReducer(opening, guessAt(index)), guessAt(index)), `Your slope where sigmoid of z equals 0.75: ${guess}.`);
+	}
+	for (const [position, hIndex] of LONG.entries()) {
+		const { format, describe } = Say.sliderTexts(opening).h;
+		assert.deepEqual([format(position), describe(position)], [LENGTHS[hIndex], spokenFormOf(`h = ${LENGTHS[hIndex]}, ruler to ${endText(5, hIndex)}`)]);
+	}
+	for (const [pIndex, { p }] of POINTS.entries()) {
+		const { h, point } = Say.sliderTexts(at(pIndex, 11, 'ruler'));
+		assert.deepEqual([point.format(pIndex), point.describe(pIndex)], [p, spokenFormOf(`p = ${p}, ${zText(pIndex)}`)]);
+		for (const [hIndex, length] of LENGTHS.entries()) assert.deepEqual([h.format(hIndex), h.describe(hIndex)], [length, spokenFormOf(`h = ${length}, ruler to ${endText(pIndex, hIndex)}`)]);
+	}
+
+	// ---- Control names, and which controls the tray draws ----
+	const GUESS_VISIBLE = 'Your slope where sigmoid(z) = 0.75';
+	pinned(Say.LOGIT_LABELS.guess, GUESS_VISIBLE, 'Your slope where sigmoid of z equals 0.75');
+	assert.deepEqual(Say.controlNames, {
+		guess: ['Your slope where sigmoid(z) = 0.75, Your slope where sigmoid of z equals 0.75'],
+		h: ['Ruler length h'],
+		point: ['Probability p'],
+		'show-as': ['Show as', 'Ruler', 'Tangent', 'Logit', 'Loss'],
+		outcome: ['Outcome', 'It rained, y equals 1', 'It stayed dry, y equals 0'],
+		check: ['Check', 'Show the answer'],
+		table: ['Table view'],
+	});
+	assert.deepEqual([Say.LOGIT_LABELS.outcomes[1].visible, Say.LOGIT_LABELS.outcomes[0].visible], ['It rained (y = 1)', 'It stayed dry (y = 0)']);
+	for (const { visible, spoken } of Object.values(Say.LOGIT_LABELS.outcomes)) assert.deepEqual(nameTokens(spoken).filter((token) => nameTokens(visible).includes(token)), nameTokens(visible), `"${spoken}" keeps the words of "${visible}" in order`);
+	assert.ok(Say.controlNames.guess[0].startsWith(GUESS_VISIBLE), "the slider's name starts with its visible label");
+	collectLogitSpoken([Say.controlNames.guess[0].slice(`${GUESS_VISIBLE}, `.length), ...Object.entries(Say.controlNames).flatMap(([id, names]) => (id === 'guess' ? [] : names))]);
+	assert.deepEqual(Say.controlsFor(passed), ['point', 'h', 'show-as', 'table']);
+	assert.deepEqual(Say.controlsFor(at(5, 11, 'tangent')), ['point', 'h', 'show-as', 'table']);
+	assert.deepEqual(Say.controlsFor(at(5, 11, 'logit')), ['point', 'show-as', 'table']);
+	assert.deepEqual(Say.controlsFor(at(5, 11, 'loss')), ['point', 'show-as', 'outcome', 'table']);
+	assert.deepEqual(Say.chalkNote(at(5, 11, 'tangent')), { long: 'flatter as p nears 0 or 1', short: 'flatter near 0 and 1' });
+	for (const stage of ['ruler', 'logit', 'loss']) assert.equal(Say.chalkNote(at(5, 11, stage)), null);
+
+	// ---- Every reachable state: nothing throws, spoken lines say their symbols, and "≈" marks the rounded numbers ----
+	const EXACT_TEXTS = new Set([...POINTS.flatMap(({ p, rest, slope, odds, logitSlope, lossSlope }) => [p, rest, slope, ...odds.split(' to '), logitSlope.split(' ≈ ')[0], lossSlope]), ...LENGTHS, ...GUESSES, '0', '1', '4', '6', '9', '12']);
+	const FLOAT_TEXTS = new Set(
+		POINTS.flatMap((_, pIndex) => [
+			zValue(pIndex), lossValue(pIndex, 1), lossValue(pIndex, 0),
+			...LENGTHS.flatMap((h, hIndex) => [zValue(pIndex) + valueOf(h), slopeValue(pIndex, hIndex), slopeValue(pIndex, hIndex) - valueOf(POINTS[pIndex].slope), ...(LONG.includes(hIndex) ? [riseValue(pIndex, hIndex)] : [])]),
+		]).flatMap((value) => [four(value), four(Math.abs(value))]),
+	);
+	const ROUNDED_FRACTIONS = new Set(POINTS.map(({ logitSlope }) => logitSlope).filter((text) => text.includes('≈')));
+	assert.deepEqual([...ROUNDED_FRACTIONS], ['10000/99 ≈ 101.0101', '100/9 ≈ 11.1111', '16/3 ≈ 5.3333']);
+	/** Every number is a rounded one marked "≈" (or in a list that says "about" once), or an exact one left bare. */
+	const assertMarked = (visible) => {
+		let rest = visible.replace(NOTE, '').replaceAll('under 0.0001', '');
+		rest = rest.replace(/about (\d+\.\d+), (\d+\.\d+) and (\d+\.\d+)/g, (_, ...numbers) => {
+			for (const number of numbers.slice(0, 3)) assert.ok(FLOAT_TEXTS.has(`≈ ${number}`), `"${visible}" lists ${number}`);
+			return '';
+		});
+		for (const fractionText of ROUNDED_FRACTIONS) rest = rest.replaceAll(fractionText, '');
+		rest = rest.replace(/≈ −?[\d,.]*\d/g, (text) => {
+			assert.ok(FLOAT_TEXTS.has(text), `"${visible}" marks ${text}, which is not a rounded number of this board`);
+			return '';
+		});
+		assert.ok(!rest.includes('≈'), `"${visible}" holds a stray "≈"`);
+		for (const [text] of rest.matchAll(/−?\d+(?:[/,]\d+)*(?:\.\d+)?/g)) assert.ok(EXACT_TEXTS.has(text), `"${visible}" writes ${text} without "≈"`);
+	};
+	const visibleTexts = new Set();
+	const spokenTexts = new Set();
+	for (const state of allLogitStates()) {
+		const pairs = logitBoardPairs(Say, state);
+		const verdict = Say.feedbackLine(state);
+		if (verdict) pairs.push(verdict);
+		assert.equal(verdict !== null, state.checked || state.missShown);
+		assert.equal(Say.statusLine(state) === null, state.checked);
+		for (const { visible, spoken } of pairs) {
+			visibleTexts.add(visible);
+			spokenTexts.add(spoken);
+		}
+		const texts = Say.sliderTexts(state);
+		for (const control of Say.controlsFor(state)) {
+			if (texts[control] === undefined) continue;
+			const positions = { guess: GUESSES, h: allowedLogitH(state), point: POINTS }[control].length;
+			for (let position = 0; position < positions; position += 1) {
+				visibleTexts.add(texts[control].format(position));
+				spokenTexts.add(texts[control].describe(position));
+			}
+		}
+		for (const action of [...logitActionsInto(state), guessAt(state.guessIndex), check, { type: 'show-answer' }]) {
+			const said = Say.announcementFor(state, action);
+			if (said !== null) spokenTexts.add(said);
+			if (state.checked && ['check', 'show-answer'].includes(action.type)) assert.equal(said, null, 'focus moves to the verdict, which is read there');
+		}
+	}
+	for (const visible of visibleTexts) {
+		assertMarked(visible);
+		assert.ok(!/σ|sigma|—/i.test(visible), `"${visible}"`);
+		assert.ok(!/\d misses|\bthree\b|\b3 (?:tries|checks)/i.test(visible), `no string counts the misses: "${visible}"`);
+	}
+	collectLogitSpoken(spokenTexts);
+	assert.equal(Say.announcementFor(opening, { type: 'reset' }), 'Find the slope where sigmoid of z equals 0.75: try rulers on both sides, set your guess, then press Check.');
+	// The scans bite: an exact value marked as rounded, a rounded one left bare, and a symbol left in a spoken line.
+	for (const broken of ['slope ≈ 0.25.', 'slope 0.1408.', 'slope ≈ 5.3333.']) assert.throws(() => assertMarked(broken), assert.AssertionError, broken);
+	for (const broken of ['z = 0', 'z equals −1', 'sigma of z', '(y equals 1)', 'minus minus 1', '16/3']) assert.throws(() => assertLogitSpoken(broken), assert.AssertionError, broken);
+}
+
+// ---- FunctionCurve batch 3: logit commit before reveal (decision 0034) ----
+// Before Check nothing the board shows or says gives the slope away or names what comes after: the tangent, the logit,
+// the odds, the loss or the product rule. The guess slider's own value text is exempt, and so is a verdict, which follows
+// a commit; a miss may say "close in" and "flatten", and nothing else on the list.
+{
+	const Say = await import('../src/components/react/functionCurveLogit/logitDescribe.ts');
+	const { allLogitStates, allowedLogitH, logitReducer } = await import('../src/components/react/functionCurveLogit/logitState.ts');
+	const PRE_CHECK_BANS = [
+		'tangent', 'Tangent', 'logit', 'Logit', 'odds', 'loss', 'Loss', '×', 'times', '÷', 'divided', '1 − p', 'p(1', 'derivative', 'close in', 'flatten',
+		'16/3', '3/16', '16 over 3', '3 over 16', '0.1875', 'Outcome', 'Probability p',
+	];
+	const MISS_BANS = PRE_CHECK_BANS.filter((ban) => !['close in', 'flatten'].includes(ban));
+	assert.equal(MISS_BANS.length, PRE_CHECK_BANS.length - 2);
+	const scan = (texts, bans, where) => {
+		for (const text of texts) for (const ban of bans) assert.ok(!text.includes(ban), `sigmoid-logit ${where} says "${ban}": "${text}"`);
+	};
+	const check = { type: 'check' };
+	const ANSWER = '0.1875';
+	const combinations = new Set();
+	const boardTexts = new Set();
+	const missTexts = new Set();
+	const missTemplates = new Set();
+	for (const state of allLogitStates().filter((entry) => !entry.checked)) {
+		combinations.add([state.hIndex, state.guessIndex, state.tableOpen, state.failedChecks].join('|'));
+		const controls = Say.controlsFor(state);
+		assert.deepEqual(controls, ['guess', 'h', 'check', 'table'], 'no Probability p, Show as or Outcome before Check');
+		assert.equal(Say.scopeLine(state), null);
+		assert.equal(Say.chalkNote(state), null);
+		for (const { visible, spoken } of logitBoardPairs(Say, state)) boardTexts.add(visible).add(spoken);
+		for (const name of controls.flatMap((control) => Say.controlNames[control])) boardTexts.add(name);
+		const { h } = Say.sliderTexts(state);
+		const lengths = allowedLogitH(state).map((_, position) => h.format(position));
+		assert.deepEqual(lengths, ['−1', '−0.5', '−0.25', '0.25', '0.5', '1'], 'the short rulers wait for Check');
+		for (const [position, length] of lengths.entries()) boardTexts.add(length).add(h.describe(position));
+		for (const action of logitActionsInto(state)) {
+			const said = Say.announcementFor(state, action);
+			if (said !== null) boardTexts.add(said);
+		}
+		// No slope field equals the answer: line B's slope and the table's Slope column.
+		const slopeOfLineB = /slope ≈ ([\d.]+)\.$/.exec(Say.readoutLines(state)[1].visible);
+		assert.ok(slopeOfLineB, 'line B ends with the slope');
+		const table = Say.logitTable(state);
+		const slopeColumn = table.columns.findIndex((column) => column.visible === 'Slope') - 1;
+		assert.equal(slopeColumn, 1);
+		for (const slope of [slopeOfLineB[1], ...table.rows.map((row) => row.cells[slopeColumn].line.visible.replace('≈ ', ''))]) assert.notEqual(slope, ANSWER);
+		// The verdict on show now, and the one the next Check would bring.
+		for (const after of [state, logitReducer(state, check)]) {
+			const verdict = Say.feedbackLine(after);
+			if (after.checked || verdict === null) continue;
+			missTexts.add(verdict.visible).add(verdict.spoken).add(Say.announcementFor(after, check));
+			missTemplates.add(verdict.visible);
+		}
+	}
+	assert.equal(combinations.size, 324);
+	assert.equal(missTemplates.size, 16, 'eight wrong guesses, each with and without the offer of the answer');
+	scan(boardTexts, PRE_CHECK_BANS, 'before Check');
+	scan(missTexts, MISS_BANS, 'on a miss');
+	// The guess's own texts name its value and nothing else on the list, whatever it is set to.
+	const covered = allLogitStates()[0];
+	for (let index = 0; index <= 8; index += 1) {
+		const { format, describe } = Say.sliderTexts(covered).guess;
+		const own = [format(index), describe(index), Say.announcementFor({ ...covered, guessIndex: index }, { type: 'guess', index })];
+		scan(own, PRE_CHECK_BANS.filter((ban) => ban !== ANSWER), 'in the guess');
+		if (index !== 3) scan(own, [ANSWER], 'in a wrong guess');
+	}
+	assert.throws(() => scan(['Tangent at z'], PRE_CHECK_BANS, 'test'), assert.AssertionError);
+}
+
 console.log('Board check passed.');
