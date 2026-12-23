@@ -1818,6 +1818,14 @@
 }
 /* ---- end DistributionBoard week 3 ---- */
 
+/* ---- DistributionCurve (decision 0035) ---- */
+/* The curve boards redraw at once on a preset, a stretch or Check (nothing animates): the hatched more-than column must
+ * never lag the readouts under it. */
+.ms-dist-curve .ms-cols-column {
+	transition: none;
+}
+/* ---- end DistributionCurve ---- */
+
 /* A sums chart this narrow (200 % zoom on a phone): "10" hides, since "12" stops at the chart's edge and would touch it.
  * Outside the week-3 block, which holds only the thinning and near-lump queries; check-boards ties the width to
  * supportAxis.ts. */
@@ -3069,4 +3077,9 @@ td.ms-fncurve-wrap {
 		outline-color: CanvasText;
 	}
 	/* ---- end DistributionBoard week 3 forced colors ---- */
+
+	/* ---- DistributionCurve forced colors (decision 0035) ---- */
+	/* The curve, the shaded stretch and the hatched column take the published .ms-curve and .is-lump rules above; a mark
+	 * only this island draws adds its rule here. */
+	/* ---- end DistributionCurve forced colors ---- */
 }

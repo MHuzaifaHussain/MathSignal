@@ -1,0 +1,130 @@
+// Every sentence the DistributionCurve island shows or speaks (decision 0035), as { visible, spoken } pairs built from
+// state, so the visible text and the live region can't drift. Each setup's own wording is its copy object (busCopy.ts);
+// this module picks it and adds what every setup shares: control names, the readout order, refusals and announcements.
+import type { SpokenLine } from '../guided/spokenLine.ts';
+import { tableFoldAnnouncement } from '../guided/tableFold.ts';
+import { PICK_A_GUESS } from '../distributionBoard/guessGate.ts';
+import { spokenSentences } from '../distributionBoard/spokenParts.ts';
+import type { TableCell } from '../distributionBoard/tableCell.ts';
+import { busWaitCopy } from './busCopy.ts';
+import type { CurveSetupId } from './curveSetupIds.ts';
+import { asksGuess, chartCovered, curveSetupOf, presetById, type CurveAction, type CurveState } from './curveState.ts';
+
+export interface CurveTable {
+	caption: SpokenLine;
+	headers: readonly TableCell[];
+	rows: readonly (readonly TableCell[])[];
+}
+
+type Say<T> = (state: CurveState) => T;
+
+/** What one setup says. The readouts, table and stretch of a covered chart are never asked for. */
+export interface CurveCopy {
+	/** Spoken only: the figure's name, which calls each control what a screen reader hears. */
+	boardLabel: Say<string>;
+	status: Say<SpokenLine>;
+	/** The axis title under the chart and the height title above it. */
+	titles: Say<{ unit: string; heightUnit: string }>;
+	/** The panel in the chart's place while the gate covers it. */
+	cover: Say<string>;
+	readouts: Say<SpokenLine[]>;
+	/** The mean, spread and median lines, which the spread switch says when it turns on. */
+	spread: Say<SpokenLine[]>;
+	/** The shaded stretch's line, which From and To say. */
+	stretch: Say<SpokenLine>;
+	verdict: Say<SpokenLine>;
+	/** Under the verdict, off the preset the guess was about: which preset the verdict was for (0027 item 19). */
+	scope: Say<SpokenLine | null>;
+	table: Say<CurveTable>;
+	/** The Table view announcement after its fixed opening. */
+	tableBody: Say<SpokenLine>;
+	/** A From or To stop as its slider shows it: "10 minutes", "beyond 40 minutes". */
+	stopText: (state: CurveState, control: 'from' | 'to', index: number) => string;
+}
+
+const COPY: Readonly<Partial<Record<CurveSetupId, CurveCopy>>> = {
+	'bus-wait': busWaitCopy,
+};
+
+function copyOf(state: CurveState): CurveCopy {
+	const copy = COPY[state.setupId];
+	if (!copy) throw new Error(`DistributionCurve: setup "${state.setupId}" has no copy yet`);
+	return copy;
+}
+
+/** The board's control names. Sentences that name a control quote these, and each value text starts with its name. */
+export const controlLabels = {
+	from: 'From',
+	to: 'To',
+	spread: 'Show the mean and spread',
+	presets: 'Presets',
+	check: 'Check',
+} as const;
+
+export const statusLine = (state: CurveState): SpokenLine => copyOf(state).status(state);
+export const boardLabel = (state: CurveState): string => copyOf(state).boardLabel(state);
+export const chartTitles = (state: CurveState): { unit: string; heightUnit: string } => copyOf(state).titles(state);
+export const coveredText = (state: CurveState): string => copyOf(state).cover(state);
+
+/** The readouts under the chart, none while the gate covers it. */
+export const readoutLines = (state: CurveState): SpokenLine[] => (chartCovered(state) ? [] : copyOf(state).readouts(state));
+
+/** The verdict, once Check has passed; focus moves to it (decision 0019). */
+export const feedbackLine = (state: CurveState): SpokenLine | null => (state.checked ? copyOf(state).verdict(state) : null);
+
+/** Shown under the verdict, not announced, only off the preset the guess was about. */
+export const scopeLine = (state: CurveState): SpokenLine | null => (state.checked ? copyOf(state).scope(state) : null);
+
+/** Null while the gate covers the chart: the table and its switch arrive with the chart. */
+export const tableOf = (state: CurveState): CurveTable | null => (chartCovered(state) ? null : copyOf(state).table(state));
+export const tableFoldBody = (state: CurveState): SpokenLine => copyOf(state).tableBody(state);
+
+/** A From or To slider's value: shown "10 minutes", heard "From 10 minutes", so the value text starts with the name. */
+export function valueText(state: CurveState, control: 'from' | 'to', index: number): SpokenLine {
+	const shown = copyOf(state).stopText(state, control, index);
+	return { visible: shown, spoken: `${controlLabels[control]} ${shown}` };
+}
+
+export const alreadyShowingLine = (state: CurveState, presetId: string): string =>
+	`${presetById(curveSetupOf(state).presets, presetId, `DistributionCurve: setup "${state.setupId}"`).label.spoken} is already showing.`;
+
+/** "To moved along to 12.5 minutes. " when a From move carried To, and the reverse (the density board's words, 0018 item 9). */
+function pushSentence(previous: CurveState, next: CurveState, moved: 'from' | 'to'): string {
+	if (moved === 'from' && next.to !== previous.to) return `To moved along to ${copyOf(next).stopText(next, 'to', next.to)}. `;
+	if (moved === 'to' && next.from !== previous.from) return `From moved back to ${copyOf(next).stopText(next, 'from', next.from)}. `;
+	return '';
+}
+
+/**
+ * What the live region says once `action` took `state` to `next`; null when something else says it. For a slider run,
+ * `state` is the state when the run began, so a push made and undone inside one run isn't said.
+ */
+export function announcementFor(state: CurveState, action: CurveAction, next: CurveState): string | null {
+	switch (action.type) {
+		case 'from':
+		case 'to':
+			return chartCovered(next) ? null : `${pushSentence(state, next, action.type)}${copyOf(next).stretch(next).spoken}`;
+		case 'spread':
+			if (chartCovered(next)) return null;
+			return action.on ? spokenSentences(...copyOf(next).spread(next)) : 'Mean and spread hidden.';
+		case 'preset':
+			return asksGuess(next) ? null : spokenSentences(statusLine(next), ...readoutLines(next));
+		case 'guess':
+			// The radio says its own name and state.
+			return null;
+		case 'check':
+			// A passed Check moves focus to the verdict, which is read there (decision 0019).
+			return next.refusal === 'no-guess' ? PICK_A_GUESS : null;
+		case 'table':
+			return chartCovered(next) ? null : tableFoldAnnouncement(action.open, tableFoldBody(next).spoken);
+		case 'reset':
+			return 'Board reset.';
+		case 'stage':
+		case 'readAt':
+		case 'readBack':
+		case 'waited':
+		case 'heads':
+		case 'tails':
+			throw new Error(`DistributionCurve: setup "${next.setupId}" says nothing for "${action.type}", a control it doesn't have`);
+	}
+}

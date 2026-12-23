@@ -1,0 +1,19 @@
+---
+title: DistributionCurve lab
+description: A draft page for trying every DistributionCurve setup during development. It is never built for the live site, because drafts are left out of production.
+draft: true
+---
+
+import DistributionCurve from "../../../components/react/DistributionCurve.tsx";
+
+Development only. Each board below is one `setup` of the curve island (decision 0035).
+
+Each board's table is behind its Table view switch, the last control before Reset; where the guess covers the chart, the table appears only after Check. Open it at 320px to check that it fits without scrolling sideways, and print the page to check that it prints while folded.
+
+## bus-wait
+
+Guess the most likely stretch and press Check, then move To past 40 minutes: the hatched column joins the shaded stretch.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="bus-wait" />
+</div>
