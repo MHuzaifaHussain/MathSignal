@@ -10,6 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { KEYBOARD_COMMIT_DELAY_MS } from '../../src/components/react/boardTiming.ts';
 
 const PLAYWRIGHT_VERSION = '1.65.1';
 const DEFAULT_URL = 'http://localhost:4322';
@@ -23,10 +24,10 @@ const ISLAND_NAMES = ['FunctionCurve', 'FunctionCurveJar', 'FunctionCurveChain',
 const BOARD_ISLAND = new RegExp(`opts="\\{&quot;name&quot;:&quot;(?:${ISLAND_NAMES.join('|')})&quot;`);
 const BOARD_SELECTOR = ISLAND_NAMES.map((name) => `astro-island[opts*='"name":"${name}"']`).join(', ');
 const VIEWPORT = { width: 1280, height: 1000 };
-/** After every press or key: reduced motion, so nothing animates. */
+/** After every press, and between the keys of one action: reduced motion, so nothing animates. */
 const ACTION_WAIT_MS = 300;
 /**
- * After every step, before the capture: past the keyboard commit delay of sliders (600 ms, boardTiming.ts) and the
+ * After every step, before the capture: past the keyboard commit delay of sliders (KEYBOARD_COMMIT_DELAY_MS) and the
  * live region's refill gap (50 ms, announcer.ts), so no announcement is still on its way.
  */
 const STEP_SETTLE_MS = 1000;
@@ -263,23 +264,50 @@ async function controlFor(island, action, where) {
 const isRefused = async (control) => (await control.getAttribute('aria-disabled')) === 'true';
 
 /**
+ * A slider announces its value KEYBOARD_COMMIT_DELAY_MS after a key unless another key or a Check comes first, and a
+ * passed Check says nothing that would replace a guess already announced. So on a slow machine the live region would
+ * hold the guess, which reads like a change to the board: say that the run was too slow instead.
+ */
+function assertAheadOfCommit(sinceMs, where) {
+	const elapsed = performance.now() - sinceMs;
+	if (elapsed < KEYBOARD_COMMIT_DELAY_MS) return;
+	throw new Error(`capture-function-curve-islands: too slow, rerun: ${where} took ${Math.round(elapsed)} ms from a key to the next key or click, past the slider's ${KEYBOARD_COMMIT_DELAY_MS} ms announcement delay`);
+}
+
+/**
  * A real click at the control. A refused control is aria-disabled but stays pressable (guided/refusal.tsx), and
  * Playwright counts aria-disabled as not enabled, so that press skips the enabled wait.
  */
 async function click(page, control) {
 	await control.click({ force: await isRefused(control) });
-	await page.waitForTimeout(ACTION_WAIT_MS);
 }
 
-async function perform(page, island, action, where) {
-	const control = await controlFor(island, action, where);
-	if (action.kind === 'press') {
-		await click(page, control);
-		return;
-	}
-	await control.focus();
+/** Presses the action's key, waiting only between keys. Returns the moment before the last press, when its delay can start. */
+async function pressKeys(page, action, where, clickFollows) {
+	let keyedAt = null;
 	for (let time = 0; time < action.times; time += 1) {
+		if (time > 0) await page.waitForTimeout(ACTION_WAIT_MS);
+		const startedAt = performance.now();
 		await page.keyboard.press(action.key);
+		if (clickFollows && keyedAt !== null) assertAheadOfCommit(keyedAt, where);
+		keyedAt = startedAt;
+	}
+	return keyedAt;
+}
+
+/** One step's actions in order. A click after keys has to land before the slider announces the keyed value. */
+async function performStep(page, island, actions, where) {
+	let keyedAt = null;
+	for (const [index, action] of actions.entries()) {
+		const control = await controlFor(island, action, where);
+		if (action.kind === 'keys') {
+			await control.focus();
+			keyedAt = await pressKeys(page, action, where, index < actions.length - 1);
+			continue;
+		}
+		await click(page, control);
+		if (keyedAt !== null) assertAheadOfCommit(keyedAt, where);
+		keyedAt = null;
 		await page.waitForTimeout(ACTION_WAIT_MS);
 	}
 }
@@ -298,7 +326,7 @@ async function captureIsland(page, baseUrl, path, index, setupId) {
 	const entries = [{ name: `${setupId}, hydrated, opening`, html: await islandMarkup(page, island) }];
 	for (const [step, actions] of STEPS[setupId]) {
 		const where = `${setupId} step "${step}"`;
-		for (const action of actions) await perform(page, island, action, where);
+		await performStep(page, island, actions, where);
 		entries.push({ name: `${setupId}, hydrated, ${step}`, html: await islandMarkup(page, island) });
 	}
 	return entries;
