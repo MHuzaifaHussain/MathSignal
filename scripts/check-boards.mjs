@@ -18584,7 +18584,7 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 		ruler: sigmoidPlane,
 		tangent: sigmoidPlane,
 		logit: { view: { x: [F(-1, 5), F(11, 10)], y: [F(-21, 4), F(21, 4)] }, equalScale: false, xLines: 0.25, yLines: 2, axisNames: { x: 'p', y: 'z' }, yScale: linear, numbered: { x: [], y: [] } },
-		loss: { view: { x: [F(-6, 1), F(6, 1)], y: [F(-1, 2), F(13, 2)] }, equalScale: false, xLines: 2, yLines: 2, axisNames: { x: 'z', y: 'loss' }, yScale: linear },
+		loss: { view: { x: [F(-6, 1), F(6, 1)], y: [F(-3, 4), F(13, 2)] }, equalScale: false, xLines: 2, yLines: 2, axisNames: { x: 'z', y: 'loss' }, yScale: linear },
 	});
 
 	// ---- Odds and z ----

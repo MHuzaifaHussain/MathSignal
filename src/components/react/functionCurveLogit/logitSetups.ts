@@ -65,8 +65,9 @@ const LOGIT_PLANE: PlaneView = {
 	yScale: LINEAR,
 	numbered: { x: [], y: [] },
 };
+/** The loss along z. It never goes below 0; the room under the axis is what the z numbers need on a 270px plane. */
 const LOSS_PLANE: PlaneView = {
-	view: { x: Z_RANGE, y: range(f(-1, 2), f(13, 2)) },
+	view: { x: Z_RANGE, y: range(f(-3, 4), f(13, 2)) },
 	equalScale: false,
 	xLines: 2,
 	yLines: 2,
