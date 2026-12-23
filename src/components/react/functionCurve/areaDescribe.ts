@@ -30,10 +30,9 @@ import { allowedStrips, allowedTo, areaCovered, areaPresetOf, stripCountOf, toOf
 import { exactCell, type CurveTable } from './curveTable.ts';
 import { areaBetween, evaluate, type ExactFunction } from './functions.ts';
 import { EXACT_DECIMAL_PLACES, FLOAT_DECIMAL_PLACES, exactNumber, fractionLine, listLine, numberLine, positionLine } from './numbers.ts';
-import { at, line } from './rulerText.ts';
+import { TIMES, at, line, spokenAll } from './rulerText.ts';
 
 const num = (value: Fraction): SpokenLine => numberLine(exactNumber(value));
-const TIMES: SpokenLine = { visible: ' × ', spoken: ' times ' };
 /** A gap smaller than half the last place rounds to 0.0000, so the middle line names it as a bare fraction ("just 1/32768"). */
 const HALF_LAST_PLACE = fraction(1, 2 * 10 ** FLOAT_DECIMAL_PLACES);
 /** The table lists strips one by one up to this many, then gives the total only. */
@@ -228,8 +227,6 @@ export const stripsFormat = (state: StripsState) => (position: number): string =
 export const stripsDescription = (state: StripsState) => (position: number): string => stripsOf(STRIP_COUNTS[allowedStrips(state)[position]]);
 
 // ---- Announcements ----
-
-const spokenAll = (lines: readonly SpokenLine[]) => lines.map((entry) => entry.spoken).join(' ');
 
 /** What the live region says when an interaction ends; null when the control speaks for itself or focus moves. */
 function stripsAnnouncementFor(state: StripsState, action: AreaAction): string | null {

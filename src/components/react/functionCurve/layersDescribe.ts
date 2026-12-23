@@ -11,7 +11,7 @@ import { derivativeCoefficients, evaluate, slopeAt, type Activation, type ExactF
 import { PIVOT_ANSWER, PIVOT_OPTIONS, READ_XS, TABLE_XS, TARGET_PRESETS, UNIT_SHIFTS, V_STOPS, unitValue, type Dot, type TargetPresetId } from './layersSetups.ts';
 import { layersCovered, outputCurveOf, targetPresetOf, vOf, type LayersAction, type LayersState } from './layersState.ts';
 import { exactNumber, listLine, numberLine, positionLine } from './numbers.ts';
-import { at, line } from './rulerText.ts';
+import { at, line, spokenAll } from './rulerText.ts';
 
 export const LAYERS_LABELS = {
 	v: 'Weight v',
@@ -190,8 +190,6 @@ export const vFormat = (position: number): string => positionLine(V_STOPS[positi
 export const vDescription = (position: number): string => at('v', V_STOPS[position]).spoken;
 
 // ---- Announcements ----
-
-const spokenAll = (lines: readonly SpokenLine[]) => lines.map((entry) => entry.spoken).join(' ');
 
 /** What the live region says when an interaction ends; null when the control speaks for itself or focus moves. */
 export function announcementFor(state: LayersState, action: LayersAction): string | null {

@@ -6,7 +6,7 @@ import { fraction, type Fraction } from '../boardMath.ts';
 import { ROUNDED_VALUES_NOTE, numberCell, tableCell, type CurveCell, type CurveTable } from '../functionCurve/curveTable.ts';
 import { LOGIT_FAMILY_CURVES } from '../functionCurve/floatCurves.ts';
 import { equalsLine, listLine, numberLine, positionLine, type BoardNumber } from '../functionCurve/numbers.ts';
-import { EQUALS, at, comparison, hNoteLine, line, missCell, movePointSentence, showsRise } from '../functionCurve/rulerText.ts';
+import { EQUALS, TIMES, TRY_RULERS, at, chooseRulerSentence, comparison, hNoteLine, line, missCell, movePointSentence, rowHeaderLine, showsRise, spokenAll } from '../functionCurve/rulerText.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { TABLE_FOLD_LABEL, tableFoldAnnouncement } from '../guided/tableFold.ts';
@@ -16,7 +16,6 @@ import { allowedLogitH, logitCovered, type LogitAction, type LogitState } from '
 
 const SIGMOID: SpokenLine = { visible: 'sigmoid(z)', spoken: 'sigmoid of z' };
 const LOGIT = LOGIT_FAMILY_CURVES.logit.name;
-const TIMES: SpokenLine = { visible: ' × ', spoken: ' times ' };
 const MINUS: SpokenLine = { visible: ' − ', spoken: ' minus ' };
 
 const QUESTION_P = PROBABILITY_LADDER[QUESTION_P_INDEX];
@@ -90,7 +89,7 @@ export function controlsFor(state: LogitState): readonly LogitControlId[] {
 
 export function statusLine(state: LogitState): SpokenLine | null {
 	if (!logitCovered(state)) return null;
-	return line('Find the slope where ', sigmoidIs(QUESTION_P), ': try rulers on both sides, set your guess, then press Check.');
+	return line('Find the slope where ', sigmoidIs(QUESTION_P), TRY_RULERS);
 }
 
 export function boardLabel(state: LogitState): SpokenLine {
@@ -101,7 +100,7 @@ export function boardLabel(state: LogitState): SpokenLine {
 		case 'tangent': {
 			const opening = line('The curve ', SIGMOID, ' with a ruler from the point where it equals ', positionLine(p), '.');
 			if (!logitCovered(state)) return line(opening, movePointSentence(LOGIT_LABELS.point));
-			return line(opening, ` Choose the ruler with the ${LOGIT_LABELS.h} slider, set `, LOGIT_LABELS.guess, ', then press Check.');
+			return line(opening, chooseRulerSentence(LOGIT_LABELS.guess));
 		}
 		case 'logit':
 			return line('The curve ', LOGIT, ' with its tangent at ', at('p', p), '.', movePoint, '.');
@@ -219,9 +218,6 @@ export function scopeLine(state: LogitState): SpokenLine | null {
 
 // ---- Table view ----
 
-/** A row header, marked on the row the plane draws. */
-const rowHeader = (value: Fraction, shown: boolean): SpokenLine => line(positionLine(value), shown ? ' (shown)' : '');
-
 /** One row for each ruler on offer. */
 function rulerRows(state: LogitState): CurveTable['rows'] {
 	return allowedLogitH(state).map((hIndex) => {
@@ -230,7 +226,7 @@ function rulerRows(state: LogitState): CurveTable['rows'] {
 		const cells = state.stage === 'tangent'
 			? [numberCell(slope), missCell(miss)]
 			: [showsRise({ rise, run: h }) ? numberCell(rise) : tableCell(line('not shown'), false), numberCell(slope)];
-		return { key: String(hIndex), header: rowHeader(h, hIndex === state.hIndex), cells };
+		return { key: String(hIndex), header: rowHeaderLine(h, hIndex === state.hIndex), cells };
 	});
 }
 
@@ -238,7 +234,7 @@ function rulerRows(state: LogitState): CurveTable['rows'] {
 function probabilityRows(state: LogitState, cellsAt: (p: Fraction, numbers: LogitNumbers) => readonly CurveCell[]): CurveTable['rows'] {
 	return PROBABILITY_LADDER.map((p, pIndex) => ({
 		key: String(pIndex),
-		header: rowHeader(p, pIndex === state.pIndex),
+		header: rowHeaderLine(p, pIndex === state.pIndex),
 		cells: cellsAt(p, logitNumbers({ ...state, pIndex })),
 	}));
 }
@@ -314,8 +310,6 @@ export function sliderTexts(state: LogitState): Readonly<Record<LogitSliderKey, 
 }
 
 // ---- Announcements ----
-
-const spokenAll = (lines: readonly SpokenLine[]): string => lines.map((entry) => entry.spoken).join(' ');
 
 /** What the live region says when an interaction ends; null when focus moves instead. `state` is the state after it. */
 export function announcementFor(state: LogitState, action: LogitAction): string | null {

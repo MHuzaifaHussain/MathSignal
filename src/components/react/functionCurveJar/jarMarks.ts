@@ -9,7 +9,7 @@ import { fraction, toNumber } from '../boardMath.ts';
 import { asFloat, curveValue } from '../functionCurve/model.ts';
 import { WEIGHTS, markLabel, type Mark, type Vec } from '../functionCurve/marks.ts';
 import { numberLine, positionLine, type BoardNumber } from '../functionCurve/numbers.ts';
-import { gridlineLabelMarks, logY, yAxisX, type PlaneDrawing, type PlaneView } from '../functionCurve/planeModel.ts';
+import { axisNameMarks, gridlineLabelMarks, logY, yAxisX, type PlaneDrawing, type PlaneView } from '../functionCurve/planeModel.ts';
 import { PRE_CHECK_PLANE, UNLABELED_TARGETS, backCurveOf, jarCurveOf, type JarPreset } from './jarSetups.ts';
 import { jarCovered, jarPresetOf, nightOf, targetOf, type JarState } from './jarState.ts';
 
@@ -57,18 +57,6 @@ function readingLines(at: Vec, plane: PlaneView): Mark[] {
 	if (at[1] !== 0) lines.push({ kind: 'reading-line', from: at, to: [at[0], 0], ...MUTED_DOTTED });
 	if (at[0] !== axisX) lines.push({ kind: 'reading-line', from: at, to: [axisX, at[1]], ...MUTED_DOTTED });
 	return lines;
-}
-
-/** The axis names at the ends of their axes, where the plane names them. */
-function axisNameMarks(plane: PlaneView): Mark[] {
-	if (!plane.axisNames) return [];
-	const right = toNumber(plane.view.x[1]);
-	const top = toNumber(plane.view.y[1]);
-	const axisX = yAxisX(plane.view);
-	return [
-		{ kind: 'axis-name', at: [right, 0], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(plane.axisNames.x, [right, 0], 'n') },
-		{ kind: 'axis-name', at: [axisX, top], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(plane.axisNames.y, [axisX, top], 'e') },
-	];
 }
 
 /** The plane's drawing in this state: axis names, the ink curve, the reading lines, gridline labels, then the ochre point. */

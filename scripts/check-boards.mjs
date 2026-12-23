@@ -19439,15 +19439,16 @@ const logitActionsInto = (state) => [
 // Before Check nothing the board shows or says gives the slope away or names what comes after: the tangent, the logit,
 // the odds, the loss or the product rule. The guess slider's own value text is exempt, and so is a verdict, which follows
 // a commit; a miss may say "close in" and "flatten", and nothing else on the list.
+/** What nothing on the board may show or say before Check */
+const logitPreCheckBans = [
+	'tangent', 'Tangent', 'logit', 'Logit', 'odds', 'loss', 'Loss', '×', 'times', '÷', 'divided', '1 − p', 'p(1', 'derivative', 'close in', 'flatten',
+	'16/3', '3/16', '16 over 3', '3 over 16', '0.1875', 'Outcome', 'Probability p',
+];
 {
 	const Say = await import('../src/components/react/functionCurveLogit/logitDescribe.ts');
 	const { allLogitStates, allowedLogitH, logitReducer } = await import('../src/components/react/functionCurveLogit/logitState.ts');
-	const PRE_CHECK_BANS = [
-		'tangent', 'Tangent', 'logit', 'Logit', 'odds', 'loss', 'Loss', '×', 'times', '÷', 'divided', '1 − p', 'p(1', 'derivative', 'close in', 'flatten',
-		'16/3', '3/16', '16 over 3', '3 over 16', '0.1875', 'Outcome', 'Probability p',
-	];
-	const MISS_BANS = PRE_CHECK_BANS.filter((ban) => !['close in', 'flatten'].includes(ban));
-	assert.equal(MISS_BANS.length, PRE_CHECK_BANS.length - 2);
+	const MISS_BANS = logitPreCheckBans.filter((ban) => !['close in', 'flatten'].includes(ban));
+	assert.equal(MISS_BANS.length, logitPreCheckBans.length - 2);
 	const scan = (texts, bans, where) => {
 		for (const text of texts) for (const ban of bans) assert.ok(!text.includes(ban), `sigmoid-logit ${where} says "${ban}": "${text}"`);
 	};
@@ -19490,17 +19491,17 @@ const logitActionsInto = (state) => [
 	}
 	assert.equal(combinations.size, 324);
 	assert.equal(missTemplates.size, 16, 'eight wrong guesses, each with and without the offer of the answer');
-	scan(boardTexts, PRE_CHECK_BANS, 'before Check');
+	scan(boardTexts, logitPreCheckBans, 'before Check');
 	scan(missTexts, MISS_BANS, 'on a miss');
 	// The guess's own texts name its value and nothing else on the list, whatever it is set to.
 	const covered = allLogitStates()[0];
 	for (let index = 0; index <= 8; index += 1) {
 		const { format, describe } = Say.sliderTexts(covered).guess;
 		const own = [format(index), describe(index), Say.announcementFor({ ...covered, guessIndex: index }, { type: 'guess', index })];
-		scan(own, PRE_CHECK_BANS.filter((ban) => ban !== ANSWER), 'in the guess');
+		scan(own, logitPreCheckBans.filter((ban) => ban !== ANSWER), 'in the guess');
 		if (index !== 3) scan(own, [ANSWER], 'in a wrong guess');
 	}
-	assert.throws(() => scan(['Tangent at z'], PRE_CHECK_BANS, 'test'), assert.AssertionError);
+	assert.throws(() => scan(['Tangent at z'], logitPreCheckBans, 'test'), assert.AssertionError);
 }
 
 console.log('Board check passed.');

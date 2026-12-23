@@ -21,6 +21,10 @@ export function line(...parts: Part[]): SpokenLine {
 }
 
 export const EQUALS: SpokenLine = { visible: ' = ', spoken: ' equals ' };
+export const TIMES: SpokenLine = { visible: ' × ', spoken: ' times ' };
+
+/** Several lines as one announcement. */
+export const spokenAll = (lines: readonly SpokenLine[]): string => lines.map((entry) => entry.spoken).join(' ');
 
 /** A grid position: "x = 1", spoken "x equals 1". */
 export const at = (variable: string, value: Fraction): SpokenLine => line(variable, EQUALS, positionLine(value));
@@ -44,10 +48,13 @@ export function preCheckSlopes(f: CurveFunction, a: Fraction): { right: readonly
 	return { right: right.map((entry) => entry.slope), left: left.map((entry) => entry.slope) };
 }
 
+/** The closing words of a status line that asks for a slope guess. */
+export const TRY_RULERS = ': try rulers on both sides, set your guess, then press Check.';
+
 /** The status line of a setup with a slope guess, while the board is covered. */
 export function guessStatusLine(state: CurveState): SpokenLine {
 	const { f, a } = questionPoint(state);
-	return line('Find the slope exactly at ', at(f.variable, a), ': try rulers on both sides, set your guess, then press Check.');
+	return line('Find the slope exactly at ', at(f.variable, a), TRY_RULERS);
 }
 
 /** " with a ruler from x = 1.", the board label's middle. */
@@ -60,8 +67,11 @@ export const rulerFrom = (state: CurveState): SpokenLine => line(' with a ruler 
 export function rulerBoardLabel(state: CurveState, guessName: Part): SpokenLine {
 	const opening = line('The curve ', curveNameFor(state), rulerFrom(state));
 	if (!covered(state)) return line(opening, movePointSentence(pointLabel(state)));
-	return line(opening, ' Choose the ruler with the Ruler length h slider, set ', guessName, ', then press Check.');
+	return line(opening, chooseRulerSentence(guessName));
 }
+
+/** The board label's closing sentence before Check, with its leading space. */
+export const chooseRulerSentence = (guessName: Part): SpokenLine => line(' Choose the ruler with the Ruler length h slider, set ', guessName, ', then press Check.');
 
 /** The board label's closing sentence after Check, with its leading space: " Move the point with the Point x slider …". */
 export const movePointSentence = (pointName: string): string => ` Move the point with the ${pointName} slider and choose the ruler with Ruler length h.`;
@@ -99,6 +109,9 @@ export function missCell(result: BoardMiss): CurveCell {
 	if (result.kind === 'matches') return tableCell(line('matches'), false);
 	return tableCell(line(sizeLine(result.size), ` ${result.kind}`), true);
 }
+
+/** A table's row header at a grid position, marked on the row the plane draws. */
+export const rowHeaderLine = (value: Fraction, shown: boolean): SpokenLine => line(positionLine(value), shown ? ' (shown)' : '');
 
 /** Where the curve's domain stops (log x: 0); throws on a curve with no domain, which never trims h. */
 export function domainEdge(state: CurveState): Fraction {

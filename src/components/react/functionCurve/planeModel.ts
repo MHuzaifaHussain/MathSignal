@@ -6,7 +6,7 @@ import { toNumber } from '../boardMath.ts';
 import { floatCurveOf, type AnyFloatCurveId } from './floatCurves.ts';
 import { pieceCurve } from './functions.ts';
 import { viewNumbers, type View } from './model.ts';
-import { WEIGHTS, type Mark, type Vec } from './marks.ts';
+import { WEIGHTS, markLabel, type Mark, type Vec } from './marks.ts';
 
 /**
  * A log scale plots log_b(y) on a linear view, since Mafs has only linear coordinates: Mafs' own grid lines fall on
@@ -154,4 +154,16 @@ export function yAxisX(view: View): number {
 	const low = toNumber(view.x[0]);
 	const high = toNumber(view.x[1]);
 	return Math.min(Math.max(0, low), high);
+}
+
+/** The axis names at the ends of their axes, where the plane names them. */
+export function axisNameMarks(plane: PlaneView): Mark[] {
+	if (!plane.axisNames) return [];
+	const right = toNumber(plane.view.x[1]);
+	const top = toNumber(plane.view.y[1]);
+	const axisX = yAxisX(plane.view);
+	return [
+		{ kind: 'axis-name', at: [right, 0], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(plane.axisNames.x, [right, 0], 'n') },
+		{ kind: 'axis-name', at: [axisX, top], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(plane.axisNames.y, [axisX, top], 'e') },
+	];
 }
