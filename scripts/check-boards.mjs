@@ -18748,4 +18748,197 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.ok(!readText('src/components/react/functionCurve/floatCurves.ts').includes('validateFloatFunction(LOGIT'), 'floatCurves does not run the check itself');
 }
 
+// ---- FunctionCurve batch 3: logit reducer (decision 0034) ----
+// What waits for Check, what clears a miss, what Reset restores, and the full list of reachable states the later logit
+// blocks sweep. The list is built directly in logitState.ts; here a search through the reducer proves that it holds every
+// state a reader can reach and nothing else.
+{
+	const State = await import('../src/components/react/functionCurveLogit/logitState.ts');
+	const { logitNumbers, sigmoidRuler } = await import('../src/components/react/functionCurveLogit/logitModel.ts');
+	const { LOGIT_SETUP, PROBABILITY_LADDER } = await import('../src/components/react/functionCurveLogit/logitSetups.ts');
+	const { H_LADDER, PRE_CHECK_H_INDICES } = await import('../src/components/react/functionCurve/setups.ts');
+	const { CHECKS_BEFORE_ANSWER } = await import('../src/components/react/guided/guided.ts');
+	const { isRoundedExact, numberLine, sizeLine } = await import('../src/components/react/functionCurve/numbers.ts');
+	const { showsRise } = await import('../src/components/react/functionCurve/rulerText.ts');
+	const { allLogitStates, allowedLogitH, initialLogitState, logitCovered, logitHPosition, logitReducer, logitStageAllowed } = State;
+	const logitRun = (state, ...actions) => actions.reduce(logitReducer, state);
+	const SHORT_H = [3, 4, 5, 6, 7, 8];
+	const check = { type: 'check' };
+	const showAnswer = { type: 'show-answer' };
+	const guessAt = (index) => ({ type: 'guess', index });
+
+	// ---- The opening ----
+	const opening = initialLogitState();
+	assert.deepEqual(opening, {
+		setupId: 'sigmoid-logit', checked: false, failedChecks: 0, pIndex: 5, hIndex: 11, guessIndex: 0, stage: 'ruler', outcome: 1,
+		tableOpen: false, missShown: false, answerShown: false,
+	});
+	assert.deepEqual([PROBABILITY_LADDER[opening.pIndex], H_LADDER[opening.hIndex]], [fraction(3, 4), fraction(1, 1)]);
+
+	// ---- Check, a miss, and Show the answer ----
+	const wrong = logitRun(opening, guessAt(4), check);
+	assert.deepEqual(wrong, { ...opening, guessIndex: 4, failedChecks: 1, missShown: true });
+	assert.equal(logitReducer(wrong, showAnswer), wrong, 'one miss does not offer the answer');
+	assert.deepEqual(logitReducer(wrong, guessAt(5)), { ...wrong, guessIndex: 5, missShown: false }, 'a new guess clears the miss');
+	assert.deepEqual(logitReducer(wrong, { type: 'h', index: 0 }), { ...wrong, hIndex: 0, missShown: false }, 'a new ruler clears the miss');
+	assert.equal(logitReducer(wrong, guessAt(4)), wrong, 'the same guess again is no change, so the miss stays');
+	assert.equal(logitReducer(wrong, { type: 'h', index: 11 }), wrong, 'the same ruler again is no change, so the miss stays');
+	assert.deepEqual(logitReducer(wrong, { type: 'table', open: true }), { ...wrong, tableOpen: true }, 'the table changes no value, so the miss stays');
+	const twice = logitReducer(wrong, check);
+	assert.deepEqual(twice, { ...wrong, failedChecks: 2 });
+	assert.deepEqual(logitReducer(twice, showAnswer), { ...twice, guessIndex: 3, checked: true, answerShown: true, missShown: false });
+	const passed = logitRun(opening, guessAt(3), check);
+	assert.deepEqual(passed, { ...opening, guessIndex: 3, checked: true });
+	const explored = logitRun(passed, { type: 'h', index: 5 }, { type: 'outcome', outcome: 0 }, { type: 'stage', stage: 'loss' }, { type: 'point', pIndex: 0 }, { type: 'table', open: true });
+	assert.deepEqual(explored, { ...passed, hIndex: 5, outcome: 0, stage: 'loss', pIndex: 0, tableOpen: true });
+	assert.deepEqual(logitReducer(explored, { type: 'reset' }), opening, 'Reset folds the table and restores the opening');
+
+	// ---- What the tray offers ----
+	assert.deepEqual([logitCovered(opening), logitCovered(passed)], [true, false]);
+	assert.deepEqual(allowedLogitH(opening), PRE_CHECK_H_INDICES);
+	assert.deepEqual(allowedLogitH(passed), H_LADDER.map((_, index) => index));
+	assert.deepEqual([logitHPosition(opening), logitHPosition(passed)], [5, 11]);
+	assert.deepEqual(LOGIT_SETUP.stages.filter((stage) => logitStageAllowed(opening, stage)), ['ruler']);
+	assert.deepEqual(LOGIT_SETUP.stages.filter((stage) => logitStageAllowed(passed, stage)), ['ruler', 'tangent', 'logit', 'loss']);
+
+	// ---- A value off its grid is a bug in the caller, so it throws, covered or not ----
+	for (const state of [opening, passed]) {
+		for (const index of [-1, 9, 2.5, NaN]) {
+			assert.throws(() => logitReducer(state, guessAt(index)), (error) => error.message === `FunctionCurveLogit: guess index ${index} is outside 0 to 8`);
+			assert.throws(() => logitReducer(state, { type: 'point', pIndex: index }), (error) => error.message === `FunctionCurveLogit: point index ${index} is outside 0 to 8`);
+		}
+		for (const index of [-1, 12]) assert.throws(() => logitReducer(state, { type: 'h', index }), (error) => error.message === `FunctionCurveLogit: h index ${index} is outside 0 to 11`);
+		assert.throws(() => logitReducer(state, { type: 'stage', stage: 'slope-curve' }), (error) => error.message === 'FunctionCurveLogit: no stage "slope-curve"');
+		assert.throws(() => logitReducer(state, { type: 'outcome', outcome: 2 }), (error) => error.message === 'FunctionCurveLogit: no outcome "2"');
+	}
+
+	// ---- Every reachable state, and every action from each ----
+	const LOGIT_FIELDS = Object.keys(opening);
+	const logitKey = (state) => LOGIT_FIELDS.map((field) => state[field]).join('|');
+	const logitActions = [
+		...Array.from({ length: LOGIT_SETUP.guess.maxIndex + 1 }, (_, index) => guessAt(index)),
+		...H_LADDER.map((_, index) => ({ type: 'h', index })),
+		...PROBABILITY_LADDER.map((_, pIndex) => ({ type: 'point', pIndex })),
+		...LOGIT_SETUP.stages.map((stage) => ({ type: 'stage', stage })),
+		...LOGIT_SETUP.outcomes.map((outcome) => ({ type: 'outcome', outcome })),
+		check, showAnswer, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' },
+	];
+	// The number of misses has no end, but past two nothing on the board depends on it, so the list stops there.
+	const capMisses = (state) => (state.failedChecks <= CHECKS_BEFORE_ANSWER ? state : { ...state, failedChecks: CHECKS_BEFORE_ANSWER });
+	const openingKey = logitKey(opening);
+	const checkStep = (state, action, next) => {
+		const where = () => `${action.type} from ${logitKey(state)}`;
+		const same = next === state;
+		if (logitKey(next) === logitKey(state)) assert.ok(same, `${where()}: a no-op returns the same object`);
+		assert.deepEqual(Object.keys(next), LOGIT_FIELDS, where());
+		const unmoved = (...fields) => fields.every((field) => next[field] === state[field]);
+		const valuesHeld = unmoved('pIndex', 'hIndex', 'guessIndex', 'stage', 'outcome');
+		if (!valuesHeld) assert.equal(next.missShown, false, `${where()}: a value change clears a stale miss`);
+		if (!state.checked && (['point', 'stage', 'outcome'].includes(action.type) || (action.type === 'h' && SHORT_H.includes(action.index)))) assert.ok(same, `${where()}: waits for Check`);
+		if (state.checked && ['guess', 'check', 'show-answer'].includes(action.type)) assert.ok(same, `${where()}: answered already`);
+		switch (action.type) {
+			case 'check':
+				assert.ok(valuesHeld && unmoved('tableOpen', 'answerShown'), `${where()}: Check only records the check`);
+				if (!state.checked) assert.deepEqual([next.checked, next.missShown, next.failedChecks - state.failedChecks], state.guessIndex === 3 ? [true, false, 0] : [false, true, 1], where());
+				break;
+			case 'show-answer':
+				if (!state.checked && state.failedChecks < 2) assert.ok(same, `${where()}: two misses first`);
+				if (!state.checked && state.failedChecks >= 2) assert.deepEqual([next.guessIndex, next.checked, next.answerShown, unmoved('pIndex', 'hIndex', 'stage', 'outcome', 'tableOpen')], [3, true, true, true], where());
+				break;
+			case 'h':
+				if (state.checked || !SHORT_H.includes(action.index)) assert.equal(next.hIndex, action.index, where());
+				assert.ok(unmoved('pIndex', 'guessIndex', 'stage', 'outcome', 'tableOpen'), where());
+				break;
+			case 'guess':
+				if (!state.checked) assert.equal(next.guessIndex, action.index, where());
+				assert.ok(unmoved('pIndex', 'hIndex', 'stage', 'outcome', 'tableOpen'), where());
+				break;
+			case 'point':
+				if (state.checked) assert.equal(next.pIndex, action.pIndex, where());
+				assert.ok(unmoved('hIndex', 'guessIndex', 'stage', 'outcome', 'tableOpen'), `${where()}: h and the outcome survive a point move`);
+				break;
+			case 'stage':
+				if (state.checked) assert.equal(next.stage, action.stage, where());
+				assert.ok(unmoved('pIndex', 'hIndex', 'guessIndex', 'outcome', 'tableOpen'), `${where()}: h and the outcome survive a stage change`);
+				break;
+			case 'outcome':
+				if (state.checked) assert.equal(next.outcome, action.outcome, where());
+				assert.ok(unmoved('pIndex', 'hIndex', 'guessIndex', 'stage', 'tableOpen'), where());
+				break;
+			case 'table':
+				assert.equal(next.tableOpen, action.open, where());
+				assert.ok(valuesHeld && unmoved('checked', 'failedChecks', 'missShown', 'answerShown'), `${where()}: the table is not a value`);
+				break;
+			case 'reset':
+				assert.equal(logitKey(next), openingKey, where());
+				break;
+		}
+	};
+	const reached = new Map([[openingKey, opening]]);
+	for (const state of reached.values()) {
+		// Frozen, so a reducer that changed its input would throw. A Map's loop also visits what is added during it.
+		Object.freeze(state);
+		for (const action of logitActions) {
+			const next = logitReducer(state, action);
+			checkStep(state, action, next);
+			const capped = capMisses(next);
+			if (!reached.has(logitKey(capped))) reached.set(logitKey(capped), capped);
+		}
+		if (state.failedChecks !== CHECKS_BEFORE_ANSWER) continue;
+		// The cap loses nothing: with three more misses every action does the same, and the count alone differs.
+		const later = { ...state, failedChecks: state.failedChecks + 3 };
+		for (const action of logitActions) assert.equal(logitKey(capMisses(logitReducer(later, action))), logitKey(capMisses(logitReducer(state, action))));
+	}
+	const logitStates = allLogitStates();
+	assert.equal(new Set(logitStates.map(logitKey)).size, logitStates.length, 'no state is listed twice');
+	assert.deepEqual(logitStates.map(logitKey).sort(), [...reached.keys()].sort(), 'the list is exactly what the reducer reaches');
+	const coveredStates = logitStates.filter(logitCovered);
+	// Before Check: 6 rulers × (9 guesses untried + 2 miss counts × (9 with no miss on show + 8 wrong guesses with one)) × 2.
+	assert.equal(coveredStates.length, 516);
+	assert.equal(new Set(coveredStates.map((state) => [state.hIndex, state.guessIndex, state.tableOpen, state.failedChecks].join('|'))).size, 324);
+	// After: 9 points × 12 rulers × 4 stages × 2 outcomes × 2, for a pass after 0, 1 or 2 misses and for a shown answer.
+	assert.equal(logitStates.length - coveredStates.length, 6912);
+
+	// ---- Which numbers are exact, in every state (rule 12) ----
+	const ALWAYS_EXACT = ['height', 'tangentSlope', 'logitSlope', 'lossSlope'];
+	const EXACT_AT_HALF = ['z', 'logit', 'rulerEnd'];
+	const ALWAYS_FLOAT = ['rise', 'slope', 'loss'];
+	const roundedExactFields = new Set();
+	const underLastPlacePairs = new Set();
+	for (const state of logitStates) {
+		const { miss, ...numbers } = logitNumbers(state);
+		const p = PROBABILITY_LADDER[state.pIndex];
+		const h = H_LADDER[state.hIndex];
+		const where = `p = ${formatFraction(p)}, h = ${formatFraction(h)}, y = ${state.outcome}`;
+		assert.deepEqual(Object.keys(numbers).sort(), [...ALWAYS_EXACT, ...EXACT_AT_HALF, ...ALWAYS_FLOAT].sort());
+		const atHalf = compareFractions(p, fraction(1, 2)) === 0;
+		// A short ruler's rise is never printed (rulerText.showsRise), and the shortest would round to 0.
+		const printsRise = showsRise(sigmoidRuler(p, h));
+		for (const [field, number] of Object.entries(numbers)) {
+			const exact = ALWAYS_EXACT.includes(field) || (EXACT_AT_HALF.includes(field) && atHalf);
+			assert.equal(number.kind, exact ? 'exact' : 'float', `${field} at ${where}`);
+			if (field === 'rise' && !printsRise) continue;
+			const { visible } = numberLine(number);
+			// An exact value may round only beside its own fraction, "16/3 ≈ 5.3333"; a float is always marked.
+			assert.equal(visible.startsWith('≈ '), !exact, `${field} at ${where}: ${visible}`);
+			if (!exact) continue;
+			assert.equal(visible.includes('≈'), isRoundedExact(number), `${field} at ${where}: ${visible}`);
+			if (isRoundedExact(number)) {
+				assert.ok(visible.startsWith(`${formatFraction(number.value)} ≈ `), `${field} at ${where}: ${visible}`);
+				roundedExactFields.add(field);
+			}
+		}
+		assert.notEqual(miss.kind, 'matches', where);
+		assert.equal(miss.size.kind, 'float', where);
+		const missed = sizeLine(miss.size).visible;
+		assert.ok(missed.startsWith('≈ ') || missed === 'under 0.0001', `${where}: ${missed}`);
+		if (missed === 'under 0.0001') underLastPlacePairs.add(`${state.pIndex}|${state.hIndex}`);
+		assert.equal(numbers.logit.kind, numbers.z.kind);
+		if (atHalf) assert.deepEqual([numbers.logit, numbers.z], [{ kind: 'exact', value: fraction(0, 1) }, { kind: 'exact', value: fraction(0, 1) }]);
+		else assert.ok(Object.is(numbers.logit.value, numbers.z.value), `the logit is z to the bit at ${where}`);
+	}
+	assert.deepEqual([...roundedExactFields], ['logitSlope'], 'the only exact number that ever needs a rounded decimal beside it');
+	assert.equal(underLastPlacePairs.size, 24);
+}
+
 console.log('Board check passed.');
