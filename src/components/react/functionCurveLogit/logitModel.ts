@@ -1,8 +1,8 @@
 // The logit family's exact model. The reader picks a probability p from a ladder of nine exact Fractions, and the point
 // sits at z = logit(p), so exactness is keyed by p: the height, the slopes and the odds are Fractions computed from p,
 // never read back from a float, while z and everything measured on the plane (ruler ends, rises, ruler slopes, misses,
-// losses) are floats, except z = 0 at p = 1/2. Pure, so scripts/check-boards.mjs checks it. Design and reasoning:
-// decision 0034.
+// losses) are floats, except at p = 1/2, where z = 0 and the ruler's end are exact. Pure, so scripts/check-boards.mjs
+// checks it. Design and reasoning: decision 0034.
 import { addFractions, compareFractions, divideFractions, formatFraction, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import { FLOAT_CATALOG, LOGIT_FAMILY_CURVES } from '../functionCurve/floatCurves.ts';
 import { asFloat, floatMiss, type BoardMiss } from '../functionCurve/model.ts';

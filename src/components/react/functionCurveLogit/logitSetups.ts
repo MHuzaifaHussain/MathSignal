@@ -118,8 +118,10 @@ const LOGIT_CURVES: LogitCurves = { sigmoid: FLOAT_CATALOG.sigmoid, ...LOGIT_FAM
 const ZERO = f(0, 1);
 const HALF = f(1, 2);
 const ONE = f(1, 1);
-/** The shortest ruler offered before Check; the answer is the one guess between this ruler's slopes on the two sides. */
+/** The length of the shortest ruler offered before Check. */
 const SHORTEST_PRE_CHECK_H = f(1, 4);
+/** That ruler on each side of the point: both are offered, and the answer is the one guess between their slopes. */
+const SHORTEST_PRE_CHECK_RULERS: readonly Fraction[] = [SHORTEST_PRE_CHECK_H, multiplyFractions(f(-1, 1), SHORTEST_PRE_CHECK_H)];
 /** How closely a drawn curve must agree with the model at every p. */
 const MODEL_AGREEMENT = 1e-12;
 /** The logit is so curved near p = 0 and 1 that the default difference step would refuse its correct slope. */
@@ -129,7 +131,7 @@ const LOSS_CHECK_GRID: readonly Fraction[] = Array.from({ length: 25 }, (_, inde
 
 type Fail = (why: string) => never;
 
-/** Every p lies strictly between 0 and 1, rises, prints exactly and has whole-number odds; the question is one of them. */
+/** Every p lies strictly between 0 and 1 (so its odds are whole numbers), rises and prints exactly; the question is one of them. */
 function validateProbabilities({ probabilities, questionPIndex }: LogitSetup, fail: Fail): void {
 	probabilities.forEach((p, index) => {
 		const name = `p = ${formatFraction(p)}`;
@@ -140,13 +142,16 @@ function validateProbabilities({ probabilities, questionPIndex }: LogitSetup, fa
 	if (probabilities[questionPIndex] === undefined) fail('the question point is off the probability ladder');
 }
 
-/** No ruler has length 0, none shorter than 0.25 shows before Check, and the board opens on one it offers there. */
+/** No ruler has length 0; before Check none is shorter than 0.25, both of that length are offered, and so is the opening one. */
 function validateRulers({ hLadder, preCheckHIndices, openingHIndex }: LogitSetup, fail: Fail): void {
 	if (hLadder.some((h) => h.numerator === 0)) fail('the ruler ladder holds h = 0');
 	for (const index of preCheckHIndices) {
 		const h = hLadder[index];
 		if (h === undefined) fail(`pre-Check index ${index} is not on the ruler ladder`);
 		if (compareFractions(absoluteFraction(h), SHORTEST_PRE_CHECK_H) < 0) fail(`the pre-Check ladder holds h = ${formatFraction(h)}, shorter than 0.25`);
+	}
+	for (const shortest of SHORTEST_PRE_CHECK_RULERS) {
+		if (!preCheckHIndices.some((index) => compareFractions(hLadder[index], shortest) === 0)) fail(`the ruler h = ${formatFraction(shortest)} is not offered before Check`);
 	}
 	if (!preCheckHIndices.includes(openingHIndex)) fail('the board opens on a ruler it does not offer before Check');
 }
@@ -160,7 +165,7 @@ function validateGuess(setup: LogitSetup, fail: Fail): void {
 	if (!onGrid(missHintIndex)) fail('the miss hint is off its guess grid');
 	if (openingIndex === answerIndex) fail('the guess opens on the answer');
 	const question = setup.probabilities[setup.questionPIndex];
-	const sideSlopes = [SHORTEST_PRE_CHECK_H, multiplyFractions(f(-1, 1), SHORTEST_PRE_CHECK_H)].map((h) => asFloat(sigmoidRuler(question, h).slope));
+	const sideSlopes = SHORTEST_PRE_CHECK_RULERS.map((h) => asFloat(sigmoidRuler(question, h).slope));
 	const between = Array.from({ length: maxIndex + 1 }, (_, index) => index).filter((index) => {
 		const guess = toNumber(logitGuessValue(index, step));
 		return guess > Math.min(...sideSlopes) && guess < Math.max(...sideSlopes);
@@ -171,6 +176,13 @@ function validateGuess(setup: LogitSetup, fail: Fail): void {
 	if (!isSlopeAt(answer, question)) fail(`the answer ${formatFraction(answer)} is not the sigmoid's slope ${formatFraction(exactSlopeOf(question))}`);
 	const missHint = logitGuessValue(missHintIndex, step);
 	if (!isSlopeAt(missHint, HALF)) fail(`the miss hint ${formatFraction(missHint)} is not the sigmoid's slope at p = 1/2`);
+}
+
+/** The board opens on a stage and an outcome it has, and on a stage it offers before Check. */
+function validateOpening({ stages, waitsForCheck, openingStage, outcomes, openingOutcome }: LogitSetup, fail: Fail): void {
+	if (!stages.includes(openingStage)) fail(`the opening stage "${openingStage}" is not one of its stages`);
+	if (waitsForCheck.includes(openingStage)) fail('the opening stage waits for Check');
+	if (!outcomes.includes(openingOutcome)) fail(`the opening outcome y = ${openingOutcome} is not one of its outcomes`);
 }
 
 /** The sigmoid's slope as a Fraction; the model always gives it exactly. */
@@ -239,7 +251,7 @@ export function validateLogitSetup(setup: LogitSetup, curves: LogitCurves = LOGI
 	validateProbabilities(setup, fail);
 	validateRulers(setup, fail);
 	validateGuess(setup, fail);
-	if (setup.waitsForCheck.includes(setup.openingStage)) fail('the opening stage waits for Check');
+	validateOpening(setup, fail);
 	validatePlanes(setup, fail);
 	validateCurves(setup, curves, fail);
 }

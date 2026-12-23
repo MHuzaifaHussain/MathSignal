@@ -18542,8 +18542,9 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 
 // ---- FunctionCurve batch 3: logit model and setup (decision 0034) ----
 // The sigmoid-logit setup's grids and its exact model. The point is picked by a probability p, an exact Fraction, so
-// everything that is a function of p stays exact, and only what is measured along z is a float. validateLogitSetup
-// proves the setup at import; each rule is shown to fire here on a broken copy.
+// the height, the slopes at the point and the odds stay exact. z, the losses and everything measured along z are floats,
+// except at p = 1/2, where z and the ruler's end are exact. validateLogitSetup proves the setup at import; each rule is
+// shown to fire here on a broken copy.
 {
 	const F = fraction;
 	const Setup = await import('../src/components/react/functionCurveLogit/logitSetups.ts');
@@ -18719,9 +18720,14 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	refused(planeWith('loss', { y: [F(-1, 2), F(4, 1)] }), 'the point at p = 1/100 with y = 1 is off the loss plane');
 	refused({ preCheckHIndices: [0, 1, 2, 3, 9, 10, 11] }, 'the pre-Check ladder holds h = -1/10, shorter than 0.25');
 	refused({ preCheckHIndices: [0, 12] }, 'pre-Check index 12 is not on the ruler ladder');
+	refused({ preCheckHIndices: [0, 11] }, 'the ruler h = 1/4 is not offered before Check');
+	refused({ preCheckHIndices: [0, 1, 2, 10, 11] }, 'the ruler h = 1/4 is not offered before Check');
+	refused({ preCheckHIndices: [0, 1, 9, 10, 11] }, 'the ruler h = -1/4 is not offered before Check');
 	refused({ openingHIndex: 8 }, 'the board opens on a ruler it does not offer before Check');
 	refused({ hLadder: H_LADDER.map((h, index) => (index === 5 ? F(0, 1) : h)) }, 'the ruler ladder holds h = 0');
 	refused({ waitsForCheck: ['ruler', 'tangent', 'logit', 'loss'] }, 'the opening stage waits for Check');
+	refused({ stages: ['tangent', 'logit', 'loss'] }, 'the opening stage "ruler" is not one of its stages');
+	refused({ outcomes: [1], openingOutcome: 0 }, 'the opening outcome y = 0 is not one of its outcomes');
 
 	// ---- The curves are validated here, at import, so no published board carries the check ----
 	const curves = { sigmoid: FLOAT_CATALOG.sigmoid, ...LOGIT_FAMILY_CURVES };
