@@ -151,7 +151,15 @@ export function curveMiss(f: CurveFunction, a: Fraction, h: Fraction): BoardMiss
 	if (tangent.kind === 'corner') return null;
 	const slope = curveRuler(f, a, h).slope;
 	if (slope.kind === 'exact' && tangent.value.kind === 'exact') return boardMissOf(gapMiss(subtractFractions(slope.value, tangent.value.value)));
-	const gap = asFloat(slope) - asFloat(tangent.value);
+	return floatMiss(asFloat(slope), asFloat(tangent.value));
+}
+
+/**
+ * How a ruler's slope compares with the tangent's when either is a float: matches only when the two are equal, else
+ * above or below by the float gap. Exported so the logit family's sigmoid ruler compares the same way (decision 0034).
+ */
+export function floatMiss(rulerSlope: number, tangentSlope: number): BoardMiss {
+	const gap = rulerSlope - tangentSlope;
 	if (gap === 0) return { kind: 'matches' };
 	return { kind: gap > 0 ? 'above' : 'below', size: floatNumber(Math.abs(gap)) };
 }

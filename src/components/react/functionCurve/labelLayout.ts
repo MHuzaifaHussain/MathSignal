@@ -84,14 +84,16 @@ const multiplesInside = (low: number, high: number, step: number): number[] => {
 	return values;
 };
 
-/** What numbering a plane's axes reads: a week-2 CurveView or a week-3 PlaneView. */
-type NumberedGrid = Pick<CurveView, 'view' | 'xLines' | 'yLines' | 'axisNames'>;
+/** What numbering a plane's axes reads: a week-2 CurveView or a week-3 PlaneView, which may list its own numbers. */
+type NumberedGrid = Pick<CurveView, 'view' | 'xLines' | 'yLines' | 'axisNames'> & Pick<PlaneView, 'numbered'>;
 
 /**
- * The axis values a view can number: every grid line inside the view but 0. Where the axes are named, the top y
- * number gives way to the name ("loss" sits where 10 would).
+ * The axis values a view can number: the plane's own list when it sets one (decision 0034), else every grid line
+ * inside the view but 0. Where the axes are named, the top y grid number gives way to the name ("loss" sits where 10
+ * would); a plane's own list is taken as given.
  */
 export function gridNumbers(curveView: NumberedGrid): AxisValues {
+	if (curveView.numbered) return curveView.numbered;
 	const { x, y } = viewNumbers(curveView.view);
 	const ys = multiplesInside(y[0], y[1], curveView.yLines);
 	return { x: multiplesInside(x[0], x[1], curveView.xLines), y: curveView.axisNames ? ys.slice(0, -1) : ys };
@@ -522,7 +524,8 @@ export function layoutLabels(drawing: PlaneDrawing, planeSize: number, numbered:
 	const byMark = new Map<Mark, PlacedLabel>();
 	for (const { mark, withLabel } of ordered) {
 		const gridline = mark.kind === 'gridline-label';
-		const sides = gridline ? GRIDLINE_LABEL_SIDES : undefined;
+		// A label held to its own side (decision 0034) tries only that side, still at each farther step.
+		const sides = gridline ? GRIDLINE_LABEL_SIDES : withLabel.label.ownSideOnly ? [withLabel.label.attach] : undefined;
 		const spot = bestSpot(withLabel, plane.view, planeSize, mark.kind === 'axis-name' ? obstacles : withAxes, placed, sides, drawingFirstDistance);
 		if (spot.collisions.length > 0 && !gridline && drawing.optionalLabel(mark)) continue;
 		placed.push(spot);

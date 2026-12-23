@@ -25,6 +25,11 @@ export interface MarkLabel {
 	color: MarkColor;
 	/** Other anchors along what the label names, tried in order when every side of `at` is blocked (labelLayout.ts). */
 	alsoAt: readonly Vec[];
+	/**
+	 * Keeps the label on its attach side, farther out or left out when that side is blocked, never moved to another
+	 * side (decision 0034: a number drawn left of the y-axis must not cross to the right of it). Unset, it may take any side.
+	 */
+	ownSideOnly?: true;
 }
 
 interface MarkStyle {
@@ -213,13 +218,14 @@ function rulerMarks(state: CurveState, ochre: OchreElement): Mark[] {
 }
 
 /**
- * The ochre tangent through `at` with this slope. "tangent" sits along the line, a unit to the side of the point that
- * stays inside the view.
+ * The ochre tangent through `at` with this slope. "tangent" sits along the line, `step` across from the point (one
+ * unit by default), on the side that stays inside the view unless `side` names it: a narrow plane needs a shorter step,
+ * and a steep line a chosen side (decision 0034).
  */
-export function tangentShape(at: Vec, slope: number, view: View): Mark {
-	const toLeft = at[0] - 1 >= toNumber(view.x[0]) + 0.5 && slope > 0;
-	const side = toLeft ? -1 : 1;
-	const labelAt: Vec = [at[0] + side, at[1] + side * slope];
+export function tangentShape(at: Vec, slope: number, view: View, step = 1, side?: -1 | 1): Mark {
+	const toLeft = side === undefined ? at[0] - step >= toNumber(view.x[0]) + step / 2 && slope > 0 : side === -1;
+	const direction = toLeft ? -1 : 1;
+	const labelAt: Vec = [at[0] + direction * step, at[1] + direction * step * slope];
 	return {
 		kind: 'tangent',
 		point: at,
@@ -228,7 +234,7 @@ export function tangentShape(at: Vec, slope: number, view: View): Mark {
 		lineStyle: 'solid',
 		weight: WEIGHTS.tangent,
 		// Above-left or below-right of a rising line, above-right of a falling or flat one, so the word clears the line.
-		label: markLabel('tangent', labelAt, slope > 0 ? (toLeft ? 'nw' : 'se') : 'ne', onLineIn(view, at, slope, [0.5, 1.5, -0.5, -1, -1.5].map((offset) => side * offset))),
+		label: markLabel('tangent', labelAt, slope > 0 ? (toLeft ? 'nw' : 'se') : 'ne', onLineIn(view, at, slope, [0.5, 1.5, -0.5, -1, -1.5].map((offset) => direction * offset * step))),
 	};
 }
 

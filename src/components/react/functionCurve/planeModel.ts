@@ -26,6 +26,12 @@ export interface PlaneView {
 	/** Axis names drawn on the plane, only where the letters differ from x and y. */
 	axisNames: { x: string; y: string } | null;
 	yScale: YScale;
+	/**
+	 * The axis values Mafs numbers, when a family numbers its own axes (decision 0034: the Logit plane numbers nothing
+	 * and draws its numbers as labels). Unset, the grid decides (labelLayout's gridNumbers); either way struck numbers
+	 * are left out.
+	 */
+	numbered?: { x: readonly number[]; y: readonly number[] };
 }
 
 export interface PlaneDrawing {

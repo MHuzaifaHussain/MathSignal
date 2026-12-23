@@ -80,9 +80,10 @@ const RISE_SHOWN_FROM = fraction(1, 4);
 
 /**
  * True when a ruler's rise is printed (spec rule 5): always when it is exact, else only from |h| = 0.25, since a float
- * rise of a shorter ruler keeps too few significant digits at 4 places.
+ * rise of a shorter ruler keeps too few significant digits at 4 places. It reads only the rise and the run, so any
+ * ruler shape with those two can use it (the logit family's sigmoid ruler, decision 0034).
  */
-export function showsRise(r: BoardRuler): boolean {
+export function showsRise(r: Pick<BoardRuler, 'rise' | 'run'>): boolean {
 	return r.rise.kind === 'exact' || compareFractions(absoluteFraction(r.run), RISE_SHOWN_FROM) >= 0;
 }
 

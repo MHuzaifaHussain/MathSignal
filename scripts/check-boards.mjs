@@ -18358,4 +18358,186 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.equal(logitNotation('softplus').tex, '\\operatorname{softplus}(z)');
 }
 
+// ---- FunctionCurve batch 3: layout hooks (decision 0034) ----
+// The logit family's opt-in hooks in the shared FunctionCurve files: a plane's own axis numbers, a label held to its
+// own side, the tangent's word at a scaled step, the float miss on its own, showsRise on two fields, the odds break
+// and the table's fit box. Each is off by default, so every published board draws and reads as before: the batch-1
+// and derivatives snapshots prove it, and the asserts below hold each default to today's output.
+{
+	const F = fraction;
+	const { execFileSync } = await import('node:child_process');
+	const { gunzipSync } = await import('node:zlib');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const fcMarks = await import('../src/components/react/functionCurve/marks.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcNumbers = await import('../src/components/react/functionCurve/numbers.ts');
+	const fcState = await import('../src/components/react/functionCurve/state.ts');
+	const fcSetups = await import('../src/components/react/functionCurve/setups.ts');
+	const rulerText = await import('../src/components/react/functionCurve/rulerText.ts');
+	const { wrapPieces, tableCell } = await import('../src/components/react/functionCurve/curveTable.ts');
+	const { isFloatCurve } = await import('../src/components/react/functionCurve/functions.ts');
+	const { captionScrollLabel } = await import('../src/components/scrollBoxes/labels.ts');
+	const { BATCH1_SETUPS, fixturePath, expSlopeStates, activationSlopesStates } = await import('./fixtures/make-function-curve-batch1.mjs');
+
+	/** A square test plane, −5 to 5 both ways, one unit a grid line, as a family's PlaneView. */
+	const logitTestPlane = (extra = {}) => ({ view: { x: [F(-5, 1), F(5, 1)], y: [F(-5, 1), F(5, 1)] }, equalScale: true, xLines: 1, yLines: 1, axisNames: null, yScale: { kind: 'linear' }, ...extra });
+	const LOGIT_TEST_SIZE = 400;
+	const logitDrawing = (plane, marks, optional = () => false) => ({ plane, marks, optionalLabel: optional });
+	const logitInk = { color: 'ink', lineStyle: 'solid' };
+
+	// ---- numbered: a plane that sets it numbers exactly those values; one that doesn't, today's grid ----
+	const wholeGrid = [-4, -3, -2, -1, 1, 2, 3, 4];
+	assert.deepEqual(fcLayout.gridNumbers(logitTestPlane()), { x: wholeGrid, y: wholeGrid }, 'no numbered field: every grid line but 0');
+	assert.deepEqual(fcLayout.gridNumbers(logitTestPlane({ axisNames: { x: 'p', y: 'z' } })), { x: wholeGrid, y: wholeGrid.slice(0, -1) }, 'no numbered field: the top y number still gives way to the name');
+	const nothing = logitTestPlane({ numbered: { x: [], y: [] } });
+	assert.deepEqual(fcLayout.gridNumbers(nothing), { x: [], y: [] });
+	assert.deepEqual(fcLayout.numberedValuesFor(logitDrawing(nothing, []), LOGIT_TEST_SIZE), { x: [], y: [] }, 'numbered { x: [], y: [] }: Mafs numbers nothing');
+	const own = { x: [-4, -2, 2], y: [-4, -2, 2] };
+	assert.deepEqual(fcLayout.gridNumbers(logitTestPlane({ numbered: own, axisNames: { x: 'p', y: 'z' } })), own, 'numbered is taken as given: no top number dropped for the name');
+	// The strike rules still run on a plane's own numbers: a dot 12 px under the x-axis at 2 strikes that number only.
+	const dotUnderTwo = { kind: 'point', at: [2, -0.3], movable: false, weight: 0, ...logitInk };
+	assert.deepEqual(fcLayout.numberedValuesFor(logitDrawing(logitTestPlane({ numbered: own }), [dotUnderTwo]), LOGIT_TEST_SIZE), { x: [-4, -2], y: [-4, -2, 2] });
+	assert.deepEqual(fcLayout.numberedValuesFor(logitDrawing(logitTestPlane(), [dotUnderTwo]), LOGIT_TEST_SIZE).x, [-4, -3, -2, -1, 1, 3, 4], 'without numbered the same dot strikes the same grid number');
+
+	// ---- ownSideOnly: a label held to its own side goes farther out on that side, or is left out, never elsewhere ----
+	const oneLabel = (ownSideOnly) => ({ text: '1', at: [0, 1], attach: 'w', color: 'axis', alsoAt: [], ...(ownSideOnly ? { ownSideOnly: true } : {}) });
+	const numberMark = (ownSideOnly) => ({ kind: 'axis-number', at: [0, 1], color: 'axis', lineStyle: 'solid', weight: 0, label: oneLabel(ownSideOnly) });
+	const readingLine = (from, to) => ({ kind: 'reading-line', from, to, color: 'muted', lineStyle: 'dotted', weight: 1.5 });
+	const placeOne = (ownSideOnly, blocker, optional) => {
+		const marks = [blocker, numberMark(ownSideOnly)];
+		return fcLayout.layoutLabels(logitDrawing(logitTestPlane(), marks, (mark) => optional && mark.kind === 'axis-number'), LOGIT_TEST_SIZE, { x: [], y: [] });
+	};
+	const scale = fcModel.planeScale(logitTestPlane().view, LOGIT_TEST_SIZE);
+	// A short upright line 5 px left of the 1 blocks its west spot at the first distance only.
+	const nearWest = readingLine([-5 * scale.x, 0.5], [-5 * scale.x, 1.5]);
+	assert.notEqual(placeOne(false, nearWest, false)[0].attach, 'w', 'without the opt-in the blocked label moves to another side');
+	for (const optional of [false, true]) {
+		const [placed] = placeOne(true, nearWest, optional);
+		assert.equal(placed.attach, 'w', 'held to its own side');
+		assert.deepEqual(placed.collisions, []);
+		const farther = fcModel.fitLabel(logitTestPlane().view, [0, 1], 'w', '1', LOGIT_TEST_SIZE, fcModel.LABEL_DISTANCE + 10);
+		assert.deepEqual(placed.textAt, farther.textAt, 'it takes the 10 px farther step on the same side');
+		assert.ok(placed.box.right < 0, 'its box stays left of its anchor');
+	}
+	// A line along y = 1 from the left edge to 2 px short of the axis blocks the west spot at 0, 10 and 20 px.
+	const allWest = readingLine([-5, 1], [-2 * scale.x, 1]);
+	assert.notEqual(placeOne(false, allWest, true)[0]?.attach, 'w', 'without the opt-in it finds another side');
+	assert.equal(placeOne(false, allWest, true).length, 1);
+	assert.deepEqual(placeOne(true, allWest, true), [], 'an optional label blocked on its own side is left out');
+	const [kept] = placeOne(true, allWest, false);
+	assert.equal(kept.attach, 'w', 'a required label blocked on its own side keeps its side');
+	assert.ok(kept.collisions.includes('reading-line'), 'and lists what it touches');
+	assert.ok(kept.box.right < 0);
+
+	// ---- tangentShape: step and side; the defaults are today's ----
+	const tangentView = logitTestPlane().view;
+	assert.deepEqual(fcMarks.tangentShape([0, 0], 2, tangentView), fcMarks.tangentShape([0, 0], 2, tangentView, 1, undefined));
+	const unitStep = fcMarks.tangentShape([0, 0], 2, tangentView);
+	assert.deepEqual([unitStep.label.at, unitStep.label.attach], [[-1, -2], 'nw'], 'a rising line with room on the left: one unit left');
+	assert.deepEqual(unitStep.label.alsoAt, [[-0.5, -1], [-1.5, -3], [0.5, 1], [1, 2], [1.5, 3]]);
+	const halfRight = fcMarks.tangentShape([0, 0], 2, tangentView, 0.5, 1);
+	assert.deepEqual([halfRight.label.at, halfRight.label.attach], [[0.5, 1], 'se'], 'side 1 with step 0.5: half a unit right');
+	assert.deepEqual(halfRight.label.alsoAt, [[0.25, 0.5], [0.75, 1.5], [-0.25, -0.5], [-0.5, -1], [-0.75, -1.5]]);
+	const halfLeft = fcMarks.tangentShape([0, 0], -1, tangentView, 0.5, -1);
+	assert.deepEqual([halfLeft.label.at, halfLeft.label.attach], [[-0.5, 0.5], 'ne'], 'side −1 on a falling line: half a unit left, above-right');
+	assert.deepEqual(halfLeft.label.alsoAt, [[-0.25, 0.25], [-0.75, 0.75], [0.25, -0.25], [0.5, -0.5], [0.75, -0.75]]);
+	// The side rule's room is measured in steps: near the left edge one unit doesn't fit, a tenth does.
+	assert.equal(fcMarks.tangentShape([-4.4, 0], 1, tangentView).label.attach, 'se');
+	assert.equal(fcMarks.tangentShape([-4.4, 0], 1, tangentView, 0.1).label.attach, 'nw');
+	assert.deepEqual(fcMarks.tangentShape([-4.4, 0], 1, tangentView, 0.1).label.at, [-4.4 - 0.1, -0.1]);
+
+	// ---- floatMiss: the float branch of curveMiss, on its own ----
+	const { floatNumber } = fcNumbers;
+	assert.deepEqual(fcModel.floatMiss(2.5, 2), { kind: 'above', size: floatNumber(0.5) });
+	assert.deepEqual(fcModel.floatMiss(1.75, 2), { kind: 'below', size: floatNumber(0.25) });
+	assert.deepEqual(fcModel.floatMiss(0.1875, 0.1875), { kind: 'matches' });
+	const missesSeen = new Set();
+	for (const state of [...expSlopeStates(), ...activationSlopesStates()]) {
+		const f = fcState.curveFor(state);
+		if (!isFloatCurve(f)) continue;
+		const a = fcState.pointOf(state);
+		const tangent = fcModel.curveSlope(f, a);
+		for (const hIndex of fcState.allowedHIndices(state)) {
+			const key = `${f.id} ${formatFraction(a)} ${hIndex}`;
+			if (missesSeen.has(key)) continue;
+			missesSeen.add(key);
+			const slope = fcModel.curveRuler(f, a, fcSetups.H_LADDER[hIndex]).slope;
+			if (slope.kind === 'exact' && tangent.value.kind === 'exact') continue;
+			assert.deepEqual(fcModel.floatMiss(fcModel.asFloat(slope), fcModel.asFloat(tangent.value)), fcModel.curveMiss(f, a, fcSetups.H_LADDER[hIndex]), key);
+		}
+	}
+	assert.ok(missesSeen.size > 100, `floatMiss checked against curveMiss at ${missesSeen.size} float rulers`);
+
+	// ---- showsRise reads only the rise and the run ----
+	assert.equal(rulerText.showsRise({ rise: floatNumber(0.3), run: F(1, 4) }), true);
+	assert.equal(rulerText.showsRise({ rise: floatNumber(0.3), run: F(-1, 10) }), false);
+	assert.equal(rulerText.showsRise({ rise: fcNumbers.exactNumber(F(1, 3)), run: F(1, 1000) }), true);
+	assert.ok(readText('src/components/react/functionCurve/rulerText.ts').includes("export function showsRise(r: Pick<BoardRuler, 'rise' | 'run'>): boolean {"));
+
+	// ---- The odds break: "1 to 99" breaks before "to" only; the old breaks are as they were ----
+	assert.deepEqual(wrapPieces('1 to 99'), ['1', 'to 99']);
+	assert.deepEqual(wrapPieces('99 to 1'), ['99', 'to 1']);
+	assert.deepEqual(wrapPieces('1 to 1'), ['1', 'to 1']);
+	assert.deepEqual(tableCell({ visible: '1 to 99', spoken: '1 to 99' }, true), { line: { visible: '1 to 99', spoken: '1 to 99' }, wraps: true });
+	assert.deepEqual(wrapPieces('−2/27 ≈ −0.0741'), ['−2/27', '≈ −0.0741']);
+	assert.deepEqual(wrapPieces('under 0.0001 above'), ['under 0.0001', 'above']);
+	assert.throws(() => wrapPieces('≈ 0.0123'), /has no place to break/);
+
+	// ---- Over the batch-1 fixtures: no marked cell holds " to ", and every tangent is today's tangentShape ----
+	let logitMarkedCells = 0;
+	let logitTangents = 0;
+	for (const setupId of BATCH1_SETUPS) {
+		const records = JSON.parse(gunzipSync(readFileSync(fixturePath(setupId))).toString('utf8'));
+		for (const record of records) {
+			for (const row of record.table?.rows ?? []) {
+				for (const cell of row.cells.filter((entry) => entry.wraps)) {
+					logitMarkedCells += 1;
+					assert.ok(!cell.line.visible.includes(' to '), `${setupId}: the marked cell "${cell.line.visible}" holds " to "`);
+				}
+			}
+			for (const mark of record.drawing.marks.filter((entry) => entry.kind === 'tangent')) {
+				logitTangents += 1;
+				assert.deepEqual(JSON.parse(JSON.stringify(fcMarks.tangentShape(mark.point, mark.slope, record.drawing.plane.view))), mark, `${setupId}: ${record.key}`);
+			}
+		}
+	}
+	assert.ok(logitMarkedCells > 1000, `checked ${logitMarkedCells} batch-1 marked cells`);
+	assert.ok(logitTangents > 1000, `checked ${logitTangents} batch-1 tangents`);
+
+	// ---- CurveTables: the fit box is opt-in on the table data, and the signature is unchanged ----
+	const tablesSource = readText('src/components/react/functionCurve/CurveTables.tsx');
+	assert.ok(tablesSource.includes('export default function CurveTables({ table }: { table: CurveTable })'), 'the signature line is unchanged (cb:9095)');
+	assert.ok(tablesSource.includes('{table.fitBox ? <div className="ms-dist-table-fit">{drawn}</div> : drawn}'), 'one slot either way: the box or the bare table');
+	assert.ok(readText('src/components/react/functionCurve/curveTable.ts').includes('fitBox?: true;'));
+	// The footer script names a box from the first caption inside it, as a screen reader hears it.
+	const footer = readText('src/components/scrollBoxes/focusableScrollBoxes.ts');
+	assert.ok(footer.includes("const BOARD_TABLE_SELECTOR = '.ms-dist-table-fit';"));
+	assert.ok(footer.includes("const caption = box.querySelector('caption');") && footer.includes('return captionScrollLabel(removeHidden(caption));'));
+	const FOLDER = './src/components/react';
+	const script = `
+		const { default: CurveTables } = await import('${FOLDER}/functionCurve/CurveTables.tsx');
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const said = (visible, spoken = visible) => ({ visible, spoken });
+		const table = {
+			caption: said('Odds and logits at p = 0.01.', 'Odds and logits at p equals 0.01.'),
+			columns: [said('p'), said('Odds'), said('Logit')],
+			rows: [{ key: '0.01', header: said('0.01'), cells: [{ line: said('1 to 99'), wraps: true }, { line: said('≈ −4.5951', 'about minus 4.5951') }] }],
+		};
+		const render = (shown) => renderToStaticMarkup(createElement(CurveTables, { table: shown }));
+		process.stdout.write(JSON.stringify({ plain: render(table), boxed: render({ ...table, fitBox: true }) }));
+	`;
+	const { plain, boxed } = JSON.parse(execFileSync(process.execPath, ['--import=./scripts/lib/tsx-hooks.mjs', '--input-type=module', '-e', script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+	const WRAP_OPEN = '<div class="ms-fncurve-table-wrap">';
+	const BOX_OPEN = '<div class="ms-dist-table-fit">';
+	assert.ok(plain.startsWith(`${WRAP_OPEN}<table class="ms-fncurve-table ms-fncurve-table-breaks">`) && !plain.includes('ms-dist-table-fit'), 'unset: the table straight in its wrapper, as today');
+	assert.equal(boxed, `${WRAP_OPEN}${BOX_OPEN}${plain.slice(WRAP_OPEN.length, -'</div>'.length)}</div></div>`, 'set: the same table inside the fit box, inside the same wrapper');
+	const inBox = boxed.slice(boxed.indexOf(BOX_OPEN));
+	assert.ok(/^<div class="ms-dist-table-fit"><table [^>]*><caption>/.test(inBox), "the box's first table opens with its caption");
+	const captionHtml = inBox.slice(inBox.indexOf('<caption>') + '<caption>'.length, inBox.indexOf('</caption>'));
+	const heard = captionHtml.replace(/<span aria-hidden="true">.*?<\/span>/g, '').replace(/<[^>]+>/g, '');
+	assert.equal(heard, 'Odds and logits at p equals 0.01.');
+	assert.equal(captionScrollLabel(heard), 'Odds and logits at p equals 0.01, scrolls sideways', 'the box is named from the caption as heard');
+}
+
 console.log('Board check passed.');
