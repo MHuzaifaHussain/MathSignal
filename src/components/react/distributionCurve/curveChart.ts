@@ -11,8 +11,9 @@ import type { PlotPoint } from '../distributionBoard/densityChart.ts';
 import { gridlinesOf } from '../distributionBoard/supportAxis.ts';
 import { stopsOf, xPercent, type ContinuousAxis } from './curveAxis.ts';
 import { chartTitles } from './curveDescribe.ts';
-import { valueOf, type CurveShape } from './curveShapes.ts';
-import { chartCovered, curveSetupOf, shapeOf, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
+import { valueOf } from './curveShapes.ts';
+import { asksGuess, chartCovered, curveSetupOf, minutesWaited, shapeOf, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
+import { waitedView, type CurvePoint, type WaitedView } from './waitedView.ts';
 
 /** A round mark drawn as HTML over the column area (CurveMarks), in the column area's percents. */
 export interface CurveDot {
@@ -21,9 +22,13 @@ export interface CurveDot {
 	y: number;
 }
 
-/** The lines CurveOverlay draws: the curve, and the shaded stretch with its two edges. */
+/** The lines CurveOverlay draws: the curve, the shaded stretch with its two edges, and what a wait adds. */
 export interface CurveOverlayData {
 	curve: readonly PlotPoint[];
+	/** The part of the curve that can't happen now, dotted; empty with no minutes waited. */
+	gone: readonly PlotPoint[];
+	/** The starting curve moved along, a dashed outline; only once Check has shown the chances given the wait. */
+	startOutline: readonly PlotPoint[] | null;
 	shaded: { outline: readonly PlotPoint[]; from: number; to: number } | null;
 }
 
@@ -46,28 +51,46 @@ function continuousAxisOf(state: CurveState): ContinuousAxis {
 	return axis;
 }
 
-/** The curve's points, raw (minutes, height) and in chart percents, one list each, in step. */
-function curveOf(shape: CurveShape, axis: ContinuousAxis, yMax: number): { raw: [number, number][]; drawn: PlotPoint[] } {
-	const raw = shape.drawPoints(axis);
-	return { raw, drawn: raw.map(([x, height]) => ({ x: xPercent(axis, x), y: columnHeight(height, yMax) })) };
+/**
+ * Drawn heights keep 10 decimals of a percent. Math.exp may differ in its last digit between Node and the reader's
+ * browser, and an unrounded height would then not match the server's markup at hydration.
+ */
+const HEIGHT_PRECISION = 1e10;
+const drawnHeight = (height: number, yMax: number): number => Math.round(columnHeight(height, yMax) * HEIGHT_PRECISION) / HEIGHT_PRECISION;
+
+/** Raw (minutes, height) points in chart percents. */
+const drawnPoints = (raw: readonly CurvePoint[], axis: ContinuousAxis, yMax: number): PlotPoint[] => raw.map(([x, height]) => ({ x: xPercent(axis, x), y: drawnHeight(height, yMax) }));
+
+/** What the chart draws of the distribution: the whole curve, or its view with minutes already waited. */
+function viewOf(state: CurveState, axis: ContinuousAxis): WaitedView {
+	const shape = shapeOf(state);
+	const waited = minutesWaited(state);
+	if (waited) return waitedView(shape, axis, waited, !asksGuess(state));
+	const tail = shape.tail();
+	return { gone: [], left: shape.drawPoints(axis), startOutline: null, lump: tail ? valueOf(tail) : 0 };
 }
 
-/** The stretch from From to To under the drawn curve, closed on the baseline; beyond the axis end it stops at the end. */
-function shadedOf(state: CurveState, axis: ContinuousAxis, curve: { raw: [number, number][]; drawn: PlotPoint[] }): CurveOverlayData['shaded'] {
+/** The shaded stretch's ends: the first step after the wait, or From to To, which beyond the axis end stops at the end. */
+function stretchEnds(state: CurveState, axis: ContinuousAxis): [number, number] {
+	const waited = minutesWaited(state);
+	if (waited) return [toNumber(waited), toNumber(addFractions(waited, axis.step))];
 	const stops = stopsOf(axis);
-	const [a, b] = [toNumber(stops[state.from]), toNumber(toIsBeyond(state) ? axis.to : stops[state.to])];
+	return [toNumber(stops[state.from]), toNumber(toIsBeyond(state) ? axis.to : stops[state.to])];
+}
+
+/** The shaded stretch under the drawn curve, closed on the baseline. */
+function shadedOf(state: CurveState, axis: ContinuousAxis, raw: readonly CurvePoint[], drawn: readonly PlotPoint[]): CurveOverlayData['shaded'] {
+	const [a, b] = stretchEnds(state, axis);
 	const [left, right] = [xPercent(axis, a), xPercent(axis, b)];
-	const under = curve.drawn.filter((_, index) => curve.raw[index][0] >= a && curve.raw[index][0] <= b);
+	const under = drawn.filter((_, index) => raw[index][0] >= a && raw[index][0] <= b);
 	return { outline: [{ x: left, y: 0 }, ...under, { x: right, y: 0 }], from: left, to: right };
 }
 
 /** The hatched "more than" column: one slot wide after the axis end, its area its share; ochre with a stretch beyond the end. */
-function lumpColumn(state: CurveState, axis: ContinuousAxis, yMax: number): ChartColumn[] {
-	const tail = shapeOf(state).tail();
-	if (!axis.lump || !tail) return [];
-	const share = valueOf(tail);
+function lumpColumn(state: CurveState, axis: ContinuousAxis, share: number, yMax: number): ChartColumn[] {
+	if (!axis.lump) return [];
 	const left = xPercent(axis, axis.to);
-	return [{ key: 'lump', left, width: xPercent(axis, addFractions(axis.to, axis.step)) - left, height: columnHeight(share / toNumber(axis.step), yMax), nonzero: share > 0, look: toIsBeyond(state), lump: true }];
+	return [{ key: 'lump', left, width: xPercent(axis, addFractions(axis.to, axis.step)) - left, height: drawnHeight(share / toNumber(axis.step), yMax), nonzero: share > 0, look: toIsBeyond(state), lump: true }];
 }
 
 /** The labeled ticks, and the lump's short label ending at the column area's right edge. */
@@ -103,13 +126,19 @@ export function curveChart(state: CurveState): CurveChart {
 	const { yMax, gridlines } = curveSetupOf(state);
 	const axis = continuousAxisOf(state);
 	const top = toNumber(yMax);
-	const curve = curveOf(shapeOf(state), axis, top);
+	const view = viewOf(state, axis);
+	const curve = drawnPoints(view.left, axis, top);
 	return {
-		columns: lumpColumn(state, axis, top),
+		columns: lumpColumn(state, axis, view.lump, top),
 		ticks: ticksOf(axis),
 		gridlines: gridlinesOf(gridlines, top),
 		marks: marksOf(state, axis),
-		overlay: { curve: curve.drawn, shaded: shadedOf(state, axis, curve) },
+		overlay: {
+			curve,
+			gone: drawnPoints(view.gone, axis, top),
+			startOutline: view.startOutline && drawnPoints(view.startOutline, axis, top),
+			shaded: shadedOf(state, axis, view.left, curve),
+		},
 		dots: [],
 		columnsClass: undefined,
 		...titles,

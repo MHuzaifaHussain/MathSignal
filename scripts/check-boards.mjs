@@ -18325,10 +18325,10 @@ function curveCollect(setupId, lines) {
 }
 /**
  * A curve table's layout (0027 item 7, D:454): column headers of at most 14 characters, cells that break only at 0027's
- * named points or before a row's "(shaded)" mark, and every unbreakable run of a row header at most 14 characters.
+ * named points or before a row's "(shaded)" or "(gone)" mark, and every unbreakable run of a row header at most 14 characters.
  */
 function curveAssertTable(table, where) {
-	const NAMED_BREAKS = [/ (?=or\u00a0more$)/gu, /(?<=^under) /gu, /(?<=^can't) /gu, /(?<=\),) /gu, / (?==\u00a0)/gu, / (?=\(shaded\)$)/gu];
+	const NAMED_BREAKS = [/ (?=or\u00a0more$)/gu, /(?<=^under) /gu, /(?<=^can't) /gu, /(?<=\),) /gu, / (?==\u00a0)/gu, / (?=\((?:shaded|gone)\)$)/gu];
 	const visible = (cell) => (typeof cell === 'string' ? cell : cell.visible);
 	const runs = (cell) => NAMED_BREAKS.reduce((text, point) => text.replace(point, '\n'), visible(cell)).split('\n');
 	for (const cell of table.rows.flat()) assert.ok(runs(cell).every((run) => !run.includes(' ')), `${where}: the table cell "${visible(cell)}" may break only at a named point`);
@@ -18704,7 +18704,7 @@ function curveRuntimeImports(start) {
 		assert.equal(C.sizeLine(C.floatChance(shapes.exponentialMedian(rate))).visible, median);
 		assert.equal(C.sizeLine(C.floatChance(shapes.exponentialShape(rate).heightAt(ten).value)).visible, height);
 	}
-	assert.deepEqual(say.controlLabels, { from: 'From', to: 'To', spread: 'Show the mean and spread', presets: 'Presets', check: 'Check' });
+	assert.deepEqual(say.controlLabels, { waited: 'Minutes already waited', from: 'From', to: 'To', spread: 'Show the mean and spread', presets: 'Presets', check: 'Check' });
 	assert.deepEqual(say.valueText(open, 'from', 4), { visible: '10 minutes', spoken: 'From 10 minutes' });
 	assert.deepEqual(say.valueText(open, 'from', 0), { visible: '0 minutes', spoken: 'From 0 minutes' });
 	assert.deepEqual(say.valueText(open, 'from', 1), { visible: '2.5 minutes', spoken: 'From 2.5 minutes' });
@@ -19085,6 +19085,400 @@ function curveRuntimeImports(start) {
 
 	const board = readText('src/components/react/distributionCurve/CurveBoard.tsx');
 	for (const call of ['sliderRun.moved(key, stateRef.current)', 'sliderRun.ended(key)', 'sliderRun.interrupt', 'sliderRun.startOf(']) assert.ok(board.includes(call), `CurveBoard calls ${call}`);
+}
+
+// ---- DistributionCurve (decision 0035): bus-memory ----
+// Spec "Setup bus-memory" (D:319-349), the waited view (D:110-116, D:662), the bus-memory table rows and the Track D
+// checklist: every pinned string, the full sweep into curveSpokenLines, commit before reveal in strings and drawing,
+// ochre, scale, the reducer contract, line styles in forced colors and the server render.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const shapes = await import('../src/components/react/distributionCurve/curveShapes.ts');
+	const axes = await import('../src/components/react/distributionCurve/curveAxis.ts');
+	const setups = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const { waitedView, shareGiven, survivalGiven } = await import('../src/components/react/distributionCurve/waitedView.ts');
+	const { curveChart } = await import('../src/components/react/distributionCurve/curveChart.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+	const ID = 'bus-memory';
+	const NBSP = '\u00a0';
+	const F = fraction;
+	const setup = setups.getCurveSetup(ID);
+	const { axis } = setup;
+	const run = (state, ...actions) => actions.reduce(st.curveReducer, state);
+	const opening = st.initialCurveState(ID);
+	const WAITS = [0, 5, 10, 15, 20];
+	const GUESSES = [null, 'higher', 'same', 'lower'];
+	const wait = (minutes) => ({ type: 'waited', index: WAITS.indexOf(minutes) });
+	const before = (r, guess = null) => run(opening, wait(r), ...(guess ? [{ type: 'guess', id: guess }] : []));
+	const after = (r, guess = 'same') => run(opening, { type: 'guess', id: guess }, { type: 'check' }, wait(r));
+	// The board's numbers, rebuilt here from e^(−t/10).
+	const survives = (t) => Math.exp(-t / 10);
+	const height = (t) => 0.1 * survives(t);
+	const four = (value) => value.toFixed(4);
+
+	// ---- The waited view (D:110-116, D:627, D:662) ----
+	const shape = shapes.exponentialShape(F(1, 10));
+	const FIRST_SHARE = -Math.expm1(-0.25);
+	const LUMP_SLOT = [40, 42.5];
+	for (const r of WAITS) {
+		const R = F(r, 1);
+		const covered = waitedView(shape, axis, R, false);
+		assert.equal(covered.startOutline, null, `r = ${r}: no outline before reveal`);
+		assert.deepEqual([covered.left[0][0], covered.left.at(-1)[0]], [r, 40], `r = ${r}: the curve left runs from r to 40`);
+		for (const [t, y] of covered.left) assert.ok(Math.abs(y - height(t)) < 1e-15, `r = ${r}: before reveal the height at ${t} is the starting curve's`);
+		assert.equal(covered.lump, shape.tail().value, `r = ${r}: before reveal the lump is the start's`);
+		const shown = waitedView(shape, axis, R, true);
+		for (const [t, y] of shown.left) assert.ok(Math.abs(y - height(t - r)) < 1e-12, `r = ${r}: after reveal the height at ${t} is the start's, ${r} minutes earlier`);
+		assert.ok(Math.abs(shown.lump - survives(40 - r)) < 1e-12, `r = ${r}: after reveal the lump is S(40)/S(r)`);
+		for (const view of [covered, shown]) {
+			assert.equal(view.gone.length > 0, r > 0, `r = ${r}: a gone part only once minutes have passed`);
+			for (const [t, y] of view.gone) assert.ok(t >= 0 && t <= r && Math.abs(y - height(t)) < 1e-15, `r = ${r}: the gone part keeps its starting heights`);
+			if (r > 0) assert.deepEqual([view.gone[0][0], view.gone.at(-1)[0]], [0, r], `r = ${r}: the gone part covers 0 to r`);
+		}
+		if (r === 0) {
+			assert.deepEqual(shown, covered, 'with no time waited nothing changes');
+		} else {
+			// The outline is the start moved r right: its curve over [r, 40], then the lump slot at the moved share's height.
+			const curvePart = shown.startOutline.slice(0, shown.left.length);
+			assert.deepEqual(curvePart.map(([t]) => t), shown.left.map(([t]) => t), `r = ${r}: the outline covers [r, 40]`);
+			curvePart.forEach(([t, y], index) => assert.ok(Math.abs(y - height(t - r)) < 1e-15 && Math.abs(y - shown.left[index][1]) < 1e-12, `r = ${r}: the outline traces the curve at ${t}`));
+			const slot = shown.startOutline.slice(shown.left.length);
+			assert.deepEqual(slot.map(([t]) => t), [LUMP_SLOT[0], LUMP_SLOT[1], LUMP_SLOT[1]], `r = ${r}: then the lump slot, and down to the baseline`);
+			assert.ok(slot.slice(0, 2).every(([, y]) => Math.abs(y * 2.5 - survives(40 - r)) < 1e-12) && slot[2][1] === 0, `r = ${r}: the slot's area is the moved share past 40`);
+		}
+		// Memorylessness (D:627): the next 2.5 minutes hold 1 − e^(−0.25), and 10 more minutes e^(−1), at every r.
+		assert.ok(Math.abs(shareGiven(shape, R, R, F(2 * r + 5, 2)) - FIRST_SHARE) < 1e-15, `r = ${r}: the share of the next 2.5 minutes is 1 − e^(−0.25)`);
+		assert.ok(Math.abs(survivalGiven(shape, R, F(r + 10, 1)) - Math.exp(-1)) < 1e-15, `r = ${r}: P(T > r + 10 | T > r) = e^(−1)`);
+	}
+	assert.throws(() => waitedView(shape, axis, F(41, 1), true), /waitedView: 41 minutes waited/);
+	assert.throws(() => waitedView(shape, axis, F(1, 1), true), /waitedView: 1 minutes waited/, 'a wait that is not a stop');
+	assert.throws(() => survivalGiven(shape, F(10, 1), F(5, 1)), /waitedView/, 'a time already gone has no chance given the wait');
+
+	// ---- The setup and its controls (D:321, D:416-424, D:619) ----
+	assert.deepEqual(setup.gate.cover, { kind: 'conditional' });
+	assert.deepEqual(setup.waits.map(toNumber), WAITS);
+	assert.deepEqual([axis, setup.yMax, setup.gridlines], [setups.getCurveSetup('bus-wait').axis, setups.getCurveSetup('bus-wait').yMax, setups.getCurveSetup('bus-wait').gridlines], "bus-wait's axis and scale");
+	assert.deepEqual([opening.waited, opening.guess, opening.checked, opening.tableOpen], [0, null, false, false]);
+	for (const r of WAITS) {
+		for (const guess of GUESSES) assert.deepEqual(st.controlsFor(before(r, guess)), ['waited', 'guess', 'check', 'table'], 'the controls before Check');
+		assert.deepEqual(st.controlsFor(after(r)), ['waited', 'table'], 'the controls after Check');
+	}
+	assert.equal(st.chartCovered(opening), false, 'the chart is drawn from the start');
+	assert.deepEqual(setup.gate.question, { visible: 'Your guess: after 10 minutes with no bus, the chance of more than 10 more minutes is', spoken: 'Your guess: after 10 minutes with no bus, the chance of more than 10 more minutes is' });
+	assert.deepEqual(setup.gate.options.map(({ id, label }) => [id, label.visible, label.spoken]), [
+		['higher', 'Higher than at the start: a bus is due', 'Higher than at the start: a bus is due'],
+		['same', 'The same as at the start', 'The same as at the start'],
+		['lower', 'Lower than at the start', 'Lower than at the start'],
+	]);
+	assert.equal(setup.gate.answer, 'same');
+
+	// ---- The reducer contract ----
+	assert.equal(run(opening, wait(0)), opening, 'the wait showing is a no-op');
+	const refused = run(opening, { type: 'check' });
+	assert.deepEqual(refused, { ...opening, refusal: 'no-guess' }, 'a refused Check changes nothing but the refusal');
+	assert.deepEqual(run(refused, wait(5)), { ...opening, waited: 1 }, 'a new wait clears the stale refusal');
+	assert.equal(run(refused, { type: 'guess', id: 'same' }).refusal, null);
+	for (const guess of ['higher', 'same', 'lower']) {
+		for (const r of WAITS) {
+			const start = { ...before(r, guess), tableOpen: true };
+			assert.deepEqual(run(start, { type: 'check' }), { ...start, checked: true, failedChecks: guess === 'same' ? 0 : 1, waited: 2 }, `Check on "${guess}" at ${r} minutes moves only the wait, to 10`);
+		}
+	}
+	const open = after(10);
+	assert.equal(run(open, { type: 'check' }), open);
+	assert.equal(run(open, { type: 'guess', id: 'lower' }), open, 'the guess is locked after Check');
+	assert.deepEqual(run(open, wait(20), { type: 'table', open: true }, { type: 'reset' }), opening, 'Reset restores the opening, table folded');
+	assert.equal(run(opening, { type: 'reset' }), opening);
+	for (const index of [-1, 5, 1.5]) assert.throws(() => run(opening, { type: 'waited', index }), /DistributionCurve: setup "bus-memory" has no Minutes already waited stop/);
+	for (const action of [{ type: 'from', index: 1 }, { type: 'to', index: 1 }, { type: 'spread', on: true }, { type: 'stage', stage: 'running' }, { type: 'readAt', index: 1 }, { type: 'readBack', direction: 1 }, { type: 'heads', count: 1 }, { type: 'tails', count: 1 }]) {
+		assert.throws(() => run(open, action), /DistributionCurve: setup "bus-memory" has no /, `bus-memory has no "${action.type}" control`);
+	}
+
+	// ---- Pinned strings ----
+	const START_CHANCE = ['At the start, P(T > 10) ≈ 0.3679.', 'At the start, the chance that T is more than 10, about 0.3679.'];
+	const SINCE = (r) => (r === 0 ? 'Buses come at random, every 10 minutes on average. A bus just left. ' : `Buses come at random, every 10 minutes on average. A bus left ${r} minutes ago, and none has come since. `);
+	const LOCK_IN = ' Lock in your guess to see the chances given the wait.';
+	const STILL = ' The curve still shows the chances from the start.';
+	const statusOf = (r, checked) => START_CHANCE.map((chance) => SINCE(r) + chance + (checked ? '' : (r > 0 ? STILL : '') + LOCK_IN));
+	assert.equal(statusOf(10, true)[0], 'Buses come at random, every 10 minutes on average. A bus left 10 minutes ago, and none has come since. At the start, P(T > 10) ≈ 0.3679.');
+	const LABEL_BEFORE = 'Waits for a bus every 10 minutes on average. Set Minutes already waited to turn the minutes gone into a dotted line; the rest of the curve keeps its chances from the start. Set Your guess, then press Check to see the chances given the wait.';
+	const LABEL_AFTER = 'Waits for a bus every 10 minutes on average, given the minutes already waited. The minutes gone are a dotted line; the curve after them shows the chances given the wait, with the starting curve, moved along, as a dashed outline.';
+	const TAIL = [
+		'Given no bus in the first 10 minutes: P(T > 20 | T > 10) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start: the wait doesn\'t remember the minutes gone.',
+		'Given no bus in the first 10 minutes: the chance that T is more than 20, given T is more than 10, equals e to the minus 1, about 0.3679, the same as the chance that T is more than 10 from the start: the wait doesn\'t remember the minutes gone.',
+	];
+	const VERDICTS = {
+		same: 'Yes, the same as at the start. ',
+		higher: 'Not quite: no bus is ever due. ',
+		lower: 'Not quite: the curve is low at 10 minutes only because most waits end before then. ',
+	};
+	for (const [guess, lead] of Object.entries(VERDICTS)) {
+		for (const r of WAITS) assert.deepEqual(say.feedbackLine(after(r, guess)), { visible: lead + TAIL[0], spoken: lead + TAIL[1] }, `the verdict on "${guess}" stands at ${r} minutes`);
+	}
+	const visible = (state) => say.readoutLines(state).map((line) => line.visible);
+	const spoken = (state) => say.readoutLines(state).map((line) => line.spoken);
+	assert.deepEqual(visible(before(0)), ['From 0 to 2.5 minutes, counted from the start: ≈ 0.2212.']);
+	assert.deepEqual(visible(before(10)), ["Before 10 minutes: can't happen now, because no bus came.", 'From 10 to 12.5 minutes, counted from the start: ≈ 0.0814.']);
+	assert.deepEqual([5, 15, 20].map((r) => visible(before(r))[1]), ['From 5 to 7.5 minutes, counted from the start: ≈ 0.1342.', 'From 15 to 17.5 minutes, counted from the start: ≈ 0.0494.', 'From 20 to 22.5 minutes, counted from the start: ≈ 0.0299.']);
+	assert.deepEqual(visible(after(10)), [
+		"Before 10 minutes: can't happen now, because no bus came.",
+		'From 10 to 12.5 minutes, given 10 minutes waited: ≈ 0.2212, the same as 0 to 2.5 minutes from the start.',
+		'More than 40 minutes, given 10 waited: e^(−3) ≈ 0.0498.',
+		'Expected wait from now: 10 more minutes, the same as at the start.',
+		'More than 10 more minutes, given 10 waited: P(T > 20 | T > 10) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start.',
+	]);
+	assert.deepEqual(spoken(after(10)), [
+		"Before 10 minutes: can't happen now, because no bus came.",
+		'From 10 to 12.5 minutes, given 10 minutes waited: about 0.2212, the same as 0 to 2.5 minutes from the start.',
+		'More than 40 minutes, given 10 waited: e to the minus 3, about 0.0498.',
+		'Expected wait from now: 10 more minutes, the same as at the start.',
+		'More than 10 more minutes, given 10 waited: the chance that T is more than 20, given T is more than 10, equals e to the minus 1, about 0.3679, the same as the chance that T is more than 10 from the start.',
+	]);
+	assert.deepEqual([5, 15, 20].map((r) => visible(after(r))[2]), ['More than 40 minutes, given 5 waited: e^(−3.5) ≈ 0.0302.', 'More than 40 minutes, given 15 waited: e^(−2.5) ≈ 0.0821.', 'More than 40 minutes, given 20 waited: e^(−2) ≈ 0.1353.']);
+	assert.equal(visible(after(5))[4], 'More than 10 more minutes, given 5 waited: P(T > 15 | T > 5) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start.');
+	assert.deepEqual(say.readoutLines(after(0)), [
+		{ visible: 'No time waited yet: this is the starting curve.', spoken: 'No time waited yet: this is the starting curve.' },
+		{ visible: 'From 0 to 2.5 minutes: ≈ 0.2212.', spoken: 'From 0 to 2.5 minutes: about 0.2212.' },
+		{ visible: 'Expected wait: 10 minutes.', spoken: 'Expected wait: 10 minutes.' },
+		{ visible: 'More than 10 minutes: P(T > 10) = e^(−1) ≈ 0.3679.', spoken: 'More than 10 minutes: the chance that T is more than 10 equals e to the minus 1, about 0.3679.' },
+	]);
+	assert.equal(say.controlLabels.waited, 'Minutes already waited');
+	WAITS.forEach((r, index) => assert.deepEqual(say.valueText(opening, 'waited', index), { visible: `${r} minutes`, spoken: `${r} minutes already waited` }));
+	const titles = say.chartTitles(opening);
+	assert.deepEqual(titles, { unit: 'Minutes from the last bus; the hatched column is the share of waits past 40 minutes', heightUnit: 'Height (per minute)' });
+
+	// The table: the starting shares before Check, and the two matching columns after it.
+	const early = say.tableOf(before(10));
+	assert.equal(early.caption.visible, 'Waits for a bus every 10 minutes, from the start');
+	assert.deepEqual(early.headers, ['Minutes', 'From the start']);
+	assert.deepEqual(early.rows[0], [{ visible: `0${NBSP}to${NBSP}2.5 (gone)`, spoken: '0 to 2.5, gone' }, { visible: `≈${NBSP}0.2212`, spoken: 'about 0.2212' }]);
+	const BODY_BEFORE = 'It lists the share of the waits in each 2.5-minute stretch and past 40 minutes, counted from the start; together they add up to 1. Values with ≈ are rounded to 4 decimal places.';
+	assert.equal(say.tableFoldBody(before(10)).visible, BODY_BEFORE);
+	const late = say.tableOf(after(10));
+	assert.equal(late.caption.visible, 'Waits after 10 minutes with no bus, beside the start moved 10 minutes');
+	assert.deepEqual(late.headers, ['Minutes', 'Given the wait', 'Start, shifted']);
+	assert.deepEqual(late.rows[0], [{ visible: `0${NBSP}to${NBSP}2.5`, spoken: '0 to 2.5' }, { visible: "can't happen", spoken: "can't happen" }, { visible: '0', spoken: '0' }]);
+	assert.deepEqual(late.rows[4].map((cell) => cell.visible), [`10${NBSP}to${NBSP}12.5 (shaded)`, `≈${NBSP}0.2212`, `≈${NBSP}0.2212`]);
+	assert.deepEqual(late.rows[16].map((cell) => cell.visible), [`more${NBSP}than${NBSP}40`, `≈${NBSP}0.0498`, `≈${NBSP}0.0498`]);
+	assert.equal(say.tableFoldBody(after(10)).visible, 'It lists each 2.5-minute stretch and past 40 minutes, given 10 minutes waited, beside the shares from the start moved 10 minutes later; the two columns match row for row. Values with ≈ are rounded to 4 decimal places.');
+	assert.deepEqual([say.tableOf(after(0)), say.tableFoldBody(after(0))], [say.tableOf(before(0)), say.tableFoldBody(before(0))], 'with no time waited the table is the start again');
+
+	// ---- The chart ----
+	const slotX = (minutes) => (minutes / 42.5) * 100;
+	const atHeight = (perMinute) => (perMinute / 0.2) * 100;
+	const near = (found, wanted, what) => assert.ok(Math.abs(found - wanted) < 1e-9, `${what}: ${found} is ${wanted}`);
+	const checkDrawing = (state, r, revealed, where) => {
+		const drawing = curveChart(state);
+		assert.deepEqual([drawing.marks, drawing.dots], [{}, []], `${where}: no μ, no σ and no dot, so no pink and no blue`);
+		const { curve, gone, startOutline, shaded } = drawing.overlay;
+		const heightNow = (t) => (revealed ? height(t - r) : height(t));
+		near(curve[0].x, slotX(r), `${where}: the curve starts at r`);
+		for (const { x, y } of curve) near(y, atHeight(heightNow((x / 100) * 42.5)), `${where}: the curve's height at ${x} percent`);
+		assert.equal(gone.length > 0, r > 0, `${where}: the gone part`);
+		for (const { x, y } of gone) near(y, atHeight(height((x / 100) * 42.5)), `${where}: the gone part's height at ${x} percent`);
+		assert.equal(startOutline !== null, revealed && r > 0, `${where}: the outline only after Check with minutes waited`);
+		if (startOutline) near(startOutline.at(-1).x, 100, `${where}: the outline ends with the lump slot`);
+		// One ochre group: the first 2.5 minutes after the wait. The hatched column never joins it here.
+		near(shaded.from, slotX(r), `${where}: the shaded stretch starts at r`);
+		near(shaded.to, slotX(r + 2.5), `${where}: and ends 2.5 minutes on`);
+		for (const point of shaded.outline.slice(1, -1)) assert.ok(curve.some(({ x, y }) => x === point.x && y === point.y), `${where}: the shading follows the curve now drawn`);
+		assert.ok(shaded.outline.length > 3, `${where}: the shaded stretch has an area`);
+		assert.equal(drawing.columns.length, 1);
+		const [lump] = drawing.columns;
+		assert.deepEqual([lump.look, lump.lump, lump.nonzero], [false, true, true], `${where}: the lump is hatched ink`);
+		near((lump.height / 100) * 0.2 * 2.5, revealed ? survives(40 - r) : survives(40), `${where}: the lump's share`);
+		for (const y of [...curve, ...gone, ...(startOutline ?? [])].map((point) => point.y)) assert.ok(y >= 0 && y <= 100, `${where}: on the scale`);
+		assert.ok(lump.height <= 100, `${where}: the lump is on the scale`);
+		// Node and a browser may round e^x differently in the last digit, so an unrounded height would not match the
+		// server's markup when this board, drawn from the start, hydrates.
+		for (const y of [...curve, ...gone, ...(startOutline ?? []), ...shaded.outline].map((point) => point.y).concat(lump.height)) assert.equal(y, Math.round(y * 1e10) / 1e10, `${where}: drawn heights are rounded past every engine's last digit`);
+		assert.deepEqual([drawing.ticks, drawing.gridlines], [curveChart(opening).ticks, curveChart(opening).gridlines], `${where}: the scale never moves`);
+		return drawing;
+	};
+
+	// ---- The full sweep, with every readout and table row rebuilt ----
+	const lines = [];
+	const keep = (...found) => {
+		for (const line of found.flat()) if (line) lines.push(typeof line === 'string' ? line : line.spoken);
+	};
+	const cells = (table) => [table.caption, ...table.headers, ...table.rows.flat()];
+	const expectedReadouts = (r, revealed) => {
+		const stretch = `From ${r} to ${r + 2.5} minutes`;
+		const gone = `Before ${r} minutes: can't happen now, because no bus came.`;
+		if (!revealed) return [...(r > 0 ? [gone] : []), `${stretch}, counted from the start: ≈ ${four(survives(r) - survives(r + 2.5))}.`];
+		if (r === 0) return ['No time waited yet: this is the starting curve.', 'From 0 to 2.5 minutes: ≈ 0.2212.', 'Expected wait: 10 minutes.', 'More than 10 minutes: P(T > 10) = e^(−1) ≈ 0.3679.'];
+		return [
+			gone,
+			`${stretch}, given ${r} minutes waited: ≈ 0.2212, the same as 0 to 2.5 minutes from the start.`,
+			`More than 40 minutes, given ${r} waited: e^(−${(40 - r) / 10}) ≈ ${four(survives(40 - r))}.`,
+			'Expected wait from now: 10 more minutes, the same as at the start.',
+			`More than 10 more minutes, given ${r} waited: P(T > ${r + 10} | T > ${r}) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start.`,
+		];
+	};
+	const expectedRows = (r, revealed) =>
+		Array.from({ length: 17 }, (_, index) => {
+			const [a, b] = [index * 2.5, (index + 1) * 2.5];
+			const last = index === 16;
+			const isGone = b <= r;
+			const conditional = revealed && r > 0;
+			const mark = isGone ? (conditional ? '' : ', gone') : a === r ? ', shaded' : '';
+			const name = (last ? 'more than 40' : `${a} to ${b}`) + mark;
+			const share = (from) => `about ${four(last ? survives(40 - from) : survives(a - from) - survives(b - from))}`;
+			if (!conditional) return [name, share(0)];
+			return isGone ? [name, "can't happen", '0'] : [name, share(r), share(r)];
+		});
+	for (const revealed of [false, true]) {
+		for (const r of WAITS) {
+			for (const guess of revealed ? GUESSES.slice(1) : GUESSES) {
+				for (const tableOpen of [false, true]) {
+					const state = { ...(revealed ? after(r, guess) : before(r, guess)), tableOpen };
+					const where = `bus-memory ${revealed ? 'after' : 'before'} Check, r = ${r}, guess ${guess}`;
+					checkDrawing(state, r, revealed, where);
+					assert.deepEqual([say.statusLine(state).visible, say.statusLine(state).spoken], statusOf(r, revealed), `${where}: the status`);
+					assert.equal(say.boardLabel(state), revealed ? LABEL_AFTER : LABEL_BEFORE, `${where}: the board label`);
+					assert.deepEqual(visible(state), expectedReadouts(r, revealed), `${where}: every readout`);
+					const table = say.tableOf(state);
+					curveAssertTable(table, where);
+					assert.deepEqual(table.rows.map((row) => row.map((cell) => cell.spoken)), expectedRows(r, revealed), `${where}: every table row`);
+					assert.ok(say.tableFoldBody(state).visible.endsWith(C.ROUNDED_TABLE_SENTENCE.visible), `${where}: the rounding sentence`);
+					assert.equal(say.scopeLine(state), null, `${where}: no scope line (D:405)`);
+					assert.equal(say.feedbackLine(state) === null, !revealed);
+					keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), cells(table), say.tableFoldBody(state));
+					// A wait says the status and the stretch line; the table switch says its own.
+					for (const to of WAITS) {
+						const next = run(state, wait(to));
+						const said = say.announcementFor(state, wait(to), next);
+						const stretchLine = say.readoutLines(next).find((line) => line.visible.startsWith('From '));
+						assert.equal(said, `${say.statusLine(next).spoken} ${stretchLine.spoken}`, `${where}: moving to ${to} minutes says the status and the stretch line`);
+						keep(said);
+					}
+					for (const tableNow of [true, false]) keep(say.announcementFor(state, { type: 'table', open: tableNow }, run(state, { type: 'table', open: tableNow })));
+				}
+			}
+		}
+	}
+	assert.equal(say.announcementFor(opening, { type: 'check' }, refused), 'Pick a guess first.');
+	assert.equal(say.announcementFor(before(0, 'same'), { type: 'check' }, open), null, 'Check moves focus to the verdict');
+	assert.equal(say.announcementFor(opening, { type: 'guess', id: 'same' }, before(0, 'same')), null);
+	keep('Pick a guess first.', say.announcementFor(open, { type: 'reset' }, opening), setup.gate.question, setup.gate.options.map(({ label }) => label), say.controlLabels.waited, say.controlLabels.check);
+	WAITS.forEach((_, index) => keep(say.valueText(opening, 'waited', index)));
+	curveCollect(ID, lines);
+	const memoryNvda = ['the chance that T is more than 20, given T is more than 10, equals e to the minus 1, about 0.3679', 'Minutes already waited', '10 minutes already waited'];
+	curveNvdaLines.push(...memoryNvda);
+	for (const heard of memoryNvda) assert.ok(lines.some((line) => line.includes(heard)), `the sweep says "${heard}"`);
+
+	// ---- Commit before reveal (D:346-349, D:650): 5 waits × 4 guesses × table open and closed ----
+	const EXEMPT = ['Lock in your guess to see the chances given the wait.', 'press Check to see the chances given the wait.'];
+	const LEAKS = [/given/i, /same/i, /remember/i, /expected/i, /more minutes/i, /e\^\(/, /e to the/, /\|/, /can't happen$/i];
+	const leaksIn = (text) => LEAKS.filter((leak) => leak.test(EXEMPT.reduce((rest, allowed) => rest.replace(allowed, ''), text)));
+	assert.ok([...visible(after(10)).slice(1), ...spoken(after(10)).slice(1)].every((text) => leaksIn(text).length > 0), 'the scan catches each answer line');
+	let scanned = 0;
+	for (const r of WAITS) {
+		for (const guess of GUESSES) {
+			for (const tableOpen of [false, true]) {
+				const state = { ...before(r, guess), tableOpen };
+				const where = `before Check, r = ${r}, guess ${guess}`;
+				const table = say.tableOf(state);
+				const halves = (line) => (typeof line === 'string' ? [line] : [line.visible, line.spoken]);
+				const outside = [
+					say.statusLine(state), say.boardLabel(state), ...say.readoutLines(state), table.caption, ...table.headers, ...table.rows.map((row) => row[0]), say.tableFoldBody(state),
+					...WAITS.map((_, index) => say.valueText(state, 'waited', index)), ...Object.values(titles),
+					...WAITS.map((to) => say.announcementFor(state, wait(to), run(state, wait(to)))),
+					say.announcementFor(state, { type: 'table', open: true }, { ...state, tableOpen: true }),
+				].flatMap(halves);
+				const shares = table.rows.map((row) => row[1]).flatMap(halves);
+				for (const text of [...outside, ...shares]) assert.deepEqual(leaksIn(text), [], `${where}: "${text}" gives nothing away`);
+				// 0.2212 is the answer's number once minutes have passed. The one place it stands is the first stretch's own
+				// starting share, in the table's "From the start" column, marked gone; an announced move to 0 minutes is r = 0.
+				if (r > 0) {
+					const current = [say.statusLine(state), say.boardLabel(state), ...say.readoutLines(state), table.caption, say.tableFoldBody(state), say.announcementFor(opening, wait(r), state)].flatMap(halves);
+					for (const text of current) assert.ok(!text.includes('0.2212'), `${where}: no 0.2212 in "${text}"`);
+					assert.deepEqual(table.rows.flatMap((row, index) => (row[1].visible.includes('0.2212') ? [index] : [])), [0], `${where}: 0.2212 only as the first stretch's starting share`);
+				}
+				// The drawing keeps the start's heights: nothing of it depends on the answer.
+				const drawing = curveChart(state);
+				const start = curveChart(opening);
+				assert.equal(drawing.overlay.startOutline, null, `${where}: no outline`);
+				assert.deepEqual([...drawing.overlay.gone.slice(0, -1), ...drawing.overlay.curve], start.overlay.curve, `${where}: the gone part and the curve together are the starting curve`);
+				assert.deepEqual(drawing.columns, start.columns, `${where}: the lump keeps its starting share`);
+				assert.equal(say.feedbackLine(state), null);
+				scanned++;
+			}
+		}
+	}
+	assert.equal(scanned, 5 * 4 * 2);
+
+	// ---- Line styles (D:506-507, Color) ----
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	const pair = (open, close) => css.slice(css.indexOf(open), css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
+	const ruleIn = (text, selector) => {
+		const at = text.indexOf(`${selector} {`);
+		assert.ok(at >= 0, `components.css has "${selector}"`);
+		return text.slice(at, text.indexOf('}', at));
+	};
+	const main = pair('/* ---- DistributionCurve (decision 0035) ---- */', '/* ---- end DistributionCurve ---- */');
+	const forced = pair('/* ---- DistributionCurve forced colors (decision 0035) ---- */', '/* ---- end DistributionCurve forced colors ---- */');
+	const dashOf = (rule) => rule.match(/stroke-dasharray: ([^;]+);/)?.[1];
+	const goneRule = ruleIn(main, '.ms-dist-curve .ms-curve-gone');
+	assert.equal(dashOf(goneRule), '0.0625rem 0.25rem', 'the minutes gone are round dots');
+	assert.ok(goneRule.includes('stroke-linecap: round;') && goneRule.includes('stroke: var(--ms-board-ink);') && goneRule.includes('vector-effect: non-scaling-stroke;'));
+	const goneForced = ruleIn(forced, '.ms-dist-curve .ms-curve-gone');
+	assert.ok(goneForced.includes('stroke: CanvasText;') && dashOf(goneForced) === undefined, 'in forced colors the dots keep their pattern, in CanvasText');
+	const outlineDash = ruleIn(css, '\n.ms-cols-outline-dash');
+	assert.equal(dashOf(outlineDash), '0.375rem 0.25rem', 'the starting outline is dashed');
+	const outlineForced = ruleIn(css, '\n\t.ms-cols-outline-dash');
+	assert.ok(outlineForced.includes('stroke: CanvasText;') && dashOf(outlineForced) === undefined, 'in forced colors the dashes keep their pattern, in CanvasText');
+	assert.notEqual(dashOf(goneRule), dashOf(outlineDash), 'dots and dashes stay apart by pattern alone');
+	// The raise is the published outline's own constant, on the class the board reuses.
+	const outlineBox = ruleIn(css, '\n.ms-cols-outline');
+	assert.equal(outlineBox.match(/--ms-cols-outline-raise: ([^;]+);/)?.[1], '0.125rem');
+	assert.ok(outlineBox.includes('transform: translateY(calc(-1 * var(--ms-cols-outline-raise)));'));
+	assert.ok(!/--ms-cols-outline-raise|ms-cols-outline/.test(main + forced), 'this island does not change the published outline');
+
+	// ---- Validation, on synthetic setups ----
+	assert.equal(setups.validateCurveSetup(setup), setup);
+	const fails = (changed, pattern, what) => assert.throws(() => setups.validateCurveSetup({ ...setup, ...changed }), (error) => error.message.startsWith('DistributionCurve: setup "bus-memory" ') && pattern.test(error.message), what);
+	fails({ waits: null }, /no minutes to have waited/, 'a wait slider with no stops');
+	fails({ waits: [F(0, 1), F(3, 1), F(10, 1)] }, /3 minutes waited, which is not a stop/);
+	fails({ waits: [F(0, 1), F(10, 1), F(5, 1)] }, /out of order/);
+	fails({ waits: [F(0, 1), F(5, 1), F(40, 1)] }, /40 minutes waited/, 'a wait with no stretch after it');
+	fails({ opening: { ...setup.opening, waited: 5 } }, /opens on wait 5/);
+	fails({ opening: { ...setup.opening, waited: 2 } }, /opens on the wait Check sets/);
+	fails({ gate: { ...setup.gate, onCheck: { waited: 5 } } }, /Check set wait 5/);
+	fails({ gate: { ...setup.gate, onCheck: { from: 0, to: 1 } } }, /Check set/, 'Check moving a control the setup lacks');
+	fails({ controls: ['guess', 'check', 'table'] }, /waits but no Minutes already waited/);
+	// At the start's scale top the starting curve fits exactly; the lump after 35 minutes, e^(−0.5)/2.5 a minute, does not.
+	fails({ waits: [F(0, 1), F(35, 1), F(75, 2)] , gate: { ...setup.gate, onCheck: { waited: 1 } } }, /after 35 minutes waited above its scale/);
+	assert.throws(() => setups.validateCurveSetup({ ...setups.getCurveSetup('bus-wait'), gate: { ...setups.getCurveSetup('bus-wait').gate, onCheck: { waited: 1 } } }), /setup "bus-wait" has Check set/);
+
+	// ---- Server render: the opening, then the drawing after Check ----
+	const drawnAfter = curveChart(open).overlay;
+	const drawnStart = curveChart(opening).overlay;
+	const { island, revealed, unwaited } = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: DistributionCurve } = await import('./src/components/react/DistributionCurve.tsx');
+		const { default: CurveOverlay } = await import('./src/components/react/distributionCurve/CurveOverlay.tsx');
+		const markup = (node) => renderToStaticMarkup(node);
+		process.stdout.write(JSON.stringify({
+			island: markup(createElement(DistributionCurve, { setup: '${ID}' })),
+			revealed: markup(createElement(CurveOverlay, { overlay: ${JSON.stringify(drawnAfter)} })),
+			unwaited: markup(createElement(CurveOverlay, { overlay: ${JSON.stringify(drawnStart)} })),
+		}));
+	`);
+	const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&#x27;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+	assertIdsResolve(island, ID);
+	assert.ok(island.includes(escaped(statusOf(0, false)[0])), 'the status line is drawn');
+	assert.ok(island.includes('class="ms-cols') && !island.includes('ms-dist-covered'), 'the chart is drawn from the start');
+	const order = ['Minutes already waited', escaped(setup.gate.question.visible), '>Check<', 'Table view'].map((text) => island.lastIndexOf(text));
+	assert.ok(order.every((at, index) => at > (index === 0 ? -1 : order[index - 1])), `the tray's order: ${order.join(', ')}`);
+	assert.match(island, /type="range"[^>]*aria-valuetext="0 minutes already waited"|aria-valuetext="0 minutes already waited"[^>]*type="range"/, 'the wait is a slider a keyboard moves');
+	const classes = (html, name) => html.split(`class="${name}"`).length - 1;
+	assert.deepEqual(['ms-curve-gone', 'ms-curve-line', 'ms-cols-outline', 'ms-cols-outline-casing', 'ms-cols-outline-dash'].map((name) => classes(revealed, name)), [1, 1, 1, 1, 1], 'after Check: the dotted part, the curve and the outline');
+	assert.deepEqual(['ms-curve-gone', 'ms-curve-line', 'ms-cols-outline'].map((name) => classes(unwaited, name)), [0, 1, 0], 'at 0 minutes: the curve alone');
+	assert.ok(!/--ms-(mu|sigma)|ms-mu|ms-sigma/.test(island + revealed), 'no pink and no blue');
 }
 
 console.log('Board check passed.');

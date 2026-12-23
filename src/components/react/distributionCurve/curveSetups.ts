@@ -10,6 +10,7 @@ import { line } from '../distributionBoard/spokenParts.ts';
 import { stopsOf, validateCurveAxis, type ContinuousAxis, type CurveAxis } from './curveAxis.ts';
 import { exponentialShape, valueOf, WAIT_AXIS_END, type CurveShape } from './curveShapes.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
+import { waitedView } from './waitedView.ts';
 
 /** "Show as": bars or a curve, and the running total. */
 export type CurveStage = 'bars' | 'curve' | 'running';
@@ -19,7 +20,7 @@ export type CurveControlId = 'stage' | 'waited' | 'heads' | 'tails' | 'guess' | 
 /** The tray, in one order (spec "The tray"): the question before the readings it unlocks, "Show as" first. */
 export const TRAY_ORDER: readonly CurveControlId[] = ['stage', 'waited', 'heads', 'tails', 'guess', 'check', 'readAt', 'readBack', 'from', 'to', 'spread', 'presets', 'table'];
 /** The controls CurveBoard draws so far; a setup offering another fails here rather than drawing nothing. */
-const DRAWN_CONTROLS: readonly CurveControlId[] = ['guess', 'check', 'from', 'to', 'spread', 'presets', 'table'];
+const DRAWN_CONTROLS: readonly CurveControlId[] = ['waited', 'guess', 'check', 'from', 'to', 'spread', 'presets', 'table'];
 
 /** The covers a curve board draws; the count mode's `dial-from` and the sums mode's `marks` would leave its chart showing. */
 const CURVE_COVERS: readonly CoverRule['kind'][] = ['all', 'conditional', 'stage', 'controls'];
@@ -33,8 +34,8 @@ export interface CurvePreset {
 	shape: CurveShape;
 }
 
-/** The stops Check sets: From and To, as stop positions (To's last one is the lump, "beyond"). */
-export type CurveCheckEffect = Readonly<{ from: number; to: number }>;
+/** What Check sets: From and To, as stop positions (To's last one is the lump, "beyond"), or the wait, as its position. */
+export type CurveCheckEffect = Readonly<{ from: number; to: number }> | Readonly<{ waited: number }>;
 
 export interface CurveGate extends GuessGate {
 	onCheck: CurveCheckEffect;
@@ -44,9 +45,11 @@ export interface CurveGate extends GuessGate {
 export interface CurveOpening {
 	preset: string;
 	stage: CurveStage;
-	/** From and To, as stop positions. */
+	/** From and To, as stop positions; 0 on a setup without them. */
 	from: number;
 	to: number;
+	/** "Minutes already waited", as a position in the setup's waits; 0 on a setup without it. */
+	waited: number;
 }
 
 export interface CurveSetup {
@@ -60,6 +63,8 @@ export interface CurveSetup {
 	waitsForCheck: readonly CurveStage[];
 	/** The setup's own controls, in the tray's order; controlsFor drops the ones the gate holds back. */
 	controls: readonly CurveControlId[];
+	/** The minutes "Minutes already waited" stops at, or null on a setup without it. */
+	waits: readonly Fraction[] | null;
 	gate: CurveGate | null;
 	presets: readonly CurvePreset[];
 	opening: CurveOpening;
@@ -104,15 +109,20 @@ function busPreset(meanMinutes: number): CurvePreset {
 	return { id: `every-${meanMinutes}`, label: line(label), shape: exponentialShape(fraction(1, meanMinutes)) };
 }
 
+const WAIT_SCALE = { axis: WAIT_AXIS, yMax: WAIT_SCALE_TOP, gridlines: WAIT_GRIDLINES.map((value) => ({ value, label: positionText(value), solid: false })) };
+
+// ---- bus-memory (E board 2) ----
+
+const MINUTES_WAITED = [0, 5, 10, 15, 20].map((minutes) => fraction(minutes, 1));
+
 export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> = {
 	'bus-wait': {
 		id: 'bus-wait',
-		axis: WAIT_AXIS,
-		yMax: WAIT_SCALE_TOP,
-		gridlines: WAIT_GRIDLINES.map((value) => ({ value, label: positionText(value), solid: false })),
+		...WAIT_SCALE,
 		stages: ['curve'],
 		waitsForCheck: [],
 		controls: ['guess', 'check', 'from', 'to', 'spread', 'presets', 'table'],
+		waits: null,
 		gate: {
 			question: line('Your guess for the most likely stretch'),
 			options: [
@@ -126,7 +136,30 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 			onCheck: { from: 0, to: 1 },
 		},
 		presets: [busPreset(10), busPreset(5), busPreset(20)],
-		opening: { preset: 'every-10', stage: 'curve', from: 0, to: 1 },
+		opening: { preset: 'every-10', stage: 'curve', from: 0, to: 1, waited: 0 },
+	},
+	'bus-memory': {
+		id: 'bus-memory',
+		...WAIT_SCALE,
+		stages: ['curve'],
+		waitsForCheck: [],
+		controls: ['waited', 'guess', 'check', 'table'],
+		waits: MINUTES_WAITED,
+		gate: {
+			question: line('Your guess: after 10 minutes with no bus, the chance of more than 10 more minutes is'),
+			options: [
+				{ id: 'higher', label: line('Higher than at the start: a bus is due') },
+				{ id: 'same', label: line('The same as at the start') },
+				{ id: 'lower', label: line('Lower than at the start') },
+			],
+			answer: 'same',
+			cover: { kind: 'conditional' },
+			// 10 minutes waited: the wait the question asks about.
+			onCheck: { waited: 2 },
+		},
+		// One wait to test, so no preset buttons.
+		presets: [busPreset(10)],
+		opening: { preset: 'every-10', stage: 'curve', from: 0, to: 0, waited: 0 },
 	},
 };
 
@@ -197,6 +230,7 @@ function stretchProblem(setup: CurveSetup): string | null {
 	const positions = stretchPositions(axis);
 	if (!within(opening.from, positions.from) || !within(opening.to, positions.to) || opening.from > opening.to) return `opens on the stretch ${opening.from} to ${opening.to}, which its sliders can't show`;
 	if (!gate) return null;
+	if (!('from' in gate.onCheck)) return "has Check set a wait, which it has no slider for";
 	const { from, to } = gate.onCheck;
 	if (!within(from, positions.from)) return `has Check set From ${from}, which its slider can't reach`;
 	if (!within(to, positions.to) || from > to) return `has Check set To ${to}, which its slider can't reach`;
@@ -205,10 +239,44 @@ function stretchProblem(setup: CurveSetup): string | null {
 	return null;
 }
 
+/** Every wait a stop with a stretch after it, in order, on a slider that reaches Check's; the opening is not Check's. */
+function waitsProblem({ axis, waits, controls, opening, gate }: CurveSetup): string | null {
+	const drawn = controls.includes('waited');
+	if (!waits) return drawn ? 'offers Minutes already waited with no minutes to have waited' : null;
+	if (!drawn) return 'has waits but no Minutes already waited slider';
+	if (axis.kind !== 'continuous') return 'needs a continuous axis for its waits';
+	const stops = stopsOf(axis);
+	const offStop = waits.find((wait) => !stops.some((stop) => compareFractions(stop, wait) === 0));
+	if (offStop) return `offers ${positionText(offStop)} minutes waited, which is not a stop`;
+	if (waits.some((wait, index) => index > 0 && compareFractions(wait, waits[index - 1]) <= 0)) return 'lists its waits out of order';
+	const tooLate = waits.find((wait) => compareFractions(wait, axis.to) >= 0);
+	if (tooLate) return `offers ${positionText(tooLate)} minutes waited, which leave no stretch on its axis`;
+	if (!within(opening.waited, waits.length)) return `opens on wait ${opening.waited}, which its slider can't show`;
+	if (!gate) return null;
+	if (!('waited' in gate.onCheck)) return 'has Check set From and To, which it has no sliders for';
+	if (!within(gate.onCheck.waited, waits.length)) return `has Check set wait ${gate.onCheck.waited}, which its slider can't reach`;
+	return opening.waited === gate.onCheck.waited ? 'opens on the wait Check sets, which shows before Check' : null;
+}
+
+/** Every curve, outline and lump after every wait, before and after Check, on the scale. */
+function waitedDrawingProblem({ axis, waits, presets, yMax }: CurveSetup): string | null {
+	if (!waits || axis.kind !== 'continuous') return null;
+	for (const { shape } of presets) {
+		for (const wait of waits) {
+			for (const revealed of [false, true]) {
+				const { gone, left, startOutline, lump } = waitedView(shape, axis, wait, revealed);
+				const tallest = Math.max(lump / toNumber(axis.step), ...[...gone, ...left, ...(startOutline ?? [])].map(([, height]) => height));
+				if (tallest > toNumber(yMax)) return `draws the curve after ${positionText(wait)} minutes waited above its scale`;
+			}
+		}
+	}
+	return null;
+}
+
 /** Throws, naming the setup and its first problem; returns the setup when every reachable state is sound. */
 export function validateCurveSetup(setup: CurveSetup): CurveSetup {
 	validateCurveAxis(setup.axis, setup.id);
-	const problem = controlsProblem(setup) ?? stagesProblem(setup) ?? presetsProblem(setup) ?? drawingProblem(setup) ?? curveGateProblem(setup) ?? stretchProblem(setup);
+	const problem = controlsProblem(setup) ?? stagesProblem(setup) ?? presetsProblem(setup) ?? drawingProblem(setup) ?? curveGateProblem(setup) ?? stretchProblem(setup) ?? waitsProblem(setup) ?? waitedDrawingProblem(setup);
 	if (problem) throw new Error(`DistributionCurve: setup "${setup.id}" ${problem}.`);
 	return setup;
 }

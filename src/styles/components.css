@@ -1824,6 +1824,17 @@
 .ms-dist-curve .ms-cols-column {
 	transition: none;
 }
+
+/* The minutes already gone on bus-memory: the curve's own line in round dots, apart from the dashed starting outline by
+ * pattern alone. */
+.ms-dist-curve .ms-curve-gone {
+	fill: none;
+	stroke: var(--ms-board-ink);
+	stroke-width: 0.125rem;
+	stroke-linecap: round;
+	stroke-dasharray: 0.0625rem 0.25rem;
+	vector-effect: non-scaling-stroke;
+}
 /* ---- end DistributionCurve ---- */
 
 /* A sums chart this narrow (200 % zoom on a phone): "10" hides, since "12" stops at the chart's edge and would touch it.
@@ -3079,7 +3090,10 @@ td.ms-fncurve-wrap {
 	/* ---- end DistributionBoard week 3 forced colors ---- */
 
 	/* ---- DistributionCurve forced colors (decision 0035) ---- */
-	/* The curve, the shaded stretch and the hatched column take the published .ms-curve and .is-lump rules above; a mark
-	 * only this island draws adds its rule here. */
+	/* The curve, the shaded stretch, the hatched column and the dashed starting outline take the published .ms-curve,
+	 * .is-lump and .ms-cols-outline rules above; a mark only this island draws adds its rule here. */
+	.ms-dist-curve .ms-curve-gone {
+		stroke: CanvasText;
+	}
 	/* ---- end DistributionCurve forced colors ---- */
 }

@@ -26,17 +26,16 @@ import {
   statusLine,
   tableOf,
   valueText,
+  type CurveSliderId,
 } from "./curveDescribe.ts";
 import { assertCurveSetupId } from "./curveSetupIds.ts";
 import { getCurveSetup, stretchPositions } from "./curveSetups.ts";
 import { announceDelay, chartCovered, controlsFor, curveReducer, initialCurveState, type CurveAction, type CurveControlId, type CurveState } from "./curveState.ts";
 import { createSliderRun } from "./sliderRun.ts";
 
-type CurveSliderKey = "from" | "to";
-
-const isSliderAction = (action: CurveAction): action is Extract<CurveAction, { type: CurveSliderKey }> => action.type === "from" || action.type === "to";
-const sliderAction = (_state: CurveState, key: CurveSliderKey, value: number): CurveAction => ({ type: key, index: value });
-const sliderHolds = (state: CurveState, key: CurveSliderKey, value: number) => state[key] === value;
+const isSliderAction = (action: CurveAction): action is Extract<CurveAction, { type: CurveSliderId }> => action.type === "from" || action.type === "to" || action.type === "waited";
+const sliderAction = (_state: CurveState, key: CurveSliderId, value: number): CurveAction => ({ type: key, index: value });
+const sliderHolds = (state: CurveState, key: CurveSliderId, value: number) => state[key] === value;
 
 /**
  * The DistributionCurve island's one board (decision 0035): a distribution drawn as a curve over an axis of stops, behind
@@ -45,9 +44,9 @@ const sliderHolds = (state: CurveState, key: CurveSliderKey, value: number) => s
  */
 export default function CurveBoard({ setup: setupId }: { setup: string }) {
   assertCurveSetupId(setupId);
-  const { axis, gate, presets } = getCurveSetup(setupId);
-  // Where a From or To run began, so its commit says whether it carried the other end.
-  const [sliderRun] = useState(() => createSliderRun<CurveSliderKey, CurveState>());
+  const { axis, gate, presets, waits } = getCurveSetup(setupId);
+  // Where a slider's run began, so a From or To commit says whether it carried the other end.
+  const [sliderRun] = useState(() => createSliderRun<CurveSliderId, CurveState>());
   const { state, stateRef, announcement, feedbackRef, send, moveSlider, commitSlider, pickPreset } = useGuidedBoard(
     {
       reducer: curveReducer,
@@ -70,7 +69,7 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
   const scope = scopeLine(state);
   const positions = draws("from") ? stretchPositions(axis) : null;
 
-  const stretchSlider = (key: CurveSliderKey, count: number) => (
+  const stopSlider = (key: CurveSliderId, count: number) => (
     <TraySlider
       label={controlLabels[key]}
       value={state[key]}
@@ -92,12 +91,13 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
 
   const tray = (
     <>
+      {waits && draws("waited") && stopSlider("waited", waits.length)}
       {gate && draws("guess") && (
         <TrayChoice legend={gate.question} options={gate.options.map(({ id, label }) => ({ value: id, label }))} value={state.guess} onChange={(id) => send({ type: "guess", id })} />
       )}
       {draws("check") && <GuessCheck label={controlLabels.check} reason={PICK_A_GUESS} picked={state.guess !== null} onCheck={() => send({ type: "check" })} />}
-      {positions && stretchSlider("from", positions.from)}
-      {positions && draws("to") && stretchSlider("to", positions.to)}
+      {positions && stopSlider("from", positions.from)}
+      {positions && draws("to") && stopSlider("to", positions.to)}
       {draws("spread") && <SpreadSwitch on={state.spreadShown} label={controlLabels.spread} onToggle={(on) => send({ type: "spread", on })} />}
       {draws("presets") && (
         <PresetButtons

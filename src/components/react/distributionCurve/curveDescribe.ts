@@ -6,7 +6,7 @@ import { tableFoldAnnouncement } from '../guided/tableFold.ts';
 import { PICK_A_GUESS } from '../distributionBoard/guessGate.ts';
 import { spokenSentences } from '../distributionBoard/spokenParts.ts';
 import type { TableCell } from '../distributionBoard/tableCell.ts';
-import { busWaitCopy } from './busCopy.ts';
+import { busMemoryCopy, busWaitCopy } from './busCopy.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
 import { asksGuess, chartCovered, curveSetupOf, presetById, type CurveAction, type CurveState } from './curveState.ts';
 
@@ -15,6 +15,9 @@ export interface CurveTable {
 	headers: readonly TableCell[];
 	rows: readonly (readonly TableCell[])[];
 }
+
+/** The tray's sliders over the axis' stops. */
+export type CurveSliderId = 'waited' | 'from' | 'to';
 
 type Say<T> = (state: CurveState) => T;
 
@@ -25,12 +28,12 @@ export interface CurveCopy {
 	status: Say<SpokenLine>;
 	/** The axis title under the chart and the height title above it. */
 	titles: Say<{ unit: string; heightUnit: string }>;
-	/** The panel in the chart's place while the gate covers it. */
-	cover: Say<string>;
+	/** The panel in the chart's place while the gate covers it, or null on a setup that never covers it. */
+	cover: Say<string> | null;
 	readouts: Say<SpokenLine[]>;
-	/** The mean, spread and median lines, which the spread switch says when it turns on. */
-	spread: Say<SpokenLine[]>;
-	/** The shaded stretch's line, which From and To say. */
+	/** The mean, spread and median lines, which the spread switch says when it turns on; null without that switch. */
+	spread: Say<SpokenLine[]> | null;
+	/** The shaded stretch's line, which From, To and Minutes already waited say. */
 	stretch: Say<SpokenLine>;
 	verdict: Say<SpokenLine>;
 	/** Under the verdict, off the preset the guess was about: which preset the verdict was for (0027 item 19). */
@@ -38,12 +41,13 @@ export interface CurveCopy {
 	table: Say<CurveTable>;
 	/** The Table view announcement after its fixed opening. */
 	tableBody: Say<SpokenLine>;
-	/** A From or To stop as its slider shows it: "10 minutes", "beyond 40 minutes". */
-	stopText: (state: CurveState, control: 'from' | 'to', index: number) => string;
+	/** A slider's stop as it shows it: "10 minutes", "beyond 40 minutes". */
+	stopText: (state: CurveState, control: CurveSliderId, index: number) => string;
 }
 
 const COPY: Readonly<Partial<Record<CurveSetupId, CurveCopy>>> = {
 	'bus-wait': busWaitCopy,
+	'bus-memory': busMemoryCopy,
 };
 
 function copyOf(state: CurveState): CurveCopy {
@@ -54,6 +58,7 @@ function copyOf(state: CurveState): CurveCopy {
 
 /** The board's control names. Sentences that name a control quote these, and each value text starts with its name. */
 export const controlLabels = {
+	waited: 'Minutes already waited',
 	from: 'From',
 	to: 'To',
 	spread: 'Show the mean and spread',
@@ -64,7 +69,11 @@ export const controlLabels = {
 export const statusLine = (state: CurveState): SpokenLine => copyOf(state).status(state);
 export const boardLabel = (state: CurveState): string => copyOf(state).boardLabel(state);
 export const chartTitles = (state: CurveState): { unit: string; heightUnit: string } => copyOf(state).titles(state);
-export const coveredText = (state: CurveState): string => copyOf(state).cover(state);
+export function coveredText(state: CurveState): string {
+	const { cover } = copyOf(state);
+	if (!cover) throw new Error(`DistributionCurve: setup "${state.setupId}" never covers its chart`);
+	return cover(state);
+}
 
 /** The readouts under the chart, none while the gate covers it. */
 export const readoutLines = (state: CurveState): SpokenLine[] => (chartCovered(state) ? [] : copyOf(state).readouts(state));
@@ -79,9 +88,13 @@ export const scopeLine = (state: CurveState): SpokenLine | null => (state.checke
 export const tableOf = (state: CurveState): CurveTable | null => (chartCovered(state) ? null : copyOf(state).table(state));
 export const tableFoldBody = (state: CurveState): SpokenLine => copyOf(state).tableBody(state);
 
-/** A From or To slider's value: shown "10 minutes", heard "From 10 minutes", so the value text starts with the name. */
-export function valueText(state: CurveState, control: 'from' | 'to', index: number): SpokenLine {
+/**
+ * A slider's value: shown "10 minutes", heard "From 10 minutes" (the name tells From from To), or "10 minutes already
+ * waited".
+ */
+export function valueText(state: CurveState, control: CurveSliderId, index: number): SpokenLine {
 	const shown = copyOf(state).stopText(state, control, index);
+	if (control === 'waited') return { visible: shown, spoken: `${shown} already waited` };
 	return { visible: shown, spoken: `${controlLabels[control]} ${shown}` };
 }
 
@@ -104,9 +117,11 @@ export function announcementFor(state: CurveState, action: CurveAction, next: Cu
 		case 'from':
 		case 'to':
 			return chartCovered(next) ? null : `${pushSentence(state, next, action.type)}${copyOf(next).stretch(next).spoken}`;
+		case 'waited':
+			return chartCovered(next) ? null : spokenSentences(statusLine(next), copyOf(next).stretch(next));
 		case 'spread':
 			if (chartCovered(next)) return null;
-			return action.on ? spokenSentences(...copyOf(next).spread(next)) : 'Mean and spread hidden.';
+			return action.on ? spokenSentences(...(copyOf(next).spread?.(next) ?? [])) : 'Mean and spread hidden.';
 		case 'preset':
 			return asksGuess(next) ? null : spokenSentences(statusLine(next), ...readoutLines(next));
 		case 'guess':
@@ -122,7 +137,6 @@ export function announcementFor(state: CurveState, action: CurveAction, next: Cu
 		case 'stage':
 		case 'readAt':
 		case 'readBack':
-		case 'waited':
 		case 'heads':
 		case 'tails':
 			throw new Error(`DistributionCurve: setup "${next.setupId}" says nothing for "${action.type}", a control it doesn't have`);

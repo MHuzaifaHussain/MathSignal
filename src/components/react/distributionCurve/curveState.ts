@@ -86,19 +86,25 @@ export const toIsBeyond = (state: CurveState): boolean => {
 	return axis.kind === 'continuous' && axis.lump !== null && state.to === stretchPositions(axis).to - 1;
 };
 
+/** The minutes already waited, or null on a setup without that control. */
+export function minutesWaited(state: CurveState): Fraction | null {
+	const { waits } = curveSetupOf(state);
+	return waits ? waits[state.waited] : null;
+}
+
 export function initialCurveState(setupId: CurveSetupId): CurveState {
 	const { opening } = getCurveSetup(setupId);
 	return {
 		setupId,
 		preset: opening.preset,
 		stage: opening.stage,
-		// No built setup has these controls yet, so they keep their opening values and never move.
+		// A field whose control the setup lacks keeps its opening value and never moves.
 		readAt: 0,
 		readBack: 0,
 		reader: 'at',
 		from: opening.from,
 		to: opening.to,
-		waited: 0,
+		waited: opening.waited,
 		heads: 0,
 		tails: 0,
 		spreadShown: false,
@@ -171,6 +177,14 @@ function moveStretch(state: CurveState, end: 'from' | 'to', index: number): Curv
 	return end === 'from' ? withChanges(state, { from: at, to: Math.max(state.to, at) }) : withChanges(state, { to: at, from: Math.min(state.from, at) });
 }
 
+/** "Minutes already waited" moves before Check too: the chart keeps its starting heights until then. */
+function moveWait(state: CurveState, index: number): CurveState {
+	const { waits } = curveSetupOf(state);
+	if (!waits) throw new Error(`${owner(state)} has no ${CONTROL_NAMES.waited}`);
+	if (!waits[index]) throw new Error(`${owner(state)} has no ${CONTROL_NAMES.waited} stop ${index}`);
+	return chartCovered(state) ? state : withChanges(state, { waited: index });
+}
+
 /** The preset's variance, exact on every setup with the spread switch (the validator checks it). */
 function exactVariance(state: CurveState): Fraction {
 	const variance = shapeOf(state).variance();
@@ -205,6 +219,8 @@ export function curveReducer(state: CurveState, action: CurveAction): CurveState
 		case 'from':
 		case 'to':
 			return moveStretch(state, action.type, action.index);
+		case 'waited':
+			return moveWait(state, action.index);
 		case 'spread':
 			if (!curveSetupOf(state).controls.includes('spread')) throw new Error(`${owner(state)} has no spread switch`);
 			if (chartCovered(state)) return state;
@@ -223,7 +239,6 @@ export function curveReducer(state: CurveState, action: CurveAction): CurveState
 		case 'stage':
 		case 'readAt':
 		case 'readBack':
-		case 'waited':
 		case 'heads':
 		case 'tails':
 			// No built setup draws these yet; a press can only come from a bug.

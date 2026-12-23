@@ -1,17 +1,18 @@
-// Every sentence of the exponential bus boards (decision 0035, E): bus-wait's status, readouts, verdicts, scope lines and
-// table, as { visible, spoken } pairs built from parts, so the two halves can't drift. Every number goes through
-// chanceNumbers.ts; curveDescribe.ts picks this copy and adds what every setup shares.
-import { compareFractions, divideFractions, fraction, squareRoot, type Fraction } from '../boardMath.ts';
+// Every sentence of the exponential bus boards (decision 0035, E), bus-wait's and then bus-memory's: status, readouts,
+// verdicts, scope lines and tables, as { visible, spoken } pairs built from parts, so the two halves can't drift. Every
+// number goes through chanceNumbers.ts; curveDescribe.ts picks each copy and adds what every setup shares.
+import { addFractions, compareFractions, divideFractions, fraction, multiplyFractions, squareRoot, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { amountLine, chanceClause, chanceLine, chanceTableCell, floatChance, positionText, ratioLine, ROUNDED_TABLE_SENTENCE, sigmaLine, sizeLine, exactChance, type ChanceValue } from '../distributionBoard/chanceNumbers.ts';
+import { amountLine, chanceClause, chanceLine, chanceTableCell, expLine, floatChance, positionText, ratioLine, ROUNDED_TABLE_SENTENCE, sigmaLine, sizeLine, exactChance, type ChanceValue } from '../distributionBoard/chanceNumbers.ts';
 import type { Exactness } from '../distributionBoard/density.ts';
 import { gateVerdictLead } from '../distributionBoard/guessGate.ts';
-import { aside, EQUALS, LAMBDA, line, MU, NO_BREAK_SPACE, SIGMA, withValue } from '../distributionBoard/spokenParts.ts';
+import { aside, byFormula, chanceOf, EQUALS, LAMBDA, line, MU, NO_BREAK_SPACE, PAUSE, SIGMA, withValue } from '../distributionBoard/spokenParts.ts';
 import { stopAt as axisStop, stopsOf, type ContinuousAxis } from './curveAxis.ts';
-import type { CurveCopy, CurveTable } from './curveDescribe.ts';
+import type { CurveCopy, CurveSliderId, CurveTable } from './curveDescribe.ts';
 import { exponentialMedian, shareBetween, type CurveShape } from './curveShapes.ts';
 import type { CurvePreset } from './curveSetups.ts';
-import { activePreset, asksGuess, curveSetupOf, presetById, shapeOf, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
+import { activePreset, asksGuess, curveSetupOf, minutesWaited, presetById, shapeOf, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
+import { shareGiven, survivalGiven } from './waitedView.ts';
 
 const ONE_OVER_LAMBDA: SpokenLine = { visible: '1/λ', spoken: '1 over lambda' };
 const ONE_OVER_LAMBDA_SQUARED: SpokenLine = { visible: '1/λ²', spoken: '1 over lambda squared' };
@@ -57,8 +58,10 @@ const lumpName = (state: CurveState): SpokenLine => {
 	return { visible: words.replaceAll(' ', '-'), spoken: words };
 };
 
-/** "0 to 2.5 minutes", for a stretch from one stop to another. */
-const stretchName = (state: CurveState, [from, to]: readonly [number, number]): string => `${positionText(stopAt(state, from))} to ${minutes(state, stopAt(state, to))}`;
+/** "0 to 2.5 minutes". */
+const spanName = (state: CurveState, from: Fraction, to: Fraction): string => `${positionText(from)} to ${minutes(state, to)}`;
+/** The same, for a stretch from one stop to another. */
+const stretchName = (state: CurveState, [from, to]: readonly [number, number]): string => spanName(state, stopAt(state, from), stopAt(state, to));
 const stretchShare = (state: CurveState, shape: CurveShape, [from, to]: readonly [number, number]): ChanceValue => chanceOfShare(shareBetween(shape, stopAt(state, from), stopAt(state, to)));
 
 // ---- Status and labels ----
@@ -186,11 +189,14 @@ function scope(state: CurveState): SpokenLine | null {
 
 // ---- Table ----
 
-/** A row's name, held on one line by no-break spaces; "(shaded)" may wrap under it (", shaded" when spoken). */
-function rowName(words: string, shaded: boolean): SpokenLine {
+/** A row's name, held on one line by no-break spaces; its mark, "(shaded)", may wrap under it (", shaded" when spoken). */
+function rowName(words: string, mark: 'shaded' | 'gone' | null): SpokenLine {
 	const held = words.replaceAll(' ', NO_BREAK_SPACE);
-	return shaded ? { visible: `${held} (shaded)`, spoken: `${words}, shaded` } : { visible: held, spoken: words };
+	return mark ? { visible: `${held} (${mark})`, spoken: `${words}, ${mark}` } : { visible: held, spoken: words };
 }
+
+/** "10 to 12.5", the row of the stretch that starts at stop `index`. */
+const rowSpan = (state: CurveState, index: number): string => `${positionText(stopAt(state, index))} to ${positionText(stopAt(state, index + 1))}`;
 
 function table(state: CurveState): CurveTable {
 	const shape = shapeOf(state);
@@ -199,7 +205,7 @@ function table(state: CurveState): CurveTable {
 	const stretches = stopsOf(axis).length - 1;
 	const shadedStretch = (index: number) => index >= state.from && (beyond || index + 1 <= state.to);
 	const rows = Array.from({ length: stretches }, (_, index) => [
-		rowName(`${positionText(stopAt(state, index))} to ${positionText(stopAt(state, index + 1))}`, shadedStretch(index)),
+		rowName(rowSpan(state, index), shadedStretch(index) ? 'shaded' : null),
 		chanceTableCell(stretchShare(state, shape, [index, index + 1])),
 	]);
 	const tail = shape.tail();
@@ -207,7 +213,7 @@ function table(state: CurveState): CurveTable {
 	return {
 		caption: line('Waits for a bus every ', amountLine(meanOf(shape)), ` minutes, in ${positionText(axis.step)}-minute stretches`),
 		headers: ['Minutes', 'Share'],
-		rows: [...rows, [rowName(axis.lump?.words ?? '', beyond), chanceTableCell(chanceOfShare(tail))]],
+		rows: [...rows, [rowName(lumpName(state).spoken, beyond ? 'shaded' : null), chanceTableCell(chanceOfShare(tail))]],
 	};
 }
 
@@ -215,7 +221,7 @@ const tableBody = (state: CurveState): SpokenLine =>
 	line(`It lists the share of the waits in each ${positionText(waitAxis(state).step)}-minute stretch and past ${minutes(state, waitAxis(state).to)}; together they add up to 1. `, ROUNDED_TABLE_SENTENCE);
 
 /** From's and To's value text: "10 minutes", and To's last stop "beyond 40 minutes". */
-function stopText(state: CurveState, control: 'from' | 'to', index: number): string {
+function stopText(state: CurveState, control: CurveSliderId, index: number): string {
 	const stops = stopsOf(waitAxis(state));
 	if (control === 'to' && index === stops.length) return `beyond ${minutes(state, waitAxis(state).to)}`;
 	if (!Number.isInteger(index) || index < 0 || index >= stops.length) throw new Error(`busCopy: ${control} has no stop ${index}`);
@@ -235,4 +241,165 @@ export const busWaitCopy: CurveCopy = {
 	table,
 	tableBody,
 	stopText,
+};
+
+// ---- bus-memory: minutes already waited, and the chances given the wait ----
+
+/** The question's further wait: the chance of more than 10 more minutes. */
+const FURTHER_WAIT = fraction(10, 1);
+const LOCK_IN = 'Lock in your guess to see the chances given the wait.';
+
+function waitedOf(state: CurveState): Fraction {
+	const waited = minutesWaited(state);
+	if (!waited) throw new Error(`busCopy: setup "${state.setupId}" counts no minutes already waited`);
+	return waited;
+}
+const isStart = (waited: Fraction): boolean => waited.numerator === 0;
+/** The chances given the wait show once Check has passed and there are minutes to be given. */
+const givenShown = (state: CurveState): boolean => state.checked && !isStart(waitedOf(state));
+
+/** "P(T > 10)", the chance the question starts from. */
+const furtherFromStart = (state: CurveState): SpokenLine => chanceOf(waitAxis(state).variable, '>', toNumber(FURTHER_WAIT));
+
+/** "e^(−3) ≈ 0.0498": the chance of more than `further` more minutes, whatever the wait so far. */
+const memoryless = (state: CurveState, further: Fraction): SpokenLine => expLine(multiplyFractions(rateOf(shapeOf(state)), further));
+
+/** "P(T > 20 | T > 10) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start", after `waited` minutes. */
+function furtherGiven(state: CurveState, waited: Fraction): SpokenLine {
+	const past = addFractions(waited, FURTHER_WAIT);
+	const name = line(chanceOf(waitAxis(state).variable, '>', toNumber(past), toNumber(waited)), PAUSE);
+	const chance = floatChance(survivalGiven(shapeOf(state), waited, past));
+	return line(byFormula(name, memoryless(state, FURTHER_WAIT), chanceClause(chance)), ', the same as ', furtherFromStart(state), ' from the start');
+}
+
+function memoryStatus(state: CurveState): SpokenLine {
+	const shape = shapeOf(state);
+	const waited = waitedOf(state);
+	const since = isStart(waited) ? 'A bus just left.' : `A bus left ${minutes(state, waited)} ago, and none has come since.`;
+	const atStart = withValue(furtherFromStart(state), chanceClause(chanceOfShare(shape.survival(FURTHER_WAIT))));
+	const facts = line('Buses come at random, every ', amountLine(meanOf(shape)), ` minutes on average. ${since} At the start, `, atStart, '.');
+	if (state.checked) return facts;
+	return line(facts, isStart(waited) ? '' : ' The curve still shows the chances from the start.', ` ${LOCK_IN}`);
+}
+
+function memoryBoardLabel(state: CurveState): string {
+	const buses = `Waits for a bus every ${amountLine(meanOf(shapeOf(state))).spoken} minutes on average`;
+	return state.checked
+		? `${buses}, given the minutes already waited. The minutes gone are a dotted line; the curve after them shows the chances given the wait, with the starting curve, moved along, as a dashed outline.`
+		: `${buses}. Set Minutes already waited to turn the minutes gone into a dotted line; the rest of the curve keeps its chances from the start. Set Your guess, then press Check to see the chances given the wait.`;
+}
+
+/** The shaded stretch, the first step after the wait: its share from the start until Check, then its share given the wait. */
+function memoryStretch(state: CurveState): SpokenLine {
+	const shape = shapeOf(state);
+	const { from, step } = waitAxis(state);
+	const waited = waitedOf(state);
+	const end = addFractions(waited, step);
+	const lead = `From ${spanName(state, waited, end)}`;
+	if (givenShown(state)) return line(`${lead}, given ${minutes(state, waited)} waited: `, chanceLine(floatChance(shareGiven(shape, waited, waited, end))), `, the same as ${spanName(state, from, addFractions(from, step))} from the start.`);
+	return line(lead, state.checked ? ': ' : ', counted from the start: ', chanceLine(chanceOfShare(shareBetween(shape, waited, end))), '.');
+}
+
+function memoryReadouts(state: CurveState): SpokenLine[] {
+	const shape = shapeOf(state);
+	const waited = waitedOf(state);
+	const stretch = memoryStretch(state);
+	const gone = line(`Before ${minutes(state, waited)}: can't happen now, because no bus came.`);
+	if (!state.checked) return isStart(waited) ? [stretch] : [gone, stretch];
+	const further = minutes(state, FURTHER_WAIT);
+	if (isStart(waited)) {
+		const chance = chanceClause(chanceOfShare(shape.survival(FURTHER_WAIT)));
+		return [
+			line('No time waited yet: this is the starting curve.'),
+			stretch,
+			line('Expected wait: ', amountLine(meanOf(shape)), ' minutes.'),
+			line(`More than ${further}: `, byFormula(furtherFromStart(state), memoryless(state, FURTHER_WAIT), chance), '.'),
+		];
+	}
+	const { to } = waitAxis(state);
+	const givenWaited = `given ${positionText(waited)} waited: `;
+	const pastEnd = chanceClause(floatChance(survivalGiven(shape, waited, to)));
+	return [
+		gone,
+		stretch,
+		line(`More than ${minutes(state, to)}, ${givenWaited}`, withValue(memoryless(state, subtractFractions(to, waited)), pastEnd), '.'),
+		line('Expected wait from now: ', amountLine(meanOf(shape)), ' more minutes, the same as at the start.'),
+		line(`More than ${positionText(FURTHER_WAIT)} more minutes, ${givenWaited}`, furtherGiven(state, waited), '.'),
+	];
+}
+
+/** Built from the wait Check sets, so it stands while the reader moves on. */
+function memoryVerdict(state: CurveState): SpokenLine {
+	const { gate, waits } = curveSetupOf(state);
+	if (!gate || !waits || !('waited' in gate.onCheck) || state.guess === null) throw new Error(`busCopy: setup "${state.setupId}" has no guess to answer`);
+	const asked = waits[gate.onCheck.waited];
+	const why: Readonly<Record<string, string>> = {
+		same: '',
+		higher: ' no bus is ever due.',
+		lower: ` the curve is low at ${minutes(state, asked)} only because most waits end before then.`,
+	};
+	const reason = why[state.guess];
+	if (reason === undefined) throw new Error(`busCopy: setup "${state.setupId}" doesn't say why "${state.guess}" is what it is`);
+	return line(gateVerdictLead(gate, state.guess), reason, ` Given no bus in the first ${minutes(state, asked)}: `, furtherGiven(state, asked), ": the wait doesn't remember the minutes gone.");
+}
+
+/** The starting shares until Check, then the shares given the wait beside the start moved along: two matching columns. */
+function memoryTable(state: CurveState): CurveTable {
+	const shape = shapeOf(state);
+	const axis = waitAxis(state);
+	const waited = waitedOf(state);
+	const stops = stopsOf(axis);
+	const waitedStops = stops.findIndex((stop) => compareFractions(stop, waited) === 0);
+	const spans = stops.slice(1).map((_, index) => index);
+	const mean = amountLine(meanOf(shape));
+	const nameOf = (index: number, gone: 'gone' | null) => rowName(rowSpan(state, index), index < waitedStops ? gone : index === waitedStops ? 'shaded' : null);
+	const lump = rowName(lumpName(state).spoken, null);
+	if (!givenShown(state)) {
+		return {
+			caption: line('Waits for a bus every ', mean, ' minutes, from the start'),
+			headers: ['Minutes', 'From the start'],
+			rows: [...spans.map((index) => [nameOf(index, 'gone'), chanceTableCell(stretchShare(state, shape, [index, index + 1]))]), [lump, chanceTableCell(chanceOfShare(shape.survival(axis.to)))]],
+		};
+	}
+	const given = (index: number) =>
+		index < waitedStops
+			? [line("can't happen"), chanceTableCell(exactChance(fraction(0, 1)))]
+			: [chanceTableCell(floatChance(shareGiven(shape, waited, stops[index], stops[index + 1]))), chanceTableCell(stretchShare(state, shape, [index - waitedStops, index + 1 - waitedStops]))];
+	const waitedText = minutes(state, waited);
+	return {
+		caption: line(`Waits after ${waitedText} with no bus, beside the start moved ${waitedText}`),
+		headers: ['Minutes', 'Given the wait', 'Start, shifted'],
+		rows: [...spans.map((index) => [nameOf(index, null), ...given(index)]), [lump, chanceTableCell(floatChance(survivalGiven(shape, waited, axis.to))), chanceTableCell(chanceOfShare(shape.survival(subtractFractions(axis.to, waited))))]],
+	};
+}
+
+function memoryTableBody(state: CurveState): SpokenLine {
+	const { step, to } = waitAxis(state);
+	const stretches = `each ${positionText(step)}-minute stretch and past ${minutes(state, to)}`;
+	if (!givenShown(state)) return line(`It lists the share of the waits in ${stretches}, counted from the start; together they add up to 1. `, ROUNDED_TABLE_SENTENCE);
+	const waited = minutes(state, waitedOf(state));
+	return line(`It lists ${stretches}, given ${waited} waited, beside the shares from the start moved ${waited} later; the two columns match row for row. `, ROUNDED_TABLE_SENTENCE);
+}
+
+/** "Minutes already waited"'s value text: "10 minutes". */
+function waitText(state: CurveState, control: CurveSliderId, index: number): string {
+	const wait = control === 'waited' ? curveSetupOf(state).waits?.[index] : undefined;
+	if (!wait) throw new Error(`busCopy: setup "${state.setupId}" has no ${control} stop ${index}`);
+	return minutes(state, wait);
+}
+
+export const busMemoryCopy: CurveCopy = {
+	boardLabel: memoryBoardLabel,
+	status: memoryStatus,
+	titles,
+	cover: null,
+	readouts: memoryReadouts,
+	spread: null,
+	stretch: memoryStretch,
+	verdict: memoryVerdict,
+	// The verdict names its own wait, and no preset can change what its numbers describe.
+	scope: () => null,
+	table: memoryTable,
+	tableBody: memoryTableBody,
+	stopText: waitText,
 };
