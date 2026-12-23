@@ -79,10 +79,13 @@ function boardLabel(state: CurveState): string {
 	return `Waits for a bus that comes at random, drawn as a falling curve from 0 to ${minutes(state, waitAxis(state).to)}, with the ${lumpName(state).spoken} column hatched. Shade a stretch with From and To: its area is the chance. Show the mean and spread, and switch presets to change how often the bus comes.`;
 }
 
-const titles = (state: CurveState) => ({
-	unit: `Minutes from the last bus; the hatched column is the share of waits past ${minutes(state, waitAxis(state).to)}`,
+/** The axis title says which share the hatched column holds: `share` finishes "the hatched column is the …". */
+const titlesNaming = (state: CurveState, share: string) => ({
+	unit: `Minutes from the last bus; the hatched column is the ${share}`,
 	heightUnit: `Height (${waitAxis(state).per.visible})`,
 });
+
+const titles = (state: CurveState) => titlesNaming(state, `share of waits past ${minutes(state, waitAxis(state).to)}`);
 
 // ---- Readouts ----
 
@@ -247,6 +250,8 @@ export const busWaitCopy: CurveCopy = {
 
 /** The question's further wait: the chance of more than 10 more minutes. */
 const FURTHER_WAIT = fraction(10, 1);
+/** After Check at 0 minutes: nothing is gone and no outline is drawn. */
+const UNWAITED = 'No time waited yet: this is the starting curve.';
 const LOCK_IN = 'Lock in your guess to see the chances given the wait.';
 
 function waitedOf(state: CurveState): Fraction {
@@ -282,8 +287,12 @@ function memoryStatus(state: CurveState): SpokenLine {
 	return line(facts, isStart(waited) ? '' : ' The curve still shows the chances from the start.', ` ${LOCK_IN}`);
 }
 
+/** Once the chances given the wait show, the hatched column holds its share given the wait too. */
+const memoryTitles = (state: CurveState) => (givenShown(state) ? titlesNaming(state, `share past ${minutes(state, waitAxis(state).to)}, given the wait`) : titles(state));
+
 function memoryBoardLabel(state: CurveState): string {
 	const buses = `Waits for a bus every ${amountLine(meanOf(shapeOf(state))).spoken} minutes on average`;
+	if (state.checked && !givenShown(state)) return `${buses}. ${UNWAITED} Set Minutes already waited to see the chances given the wait.`;
 	return state.checked
 		? `${buses}, given the minutes already waited. The minutes gone are a dotted line; the curve after them shows the chances given the wait, with the starting curve, moved along, as a dashed outline.`
 		: `${buses}. Set Minutes already waited to turn the minutes gone into a dotted line; the rest of the curve keeps its chances from the start. Set Your guess, then press Check to see the chances given the wait.`;
@@ -310,7 +319,7 @@ function memoryReadouts(state: CurveState): SpokenLine[] {
 	if (isStart(waited)) {
 		const chance = chanceClause(chanceOfShare(shape.survival(FURTHER_WAIT)));
 		return [
-			line('No time waited yet: this is the starting curve.'),
+			line(UNWAITED),
 			stretch,
 			line('Expected wait: ', amountLine(meanOf(shape)), ' minutes.'),
 			line(`More than ${further}: `, byFormula(furtherFromStart(state), memoryless(state, FURTHER_WAIT), chance), '.'),
@@ -391,7 +400,7 @@ function waitText(state: CurveState, control: CurveSliderId, index: number): str
 export const busMemoryCopy: CurveCopy = {
 	boardLabel: memoryBoardLabel,
 	status: memoryStatus,
-	titles,
+	titles: memoryTitles,
 	cover: null,
 	readouts: memoryReadouts,
 	spread: null,

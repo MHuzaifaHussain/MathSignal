@@ -19204,6 +19204,8 @@ function curveRuntimeImports(start) {
 	const statusOf = (r, checked) => START_CHANCE.map((chance) => SINCE(r) + chance + (checked ? '' : (r > 0 ? STILL : '') + LOCK_IN));
 	assert.equal(statusOf(10, true)[0], 'Buses come at random, every 10 minutes on average. A bus left 10 minutes ago, and none has come since. At the start, P(T > 10) ≈ 0.3679.');
 	const LABEL_BEFORE = 'Waits for a bus every 10 minutes on average. Set Minutes already waited to turn the minutes gone into a dotted line; the rest of the curve keeps its chances from the start. Set Your guess, then press Check to see the chances given the wait.';
+	// At 0 minutes nothing is gone and no outline is drawn, so the label after Check names neither.
+	const LABEL_UNWAITED = 'Waits for a bus every 10 minutes on average. No time waited yet: this is the starting curve. Set Minutes already waited to see the chances given the wait.';
 	const LABEL_AFTER = 'Waits for a bus every 10 minutes on average, given the minutes already waited. The minutes gone are a dotted line; the curve after them shows the chances given the wait, with the starting curve, moved along, as a dashed outline.';
 	const TAIL = [
 		'Given no bus in the first 10 minutes: P(T > 20 | T > 10) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start: the wait doesn\'t remember the minutes gone.',
@@ -19248,6 +19250,7 @@ function curveRuntimeImports(start) {
 	WAITS.forEach((r, index) => assert.deepEqual(say.valueText(opening, 'waited', index), { visible: `${r} minutes`, spoken: `${r} minutes already waited` }));
 	const titles = say.chartTitles(opening);
 	assert.deepEqual(titles, { unit: 'Minutes from the last bus; the hatched column is the share of waits past 40 minutes', heightUnit: 'Height (per minute)' });
+	const TITLE_GIVEN = 'Minutes from the last bus; the hatched column is the share past 40 minutes, given the wait';
 
 	// The table: the starting shares before Check, and the two matching columns after it.
 	const early = say.tableOf(before(10));
@@ -19337,8 +19340,9 @@ function curveRuntimeImports(start) {
 					const where = `bus-memory ${revealed ? 'after' : 'before'} Check, r = ${r}, guess ${guess}`;
 					checkDrawing(state, r, revealed, where);
 					assert.deepEqual([say.statusLine(state).visible, say.statusLine(state).spoken], statusOf(r, revealed), `${where}: the status`);
-					assert.equal(say.boardLabel(state), revealed ? LABEL_AFTER : LABEL_BEFORE, `${where}: the board label`);
+					assert.equal(say.boardLabel(state), !revealed ? LABEL_BEFORE : r === 0 ? LABEL_UNWAITED : LABEL_AFTER, `${where}: the board label`);
 					assert.deepEqual(visible(state), expectedReadouts(r, revealed), `${where}: every readout`);
+					assert.deepEqual(say.chartTitles(state), revealed && r > 0 ? { ...titles, unit: TITLE_GIVEN } : titles, `${where}: the axis title names the share the hatched column holds`);
 					const table = say.tableOf(state);
 					curveAssertTable(table, where);
 					assert.deepEqual(table.rows.map((row) => row.map((cell) => cell.spoken)), expectedRows(r, revealed), `${where}: every table row`);
