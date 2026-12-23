@@ -112,15 +112,22 @@ function pointNumbers(state: LogitState): readonly [BoardNumber, BoardNumber] {
 	}
 }
 
-/** On the planes with z across, a point this close to the y-axis carries its coordinates just past the axis. */
+/** On the sigmoid plane, a point this close to the y-axis carries its coordinates just past the axis. */
 const NEAR_AXIS = 1.5;
+/** How far above the point its loss is written, so the word "tangent" keeps room along the line. */
+const LOSS_LABEL_LIFT = 0.2;
 
 /**
- * The point's coordinates beside it. They are too wide to fit between the y-axis and a point near it, and no label
- * crosses the axis. So there they sit just past it, level with the point, which leaves the point's own side to the
- * ruler's words; beside the point is the second choice.
+ * What the plane writes beside the point. On the sigmoid plane the coordinates are too wide to fit between the y-axis
+ * and a point near it, and no label crosses the axis. So there they sit just past it, level with the point, up to about
+ * 64px away on a 400px plane, which leaves the point's own side to the ruler's words; beside the point is the second
+ * choice. The loss plane has no room for both numbers on a phone, so it writes the loss alone, above the point; the
+ * readout gives z.
  */
-function pointLabel(state: LogitState, at: Vec, text: string): MarkLabel {
+function pointLabel(state: LogitState, at: Vec): MarkLabel {
+	const [across, up] = pointNumbers(state).map((value) => numberLine(value).visible);
+	if (state.stage === 'loss') return markLabel(up, [at[0], at[1] + LOSS_LABEL_LIFT], 'n', [at]);
+	const text = `(${across}, ${up})`;
 	const nearAxis = state.stage !== 'logit' && at[0] !== 0 && Math.abs(at[0]) <= NEAR_AXIS;
 	return nearAxis ? markLabel(text, [0, at[1]], at[0] > 0 ? 'w' : 'e', [at]) : markLabel(text, at, 'w');
 }
@@ -141,7 +148,7 @@ export function logitDrawing(state: LogitState): PlaneDrawing {
 		movable: !logitCovered(state),
 		...INK_SOLID,
 		weight: WEIGHTS.dot,
-		label: pointLabel(state, at, `(${numberLine(across).visible}, ${numberLine(up).visible})`),
+		label: pointLabel(state, at),
 	});
 	// The sigmoid plane's 1 is required; a crowded logit plane may lose a number.
 	return { plane, marks, optionalLabel: (mark) => optionalLabel(mark) || (stage === 'logit' && mark.kind === 'axis-number') };

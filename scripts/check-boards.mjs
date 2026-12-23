@@ -19628,8 +19628,8 @@ const logitPreCheckBans = [
 		[after({ stage: 'tangent', pIndex: 4 }), ['z', 'p', 'run 1', 'rise ≈ 0.2311', 'tangent', '(0, 0.5)']],
 		[after({ stage: 'logit' }), ['p', 'z', 'tangent', '(0.75, ≈ 1.0986)']],
 		[after({ stage: 'logit', pIndex: 4 }), ['p', 'z', 'tangent', '(0.5, 0)']],
-		[after({ stage: 'loss' }), ['z', 'loss', 'tangent', '(≈ 1.0986, ≈ 0.2877)']],
-		[after({ stage: 'loss', outcome: 0 }), ['z', 'loss', 'tangent', '(≈ 1.0986, ≈ 1.3863)']],
+		[after({ stage: 'loss' }), ['z', 'loss', 'tangent', '≈ 0.2877']],
+		[after({ stage: 'loss', outcome: 0 }), ['z', 'loss', 'tangent', '≈ 1.3863']],
 	];
 	for (const [state, texts] of LABELS) assert.deepEqual(ownLabels(state), texts, describe(state));
 	const four = (value) => `≈ ${value < 0 ? '−' : ''}${Math.abs(value).toFixed(4)}`;
@@ -19637,7 +19637,7 @@ const logitPreCheckBans = [
 		const p = P[state.pIndex];
 		const z = p === 0.5 ? '0' : four(Math.log(p / (1 - p)));
 		const [point] = ofKind(drawing, 'point');
-		const expected = { ruler: `(${z}, ${p})`, tangent: `(${z}, ${p})`, logit: `(${p}, ${z})`, loss: `(${z}, ${four(-Math.log(state.outcome === 1 ? p : 1 - p))})` }[state.stage];
+		const expected = { ruler: `(${z}, ${p})`, tangent: `(${z}, ${p})`, logit: `(${p}, ${z})`, loss: four(-Math.log(state.outcome === 1 ? p : 1 - p)) }[state.stage];
 		assert.equal(point.label.text, expected, describe(state));
 		if (!onRulerPlane(state)) continue;
 		const h = H[state.hIndex];
@@ -19669,10 +19669,10 @@ const logitPreCheckBans = [
 			case 'tangent':
 				return state.stage !== 'ruler' && lines.at(-1).includes(state.stage === 'loss' ? '; its slope along z is ' : ': slope ');
 			case 'point': {
+				if (state.stage === 'loss') return lines[1].includes(` ${text}; `);
 				const [across, up] = text.slice(1, -1).split(', ');
-				const zSaid = (z) => lines[0].includes(z === '0' ? 'z = 0,' : `z ${z},`);
 				if (state.stage === 'logit') return lines[0].startsWith(`p = ${across}: `) && lines[0].endsWith(` logit ${up}.`);
-				return zSaid(across) && (state.stage === 'loss' ? lines[1].includes(` ${up}; `) : lines[0].endsWith(` = ${up}.`));
+				return lines[0].includes(across === '0' ? 'z = 0,' : `z ${across},`) && lines[0].endsWith(` = ${up}.`);
 			}
 			// A number the logit plane has no room for says nothing about the state; how many stay is checked below.
 			case 'axis-number':
@@ -19703,8 +19703,6 @@ const logitPreCheckBans = [
 	}
 
 	// The pinned states: the labels that give way at 270, 325 and 400 px, and the values Mafs numbers.
-	// On the loss plane the point's coordinates are 164 px wide and each side of the y-axis is 156 px at 325 px, so they
-	// can't be drawn there; at 400 px they fit unless the point is far out with the curve or the axis beside it.
 	const ALL_Z = [-4, -2, 2, 4];
 	const everywhere = (x, y) => [{ x, y }, { x, y }, { x, y }];
 	const HALF = everywhere(ALL_Z, [0.5]);
@@ -19721,19 +19719,41 @@ const logitPreCheckBans = [
 		[after({ stage: 'tangent', hIndex: 7, pIndex: 4 }), [[], [], []], everywhere([-4, 2, 4], [])],
 		[after({ stage: 'tangent', hIndex: 7, pIndex: 7 }), [['(≈ 2.1972, 0.9)'], [], []], HALF],
 		[after({ stage: 'tangent', hIndex: 7, pIndex: 8 }), [['(≈ 4.5951, 0.99)'], [], []], HALF],
-		[after({ stage: 'loss' }), [['(≈ 1.0986, ≈ 0.2877)'], ['(≈ 1.0986, ≈ 0.2877)'], []], everywhere([-4, -2, 2], [2, 4])],
+		[after({ stage: 'loss' }), [[], [], []], everywhere([-4, -2, 2], [2, 4])],
 		[after({ stage: 'loss', pIndex: 4 }), [[], [], []], everywhere([-4, -2, 4], [2, 4])],
-		[after({ stage: 'loss', pIndex: 0 }), Array(3).fill(['(≈ −4.5951, ≈ 4.6052)']), everywhere(ALL_Z, [2, 4])],
-		[after({ stage: 'loss', pIndex: 8 }), [['(≈ 4.5951, ≈ 0.0101)'], ['(≈ 4.5951, ≈ 0.0101)'], []], [...everywhere([-4, -2, 2], [2, 4]).slice(1), { x: ALL_Z, y: [2, 4] }]],
-		[after({ stage: 'loss', outcome: 0 }), [['(≈ 1.0986, ≈ 1.3863)'], ['(≈ 1.0986, ≈ 1.3863)'], []], [{ x: [-4, 2, 4], y: [2, 4] }, ...everywhere(ALL_Z, [2, 4]).slice(1)]],
-		[after({ stage: 'loss', pIndex: 8, outcome: 0 }), Array(3).fill(['(≈ 4.5951, ≈ 4.6052)']), everywhere(ALL_Z, [2, 4])],
+		[after({ stage: 'loss', pIndex: 0 }), [[], [], []], everywhere(ALL_Z, [2, 4])],
+		[after({ stage: 'loss', pIndex: 8 }), [['tangent'], [], []], [...everywhere([-4, -2, 2], [2, 4]).slice(1), { x: ALL_Z, y: [2, 4] }]],
+		[after({ stage: 'loss', outcome: 0 }), [[], [], []], [{ x: [-4, 2, 4], y: [2, 4] }, ...everywhere(ALL_Z, [2, 4]).slice(1)]],
+		[after({ stage: 'loss', pIndex: 8, outcome: 0 }), [[], [], []], everywhere(ALL_Z, [2, 4])],
 	];
+	assert.ok(PINNED.every(([, [, phone, desktop]]) => phone.length + desktop.length === 0), 'nothing gives way at 325 or 400px in a pinned state');
 	for (const [state, drops, numbers] of PINNED) {
 		const drawing = drawingOf(state);
 		for (const [index, size] of SIZES.entries()) {
 			const placed = fcLayout.layoutLabels(drawing, size).map((label) => label.text);
 			assert.deepEqual(labelsOf(drawing).map((mark) => mark.label.text).filter((text) => !placed.includes(text)), drops[index], `what gives way: ${describe(state)} at ${size}px`);
 			assert.deepEqual(fcLayout.numberedValuesFor(drawing, size), numbers[index], `the axis numbers: ${describe(state)} at ${size}px`);
+		}
+	}
+
+	// The loss plane labels the point with its loss alone. It can't pass for z: the upright axis is named "loss", line A
+	// gives z, line B gives this number as the loss, and no state's loss prints like its z. It is never left out.
+	const LOSS_LABEL_REACH = 30;
+	for (const { state, drawing } of [...drawn.values()].filter((entry) => entry.state.stage === 'loss')) {
+		const [point] = ofKind(drawing, 'point');
+		const { text } = point.label;
+		const [lineA, lineB] = Say.readoutLines(state).map(vis);
+		assert.equal(drawing.plane.axisNames.y, 'loss');
+		assert.ok(/^Point: z (?:≈ −?[\d.]+|= 0), /.test(lineA), lineA);
+		assert.ok(lineB.includes(` the loss is −log `) && lineB.includes(` ${text}; its slope`), lineB);
+		assert.ok(!lineA.replaceAll('−', '').includes(text), `the loss doesn't read as z: ${describe(state)}`);
+		for (const size of SIZES) {
+			const spot = fcLayout.layoutLabels(drawing, size).find((label) => label.text === text);
+			assert.ok(spot, `the loss is always labeled: ${describe(state)} at ${size}px`);
+			const { x, y } = fcModel.planeScale(drawing.plane.view, size);
+			const across = Math.max(spot.box.left - point.at[0], point.at[0] - spot.box.right, 0) / x;
+			const up = Math.max(spot.box.bottom - point.at[1], point.at[1] - spot.box.top, 0) / y;
+			assert.ok(Math.hypot(across, up) <= LOSS_LABEL_REACH, `the loss stays beside its point: ${describe(state)} at ${size}px`);
 		}
 	}
 
