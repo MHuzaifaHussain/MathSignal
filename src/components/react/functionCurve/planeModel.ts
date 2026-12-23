@@ -156,14 +156,14 @@ export function yAxisX(view: View): number {
 	return Math.min(Math.max(0, low), high);
 }
 
-/** The axis names at the ends of their axes, where the plane names them. */
-export function axisNameMarks(plane: PlaneView): Mark[] {
+/** The axis names at the ends of their axes, where the plane names them; the horizontal one above its axis unless `xSide` says below. */
+export function axisNameMarks(plane: PlaneView, xSide: 'n' | 's' = 'n'): Mark[] {
 	if (!plane.axisNames) return [];
 	const right = toNumber(plane.view.x[1]);
 	const top = toNumber(plane.view.y[1]);
 	const axisX = yAxisX(plane.view);
 	return [
-		{ kind: 'axis-name', at: [right, 0], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(plane.axisNames.x, [right, 0], 'n') },
+		{ kind: 'axis-name', at: [right, 0], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(plane.axisNames.x, [right, 0], xSide) },
 		{ kind: 'axis-name', at: [axisX, top], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(plane.axisNames.y, [axisX, top], 'e') },
 	];
 }

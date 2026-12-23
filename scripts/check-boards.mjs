@@ -19439,7 +19439,7 @@ const logitActionsInto = (state) => [
 // Before Check nothing the board shows or says gives the slope away or names what comes after: the tangent, the logit,
 // the odds, the loss or the product rule. The guess slider's own value text is exempt, and so is a verdict, which follows
 // a commit; a miss may say "close in" and "flatten", and nothing else on the list.
-/** What nothing on the board may show or say before Check */
+/** What nothing on the board may show or say before Check; the drawing block below scans the plane's labels with it too. */
 const logitPreCheckBans = [
 	'tangent', 'Tangent', 'logit', 'Logit', 'odds', 'loss', 'Loss', '×', 'times', '÷', 'divided', '1 − p', 'p(1', 'derivative', 'close in', 'flatten',
 	'16/3', '3/16', '16 over 3', '3 over 16', '0.1875', 'Outcome', 'Probability p',
@@ -19502,6 +19502,348 @@ const logitPreCheckBans = [
 		if (index !== 3) scan(own, [ANSWER], 'in a wrong guess');
 	}
 	assert.throws(() => scan(['Tangent at z'], logitPreCheckBans, 'test'), assert.AssertionError);
+}
+
+// ---- FunctionCurve batch 3: logit drawing (decision 0034) ----
+// What sigmoid-logit's planes draw in every reachable state: one ochre mark, the plane labels word for word, the axis
+// numbers the family writes itself, and where each label goes on phone and desktop planes, from layoutLabels itself.
+{
+	const LogitMarks = await import('../src/components/react/functionCurveLogit/logitMarks.ts');
+	const Say = await import('../src/components/react/functionCurveLogit/logitDescribe.ts');
+	const { allLogitStates, initialLogitState } = await import('../src/components/react/functionCurveLogit/logitState.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const { floatCurveOf } = await import('../src/components/react/functionCurve/floatCurves.ts');
+	const { layoutPlaneSize } = await import('../src/components/react/boardScale.ts');
+	const { logitDrawing, nearestPIndex } = LogitMarks;
+	const SIZES = [270, 325, 400];
+	const P = [0.01, 0.1, 0.2, 0.25, 0.5, 0.75, 0.8, 0.9, 0.99];
+	const H = [-1, -0.5, -0.25, -0.1, -0.01, -0.001, 0.001, 0.01, 0.1, 0.25, 0.5, 1];
+	const sigmoidAt = (z) => 1 / (1 + Math.exp(-z));
+	const near = (actual, expected, what) => assert.ok(Math.abs(actual - expected) < 1e-9, `${what}: ${actual}, expected ${expected}`);
+	const vis = (pair) => pair.visible;
+	const onRulerPlane = (state) => state.stage === 'ruler' || state.stage === 'tangent';
+	const ofKind = (drawing, kind) => drawing.marks.filter((mark) => mark.kind === kind);
+	const labelsOf = (drawing) => drawing.marks.filter((mark) => mark.label);
+	const describe = (state) => `${state.checked ? 'after' : 'before'} p=${P[state.pIndex]} h=${H[state.hIndex]} ${state.stage} y=${state.outcome}`;
+
+	const opening = initialLogitState();
+	const after = (changes) => ({ ...opening, checked: true, guessIndex: 3, ...changes });
+	// The drawing depends on these five fields alone: every reachable state is drawn, and each different one kept once.
+	const drawn = new Map();
+	for (const state of allLogitStates()) {
+		const drawing = logitDrawing(state);
+		const key = describe(state);
+		const text = JSON.stringify(drawing);
+		if (drawn.has(key)) assert.equal(text, drawn.get(key).text, `the guess, the misses and the table change nothing on the plane: ${key}`);
+		else drawn.set(key, { state, drawing, text });
+	}
+	assert.equal(drawn.size, 6 + 9 * 12 * 4 * 2);
+	const states = [...drawn.values()].map((entry) => entry.state);
+
+	// ---- One ochre mark, and every other mark's color and line ----
+	const OCHRE = { ruler: 'ruler', tangent: 'tangent', logit: 'tangent', loss: 'tangent' };
+	const KINDS = {
+		ruler: ['axis-name', 'axis-name', 'axis-number', 'float-curve', 'run-leg', 'rise-leg', 'ruler', 'ruler-end', 'point'],
+		tangent: ['axis-name', 'axis-name', 'axis-number', 'float-curve', 'run-leg', 'rise-leg', 'ruler', 'ruler-end', 'tangent', 'point'],
+		logit: ['axis-name', 'axis-name', ...Array(6).fill('axis-number'), 'float-curve', 'tangent', 'point'],
+		loss: ['axis-name', 'axis-name', 'float-curve', 'tangent', 'point'],
+	};
+	const LINE_STYLES = { 'run-leg': 'dotted', 'rise-leg': 'dotted', ruler: 'dashed' };
+	for (const { state, drawing } of drawn.values()) {
+		const where = describe(state);
+		assert.deepEqual(drawing.marks.map((mark) => mark.kind), KINDS[state.stage], `the marks, bottom to top: ${where}`);
+		assert.deepEqual(drawing.marks.filter((mark) => mark.color === 'ochre').map((mark) => mark.kind), [OCHRE[state.stage]], `one ochre mark: ${where}`);
+		for (const mark of drawing.marks) {
+			const color = mark.kind === OCHRE[state.stage] ? 'ochre' : mark.kind.endsWith('-leg') ? 'muted' : mark.kind === 'axis-number' ? 'axis' : 'ink';
+			assert.equal(mark.color, color, `${mark.kind}: ${where}`);
+			assert.equal(mark.lineStyle, LINE_STYLES[mark.kind] ?? 'solid', `${mark.kind}: ${where}`);
+			if (mark.label) assert.equal(mark.label.color, mark.kind === 'axis-number' ? 'axis' : 'ink', `labels are ink: ${where}`);
+		}
+	}
+
+	// ---- The geometry, against plain arithmetic ----
+	for (const { state, drawing } of drawn.values()) {
+		const where = describe(state);
+		const p = P[state.pIndex];
+		const z = Math.log(p / (1 - p));
+		const loss = -Math.log(state.outcome === 1 ? p : 1 - p);
+		const [point] = ofKind(drawing, 'point');
+		const at = { ruler: [z, p], tangent: [z, p], logit: [p, z], loss: [z, loss] }[state.stage];
+		at.forEach((value, axis) => near(point.at[axis], value, `the point: ${where}`));
+		assert.equal(point.movable, state.checked, `the point moves only after Check: ${where}`);
+		const [curve] = ofKind(drawing, 'float-curve');
+		assert.equal(curve.curve, { ruler: 'sigmoid', tangent: 'sigmoid', logit: 'logit', loss: state.outcome === 1 ? 'bce-positive' : 'bce-negative' }[state.stage], where);
+		assert.equal(curve.of, 'value');
+		if (state.stage !== 'logit') assert.deepEqual(curve.domain, [-6, 6], where);
+		if (state.stage !== 'ruler') {
+			const [tangent] = ofKind(drawing, 'tangent');
+			assert.deepEqual(tangent.point, point.at);
+			near(tangent.slope, { tangent: p * (1 - p), logit: 1 / (p * (1 - p)), loss: p - state.outcome }[state.stage], `the tangent's slope: ${where}`);
+		}
+		const { x, y } = fcModel.viewNumbers(drawing.plane.view);
+		const inView = ([across, up]) => across >= x[0] && across <= x[1] && up >= y[0] && up <= y[1];
+		assert.ok(inView(point.at), `the point is on its plane: ${where}`);
+		if (onRulerPlane(state)) {
+			const [ruler] = ofKind(drawing, 'ruler');
+			assert.deepEqual(ruler.from, point.at);
+			near(ruler.to[0], z + H[state.hIndex], `the ruler's end: ${where}`);
+			near(ruler.to[1], sigmoidAt(z + H[state.hIndex]), `the ruler's end: ${where}`);
+			assert.ok(inView(ruler.to), `every ruler end is on its plane: ${where}`);
+			assert.deepEqual(ofKind(drawing, 'ruler-end')[0].at, ruler.to);
+		}
+	}
+	// The logit has no value at 0 or 1 and Mafs samples a domain's ends, so the mark stays strictly inside, while the view doesn't.
+	const logitPlane = logitDrawing(after({ stage: 'logit' }));
+	const [logitCurve] = ofKind(logitPlane, 'float-curve');
+	assert.deepEqual(fcModel.viewNumbers(logitPlane.plane.view).x, [-0.2, 1.1]);
+	assert.ok(logitCurve.domain[0] > 0 && logitCurve.domain[1] < 1, 'the logit is drawn strictly inside (0, 1)');
+	near(logitCurve.domain[0], sigmoidAt(-6.25), 'the logit starts a unit below its plane');
+	near(logitCurve.domain[1], sigmoidAt(6.25), 'the logit ends a unit above its plane');
+	assert.deepEqual(logitCurve.domain.map((p) => Math.round(floatCurveOf('logit').value(p) * 1e6) / 1e6), [-6.25, 6.25]);
+	assert.throws(() => floatCurveOf('logit').value(1), /no value at p = 1/, 'which it must be, since the curve throws there');
+
+	// ---- The tangent's word on the logit plane starts inside the view at every p ----
+	for (const [pIndex, p] of P.entries()) {
+		const drawing = logitDrawing(after({ stage: 'logit', pIndex }));
+		const [{ label, slope }] = ofKind(drawing, 'tangent');
+		const step = Math.min(0.1, 1 / slope) * (p > 0.5 ? -1 : 1);
+		near(label.at[0], p + step, `the word's anchor at p = ${p}`);
+		near(label.at[1], Math.log(p / (1 - p)) + step * slope, `the word's anchor at p = ${p}`);
+		const { x, y } = fcModel.viewNumbers(drawing.plane.view);
+		assert.ok(label.at[0] > x[0] && label.at[0] < x[1] && label.at[1] > y[0] && label.at[1] < y[1], `the word's anchor is on the plane at p = ${p}`);
+	}
+
+	// ---- The labels, word for word ----
+	const ownLabels = (state) => labelsOf(logitDrawing(state)).filter((mark) => mark.kind !== 'axis-number').map((mark) => mark.label.text);
+	const POINT = '(≈ 1.0986, 0.75)';
+	const LABELS = [
+		[opening, ['z', 'p', 'run 1', 'rise ≈ 0.1408', POINT]],
+		[{ ...opening, hIndex: 10 }, ['z', 'p', 'run 0.5', 'rise ≈ 0.0818', POINT]],
+		[{ ...opening, hIndex: 9 }, ['z', 'p', POINT]],
+		[{ ...opening, hIndex: 2 }, ['z', 'p', POINT]],
+		[{ ...opening, hIndex: 1 }, ['z', 'p', 'run −0.5', 'rise ≈ −0.1047', POINT]],
+		[{ ...opening, hIndex: 0 }, ['z', 'p', 'run −1', 'rise ≈ −0.2254', POINT]],
+		[after({ stage: 'tangent', hIndex: 7 }), ['z', 'p', 'tangent', POINT]],
+		[after({ stage: 'tangent', pIndex: 4 }), ['z', 'p', 'run 1', 'rise ≈ 0.2311', 'tangent', '(0, 0.5)']],
+		[after({ stage: 'logit' }), ['p', 'z', 'tangent', '(0.75, ≈ 1.0986)']],
+		[after({ stage: 'logit', pIndex: 4 }), ['p', 'z', 'tangent', '(0.5, 0)']],
+		[after({ stage: 'loss' }), ['z', 'loss', 'tangent', '(≈ 1.0986, ≈ 0.2877)']],
+		[after({ stage: 'loss', outcome: 0 }), ['z', 'loss', 'tangent', '(≈ 1.0986, ≈ 1.3863)']],
+	];
+	for (const [state, texts] of LABELS) assert.deepEqual(ownLabels(state), texts, describe(state));
+	const four = (value) => `≈ ${value < 0 ? '−' : ''}${Math.abs(value).toFixed(4)}`;
+	for (const { state, drawing } of drawn.values()) {
+		const p = P[state.pIndex];
+		const z = p === 0.5 ? '0' : four(Math.log(p / (1 - p)));
+		const [point] = ofKind(drawing, 'point');
+		const expected = { ruler: `(${z}, ${p})`, tangent: `(${z}, ${p})`, logit: `(${p}, ${z})`, loss: `(${z}, ${four(-Math.log(state.outcome === 1 ? p : 1 - p))})` }[state.stage];
+		assert.equal(point.label.text, expected, describe(state));
+		if (!onRulerPlane(state)) continue;
+		const h = H[state.hIndex];
+		const words = Math.abs(h) < 0.5 ? [undefined, undefined] : [`run ${h}`.replace('-', '−'), `rise ${four(sigmoidAt(Math.log(p / (1 - p)) + h) - p)}`];
+		assert.deepEqual(['run-leg', 'rise-leg'].map((kind) => ofKind(drawing, kind)[0].label?.text), words, `the legs are named from |h| = 0.5: ${describe(state)}`);
+	}
+	// Before Check the plane shows the sigmoid, one ruler and the point, and no label holds a banned word or the answer.
+	const scanLabels = (texts) => {
+		for (const text of texts) for (const ban of logitPreCheckBans) assert.ok(!text.includes(ban), `a plane label before Check says "${ban}": "${text}"`);
+	};
+	const covered = [...drawn.values()].filter(({ state }) => !state.checked);
+	assert.equal(covered.length, 6);
+	for (const { drawing } of covered) {
+		scanLabels(labelsOf(drawing).map((mark) => mark.label.text));
+		assert.ok(!drawing.marks.some((mark) => mark.kind === 'tangent'), 'no tangent before Check');
+	}
+	assert.throws(() => scanLabels(ownLabels(after({ stage: 'tangent' }))), assert.AssertionError, 'the scan bites');
+
+	// ---- Labels on every plane size: what gives way, and what must not ----
+	/** True when what a left-out label says is still on screen in words (ruling 17). */
+	const stillSaid = (state, mark) => {
+		const lines = Say.readoutLines(state).map(vis);
+		const { text } = mark.label;
+		switch (mark.kind) {
+			case 'run-leg':
+				return lines[1].includes(` over ${text}, `);
+			case 'rise-leg':
+				return lines[1].includes(`: ${text} over `);
+			case 'tangent':
+				return state.stage !== 'ruler' && lines.at(-1).includes(state.stage === 'loss' ? '; its slope along z is ' : ': slope ');
+			case 'point': {
+				const [across, up] = text.slice(1, -1).split(', ');
+				const zSaid = (z) => lines[0].includes(z === '0' ? 'z = 0,' : `z ${z},`);
+				if (state.stage === 'logit') return lines[0].startsWith(`p = ${across}: `) && lines[0].endsWith(` logit ${up}.`);
+				return zSaid(across) && (state.stage === 'loss' ? lines[1].includes(` ${up}; `) : lines[0].endsWith(` = ${up}.`));
+			}
+			// A number the logit plane has no room for says nothing about the state; how many stay is checked below.
+			case 'axis-number':
+				return state.stage === 'logit';
+			default:
+				return false;
+		}
+	};
+	assert.ok(stillSaid(opening, { kind: 'point', label: { text: POINT } }) && !stillSaid(opening, { kind: 'point', label: { text: '(≈ 1.0986, 0.5)' } }));
+	assert.ok(!stillSaid(opening, { kind: 'rise-leg', label: { text: 'rise ≈ 0.14' } }) && !stillSaid(opening, { kind: 'tangent', label: { text: 'tangent' } }));
+	const drawingOf = (state) => drawn.get(describe(state)).drawing;
+	const { collisions, layouts } = checkLeftOutLabels(states, {
+		sizes: SIZES,
+		scales: [1, 1.5],
+		labeledOf: (state) => labelsOf(drawingOf(state)),
+		viewOf: (state) => drawingOf(state).plane.view,
+		placedOf: (state, size, scale) => fcLayout.layoutLabels(drawingOf(state), layoutPlaneSize(size * scale, scale)),
+		optionalOf: (state, mark) => drawingOf(state).optionalLabel(mark),
+		stillSaid,
+		describe,
+		collisionKey: describe,
+	});
+	assert.equal(layouts, states.length * SIZES.length * 2);
+	assert.deepEqual(collisions, [], 'no label touches anything on any plane');
+	for (const { drawing } of drawn.values()) {
+		for (const size of SIZES) assert.deepEqual(fcLayout.layoutLabels(drawing, layoutPlaneSize(size * 1.5, 1.5)), fcLayout.layoutLabels(drawing, size), 'the same places at scale 1 and 1.5');
+		for (const mark of labelsOf(drawing)) assert.equal(drawing.optionalLabel(mark), mark.kind !== 'axis-name' && !(mark.kind === 'axis-number' && mark.label.text === '1' && mark.label.attach === 'w'), 'the axis names and the sigmoid plane\'s 1 are required');
+	}
+
+	// The pinned states: the labels that give way at 270, 325 and 400 px, and the values Mafs numbers.
+	// On the loss plane the point's coordinates are 164 px wide and each side of the y-axis is 156 px at 325 px, so they
+	// can't be drawn there; at 400 px they fit unless the point is far out with the curve or the axis beside it.
+	const ALL_Z = [-4, -2, 2, 4];
+	const everywhere = (x, y) => [{ x, y }, { x, y }, { x, y }];
+	const HALF = everywhere(ALL_Z, [0.5]);
+	const RISE = ['rise ≈ 0.1408'];
+	const PINNED = [
+		[opening, [RISE, [], []], HALF],
+		[{ ...opening, hIndex: 10 }, [['rise ≈ 0.0818'], [], []], HALF],
+		...[9, 2, 1].map((hIndex) => [{ ...opening, hIndex }, [[], [], []], HALF]),
+		// This ruler's rise leg stands on the 0.5.
+		[{ ...opening, hIndex: 0 }, [[], [], []], everywhere(ALL_Z, [])],
+		[after({}), [RISE, [], []], HALF],
+		...[8, 7, 6].map((hIndex) => [after({ hIndex }), [[], [], []], HALF]),
+		[after({ stage: 'tangent', hIndex: 7 }), [[], [], []], [{ x: [-2, 2, 4], y: [0.5] }, ...HALF.slice(1)]],
+		[after({ stage: 'tangent', hIndex: 7, pIndex: 4 }), [[], [], []], everywhere([-4, 2, 4], [])],
+		[after({ stage: 'tangent', hIndex: 7, pIndex: 7 }), [['(≈ 2.1972, 0.9)'], [], []], HALF],
+		[after({ stage: 'tangent', hIndex: 7, pIndex: 8 }), [['(≈ 4.5951, 0.99)'], [], []], HALF],
+		[after({ stage: 'loss' }), [['(≈ 1.0986, ≈ 0.2877)'], ['(≈ 1.0986, ≈ 0.2877)'], []], everywhere([-4, -2, 2], [2, 4])],
+		[after({ stage: 'loss', pIndex: 4 }), [[], [], []], everywhere([-4, -2, 4], [2, 4])],
+		[after({ stage: 'loss', pIndex: 0 }), Array(3).fill(['(≈ −4.5951, ≈ 4.6052)']), everywhere(ALL_Z, [2, 4])],
+		[after({ stage: 'loss', pIndex: 8 }), [['(≈ 4.5951, ≈ 0.0101)'], ['(≈ 4.5951, ≈ 0.0101)'], []], [...everywhere([-4, -2, 2], [2, 4]).slice(1), { x: ALL_Z, y: [2, 4] }]],
+		[after({ stage: 'loss', outcome: 0 }), [['(≈ 1.0986, ≈ 1.3863)'], ['(≈ 1.0986, ≈ 1.3863)'], []], [{ x: [-4, 2, 4], y: [2, 4] }, ...everywhere(ALL_Z, [2, 4]).slice(1)]],
+		[after({ stage: 'loss', pIndex: 8, outcome: 0 }), Array(3).fill(['(≈ 4.5951, ≈ 4.6052)']), everywhere(ALL_Z, [2, 4])],
+	];
+	for (const [state, drops, numbers] of PINNED) {
+		const drawing = drawingOf(state);
+		for (const [index, size] of SIZES.entries()) {
+			const placed = fcLayout.layoutLabels(drawing, size).map((label) => label.text);
+			assert.deepEqual(labelsOf(drawing).map((mark) => mark.label.text).filter((text) => !placed.includes(text)), drops[index], `what gives way: ${describe(state)} at ${size}px`);
+			assert.deepEqual(fcLayout.numberedValuesFor(drawing, size), numbers[index], `the axis numbers: ${describe(state)} at ${size}px`);
+		}
+	}
+
+	// ---- The numbers the family writes: on their own side, 0, 10 or 20 px farther out, or left out ----
+	const STEPS = [0, 10, 20];
+	/** Every family number of a drawing at this size: the px it moved out along its own side, or null when left out. */
+	const numberSteps = (drawing, size) => {
+		const placed = fcLayout.layoutLabels(drawing, size).filter((label) => label.color === 'axis');
+		return ofKind(drawing, 'axis-number').map(({ label }) => {
+			assert.equal(label.ownSideOnly, true);
+			const spot = placed.find((entry) => entry.text === label.text);
+			if (!spot) return { text: label.text, axis: label.at[0] === 0 ? 'y' : 'x', step: null };
+			assert.equal(spot.attach, label.attach, `"${label.text}" keeps its side`);
+			const step = STEPS.find((extra) => {
+				const { textAt } = fcModel.fitLabel(drawing.plane.view, label.at, label.attach, label.text, size, fcModel.LABEL_DISTANCE + extra);
+				return Math.hypot(textAt[0] - spot.textAt[0], textAt[1] - spot.textAt[1]) < 1e-9;
+			});
+			assert.notEqual(step, undefined, `"${label.text}" sits 0, 10 or 20 px out`);
+			return { text: label.text, axis: label.at[0] === 0 ? 'y' : 'x', step };
+		});
+	};
+	const farStates = new Set();
+	for (const { state, drawing } of drawn.values()) {
+		for (const size of SIZES) {
+			const steps = numberSteps(drawing, size);
+			if (onRulerPlane(state)) {
+				// The 1 the sigmoid never reaches is always there, one step out only beside the tangent at p = 0.99 on a phone.
+				assert.equal(steps.length, 1);
+				assert.equal(steps[0].text, '1');
+				if (steps[0].step !== 0) farStates.add(`${state.stage} p=${P[state.pIndex]} ${size}px +${steps[0].step}`);
+			} else if (state.stage === 'logit') {
+				for (const axis of ['x', 'y']) assert.ok(steps.filter((entry) => entry.axis === axis && entry.step !== null).length >= 2, `two numbers on each axis: ${describe(state)} at ${size}px`);
+				assert.deepEqual(fcLayout.numberedValuesFor(drawing, size), { x: [], y: [] }, 'Mafs numbers nothing on the logit plane');
+			} else assert.deepEqual(steps, []);
+		}
+	}
+	assert.deepEqual([...farStates], ['tangent p=0.99 270px +10']);
+	const LOGIT_NUMBERS = [['−4', [0, -4], 'w'], ['−2', [0, -2], 'w'], ['2', [0, 2], 'w'], ['0.25', [0.25, 0], 'n'], ['0.75', [0.75, 0], 's'], ['1', [1, 0], 's']];
+	assert.deepEqual(ofKind(logitPlane, 'axis-number').map(({ label }) => [label.text, label.at, label.attach]), LOGIT_NUMBERS, 'and none at 0.5, where the curve crosses the axis');
+	assert.deepEqual(ofKind(logitDrawing(opening), 'axis-number').map(({ label }) => [label.text, label.at, label.attach]), [['1', [0, 1], 'w']]);
+	// At each p, what is left out (null) or moved out, at 270, 325 and 400 px; every number not named is at its first spot.
+	const MOVED = {
+		0.01: [{ '−4': 10 }, { '−4': 10 }, { '−4': 10 }],
+		0.1: [{ '−4': null, 0.25: 10 }, { '−4': 20, 0.25: 10 }, { '−4': null, 0.25: 10 }],
+		0.5: [{ '−2': null }, { '−2': 20 }, { '−2': 20 }],
+		0.75: [{ '−4': null }, {}, {}],
+		0.8: [{ '−4': null }, { '−4': null }, { '−4': null }],
+		0.9: [{ 0.75: 10 }, { 0.75: 10 }, { 0.75: 10 }],
+	};
+	for (const [pIndex, p] of P.entries()) {
+		const drawing = drawingOf(after({ stage: 'logit', pIndex }));
+		for (const [index, size] of SIZES.entries()) {
+			const moved = Object.fromEntries(numberSteps(drawing, size).filter((entry) => entry.step !== 0).map((entry) => [entry.text, entry.step]));
+			assert.deepEqual(moved, MOVED[p]?.[index] ?? {}, `the logit plane's numbers at p = ${p}, ${size}px`);
+			// Every other label is kept at 325 and 400 px, and on a phone too.
+			const kept = fcLayout.layoutLabels(drawing, size).filter((label) => label.color === 'ink').map((label) => label.text);
+			assert.deepEqual(kept, ownLabels(after({ stage: 'logit', pIndex })), `p = ${p}, ${size}px`);
+		}
+	}
+
+	// ---- Mafs' numbers fit their planes, and the plotted curve crosses none but the corner of the sigmoid's 0.5 ----
+	const CURVE_STEPS = 4000;
+	const crossed = new Set();
+	const measured = new Set();
+	for (const { state, drawing } of drawn.values()) {
+		const { x, y } = fcModel.viewNumbers(drawing.plane.view);
+		const [curve] = ofKind(drawing, 'float-curve');
+		for (const size of SIZES) {
+			const numbers = fcLayout.numberedValuesFor(drawing, size);
+			const own = fcLayout.layoutLabels(drawing, size).filter((label) => label.color === 'axis');
+			const key = JSON.stringify([curve.curve, size, numbers, own.map((label) => label.textAt)]);
+			if (measured.has(key)) continue;
+			measured.add(key);
+			const marginX = (fcModel.LABEL_EDGE_MARGIN * (x[1] - x[0])) / size;
+			const marginY = (fcModel.LABEL_EDGE_MARGIN * (y[1] - y[0])) / size;
+			const boxes = fcLayout.axisNumberBoxes(drawing.plane, size, numbers);
+			for (const { name, box } of boxes) {
+				assert.ok(box.left >= x[0] + marginX && box.right <= x[1] - marginX && box.bottom >= y[0] + marginY && box.top <= y[1] - marginY, `the ${name} fits the ${state.stage} plane at ${size}px`);
+			}
+			// Half the curve's own stroke, so a number its edge reaches counts.
+			const halfX = ((curve.weight / 2) * (x[1] - x[0])) / size;
+			const halfY = ((curve.weight / 2) * (y[1] - y[0])) / size;
+			const { value } = floatCurveOf(curve.curve);
+			const [from, to] = curve.domain;
+			for (let step = 0; step <= CURVE_STEPS; step += 1) {
+				const across = from + ((to - from) * step) / CURVE_STEPS;
+				const up = value(across);
+				for (const { name, box } of [...boxes, ...own.map((label) => ({ name: `own ${label.text}`, box: label.box }))]) {
+					if (across > box.left - halfX && across < box.right + halfX && up > box.bottom - halfY && up < box.top + halfY) crossed.add(`${curve.curve} ${name}`);
+				}
+			}
+		}
+	}
+	assert.deepEqual([...crossed], ['sigmoid y-axis number 0.5']);
+
+	// ---- The drag: the nearest probability, by p on the logit plane and by z elsewhere, the lower on a tie ----
+	const Z = P.map((p) => Math.log(p / (1 - p)));
+	for (const [stage, places] of [['ruler', Z], ['tangent', Z], ['loss', Z], ['logit', P]]) {
+		for (const [index, place] of places.entries()) {
+			assert.equal(nearestPIndex(stage, place), index, `${stage}: a point stays where it is`);
+			if (index === 0) continue;
+			const middle = (places[index - 1] + place) / 2;
+			assert.equal(nearestPIndex(stage, middle), index - 1, `${stage}: a tie goes to the lower index`);
+			assert.equal(nearestPIndex(stage, middle - 1e-4), index - 1);
+			assert.equal(nearestPIndex(stage, middle + 1e-4), index);
+		}
+		assert.deepEqual([nearestPIndex(stage, -100), nearestPIndex(stage, 100)], [0, 8]);
+		assert.throws(() => nearestPIndex(stage, Number.NaN), /not a place/);
+	}
+	assert.deepEqual([nearestPIndex('ruler', 1), nearestPIndex('logit', 1)], [5, 8], 'the same number is another point on the swapped plane');
 }
 
 console.log('Board check passed.');
