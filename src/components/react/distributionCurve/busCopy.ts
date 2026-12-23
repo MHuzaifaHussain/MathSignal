@@ -1,7 +1,7 @@
 // Every sentence of the exponential bus boards (decision 0035, E): bus-wait's status, readouts, verdicts, scope lines and
 // table, as { visible, spoken } pairs built from parts, so the two halves can't drift. Every number goes through
 // chanceNumbers.ts; curveDescribe.ts picks this copy and adds what every setup shares.
-import { divideFractions, fraction, squareRoot, type Fraction } from '../boardMath.ts';
+import { compareFractions, divideFractions, fraction, squareRoot, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { amountLine, chanceClause, chanceLine, chanceTableCell, floatChance, positionText, ratioLine, ROUNDED_TABLE_SENTENCE, sigmaLine, sizeLine, exactChance, type ChanceValue } from '../distributionBoard/chanceNumbers.ts';
 import type { Exactness } from '../distributionBoard/density.ts';
@@ -118,9 +118,12 @@ function stretchLine(state: CurveState): SpokenLine {
 	const at = positionText(a);
 	if (toIsBeyond(state)) {
 		const share = shape.survival(a);
-		const shaded = share.exact ? 'the whole curve' : 'the shaded area';
+		const column = line('the ', lumpName(state), ' column');
+		const held = share.exact ? line('the whole curve and ', column, ' hold ') : line('the shaded area and ', column, ' hold ');
+		// From the axis end on, the shaded area has no width: the column alone holds the chance.
+		const holders = compareFractions(a, waitAxis(state).to) === 0 ? line(column, ' holds ') : held;
 		const chance = { visible: `P(${variable.visible} > ${at})`, spoken: `the chance that ${variable.spoken} is more than ${at}` };
-		return line(`From ${minutes(state, a)} on: ${shaded} and the `, lumpName(state), ' column hold ', chanceLine(chanceOfShare(share)), ', so ', withValue(chance, chanceClause(chanceOfShare(share))), '.');
+		return line(`From ${minutes(state, a)} on: `, holders, chanceLine(chanceOfShare(share)), ', so ', withValue(chance, chanceClause(chanceOfShare(share))), '.');
 	}
 	if (state.from === state.to) {
 		const height = shape.heightAt(a);

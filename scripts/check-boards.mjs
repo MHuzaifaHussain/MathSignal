@@ -18692,7 +18692,8 @@ function curveRuntimeImports(start) {
 	assert.deepEqual(stretch(0, 1).spoken, 'From 0 to 2.5 minutes: the shaded area is about 0.2212, so the chance that T is from 0 to 2.5, about 0.2212.');
 	assert.deepEqual(stretch(4, BEYOND), { visible: 'From 10 minutes on: the shaded area and the more-than-40 column hold ≈ 0.3679, so P(T > 10) ≈ 0.3679.', spoken: 'From 10 minutes on: the shaded area and the more than 40 column hold about 0.3679, so the chance that T is more than 10, about 0.3679.' });
 	assert.deepEqual(stretch(0, BEYOND), { visible: 'From 0 minutes on: the whole curve and the more-than-40 column hold 1, so P(T > 0) = 1.', spoken: 'From 0 minutes on: the whole curve and the more than 40 column hold 1, so the chance that T is more than 0 equals 1.' });
-	assert.equal(stretch(16, BEYOND).visible, 'From 40 minutes on: the shaded area and the more-than-40 column hold ≈ 0.0183, so P(T > 40) ≈ 0.0183.');
+	// From 40 on, the shaded area has no width, so the line names the column alone.
+	assert.deepEqual(stretch(16, BEYOND), { visible: 'From 40 minutes on: the more-than-40 column holds ≈ 0.0183, so P(T > 40) ≈ 0.0183.', spoken: 'From 40 minutes on: the more than 40 column holds about 0.0183, so the chance that T is more than 40, about 0.0183.' });
 	assert.deepEqual(stretch(4, 4), { visible: 'From 10 to 10 minutes: no width, so no area. P(T = 10) = 0, although the curve is ≈ 0.0368 per minute tall there.', spoken: 'From 10 to 10 minutes: no width, so no area. The chance that T is 10 equals 0, although the curve is about 0.0368 per minute tall there.' });
 	assert.equal(stretch(0, 0).visible, 'From 0 to 0 minutes: no width, so no area. P(T = 0) = 0, although the curve is 0.1 per minute tall there.', 'at 0 the height is λ, exact');
 	assert.equal(say.readoutLines({ ...open, preset: 'every-5', from: 4, to: 4 }).find((line) => line.visible.startsWith('From ')).visible, 'From 10 to 10 minutes: no width, so no area. P(T = 10) = 0, although the curve is ≈ 0.0271 per minute tall there.');
@@ -18812,6 +18813,7 @@ function curveRuntimeImports(start) {
 		if (to === BEYOND && from === 0) return ['From 0 minutes on: the whole curve and the more-than-40 column hold 1, so P(T > 0) = 1.', 'From 0 minutes on: the whole curve and the more than 40 column hold 1, so the chance that T is more than 0 equals 1.'];
 		if (to === BEYOND) {
 			const share = survives(a).toFixed(4);
+			if (from === 16) return [`From 40 minutes on: the more-than-40 column holds ≈ ${share}, so P(T > 40) ≈ ${share}.`, `From 40 minutes on: the more than 40 column holds about ${share}, so the chance that T is more than 40, about ${share}.`];
 			return [`From ${a} minutes on: the shaded area and the more-than-40 column hold ≈ ${share}, so P(T > ${a}) ≈ ${share}.`, `From ${a} minutes on: the shaded area and the more than 40 column hold about ${share}, so the chance that T is more than ${a}, about ${share}.`];
 		}
 		if (from === to) {
