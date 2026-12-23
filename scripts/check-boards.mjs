@@ -18509,6 +18509,7 @@ function curveRuntimeImports(start) {
 		assert.equal(squareRoot(shape.variance().value).exact, true, `${preset}: σ = 1/λ exact`);
 		assert.deepEqual(shape.cdf(F(0, 1)), { exact: true, value: F(0, 1) });
 		assert.deepEqual(shape.support, [F(0, 1), shapes.WAIT_AXIS_END]);
+		for (const stop of axes.stopsOf(setup.axis).slice(1)) assert.ok(Math.abs(shape.cdf(stop).value + shape.survival(stop).value - 1) < 1e-15, `${preset}: F and S add to 1 at ${toNumber(stop)}`);
 		assert.deepEqual(shapes.WAIT_AXIS_END, F(40, 1));
 		// Every 2.5-minute share is S(a) − S(b), checked against an independent form, S(a)·(1 − e^(−2.5λ)).
 		let total = 0;
@@ -18533,6 +18534,19 @@ function curveRuntimeImports(start) {
 		assert.ok(drawn.every(([, y], index) => index === 0 || y <= drawn[index - 1][1]), `${preset}: the drawn curve never rises`);
 	}
 	assert.throws(() => shapes.shareBetween(shapes.exponentialShape(F(1, 10)), F(5, 1), F(5, 2)), /backward/);
+
+	// ---- A discrete axis is the count boards' own: half-step stops, and each value at its column's center (D:92-93) ----
+	for (const [support, stops] of [
+		[{ first: 0, last: 10, lump: null, unit: { one: 'head', many: 'heads' }, variable: 'X' }, [-0.5, 10.5, 23]],
+		[{ first: 1, last: 15, lump: { from: 16, relation: '≥', short: '16+', words: '16 or more' }, unit: { one: 'roll', many: 'rolls' }, variable: 'T' }, [0.5, 15.5, 31]],
+	]) {
+		const discrete = { kind: 'discrete', support };
+		const found = axes.stopsOf(discrete).map(toNumber);
+		assert.deepEqual([found[0], found.at(-1), found.length], stops, `${support.first} to ${support.last}: every half step, never inside the lump`);
+		for (let value = support.first; value <= support.last; value++) assert.ok(Math.abs(axes.xPercent(discrete, F(value, 1)) - S.columnCenter(support, value)) < 1e-12, `${value} sits at its column's center`);
+		axes.validateCurveAxis(discrete, ID);
+		assert.throws(() => axes.validateCurveAxis({ kind: 'discrete', support: { ...support, last: support.first - 1 } }, ID), /bus-wait/, 'a discrete axis passes the count boards\' own check');
+	}
 
 	// ---- The setup: axis, stops, scale, controls (D:157-162, D:619) ----
 	assert.equal(axes.MAX_STOPS, 17);
@@ -18718,6 +18732,10 @@ function curveRuntimeImports(start) {
 	assert.equal(say.tableOf(run(open, { type: 'preset', id: 'every-20' })).caption.visible, 'Waits for a bus every 20 minutes, in 2.5-minute stretches');
 	// Announcements.
 	assert.equal(say.announcementFor(opening, { type: 'check' }, refused), 'Pick a guess first.');
+	// useGuidedBoard empties the live region on an action with nothing to say only for a board that passes a delay, so
+	// without one "Pick a guess first." would stay there after a pick and a passed Check.
+	for (const action of [{ type: 'check' }, { type: 'guess', id: 'zero' }, { type: 'preset', id: 'every-5' }]) assert.equal(st.announceDelay(open, action), 0, `"${action.type}" is said, or cleared, at once`);
+	assert.match(readText('src/components/react/distributionCurve/CurveBoard.tsx'), /useGuidedBoard\(\s*\{[^}]*\bannounceDelay,/, 'CurveBoard passes the delay to the shared hook');
 	assert.equal(say.announcementFor(opening, { type: 'guess', id: 'zero' }, run(opening, { type: 'guess', id: 'zero' })), null, 'the radio says its own state');
 	assert.equal(say.announcementFor(run(opening, { type: 'guess', id: 'zero' }), { type: 'check' }, open), null, 'Check moves focus to the verdict, which is read there');
 	assert.equal(say.announcementFor(open, { type: 'table', open: true }, run(open, { type: 'table', open: true })), tableFoldAnnouncement(true, say.tableFoldBody(open).spoken));

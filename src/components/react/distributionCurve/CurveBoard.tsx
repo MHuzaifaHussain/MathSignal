@@ -29,7 +29,7 @@ import {
 } from "./curveDescribe.ts";
 import { assertCurveSetupId } from "./curveSetupIds.ts";
 import { getCurveSetup, stretchPositions } from "./curveSetups.ts";
-import { chartCovered, controlsFor, curveReducer, initialCurveState, type CurveAction, type CurveControlId, type CurveState } from "./curveState.ts";
+import { announceDelay, chartCovered, controlsFor, curveReducer, initialCurveState, type CurveAction, type CurveControlId, type CurveState } from "./curveState.ts";
 
 type CurveSliderKey = "from" | "to";
 
@@ -52,6 +52,7 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
       announcementFor: (next: CurveState, action: CurveAction) => announcementFor(runStart.current ?? next, action, next),
       sliderAction,
       sliderHolds,
+      announceDelay,
     },
     setupId,
     initialCurveState,

@@ -151,6 +151,12 @@ export function visibleGhost(state: CurveState): CurveState['ghost'] {
 	return state.ghost.preset === state.preset ? null : state.ghost;
 }
 
+/**
+ * How long to wait before saying an action: every control here is said at once. Passing it also makes the shared hook
+ * empty the live region when an action has nothing to say, so a refusal doesn't outlive the pick that answers it.
+ */
+export const announceDelay = (_state: CurveState, _action: CurveAction): number => 0;
+
 function stop(state: CurveState, end: 'from' | 'to', index: number): number {
 	const positions = stretchPositions(curveSetupOf(state).axis)[end];
 	if (!Number.isInteger(index) || index < 0 || index >= positions) throw new Error(`${owner(state)} has no ${end === 'from' ? 'From' : 'To'} stop ${index}`);
