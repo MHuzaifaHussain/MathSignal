@@ -18234,8 +18234,8 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 }
 // ---- DistributionCurve (decision 0035): the batch-2 boards are unchanged ----
 // The seven batch-2 setups were frozen before the board's shared modules grew for the distribution curve island: every
-// string, spoken form, chart, control list and announcement over every state a reader can reach, and every chance
-// writer's output on their chances and moments, compared record by record.
+// string, spoken form, chart, control list and announcement over every state a reader can reach or the 0027 blocks
+// above draw or describe, and every chance writer's output on their chances and moments, compared record by record.
 {
 	const { gunzipSync } = await import('node:zlib');
 	const { batch2DistributionSnapshot, compareBatch2WithFixture, BATCH2_SNAPSHOT_PATH } = await import('./fixtures/make-distribution-board-batch2.mjs');
@@ -18243,19 +18243,19 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	const actual = batch2DistributionSnapshot();
 	// The counts the snapshot printed when it was written, so a fixture rewritten with fewer states can't pass.
 	assert.deepEqual(actual.counts, {
-		count: 17097,
-		sums: 1514,
-		outcome: 13657,
+		count: 17103,
+		sums: 1519,
+		outcome: 13811,
 		writers: 33,
-		states: { 'stars-slices': 1856, 'poisson-rate': 3420, 'first-six': 1929, 'geometric-memory': 9888, 'two-dice-sum': 87, 'dice-pairings': 1425, 'hats-balance': 13656 },
+		states: { 'stars-slices': 1856, 'poisson-rate': 3420, 'first-six': 1929, 'geometric-memory': 9894, 'two-dice-sum': 88, 'dice-pairings': 1429, 'hats-balance': 13810 },
 		handBuilt: {
 			'stars-slices': { built: 704, beyondWalk: 0 },
 			'poisson-rate': { built: 1530, beyondWalk: 0 },
 			'first-six': { built: 772, beyondWalk: 0 },
-			'geometric-memory': { built: 2113, beyondWalk: 0 },
-			'two-dice-sum': { built: 70, beyondWalk: 0 },
-			'dice-pairings': { built: 583, beyondWalk: 363 },
-			'hats-balance': { built: 126, beyondWalk: 0 },
+			'geometric-memory': { built: 2122, beyondWalk: 6 },
+			'two-dice-sum': { built: 71, beyondWalk: 1 },
+			'dice-pairings': { built: 587, beyondWalk: 367 },
+			'hats-balance': { built: 3388, beyondWalk: 154 },
 		},
 	});
 	compareBatch2WithFixture(actual, fixture);

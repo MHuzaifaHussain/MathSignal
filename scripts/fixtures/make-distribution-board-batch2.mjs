@@ -1,7 +1,9 @@
 // The seven batch-2 DistributionBoard setups, frozen: every string, spoken form, chart, control list and announcement
 // the count, sums and hats modules produce, over every state a reader can reach on each setup (a full walk of its
-// reducer over the controls it offers, which holds every state the batch-2 checks build by hand), plus what each chance
-// writer prints for the setups' chances and moments. Written once, before the board's shared modules grow for the
+// reducer over the controls it offers) and every state the batch-2 checks build by hand and draw or describe, some of
+// which no reader can reach (a hats guess with the pencil parked, a checked sums board with no guess). A state those
+// checks only hear announced is held as that announcement, in the record of the state it came from. Plus what each
+// chance writer prints for the setups' chances and moments. Written before the board's shared modules grow for the
 // distribution curve island, and compared record by record by check-boards after every later change (decision 0035).
 // Never regenerate it: a change here is a change to a published page.
 //
@@ -11,6 +13,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { fraction, subtractFractions } from '../../src/components/react/boardMath.ts';
 import { spokenMath } from '../../src/components/react/spokenMath.ts';
@@ -147,7 +150,10 @@ function countHandBuilt(setupId) {
 	const opened = presetDials.flatMap((dial) => span(0, 5).flatMap((missed) => span(1, 16).flatMap((read) => [false, true].map((spreadShown) => ({ ...checkedWith('exactly'), dial, missed, read, spreadShown })))));
 	const opening = { ...checkedWith('exactly'), dial: die, missed: 0, read: 1 };
 	const compared = [{ type: 'spread', on: true }, { type: 'preset', id: 'coin' }].reduce(countSt.countReducer, opening);
-	return [...before, ...opened, compared];
+	// The checks read the first bar, bar 4 and the lump on every preset before a guess, though presets wait for Check.
+	const lump = setup.axis.last + 1;
+	const unguessed = presetDials.flatMap((dial) => [setup.axis.first, 4, lump].map((read) => ({ ...start, dial, read })));
+	return [...before, ...opened, compared, ...unguessed];
 }
 
 function countStates(setupId) {
@@ -241,9 +247,11 @@ function sumHandBuilt(setupId) {
 	const run = (...actions) => actions.reduce(sumSt.sumReducer, start);
 	const guesses = [null, ...setup.gate.options.map(({ id }) => id)];
 	const reads = span(setup.axis.first, setup.axis.last);
+	/** The label checks draw the marks without a guess, which Check would refuse. */
+	const uncovered = { ...start, checked: true };
 	if (setupId === 'two-dice-sum') {
 		const after = (read, guess) => ({ ...run({ type: 'guess', guess }, { type: 'check' }), read });
-		return [...guesses.map((guess) => ({ ...start, guess })), ...reads.flatMap((read) => setup.gate.options.flatMap(({ id }) => [false, true].map((tableOpen) => ({ ...after(read, id), tableOpen }))))];
+		return [...guesses.map((guess) => ({ ...start, guess })), ...reads.flatMap((read) => setup.gate.options.flatMap(({ id }) => [false, true].map((tableOpen) => ({ ...after(read, id), tableOpen })))), uncovered];
 	}
 	// dice-pairings
 	const checked = run({ type: 'guess', guess: 'between' }, { type: 'check' });
@@ -251,7 +259,9 @@ function sumHandBuilt(setupId) {
 	const ghosts = [null, ...PAIRING_IDS];
 	const looks = [{ spreadShown: false, ghost: null }, ...ghosts.map((ghost) => ({ spreadShown: true, ghost }))];
 	const after = setup.gate.options.flatMap(({ id: guess }) => PAIRING_IDS.flatMap((pairing) => reads.flatMap((read) => looks.map((look) => ({ ...checked, guess, pairing, read, ...look })))));
-	return [...before, ...after];
+	// Another pairing with the spread hidden and its ghost kept, which the switch would clear.
+	const hiddenSpread = [['between', 'copy'], ['between', 'mirror'], ['twice', 'copy']].map(([guess, id]) => ({ ...run({ type: 'guess', guess }, { type: 'check' }, { type: 'preset', id }), spreadShown: false }));
+	return [...before, ...after, uncovered, ...hiddenSpread];
 }
 
 function sumStates(setupId) {
@@ -324,12 +334,18 @@ function hatsActions(setup) {
 	];
 }
 
-/** The states the batch-2 hats block builds by spreading fields: a balanced preset with the pencil moved on. */
+/**
+ * The states the batch-2 hats block builds by spreading fields: every preset balanced, with every guess and every place
+ * the pencil goes afterward, the parked guess included, which Balance it refuses.
+ */
 function hatsHandBuilt(setup) {
 	const start = outState.initialState(HATS_ID);
-	const onPreset = (name) => outState.reducer(start, { type: 'preset', name });
-	const kids = setup.presets.filter((name) => name !== setup.wholePreset);
-	return kids.flatMap((name) => [false, true].flatMap((wholeBalanced) => pencilRange(setup).slice(1).map((guess) => ({ ...onPreset(name), revealed: true, guess, pencil: 18, ...(wholeBalanced ? { wholeBalanced: true } : {}) }))));
+	const pencils = pencilRange(setup);
+	return setup.presets.flatMap((name) => [false, true].flatMap((wholeBalanced) => {
+		if (name === setup.wholePreset && !wholeBalanced) return []; // Balance it on Hats returned sets the flag.
+		const balanced = { ...outState.reducer(start, { type: 'preset', name }), revealed: true, ...(wholeBalanced ? { wholeBalanced: true } : {}) };
+		return pencils.flatMap((guess) => pencils.map((pencil) => ({ ...balanced, guess, pencil })));
+	}));
 }
 
 function hatsStates() {
@@ -550,7 +566,12 @@ function resolvedRecord(stored, mode, tables) {
 	}));
 }
 
-/** The counts, then every record in order; a failure names the record's key. Both --check and check-boards call it. */
+/** The first field, in the record's order, that the two records don't share. */
+function firstDifferingField(actual, expected) {
+	return [...new Set([...Object.keys(actual), ...Object.keys(expected)])].find((field) => !(field in actual && field in expected && isDeepStrictEqual(actual[field], expected[field])));
+}
+
+/** The counts, then every record in order; a failure names the record's key and field. Both --check and check-boards call it. */
 export function compareBatch2WithFixture(actual, fixture) {
 	assert.deepEqual(actual.counts, fixture.counts, 'the batch-2 distribution state counts');
 	for (const mode of MODES) {
@@ -559,7 +580,10 @@ export function compareBatch2WithFixture(actual, fixture) {
 			const record = actual[mode][index];
 			// The JSON round trip below would turn a −0, NaN or Infinity into another value and hide it: refuse them first.
 			assertRecordSerializable(record, record.key);
-			assert.deepEqual(JSON.parse(JSON.stringify(record)), resolvedRecord(fixture[mode][index], mode, fixture.tables), record.key);
+			const found = JSON.parse(JSON.stringify(record));
+			const expected = resolvedRecord(fixture[mode][index], mode, fixture.tables);
+			if (isDeepStrictEqual(found, expected)) continue;
+			assert.deepEqual(found, expected, `${record.key}: ${firstDifferingField(found, expected)}`);
 		}
 	}
 }
