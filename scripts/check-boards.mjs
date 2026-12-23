@@ -18540,4 +18540,206 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	assert.equal(captionScrollLabel(heard), 'Odds and logits at p equals 0.01, scrolls sideways', 'the box is named from the caption as heard');
 }
 
+// ---- FunctionCurve batch 3: logit model and setup (decision 0034) ----
+// The sigmoid-logit setup's grids and its exact model. The point is picked by a probability p, an exact Fraction, so
+// everything that is a function of p stays exact, and only what is measured along z is a float. validateLogitSetup
+// proves the setup at import; each rule is shown to fire here on a broken copy.
+{
+	const F = fraction;
+	const Setup = await import('../src/components/react/functionCurveLogit/logitSetups.ts');
+	const Model = await import('../src/components/react/functionCurveLogit/logitModel.ts');
+	const { H_LADDER, OPENING_H_INDEX, PRE_CHECK_H_INDICES } = await import('../src/components/react/functionCurve/setups.ts');
+	const { FLOAT_CATALOG, LOGIT_FAMILY_CURVES } = await import('../src/components/react/functionCurve/floatCurves.ts');
+	const { exactNumber, listLine, numberLine, sizeLine } = await import('../src/components/react/functionCurve/numbers.ts');
+	const { showsRise } = await import('../src/components/react/functionCurve/rulerText.ts');
+	const { PROBABILITY_LADDER, LOGIT_SETUP, validateLogitSetup } = Setup;
+	const { oddsOf, zOf, heightOf, sigmoidSlopeOf, logitSlopeOf, lossOf, lossSlopeOf, sigmoidRuler, sigmoidMiss, preCheckSlopes, logitNumbers } = Model;
+	const LOGIT_AGREEMENT = 1e-12;
+	const logitOne = F(1, 1);
+	const logitClose = (a, b, where) => assert.ok(Math.abs(a - b) <= LOGIT_AGREEMENT, `${where}: ${a} against ${b}`);
+	const logitFloat = (n) => (n.kind === 'exact' ? toNumber(n.value) : n.value);
+	const logitShown = (n) => numberLine(n).visible;
+
+	// ---- The grids ----
+	assert.deepEqual(PROBABILITY_LADDER.map(formatFraction), ['1/100', '1/10', '1/5', '1/4', '1/2', '3/4', '4/5', '9/10', '99/100']);
+	assert.equal(Setup.QUESTION_P_INDEX, 5);
+	assert.deepEqual(PROBABILITY_LADDER[Setup.QUESTION_P_INDEX], F(3, 4));
+	assert.deepEqual(Setup.GUESS_STEP, F(1, 16));
+	assert.deepEqual([Setup.ANSWER_INDEX, Setup.MISS_HINT_INDEX], [3, 4]);
+	assert.deepEqual(Array.from({ length: LOGIT_SETUP.guess.maxIndex + 1 }, (_, index) => logitShown(exactNumber(Setup.logitGuessValue(index)))), ['0', '0.0625', '0.125', '0.1875', '0.25', '0.3125', '0.375', '0.4375', '0.5']);
+	assert.equal(LOGIT_SETUP.id, 'sigmoid-logit');
+	assert.equal(LOGIT_SETUP.checkMode, 'retry');
+	assert.deepEqual(LOGIT_SETUP.guess, { step: F(1, 16), maxIndex: 8, openingIndex: 0, answerIndex: 3, missHintIndex: 4 });
+	assert.deepEqual([LOGIT_SETUP.hLadder, LOGIT_SETUP.preCheckHIndices, LOGIT_SETUP.openingHIndex], [H_LADDER, PRE_CHECK_H_INDICES, OPENING_H_INDEX]);
+	assert.deepEqual(LOGIT_SETUP.stages, ['ruler', 'tangent', 'logit', 'loss']);
+	assert.deepEqual(LOGIT_SETUP.waitsForCheck, ['tangent', 'logit', 'loss']);
+	assert.equal(LOGIT_SETUP.openingStage, 'ruler');
+	assert.deepEqual([LOGIT_SETUP.outcomes, LOGIT_SETUP.openingOutcome], [[1, 0], 1]);
+
+	// ---- The four planes (spec "Views and sizes") ----
+	const linear = { kind: 'linear' };
+	const sigmoidPlane = { view: { x: [F(-6, 1), F(6, 1)], y: [F(-1, 4), F(5, 4)] }, equalScale: false, xLines: 2, yLines: 0.5, axisNames: { x: 'z', y: 'p' }, yScale: linear };
+	assert.deepEqual(LOGIT_SETUP.planes, {
+		ruler: sigmoidPlane,
+		tangent: sigmoidPlane,
+		logit: { view: { x: [F(-1, 5), F(11, 10)], y: [F(-21, 4), F(21, 4)] }, equalScale: false, xLines: 0.25, yLines: 2, axisNames: { x: 'p', y: 'z' }, yScale: linear, numbered: { x: [], y: [] } },
+		loss: { view: { x: [F(-6, 1), F(6, 1)], y: [F(-1, 2), F(13, 2)] }, equalScale: false, xLines: 2, yLines: 2, axisNames: { x: 'z', y: 'loss' }, yScale: linear },
+	});
+
+	// ---- Odds and z ----
+	assert.deepEqual(PROBABILITY_LADDER.map((p) => { const { forOne, againstOne } = oddsOf(p); return `${forOne} to ${againstOne}`; }), ['1 to 99', '1 to 9', '1 to 4', '1 to 3', '1 to 1', '3 to 1', '4 to 1', '9 to 1', '99 to 1']);
+	for (const p of [F(0, 1), F(1, 1), F(-1, 2), F(3, 2)]) {
+		const message = `logitModel.oddsOf: p = ${formatFraction(p)} is not strictly between 0 and 1`;
+		assert.throws(() => oddsOf(p), (error) => error.message === message);
+		assert.throws(() => zOf(p), (error) => error.message === message);
+	}
+	assert.deepEqual(PROBABILITY_LADDER.map((p) => logitShown(zOf(p))), ['≈ −4.5951', '≈ −2.1972', '≈ −1.3863', '≈ −1.0986', '0', '≈ 1.0986', '≈ 1.3863', '≈ 2.1972', '≈ 4.5951']);
+	assert.deepEqual(zOf(F(1, 2)), exactNumber(F(0, 1)), 'z is exactly 0 at p = 1/2');
+	for (const p of PROBABILITY_LADDER) {
+		const mirror = zOf(subtractFractions(logitOne, p));
+		if (compareFractions(p, F(1, 2)) === 0) continue;
+		assert.equal(zOf(p).kind, 'float');
+		assert.ok(Object.is(mirror.value, -zOf(p).value), `z(1 − p) is −z(p) to the bit at ${formatFraction(p)}`);
+	}
+
+	// ---- Exact values of p, and the catalog's curves beside them ----
+	for (const p of PROBABILITY_LADDER) {
+		const where = `p = ${formatFraction(p)}`;
+		const slope = multiplyFractions(p, subtractFractions(logitOne, p));
+		assert.deepEqual(heightOf(p), exactNumber(p), where);
+		assert.deepEqual(sigmoidSlopeOf(p), exactNumber(slope), where);
+		assert.deepEqual(logitSlopeOf(p), exactNumber(divideFractions(logitOne, slope)), where);
+		const z = logitFloat(zOf(p));
+		logitClose(FLOAT_CATALOG.sigmoid.value(z), toNumber(p), `${where}, sigmoid`);
+		logitClose(FLOAT_CATALOG.sigmoid.slope(z), toNumber(slope), `${where}, sigmoid slope`);
+		logitClose(LOGIT_FAMILY_CURVES.logit.value(toNumber(p)), z, `${where}, logit`);
+		for (const [y, curve] of [[1, LOGIT_FAMILY_CURVES['bce-positive']], [0, LOGIT_FAMILY_CURVES['bce-negative']]]) {
+			assert.deepEqual(lossSlopeOf(p, y), exactNumber(subtractFractions(p, F(y, 1))), `${where}, y = ${y}`);
+			assert.equal(lossOf(p, y).kind, 'float');
+			logitClose(lossOf(p, y).value, curve.value(z), `${where}, y = ${y}, loss`);
+			logitClose(toNumber(lossSlopeOf(p, y).value), curve.slope(z), `${where}, y = ${y}, loss slope`);
+		}
+	}
+	assert.deepEqual([F(1, 100), F(1, 10), F(1, 5), F(1, 2), F(3, 4)].map((p) => logitShown(logitSlopeOf(p))), ['10000/99 ≈ 101.0101', '100/9 ≈ 11.1111', '6.25', '4', '16/3 ≈ 5.3333']);
+	assert.deepEqual([[F(3, 4), 1], [F(1, 2), 1], [F(1, 100), 1], [F(99, 100), 1], [F(3, 4), 0], [F(99, 100), 0]].map(([p, y]) => [logitShown(lossOf(p, y)), logitShown(lossSlopeOf(p, y))]), [
+		['≈ 0.2877', '−0.25'], ['≈ 0.6931', '−0.5'], ['≈ 4.6052', '−0.99'], ['≈ 0.0101', '−0.01'], ['≈ 1.3863', '0.75'], ['≈ 4.6052', '0.99'],
+	]);
+
+	// ---- The sigmoid's ruler ----
+	const question = F(3, 4);
+	const rulerNumbers = (p, h) => { const r = sigmoidRuler(p, h); return [logitShown(r.end), logitShown(r.rise), logitShown(r.slope)]; };
+	assert.deepEqual([F(1, 1), F(1, 2), F(1, 4), F(-1, 4), F(-1, 2), F(-1, 1)].map((h) => rulerNumbers(question, h)), [
+		['≈ 2.0986', '≈ 0.1408', '≈ 0.1408'],
+		['≈ 1.5986', '≈ 0.0818', '≈ 0.1636'],
+		['≈ 1.3486', '≈ 0.0439', '≈ 0.1756'],
+		['≈ 0.8486', '≈ −0.0497', '≈ 0.1989'],
+		['≈ 0.5986', '≈ −0.1047', '≈ 0.2093'],
+		['≈ 0.0986', '≈ −0.2254', '≈ 0.2254'],
+	]);
+	assert.deepEqual([F(1, 10), F(1, 100), F(1, 1000), F(-1, 1000), F(-1, 100), F(-1, 10)].map((h) => { const r = sigmoidRuler(question, h); return [logitShown(r.end), logitShown(r.slope), showsRise(r)]; }), [
+		['≈ 1.1986', '≈ 0.1828', false], ['≈ 1.1086', '≈ 0.1870', false], ['≈ 1.0996', '≈ 0.1875', false],
+		['≈ 1.0976', '≈ 0.1875', false], ['≈ 1.0886', '≈ 0.1880', false], ['≈ 0.9986', '≈ 0.1921', false],
+	]);
+	assert.deepEqual(rulerNumbers(F(1, 2), F(1, 1)), ['1', '≈ 0.2311', '≈ 0.2311']);
+	let underLastPlace = 0;
+	for (const p of PROBABILITY_LADDER) {
+		for (const h of H_LADDER) {
+			const r = sigmoidRuler(p, h);
+			const where = `p = ${formatFraction(p)}, h = ${formatFraction(h)}`;
+			assert.deepEqual(r.run, h, where);
+			assert.equal(r.end.kind, compareFractions(p, F(1, 2)) === 0 ? 'exact' : 'float', `${where}: the end is exact only from z = 0`);
+			assert.deepEqual([r.rise.kind, r.slope.kind], ['float', 'float'], where);
+			logitClose(r.rise.value, FLOAT_CATALOG.sigmoid.value(logitFloat(zOf(p)) + toNumber(h)) - toNumber(p), `${where}, rise`);
+			assert.equal(r.slope.value, r.rise.value / toNumber(h), where);
+			const missed = sigmoidMiss(p, h);
+			const gap = r.slope.value - toNumber(p) * (1 - toNumber(p));
+			assert.equal(missed.kind, gap > 0 ? 'above' : 'below', where);
+			logitClose(missed.size.value, Math.abs(gap), `${where}, miss`);
+			if (sizeLine(missed.size).visible === 'under 0.0001') underLastPlace += 1;
+		}
+	}
+	assert.equal(underLastPlace, 24, 'the (p, h) pairs whose miss reads "under 0.0001"');
+	assert.deepEqual([F(1, 100), F(1, 1000), F(-1, 10)].map((h) => { const m = sigmoidMiss(question, h); return `${sizeLine(m.size).visible} ${m.kind}`; }), ['≈ 0.0005 below', 'under 0.0001 below', '≈ 0.0046 above']);
+	assert.throws(() => sigmoidRuler(question, F(0, 1)), (error) => error.message === 'logitModel.sigmoidRuler: h = 0 on sigmoid at p = 3/4 has no slope');
+	assert.throws(() => sigmoidMiss(question, F(0, 1)), /h = 0 on sigmoid at p = 3\/4 has no slope/);
+
+	// ---- The question: the rulers on each side close in on 3/16, the only guess stop between the shortest two ----
+	const { right, left } = preCheckSlopes();
+	assert.equal(listLine(right).visible, 'about 0.1408, 0.1636 and 0.1756');
+	assert.equal(listLine(left).visible, 'about 0.2254, 0.2093 and 0.1989');
+	const between = Array.from({ length: LOGIT_SETUP.guess.maxIndex + 1 }, (_, index) => Setup.logitGuessValue(index)).filter((guess) => toNumber(guess) > right[2].value && toNumber(guess) < left[2].value);
+	assert.deepEqual(between, [F(3, 16)]);
+	assert.deepEqual(exactNumber(between[0]), sigmoidSlopeOf(question), 'and it is the exact slope there');
+
+	// ---- logitNumbers names what a state prints; the Logit line's logit is z itself ----
+	const shownNumbers = logitNumbers({ pIndex: 5, hIndex: 11, outcome: 1 });
+	assert.deepEqual(Object.keys(shownNumbers), ['z', 'height', 'rulerEnd', 'rise', 'slope', 'miss', 'tangentSlope', 'logit', 'logitSlope', 'loss', 'lossSlope']);
+	const openingRuler = sigmoidRuler(question, logitOne);
+	assert.deepEqual(shownNumbers, {
+		z: zOf(question), height: heightOf(question), rulerEnd: openingRuler.end, rise: openingRuler.rise, slope: openingRuler.slope, miss: sigmoidMiss(question, logitOne),
+		tangentSlope: sigmoidSlopeOf(question), logit: zOf(question), logitSlope: logitSlopeOf(question), loss: lossOf(question, 1), lossSlope: lossSlopeOf(question, 1),
+	});
+	PROBABILITY_LADDER.forEach((_, pIndex) => {
+		const numbers = logitNumbers({ pIndex, hIndex: 0, outcome: 0 });
+		assert.ok(Object.is(logitFloat(numbers.logit), logitFloat(numbers.z)), `the logit is z to the bit at index ${pIndex}`);
+	});
+
+	// ---- validateLogitSetup: the real setup passes at import, and every rule names the setup when it is broken ----
+	validateLogitSetup(LOGIT_SETUP);
+	assert.ok(/^validateLogitSetup\(LOGIT_SETUP\);$/m.test(readText('src/components/react/functionCurveLogit/logitSetups.ts')), 'the setup is validated at import');
+	const refused = (changes, why) => assert.throws(() => validateLogitSetup({ ...LOGIT_SETUP, ...changes }), (error) => {
+		assert.ok(error.message.startsWith('FunctionCurve setup "sigmoid-logit": '), error.message);
+		assert.ok(error.message.includes(why), `"${error.message}" should say "${why}"`);
+		return true;
+	});
+	const guessWith = (changes) => ({ guess: { ...LOGIT_SETUP.guess, ...changes } });
+	const ladderWith = (index, p) => ({ probabilities: PROBABILITY_LADDER.map((value, at) => (at === index ? p : value)) });
+	const planeWith = (stage, view) => ({ planes: { ...LOGIT_SETUP.planes, [stage]: { ...LOGIT_SETUP.planes[stage], view: { ...LOGIT_SETUP.planes[stage].view, ...view } } } });
+	refused(guessWith({ answerIndex: 9 }), 'the answer is off its guess grid');
+	refused(guessWith({ answerIndex: 2.5 }), 'the answer is off its guess grid');
+	refused(guessWith({ openingIndex: 3 }), 'the guess opens on the answer');
+	refused(guessWith({ openingIndex: -1 }), 'the opening guess is off its guess grid');
+	refused(guessWith({ missHintIndex: 9 }), 'the miss hint is off its guess grid');
+	refused(guessWith({ missHintIndex: 5 }), "the miss hint 5/16 is not the sigmoid's slope at p = 1/2");
+	// In sixteenths only 3/16 lies between the slopes; in 128ths, 23/128, 24/128 and 25/128 all do.
+	refused(guessWith({ step: F(1, 128), maxIndex: 64, answerIndex: 24, missHintIndex: 32 }), 'the answer is not the only guess between the slopes of the ±0.25 rulers');
+	refused(guessWith({ answerIndex: 5 }), 'the answer is not the only guess between the slopes of the ±0.25 rulers');
+	// One stop lies between the slopes here too, 19/100, but it is not the slope.
+	refused(guessWith({ step: F(19, 100), maxIndex: 2, answerIndex: 1, missHintIndex: 2 }), "the answer 19/100 is not the sigmoid's slope 3/16");
+	refused(ladderWith(0, F(0, 1)), 'p = 0 is not strictly between 0 and 1');
+	refused(ladderWith(8, F(1, 1)), 'p = 1 is not strictly between 0 and 1');
+	refused(ladderWith(8, F(3, 2)), 'p = 3/2 is not strictly between 0 and 1');
+	refused(ladderWith(3, F(3, 13)), 'p = 3/13 does not print as an exact position');
+	refused(ladderWith(3, F(1, 5)), 'the probabilities are not strictly increasing at p = 1/5');
+	refused({ questionPIndex: 9 }, 'the question point is off the probability ladder');
+	refused(planeWith('ruler', { x: [F(-5, 1), F(5, 1)] }), 'the ruler from p = 1/100 with h = -1 ends off the ruler plane');
+	refused(planeWith('tangent', { x: [F(-5, 1), F(5, 1)] }), 'the ruler from p = 1/100 with h = -1 ends off the tangent plane');
+	refused(planeWith('ruler', { x: [F(-4, 1), F(6, 1)] }), 'the point at p = 1/100 is off the ruler plane');
+	refused(planeWith('logit', { y: [F(-4, 1), F(21, 4)] }), 'the point at p = 1/100 is off the logit plane');
+	refused(planeWith('loss', { y: [F(-1, 2), F(4, 1)] }), 'the point at p = 1/100 with y = 1 is off the loss plane');
+	refused({ preCheckHIndices: [0, 1, 2, 3, 9, 10, 11] }, 'the pre-Check ladder holds h = -1/10, shorter than 0.25');
+	refused({ preCheckHIndices: [0, 12] }, 'pre-Check index 12 is not on the ruler ladder');
+	refused({ openingHIndex: 8 }, 'the board opens on a ruler it does not offer before Check');
+	refused({ hLadder: H_LADDER.map((h, index) => (index === 5 ? F(0, 1) : h)) }, 'the ruler ladder holds h = 0');
+	refused({ waitsForCheck: ['ruler', 'tangent', 'logit', 'loss'] }, 'the opening stage waits for Check');
+
+	// ---- The curves are validated here, at import, so no published board carries the check ----
+	const curves = { sigmoid: FLOAT_CATALOG.sigmoid, ...LOGIT_FAMILY_CURVES };
+	validateLogitSetup(LOGIT_SETUP, curves);
+	const refusedCurve = (id, change, pattern) => assert.throws(() => validateLogitSetup(LOGIT_SETUP, { ...curves, [id]: { ...curves[id], ...change } }), pattern);
+	const { logit } = LOGIT_FAMILY_CURVES;
+	refusedCurve('logit', { slope: (p) => logit.slope(p) + 1e-5 }, /^Error: floatCurves: logit at p = 0\.01: slope /);
+	refusedCurve('logit', { exactSlope: () => F(4, 1) }, /^Error: floatCurves: logit at p = 0\.01: exactSlope 4 /);
+	refusedCurve('bce-positive', { slope: (z) => LOGIT_FAMILY_CURVES['bce-positive'].slope(z) + 1 }, /^Error: floatCurves: bce-positive at z = -6: slope /);
+	refusedCurve('bce-negative', { slope: (z) => -LOGIT_FAMILY_CURVES['bce-negative'].slope(z) }, /^Error: floatCurves: bce-negative at z = -6: slope /);
+	// A curve that agrees with its own slope but not with the model: shifted up by a hair, or swapped for another.
+	const disagrees = (id, quantity) => new RegExp(`FunctionCurve setup "sigmoid-logit": ${id}'s ${quantity} at p = 1/100 is `);
+	refusedCurve('sigmoid', { value: (z) => FLOAT_CATALOG.sigmoid.value(z) + 1e-9 }, disagrees('sigmoid', 'value'));
+	refusedCurve('sigmoid', { slope: (z) => FLOAT_CATALOG.sigmoid.slope(z) + 1e-9 }, disagrees('sigmoid', 'slope'));
+	refusedCurve('logit', { value: (p) => logit.value(p) + 1e-9, exactValue: () => null }, disagrees('logit', 'value'));
+	refusedCurve('bce-positive', { value: (z) => LOGIT_FAMILY_CURVES['bce-positive'].value(z) + 1e-9 }, disagrees('bce-positive', 'value'));
+	refusedCurve('bce-negative', { slope: (z) => LOGIT_FAMILY_CURVES['bce-negative'].slope(z) + 1e-9 }, disagrees('bce-negative', 'slope'));
+	assert.ok(!readText('src/components/react/functionCurve/floatCurves.ts').includes('validateFloatFunction(LOGIT'), 'floatCurves does not run the check itself');
+}
+
 console.log('Board check passed.');

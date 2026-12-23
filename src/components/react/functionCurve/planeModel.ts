@@ -28,7 +28,8 @@ export interface PlaneView {
 	yScale: YScale;
 	/**
 	 * The axis values Mafs numbers, when a family numbers its own axes (decision 0034: the Logit plane numbers nothing
-	 * and draws its numbers as labels). Unset, the grid decides (labelLayout's gridNumbers); either way struck numbers
+	 * and draws its numbers as labels). Each value must lie on a grid line (`xLines`, `yLines`), since Mafs writes a
+	 * number only where it draws a line. Unset, the grid decides (labelLayout's gridNumbers); either way struck numbers
 	 * are left out.
 	 */
 	numbered?: { x: readonly number[]; y: readonly number[] };
