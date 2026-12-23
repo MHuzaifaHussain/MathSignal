@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useState } from "react";
 import Board from "../Board";
 import TrayChoice from "../TrayChoice";
 import TraySlider from "../TraySlider";
@@ -30,9 +30,11 @@ import {
 import { assertCurveSetupId } from "./curveSetupIds.ts";
 import { getCurveSetup, stretchPositions } from "./curveSetups.ts";
 import { announceDelay, chartCovered, controlsFor, curveReducer, initialCurveState, type CurveAction, type CurveControlId, type CurveState } from "./curveState.ts";
+import { createSliderRun } from "./sliderRun.ts";
 
 type CurveSliderKey = "from" | "to";
 
+const isSliderAction = (action: CurveAction): action is Extract<CurveAction, { type: CurveSliderKey }> => action.type === "from" || action.type === "to";
 const sliderAction = (_state: CurveState, key: CurveSliderKey, value: number): CurveAction => ({ type: key, index: value });
 const sliderHolds = (state: CurveState, key: CurveSliderKey, value: number) => state[key] === value;
 
@@ -44,15 +46,16 @@ const sliderHolds = (state: CurveState, key: CurveSliderKey, value: number) => s
 export default function CurveBoard({ setup: setupId }: { setup: string }) {
   assertCurveSetupId(setupId);
   const { axis, gate, presets } = getCurveSetup(setupId);
-  // The state when a slider run began, so a From or To commit says whether it carried the other end.
-  const runStart = useRef<CurveState | null>(null);
+  // Where a From or To run began, so its commit says whether it carried the other end.
+  const [sliderRun] = useState(() => createSliderRun<CurveSliderKey, CurveState>());
   const { state, stateRef, announcement, feedbackRef, send, moveSlider, commitSlider, pickPreset } = useGuidedBoard(
     {
       reducer: curveReducer,
-      announcementFor: (next: CurveState, action: CurveAction) => announcementFor(runStart.current ?? next, action, next),
+      announcementFor: (next: CurveState, action: CurveAction) => announcementFor(isSliderAction(action) ? (sliderRun.startOf(action.type) ?? next) : next, action, next),
       sliderAction,
       sliderHolds,
       announceDelay,
+      onSend: sliderRun.interrupt,
     },
     setupId,
     initialCurveState,
@@ -75,12 +78,12 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
       max={count - 1}
       step={1}
       onValueChange={(index) => {
-        runStart.current ??= stateRef.current;
+        sliderRun.moved(key, stateRef.current);
         moveSlider(key, index);
       }}
       onValueCommitted={(index) => {
         commitSlider(key, index);
-        runStart.current = null;
+        sliderRun.ended(key);
       }}
       format={(index) => valueText(state, key, index).visible}
       describe={(index) => valueText(state, key, index).spoken}

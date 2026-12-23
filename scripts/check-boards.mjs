@@ -18841,6 +18841,8 @@ function curveRuntimeImports(start) {
 		const drawing = curveChart(state);
 		keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), say.scopeLine(state), cells(say.tableOf(state)), say.tableFoldBody(state));
 		assert.equal(ochreGroups(drawing), st.chartCovered(state) ? 0 : 1, `${where}: one ochre group, none while covered`);
+		// ochreGroups counts the stretch and the lump as one, so the lump's own color is checked by itself.
+		for (const column of drawing.columns) assert.equal(column.look, state.to === BEYOND, `${where}: the more-than-40 column is ochre only with a stretch beyond 40`);
 		for (const column of drawing.columns) assert.ok(column.height >= 0 && column.height <= 100, `${where}: on the scale`);
 		for (const point of drawing.overlay?.curve ?? []) assert.ok(point.y >= 0 && point.y <= 100 + 1e-9, `${where}: the curve stays under the scale`);
 		const { marks } = drawing;
@@ -19018,6 +19020,69 @@ function curveRuntimeImports(start) {
 	assert.ok(lines10.includes('aria-hidden="true"') && !/<(circle|text)\b/.test(lines10), 'the overlay holds no dot and no text');
 	assert.equal(noDots, '', 'no dots, no layer');
 	assert.match(oneDot, /^<div class="ms-curve-marks" aria-hidden="true"><span class="ms-curve-dot" style="--x:25%;--y:50%"><\/span><\/div>$/);
+}
+
+// ---- DistributionCurve (decision 0035): slider runs ----
+// A From or To commit says whether the run carried the other end, compared with the state when that run began. A
+// keyboard commit lands 600 ms after the last key, so a run belongs to one slider: moving the other one starts a new
+// run, a late commit from the slider left behind ends nothing, and any other control ends the run.
+{
+	const { createSliderRun } = await import('../src/components/react/distributionCurve/sliderRun.ts');
+	const { createSliderGuard } = await import('../src/components/react/guided/sliderGuard.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+
+	const run = createSliderRun();
+	assert.equal(run.startOf('from'), null, 'no run yet');
+	run.moved('from', 'a');
+	run.moved('from', 'b');
+	assert.equal(run.startOf('from'), 'a', 'a run keeps the state it began on');
+	assert.equal(run.startOf('to'), null, "a run is one slider's");
+	run.moved('to', 'c');
+	assert.deepEqual([run.startOf('to'), run.startOf('from')], ['c', null], 'the other slider starts its own run and ends the first');
+	run.ended('from');
+	assert.equal(run.startOf('to'), 'c', 'a late commit from the slider left behind ends nothing');
+	run.moved('from', 'd');
+	assert.equal(run.startOf('from'), 'd', 'back on the first slider, a new run begins');
+	run.ended('from');
+	assert.equal(run.startOf('from'), null, 'its own commit ends it');
+	run.moved('to', 'e');
+	run.interrupt();
+	assert.equal(run.startOf('to'), null, 'another control ends it');
+
+	/** What CurveBoard says over a script of moves and commits, wired as useGuidedBoard wires a slider. */
+	const saidOver = (start, steps) => {
+		const guard = createSliderGuard();
+		const live = createSliderRun();
+		let state = start;
+		const said = [];
+		for (const [step, key, index] of steps) {
+			if (step === 'move') {
+				live.moved(key, state);
+				guard.moved(key);
+				state = st.curveReducer(state, { type: key, index });
+				continue;
+			}
+			if (guard.take(key, state[key] === index)) said.push(say.announcementFor(live.startOf(key) ?? state, { type: key, index }, state));
+			live.ended(key);
+		}
+		return said;
+	};
+	const open = [{ type: 'guess', id: 'zero' }, { type: 'check' }].reduce(st.curveReducer, st.initialCurveState('bus-wait'));
+	const at = (from, to) => ({ ...open, from, to });
+	const stretch = (from, to) => say.announcementFor(at(from, to), { type: 'to', index: to }, at(from, to));
+	assert.ok(!/moved/.test(stretch(1, 1)));
+	// From up carries To along; then To down carries From back, while From's own commit lands in between.
+	assert.deepEqual(saidOver(at(2, 2), [['move', 'from', 3], ['move', 'to', 2], ['move', 'to', 1], ['commit', 'from', 3], ['commit', 'to', 1]]), [`From moved back to 2.5 minutes. ${stretch(1, 1)}`], "From's late commit keeps To's run");
+	// The reader moves From up, then To down to it: nothing was carried.
+	assert.deepEqual(saidOver(at(2, 4), [['move', 'from', 3], ['move', 'to', 3], ['commit', 'to', 3], ['commit', 'from', 3]]), [stretch(3, 3)], "To's commit doesn't blame From's own move on it");
+	// From, To, then From again: To's own move is not "moved along".
+	assert.deepEqual(saidOver(at(2, 4), [['move', 'from', 3], ['move', 'to', 6], ['move', 'from', 4], ['commit', 'to', 6], ['commit', 'from', 4]]), [stretch(4, 6)], "From's second run starts after To's move");
+	// One long run still says its push, and not one made and undone inside it.
+	assert.deepEqual(saidOver(at(2, 3), [['move', 'from', 4], ['move', 'from', 5], ['commit', 'from', 5]]), [`To moved along to 12.5 minutes. ${stretch(5, 5)}`]);
+
+	const board = readText('src/components/react/distributionCurve/CurveBoard.tsx');
+	for (const call of ['sliderRun.moved(key, stateRef.current)', 'sliderRun.ended(key)', 'sliderRun.interrupt', 'sliderRun.startOf(']) assert.ok(board.includes(call), `CurveBoard calls ${call}`);
 }
 
 console.log('Board check passed.');
