@@ -18261,4 +18261,14 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 	compareBatch2WithFixture(actual, fixture);
 }
 
+// ---- DistributionCurve (decision 0035): the batch-2 markup fixtures ----
+// The server markup fixture holds the seven batch-2 islands as built, without the attributes that name built chunks.
+{
+	const { STRIPPED_ATTRIBUTES, BATCH2_ISLAND_COUNT } = await import('./fixtures/capture-distribution-batch2-islands.mjs');
+	assert.equal(BATCH2_ISLAND_COUNT, 7, 'the capture lists seven batch-2 islands');
+	const ssr = readText('scripts/fixtures/distribution-batch2-islands-ssr.html');
+	assert.equal(ssr.match(/<astro-island\b/g)?.length, 7, 'the batch-2 server markup fixture holds seven islands');
+	for (const attribute of STRIPPED_ATTRIBUTES) assert.ok(!ssr.includes(`${attribute}=`), `the batch-2 server markup fixture has no ${attribute}`);
+}
+
 console.log('Board check passed.');
