@@ -108,6 +108,13 @@ function pushSentence(previous: CurveState, next: CurveState, moved: 'from' | 't
 	return '';
 }
 
+/** What the spread switch says; a setup that offers the switch without its lines fails here rather than going silent. */
+function spreadAnnouncement(state: CurveState, on: boolean): string {
+	const { spread } = copyOf(state);
+	if (!spread) throw new Error(`DistributionCurve: setup "${state.setupId}" has no mean and spread to say`);
+	return on ? spokenSentences(...spread(state)) : 'Mean and spread hidden.';
+}
+
 /**
  * What the live region says once `action` took `state` to `next`; null when something else says it. For a slider run,
  * `state` is the state when the run began, so a push made and undone inside one run isn't said.
@@ -120,8 +127,7 @@ export function announcementFor(state: CurveState, action: CurveAction, next: Cu
 		case 'waited':
 			return chartCovered(next) ? null : spokenSentences(statusLine(next), copyOf(next).stretch(next));
 		case 'spread':
-			if (chartCovered(next)) return null;
-			return action.on ? spokenSentences(...(copyOf(next).spread?.(next) ?? [])) : 'Mean and spread hidden.';
+			return chartCovered(next) ? null : spreadAnnouncement(next, action.on);
 		case 'preset':
 			return asksGuess(next) ? null : spokenSentences(statusLine(next), ...readoutLines(next));
 		case 'guess':

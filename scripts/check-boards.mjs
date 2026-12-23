@@ -19366,6 +19366,7 @@ function curveRuntimeImports(start) {
 	assert.equal(say.announcementFor(opening, { type: 'check' }, refused), 'Pick a guess first.');
 	assert.equal(say.announcementFor(before(0, 'same'), { type: 'check' }, open), null, 'Check moves focus to the verdict');
 	assert.equal(say.announcementFor(opening, { type: 'guess', id: 'same' }, before(0, 'same')), null);
+	for (const on of [true, false]) assert.throws(() => say.announcementFor(open, { type: 'spread', on }, open), /DistributionCurve: setup "bus-memory" has no mean and spread to say/, 'a spread switch with no copy fails loudly');
 	keep('Pick a guess first.', say.announcementFor(open, { type: 'reset' }, opening), setup.gate.question, setup.gate.options.map(({ label }) => label), say.controlLabels.waited, say.controlLabels.check);
 	WAITS.forEach((_, index) => keep(say.valueText(opening, 'waited', index)));
 	curveCollect(ID, lines);
