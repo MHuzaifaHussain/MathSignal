@@ -24251,4 +24251,210 @@ const vectorSpeech = renderOnServer(`
 	assert.ok(vd.spokenLine(vd.readoutLines(aligned)[2]).spoken.endsWith(', about −0.2425.') || vd.spokenLine(vd.readoutLines(aligned)[2]).spoken.endsWith(', about minus 0.2425.'));
 }
 
+// ---- VectorBoard2D batch 4: city-walk in words (decision 0029) ----
+// The copy the vector norms page quotes, shown and said. No symbol of it is left to a screen reader, and the sentences
+// that would come out garbled symbol by symbol are worded for the ear. The lines a reader browses to are built from parts
+// in normsDescribe.ts and the announcements go through normsSpoken(): the two must say every sentence the same way.
+{
+	const vs = await import('../src/components/react/vectorBoard/setups.ts');
+	const vst = await import('../src/components/react/vectorBoard/state.ts');
+	const vd = await import('../src/components/react/vectorBoard/describe.ts');
+	const nd = await import('../src/components/react/vectorBoard/normsDescribe.ts');
+	const vn = await import('../src/components/react/vectorBoard/vectorNumbers.ts');
+	const walk = (...actions) => actions.reduce(vst.reducer, vst.initialState('city-walk'));
+	const checked = (...actions) => walk({ type: 'shape-guess', guess: 'diamond' }, { type: 'check' }, ...actions);
+	const numbers = { type: 'stage', stage: 'arrows' };
+	const pinAt = (to) => ({ type: 'move', id: 'a', to });
+	const shape = (measure) => ({ type: 'measure', measure });
+	const line = (visible, spoken = visible) => ({ visible, spoken });
+	const announced = (state, action) => vd.announcementFor(state, action);
+
+	// Before Check: the walk only.
+	const ASKED = 'Which corners are 4 blocks from home by the shortest walk? Pick a shape, then press Check.';
+	for (const [pin, shown, said] of [
+		[[3, 4], 'Your pin: 3 blocks east, 4 blocks north. Walking the streets: 3 + 4 = 7 blocks.', 'Your pin: 3 blocks east, 4 blocks north. Walking the streets: 3 plus 4 equals 7 blocks.'],
+		[[2, 2], 'Your pin: 2 blocks east, 2 blocks north. Walking the streets: 2 + 2 = 4 blocks.', 'Your pin: 2 blocks east, 2 blocks north. Walking the streets: 2 plus 2 equals 4 blocks.'],
+		[[4, 0], 'Your pin: 4 blocks east. Walking the streets: 4 + 0 = 4 blocks.', 'Your pin: 4 blocks east. Walking the streets: 4 plus 0 equals 4 blocks.'],
+	]) assert.deepEqual(vd.statusSpokenLine(walk(pinAt(pin))), line(`${shown} ${ASKED}`, `${said} ${ASKED}`));
+	assert.equal(announced(walk(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking: 2 plus 2 equals 4 blocks.');
+	assert.deepEqual(vd.feedbackSpokenLine(walk()), null);
+
+	// The verdicts.
+	const verdict = (guess) => vd.feedbackSpokenLine(walk({ type: 'shape-guess', guess }, { type: 'check' }));
+	assert.deepEqual(verdict('diamond'), line(
+		'Yes. The 16 corners 4 blocks from home by the shortest walk make a diamond, with its tips on the four streets through home, 4 blocks out. The corner 2 east and 2 north is a 2 + 2 = 4 block walk, the same as 4 east.',
+		'Yes. The 16 corners 4 blocks from home by the shortest walk make a diamond, with its tips on the four streets through home, 4 blocks out. The corner 2 east and 2 north is a walk of 2 plus 2, or 4, blocks, the same as 4 east.',
+	));
+	assert.deepEqual(verdict('circle'), line(
+		'Not quite. A circle is what the bird gets. The corner 2 east and 2 north is a 2 + 2 = 4 block walk, the same as 4 east, yet it sits closer in. The walking corners make a diamond.',
+		'Not quite. A circle is what the bird gets. The corner 2 east and 2 north is a walk of 2 plus 2, or 4, blocks, the same as 4 east, yet it sits closer in. The walking corners make a diamond.',
+	));
+	assert.deepEqual(verdict('square'), line(
+		'Not quite. The corner 4 east and 4 north is a 4 + 4 = 8 block walk, not 4. A diamond is a square turned on its corner. The walking corners make that one, with its tips on the streets, not the one with its sides along them.',
+		'Not quite. The corner 4 east and 4 north is a walk of 4 plus 4, or 8, blocks, not 4. A diamond is a square turned on its corner. The walking corners make that one, with its tips on the streets, not the one with its sides along them.',
+	));
+
+	// An edge note, and the words the board says when the step is refused.
+	const west = { type: 'step', id: 'a', axis: 'x', direction: -1 };
+	const refused = walk(pinAt([-5, 4]), west);
+	const [note] = vd.refusalNotes(refused);
+	assert.deepEqual(vd.refusalSpokenLine(refused, note.text), line("Your pin can't go further west: the board ends at −5.", "Your pin can't go further west: the board ends at minus 5."));
+	assert.equal(announced(refused, west), "Your pin can't go further west: the board ends at minus 5.");
+
+	// The Blocks readouts.
+	const readouts = (...actions) => vd.readoutSpokenLines(checked(...actions));
+	assert.deepEqual(readouts(pinAt([2, 2])).slice(0, 3), [
+		line('Walking the streets: 2 + 2 = 4 blocks.', 'Walking the streets: 2 plus 2 equals 4 blocks.'),
+		line('Flying straight: about 2.8284 blocks.'),
+		line('A chess king: 2 moves, all diagonal.'),
+	]);
+	assert.deepEqual(readouts(pinAt([3, 3]))[1], line('Flying straight: about 4.2426 blocks.'));
+
+	// The Numbers readouts.
+	assert.deepEqual(readouts(numbers, pinAt([3, 4])).slice(0, 3), [
+		line('‖v‖₁ = |3| + |4| = 7.', 'The L1 norm of v equals the size of 3 plus the size of 4, which equals 7.'),
+		line('‖v‖₂ = √(3² + 4²) = √25 = 5.', 'The L2 norm of v equals the square root of the sum of 3 squared and 4 squared, which equals the square root of 25, or 5.'),
+		line('‖v‖∞ = max(|3|, |4|) = 4.', 'The L-infinity norm of v equals the larger of the size of 3 and the size of 4, which equals 4.'),
+	]);
+	assert.deepEqual(readouts(numbers, pinAt([2, 2])).slice(0, 3), [
+		line('‖v‖₁ = |2| + |2| = 4.', 'The L1 norm of v equals the size of 2 plus the size of 2, which equals 4.'),
+		line('‖v‖₂ = √(2² + 2²) = √8 ≈ 2.8284.', 'The L2 norm of v equals the square root of the sum of 2 squared and 2 squared, which equals the square root of 8, about 2.8284.'),
+		line('‖v‖∞ = max(|2|, |2|) = 2.', 'The L-infinity norm of v equals the larger of the size of 2 and the size of 2, which equals 2.'),
+	]);
+	assert.deepEqual(readouts(numbers, pinAt([3, 3]))[1], line('‖v‖₂ = √(3² + 3²) = √18 ≈ 4.2426.', 'The L2 norm of v equals the square root of the sum of 3 squared and 3 squared, which equals the square root of 18, about 4.2426.'));
+	assert.deepEqual(readouts(numbers, pinAt([-1, 3])).slice(0, 3), [
+		line('‖v‖₁ = |−1| + |3| = 4.', 'The L1 norm of v equals the size of minus 1 plus the size of 3, which equals 4.'),
+		line('‖v‖₂ = √((−1)² + 3²) = √10 ≈ 3.1623.', 'The L2 norm of v equals the square root of the sum of the square of minus 1 and 3 squared, which equals the square root of 10, about 3.1623.'),
+		line('‖v‖∞ = max(|−1|, |3|) = 3.', 'The L-infinity norm of v equals the larger of the size of minus 1 and the size of 3, which equals 3.'),
+	]);
+
+	// The shapes.
+	assert.deepEqual(['l1', 'l2', 'linf'].map((measure) => readouts(numbers, pinAt([2, 2]), shape(measure))[3]), [
+		line('The ochre diamond: every point with ‖v‖₁ = 4. Your pin has ‖v‖₁ = 4, so it is on it.', "The ochre diamond: every point whose L1 norm is 4. Your pin's L1 norm is 4, so it is on it."),
+		line('The ochre circle: every point with ‖v‖₂ = 4. Your pin has ‖v‖₂ = √8 ≈ 2.8284, so it is inside.', "The ochre circle: every point whose L2 norm is 4. Your pin's L2 norm is the square root of 8, about 2.8284, so it is inside."),
+		line('The ochre square: every point with ‖v‖∞ = 4. Your pin has ‖v‖∞ = 2, so it is inside.', "The ochre square: every point whose L-infinity norm is 4. Your pin's L-infinity norm is 2, so it is inside."),
+	]);
+	assert.deepEqual(readouts(numbers, pinAt([3, 3]), shape('all'))[3], line(
+		'The three shapes at length 4: the diamond ‖v‖₁ = 4 (solid), the circle ‖v‖₂ = 4 (dashed) and the square ‖v‖∞ = 4 (dotted). Your pin is outside the diamond and the circle but inside the square.',
+		'The three shapes at length 4: the diamond where the L1 norm is 4 (solid), the circle where the L2 norm is 4 (dashed) and the square where the L-infinity norm is 4 (dotted). Your pin is outside the diamond and the circle but inside the square.',
+	));
+	assert.deepEqual(['l1', 'l2', 'linf'].map((measure) => announced(checked(numbers, shape(measure)), shape(measure))), [
+		'Showing the diamond: every point whose L1 norm is 4.',
+		'Showing the circle: every point whose L2 norm is 4.',
+		'Showing the square: every point whose L-infinity norm is 4.',
+	]);
+	// The two pins the page sends the reader to, at length 5 with all three shapes.
+	const LENGTH_5 = { type: 'radius', value: 5 };
+	for (const stage of [[], [numbers]]) {
+		for (const [pin, sentence] of [[[5, 0], 'Your pin is on all three.'], [[3, 3], 'Your pin is outside the diamond but inside the circle and the square.']]) {
+			const { visible, spoken } = readouts(...stage, shape('all'), LENGTH_5, pinAt(pin))[3];
+			assert.ok(visible.endsWith(`. ${sentence}`) && spoken.endsWith(`. ${sentence}`), visible);
+		}
+	}
+
+	// The presets: what a press says, and the lesson under the readouts.
+	const pressed = (id, ...stage) => {
+		const preset = { type: 'preset', id };
+		const state = checked(...stage, preset);
+		return { said: announced(state, preset), lesson: vd.readoutSpokenLines(state)[4] };
+	};
+	const NESTED = 'At length 4 the diamond sits inside the circle, and the circle inside the square';
+	const NESTED_PIN = 'Your pin is outside the diamond and the circle but inside the square';
+	const NESTED_NORMS = 'the L-infinity norm, 3, is at most the L2 norm, the square root of 18, about 4.2426, which is at most the L1 norm, 6.';
+	const COUNTS = "the king's count is never more than the bird's, and the bird's never more than the walk.";
+	assert.deepEqual(pressed('friends-house'), { said: 'Walking 7 blocks, flying 5, king 4 moves. Your pin is on the circle.', lesson: undefined });
+	const STRAIGHT = 'On a straight street all three agree: 4. The three shapes touch here.';
+	assert.deepEqual(pressed('straight-street'), { said: STRAIGHT, lesson: line(STRAIGHT) });
+	assert.deepEqual(pressed('diagonal'), {
+		said: 'Walking 2 plus 2 equals 4 blocks, flying about 2.8284 blocks, king 2 moves. On the diagonal the three measures differ most. Your pin is on the diamond.',
+		lesson: line('On the diagonal the three measures differ most.'),
+	});
+	assert.deepEqual(pressed('diagonal', numbers), {
+		said: 'The L1 norm of v equals 4, the L2 norm of v equals the square root of 8, about 2.8284, the L-infinity norm of v equals 2. On the diagonal the three norms differ most. Your pin is on the diamond.',
+		lesson: line('On the diagonal the three norms differ most.'),
+	});
+	assert.deepEqual(pressed('nested-shapes'), { said: `${NESTED}. ${NESTED_PIN}. King 3, bird about 4.2426, walk 6: ${COUNTS}`, lesson: line(`${NESTED}: ${COUNTS}`) });
+	assert.deepEqual(pressed('nested-shapes', numbers), { said: `${NESTED}. ${NESTED_PIN}: ${NESTED_NORMS}`, lesson: line(`${NESTED}: ‖v‖∞ = 3 ≤ ‖v‖₂ = √18 ≈ 4.2426 ≤ ‖v‖₁ = 6.`, `${NESTED}: ${NESTED_NORMS}`) });
+	assert.equal(announced(checked(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking 4 blocks, flying about 2.8284, king 2 moves. Your pin is on the diamond.');
+	assert.equal(announced(checked(numbers, pinAt([2, 2])), pinAt([2, 2])), 'Your pin: (2, 2). The L1 norm of v equals 4, the L2 norm of v equals the square root of 8, about 2.8284, the L-infinity norm of v equals 2. Your pin is on the diamond.');
+
+	// The table.
+	assert.deepEqual(nd.normTableLines(checked(pinAt([2, 2]))), [
+		{ measure: 'l1', name: line('Walk (L1)'), how: line('|2| + |2|', 'the size of 2 plus the size of 2'), length: line('4') },
+		{ measure: 'l2', name: line('Bird (L2)'), how: line('√(2² + 2²)', 'the square root of the sum of 2 squared and 2 squared'), length: line('√8 ≈ 2.8284', 'the square root of 8, about 2.8284') },
+		{ measure: 'linf', name: line('King (L∞)', 'King (L infinity)'), how: line('max(|2|, |2|)', 'the larger of the size of 2 and the size of 2'), length: line('2') },
+	]);
+
+	// The shape choice: L∞ alone needs a spoken name, and the island uses these options.
+	assert.deepEqual(nd.measureChoiceOptions(checked(numbers)), [
+		{ value: 'l1', label: 'L1' },
+		{ value: 'l2', label: 'L2' },
+		{ value: 'linf', label: line('L∞', 'L infinity') },
+		{ value: 'all', label: 'All three' },
+	]);
+	assert.deepEqual(nd.measureChoiceOptions(checked()), nd.measureOptions(checked()), 'the Blocks options have no symbol');
+	assert.ok(readText('src/components/react/VectorBoard2D.tsx').includes('options={measureChoiceOptions(state)}'));
+
+	// The symbols, one by one.
+	for (const [shown, said] of [['(−1)²', 'the square of minus 1'], ['2²', '2 squared'], ['√(2)', 'the square root of 2'], ['√8', 'the square root of 8'], ['3 ≤ 4', '3, at most 4'], ['a = b', 'a equals b'], ['a + b', 'a plus b'], ['2 × a', '2 times a'], ['c − 2d', 'c minus 2d'], ['(−1, −0.5)', '(minus 1, minus 0.5)'], ['L∞', 'L infinity'], ['A 4-block walk.', 'A 4-block walk.']]) assert.equal(vn.spokenSymbols(shown), said);
+
+	// Every pin, in both stages, with every shape and length: both routes say each sentence alike, and no symbol is left.
+	const WHOLE = Array.from({ length: 11 }, (_, index) => index - 5);
+	const pins = WHOLE.flatMap((x) => WHOLE.map((y) => [x, y]));
+	const silent = (text, where) => assert.ok(!VECTOR_SPOKEN_SYMBOL.test(text) && !/[‖|·÷]|max\(/.test(text), `${where}: "${text}" has a symbol a screen reader skips`);
+	let compared = 0;
+	const agrees = ({ visible, spoken }, where) => {
+		silent(spoken, where);
+		assert.equal(spoken, vd.normsSpoken(visible), `${where}: "${visible}" is said two ways`);
+		compared += 1;
+	};
+	const tableLines = (state) => nd.normTableLines(state).flatMap(({ name, how, length }) => [name, how, length]);
+	const after = checked();
+	for (const stage of ['trips', 'arrows']) {
+		for (const measure of ['l1', 'l2', 'linf', 'all']) {
+			for (let radius = 1; radius <= 5; radius += 1) {
+				for (const a of pins) {
+					const state = { ...after, a, stage, measure, radius };
+					const where = `${stage}, ${measure}, length ${radius}, pin (${a})`;
+					assert.deepEqual(vd.readoutSpokenLines(state).map(({ visible }) => visible), vd.readoutLines(state));
+					for (const said of [vd.statusSpokenLine(state), ...vd.readoutSpokenLines(state), ...tableLines(state)]) agrees(said, where);
+					for (const action of [pinAt(a), shape(measure), { type: 'radius', value: radius }]) silent(announced(state, action), where);
+				}
+			}
+		}
+	}
+	for (const stage of [[], [numbers]]) for (const { id } of vs.getSetup('city-walk').presets) for (const said of vd.readoutSpokenLines(checked(...stage, { type: 'preset', id }))) agrees(said, id);
+
+	// Before Check, at every pin with every guess: the same, and nothing said names the answer, in words either.
+	const ANSWER = /\b(?:diamond|circle|square|squared|bird|flying|king|norm|infinity|root)\b/i;
+	for (const a of pins) {
+		for (const guess of [null, 'diamond', 'circle', 'square']) {
+			const state = walk(pinAt(a), ...(guess ? [{ type: 'shape-guess', guess }] : []));
+			const where = `before Check, pin (${a}), guess ${guess}`;
+			const lines = [vd.statusSpokenLine(state), ...tableLines(state), ...vd.refusalNotes(state).map(({ text }) => vd.refusalSpokenLine(state, text))];
+			for (const said of lines) agrees(said, where);
+			for (const direction of [1, -1]) {
+				for (const axis of ['x', 'y']) {
+					const step = { type: 'step', id: 'a', axis, direction };
+					lines.push(line(announced(vst.reducer(state, step), step)));
+				}
+			}
+			lines.push(line(announced(state, pinAt(a))), line(vd.spoken(vd.boardLabel(state))), line(vd.tableFoldSentence(state)));
+			for (const { visible, spoken } of lines) {
+				silent(spoken, where);
+				for (const text of [visible, spoken]) assert.ok(!ANSWER.test(text), `${where}: "${text}" gives the answer away`);
+			}
+			assert.deepEqual(vd.readoutSpokenLines(state), [], where);
+			if (guess) agrees(vd.feedbackSpokenLine(vst.reducer(state, { type: 'check' })), where);
+		}
+	}
+	assert.ok(compared > 40000, `${compared} sentences compared`);
+
+	// The island itself, over the states of the snapshot: only bare coordinates ("−2") are left as written.
+	const heard = vectorSpeech.setups.find(({ setupId }) => setupId === 'city-walk').symbols;
+	for (const [where, text] of heard) assert.match(text, /^−\d$/, `${where}: "${text}"`);
+
+	for (const file of ['setups.ts', 'normsDescribe.ts']) assert.ok(!/provisional/i.test(readText(`src/components/react/vectorBoard/${file}`)), `${file} no longer calls its copy provisional`);
+}
+
 console.log('Board check passed.');
