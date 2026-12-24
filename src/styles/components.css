@@ -1893,6 +1893,14 @@
 	outline: max(0.0625rem, min(0.125rem, var(--ms-curve-ring-room))) solid var(--ms-attention);
 }
 
+/* On a curve or a ramp no dot is near, so the reading is a ring of its own size, hollow so that the line shows through. */
+.ms-dist-curve .ms-curve-dot.is-ring {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	border: 0.125rem solid var(--ms-attention);
+	outline: none;
+}
+
 /* The bars have no height title, so their top gridline label needs the count boards' room above the plot. */
 .ms-dist-curve .ms-cols:not(:has(> .ms-cols-height-unit)) {
 	padding-block-start: 0.875rem;
@@ -3182,6 +3190,14 @@ td.ms-fncurve-wrap {
 	/* The published boards' 3px Highlight ring, within the room the neighbors leave. */
 	.ms-dist-curve .ms-curve-dot.is-read {
 		outline: max(0.0625rem, min(3px, var(--ms-curve-ring-room))) solid Highlight;
+	}
+
+	/* The outline lies outside the box, so a smaller box keeps the ring 0.75rem across and clear of the axis numbers. */
+	.ms-dist-curve .ms-curve-dot.is-ring {
+		inline-size: 0.375rem;
+		block-size: 0.375rem;
+		border: none;
+		outline: 3px solid Highlight;
 	}
 	/* ---- end DistributionCurve forced colors ---- */
 }

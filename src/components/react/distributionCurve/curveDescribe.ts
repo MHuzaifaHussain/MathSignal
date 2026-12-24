@@ -11,6 +11,7 @@ import { busMemoryCopy, busWaitCopy } from './busCopy.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
 import { STAGE_LABELS } from './curveSetups.ts';
 import { asksGuess, chanceBack, chartCovered, curveSetupOf, presetById, type CurveAction, type CurveRefusal, type CurveState } from './curveState.ts';
+import { sandCopy } from './sandCopy.ts';
 import { stairsCopy } from './stairsCopy.ts';
 
 export { STAGE_LABELS };
@@ -52,6 +53,7 @@ export interface CurveCopy {
 
 const COPY: Readonly<Partial<Record<CurveSetupId, CurveCopy>>> = {
 	'cdf-stairs': stairsCopy,
+	'cdf-sand': sandCopy,
 	'bus-wait': busWaitCopy,
 	'bus-memory': busMemoryCopy,
 };

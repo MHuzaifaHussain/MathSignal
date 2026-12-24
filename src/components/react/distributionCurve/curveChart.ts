@@ -13,7 +13,7 @@ import { drawnPercent, stopsOf, xPercent, type ContinuousAxis, type DiscreteAxis
 import { chartTitles } from './curveDescribe.ts';
 import { valueOf } from './curveShapes.ts';
 import { activePreset, asksGuess, asStairs, chanceBack, chartCovered, curveSetupOf, minutesWaited, readingAt, scaleNow, shapeOf, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
-import { guide, stairs, stairsReading, type GuideLine, type GuideReading, type Stairs } from './runningTotal.ts';
+import { guide, ramp, rampHeight, stairs, stairsReading, type GuideLine, type GuideReading, type Stairs } from './runningTotal.ts';
 import { barAt, firstReach, runningTotalAt, type StairsModel } from './stairsModel.ts';
 import { waitedView, type CurvePoint, type WaitedView } from './waitedView.ts';
 
@@ -22,15 +22,15 @@ export interface CurveDot {
 	key: string;
 	x: number;
 	y: number;
-	/** A step's filled top or hollow bottom, or the ochre dot reading a bar. */
-	kind: 'closed' | 'open' | 'look';
-	/** The dot being read, with the ochre ring. */
+	/** A step's filled top or hollow bottom, the ochre dot reading a bar, or the hollow ochre ring reading a curve or ramp. */
+	kind: 'closed' | 'open' | 'look' | 'ring';
+	/** The mark at the reading, ochre: on the stairs, a ring on the dot read. */
 	read: boolean;
 }
 
 /** The lines CurveOverlay draws: the curve or the stairs, the reading guide, the shaded stretch, and what a wait adds. */
 export interface CurveOverlayData {
-	/** Empty where the distribution is drawn as bars or stairs. */
+	/** The curve, or the ramp of its running total; empty where the distribution is drawn as bars or stairs. */
 	curve: readonly PlotPoint[];
 	stairs: Pick<Stairs, 'treads' | 'risers'> | null;
 	/** The ochre line of a reading. */
@@ -71,6 +71,12 @@ function viewOf(state: CurveState, axis: ContinuousAxis): WaitedView {
 	if (waited) return waitedView(shape, axis, waited, !asksGuess(state));
 	const tail = shape.tail();
 	return { gone: [], left: shape.drawPoints(axis), startOutline: null, lump: tail ? valueOf(tail) : 0 };
+}
+
+/** Whether the curve has a stretch to shade: From and To, or the first step after a wait. */
+function shadesStretch(state: CurveState): boolean {
+	const { controls, waits } = curveSetupOf(state);
+	return controls.includes('from') || waits !== null;
 }
 
 /** The shaded stretch's ends: the first step after the wait, or From to To, which beyond the axis end stops at the end. */
@@ -127,6 +133,9 @@ type Drawing = Pick<CurveChart, 'columns' | 'ticks' | 'marks' | 'overlay' | 'dot
 
 const NO_LINES: CurveOverlayData = { curve: [], stairs: null, guide: null, gone: [], startOutline: null, shaded: null };
 
+/** The guide up from the axis to a mark at this height, or null where the mark stands on the axis. */
+const guideTo = (axis: DiscreteAxis | ContinuousAxis, x: Fraction, height: number): GuideLine | null => (height > 0 ? guide(axis, { reader: 'at', x, height, onDot: true }) : null);
+
 /** The bars, with an ochre dot on the one read, or on the baseline where no bar stands, and a guide up to it. */
 function barsDrawing(state: CurveState, axis: DiscreteAxis, model: StairsModel): Pick<Drawing, 'columns' | 'overlay' | 'dots'> {
 	const top = toNumber(scaleNow(state).yMax);
@@ -137,7 +146,7 @@ function barsDrawing(state: CurveState, axis: DiscreteAxis, model: StairsModel):
 	const height = drawnHeight(chanceAt(x), top);
 	return {
 		columns: values.map((value) => chanceColumn(axis.support, value, chanceAt(fraction(value, 1)), false, top)),
-		overlay: { ...NO_LINES, guide: height > 0 ? guide(axis, { reader: 'at', x, height, onDot: true }) : null },
+		overlay: { ...NO_LINES, guide: guideTo(axis, x, height) },
 		dots: [{ key: 'reading', x: xPercent(axis, x), y: height, kind: 'look', read: true }],
 	};
 }
@@ -168,10 +177,28 @@ function countDrawing(state: CurveState, axis: DiscreteAxis): Drawing {
 	return { ...drawing, ticks: tickPlan(axis.support), marks: {}, pitchColumns: columnsOf(axis.support) };
 }
 
+/** A curve or a ramp with the reading on it: the guide and a ring, which has no neighbor to clear. */
+function readDrawing(state: CurveState, axis: ContinuousAxis, line: readonly PlotPoint[], heightAt: (x: Fraction) => number): Drawing {
+	const x = readingAt(state);
+	const height = heightAt(x);
+	return {
+		columns: [],
+		ticks: ticksOf(axis),
+		marks: marksOf(state, axis),
+		overlay: { ...NO_LINES, curve: line, guide: guideTo(axis, x, height) },
+		dots: [{ key: 'reading', x: xPercent(axis, x), y: height, kind: 'ring', read: true }],
+		pitchColumns: null,
+	};
+}
+
 function curveDrawing(state: CurveState, axis: ContinuousAxis): Drawing {
+	const shape = shapeOf(state);
+	if (state.stage === 'running') return readDrawing(state, axis, ramp(shape, axis), (x) => rampHeight(shape, x));
 	const top = toNumber(scaleNow(state).yMax);
 	const view = viewOf(state, axis);
 	const curve = drawnPoints(view.left, axis, top);
+	// A curve has one ochre mark: its shaded stretch, or where the setup shades none, the reading.
+	if (!shadesStretch(state)) return readDrawing(state, axis, curve, (x) => drawnHeight(valueOf(shape.heightAt(x)), top));
 	return {
 		columns: lumpColumn(state, axis, view.lump, top),
 		ticks: ticksOf(axis),

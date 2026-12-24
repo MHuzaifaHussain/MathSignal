@@ -2,7 +2,8 @@
 // with the answers a curve board adds. Values are exact Fractions where a closed form gives one and floats otherwise,
 // so the copy writes "≈" only on a rounded number. Pure, so scripts/check-boards.mjs checks them.
 import { addFractions, compareFractions, divideFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
-import type { ContinuousShape, Exactness } from '../distributionBoard/density.ts';
+import { asContinuousShape, cdf, type ContinuousShape, type Exactness } from '../distributionBoard/density.ts';
+import { SHAPES, type ShapeId } from '../distributionBoard/densitySetups.ts';
 import type { ContinuousAxis } from './curveAxis.ts';
 
 export interface CurveShape extends ContinuousShape {
@@ -44,6 +45,29 @@ export function drawnPositions(axis: ContinuousAxis): Fraction[] {
 	const fine = divideFractions(axis.step, fraction(DRAWN_PER_STEP, 1));
 	const count = toNumber(divideFractions(subtractFractions(axis.to, axis.from), fine));
 	return Array.from({ length: count + 1 }, (_, index) => addFractions(axis.from, multiplyFractions(fine, fraction(index, 1))));
+}
+
+/** The sand piles drawn here; the published board's fourth, Narrow sand, stops short of the ruler's end. */
+export type SandId = Exclude<ShapeId, 'narrow'>;
+
+/** A pile of the published sand board, read-only: every answer exact, over the whole ruler, with nothing past it. */
+export function sandShape(id: SandId): CurveShape {
+	const { knots, ends } = SHAPES[id].shape;
+	const pile = asContinuousShape(SHAPES[id].shape);
+	const tallest = knots.reduce((top, knot) => (compareFractions(knot.height, top.height) > 0 ? knot : top));
+	const flat = knots.every((knot) => compareFractions(knot.height, tallest.height) === 0);
+	const [start, end] = pile.support.map(toNumber);
+	return {
+		...pile,
+		survival: (x) => exact(subtractFractions(ONE, cdf(SHAPES[id].shape, x))),
+		peak: () => (flat ? null : { at: tallest.x, height: exact(tallest.height) }),
+		tail: () => null,
+		drawPoints: (axis) => {
+			const top = drawnPositions(axis).map((x): [number, number] => [toNumber(x), valueOf(pile.heightAt(x))]);
+			// A block's sides drop to the ruler, as the published board draws them.
+			return ends === 'closed-block' ? [[start, 0], ...top, [end, 0]] : top;
+		},
+	};
 }
 
 /**

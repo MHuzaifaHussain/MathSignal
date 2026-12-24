@@ -4,11 +4,13 @@
 import { compareFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { countChanceLine, positionText, ratioLine } from '../distributionBoard/chanceNumbers.ts';
+import { QUARTERS_PER_CM, RULER_CM } from '../distributionBoard/density.ts';
+import { SHAPES } from '../distributionBoard/densitySetups.ts';
 import type { Gridline } from '../distributionBoard/familySetups.ts';
 import { gateProblem, type CoverRule, type GuessGate } from '../distributionBoard/guessGate.ts';
 import { line } from '../distributionBoard/spokenParts.ts';
 import { stopsOf, validateCurveAxis, type ContinuousAxis, type CurveAxis, type DiscreteAxis } from './curveAxis.ts';
-import { exponentialShape, valueOf, WAIT_AXIS_END, type CurveShape } from './curveShapes.ts';
+import { exponentialShape, sandShape, valueOf, WAIT_AXIS_END, type CurveShape, type SandId } from './curveShapes.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
 import { PLOT_REM } from './runningTotal.ts';
 import { coinsModel, readingStops, type StairsModel } from './stairsModel.ts';
@@ -113,10 +115,12 @@ export interface Scale {
 }
 
 const ONE = fraction(1, 1);
+/** A dotted gridline labeled as a fraction: "1/4", "1". */
+const fractionGridline = (value: Fraction): Gridline => ({ value, label: value.denominator === 1 ? positionText(value) : ratioLine(value.numerator, value.denominator).visible, solid: false });
 /** Every running total runs from 0 to 1. */
 const RUNNING_SCALE: Scale = {
 	yMax: ONE,
-	gridlines: [...[1, 2, 3].map((quarter) => fraction(quarter, 4)), ONE].map((value) => ({ value, label: value.denominator === 1 ? positionText(value) : ratioLine(value.numerator, value.denominator).visible, solid: false })),
+	gridlines: [...[1, 2, 3].map((quarter) => fraction(quarter, 4)), ONE].map(fractionGridline),
 };
 
 /** The height scale a stage is drawn on. */
@@ -137,6 +141,29 @@ const CHANCES_TO_READ = [fraction(1, 20), fraction(1, 4), fraction(1, 2), fracti
 const headsStop = (heads: number): number => 2 * heads + 1;
 
 const coinsPreset = (coins: 4 | 10, heads: number): StairsPreset => ({ id: `coins-${coins}`, label: line(`${coins} coins`), model: coinsModel(coins), readAt: headsStop(heads) });
+
+// ---- cdf-sand (C board 2) ----
+
+/** The published sand board's ruler, read at every quarter centimeter. */
+const RULER_AXIS: ContinuousAxis = {
+	kind: 'continuous',
+	from: ZERO,
+	to: fraction(RULER_CM, 1),
+	step: fraction(1, QUARTERS_PER_CM),
+	lump: null,
+	variable: line('X'),
+	unit: { one: 'cm', many: 'cm' },
+	per: line('per cm'),
+	noun: 'of the sand',
+	ticks: Array.from({ length: RULER_CM + 1 }, (_, cm) => ({ at: fraction(cm, 1), label: positionText(fraction(cm, 1)) })),
+};
+/** The two heaps' tallest point, 1/2 per cm. */
+const SAND_SCALE_TOP = fraction(1, 2);
+
+/** A position on the ruler's stops, from its centimeters. */
+const rulerStop = (cm: number): number => cm * QUARTERS_PER_CM;
+
+const sandPreset = (id: SandId): ShapePreset => ({ id, label: line(SHAPES[id].name), shape: sandShape(id) });
 
 // ---- bus-wait (E board 1) ----
 
@@ -196,6 +223,30 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 		},
 		presets: [coinsPreset(4, 2.5), coinsPreset(10, 4)],
 		opening: { preset: 'coins-4', stage: 'bars', readAt: headsStop(2), from: 0, to: 0, waited: 0 },
+	},
+	'cdf-sand': {
+		id: 'cdf-sand',
+		axis: RULER_AXIS,
+		yMax: SAND_SCALE_TOP,
+		gridlines: [fraction(1, 4), SAND_SCALE_TOP].map(fractionGridline),
+		stages: ['curve', 'running'],
+		waitsForCheck: ['running'],
+		controls: ['stage', 'guess', 'check', 'readAt', 'presets', 'table'],
+		waits: null,
+		readBack: null,
+		gate: {
+			question: line('Your guess for where the running total climbs fastest'),
+			options: [
+				{ id: 'zero', label: line('Near 0 cm') },
+				{ id: 'one', label: line('Near 1 cm') },
+				{ id: 'four', label: line('Near 4 cm') },
+			],
+			answer: 'one',
+			cover: { kind: 'stage' },
+			onCheck: { stage: 'running', readAt: rulerStop(1) },
+		},
+		presets: [sandPreset('even'), sandPreset('heap'), sandPreset('lopsided')],
+		opening: { preset: 'lopsided', stage: 'curve', readAt: rulerStop(2), from: 0, to: 0, waited: 0 },
 	},
 	'bus-wait': {
 		id: 'bus-wait',
@@ -326,13 +377,22 @@ function stairsDrawingProblem({ axis, yMax, presets }: CurveSetup): string | nul
 	return null;
 }
 
+/** A ramp climbs from 0 at the axis start to 1 at its end, so the axis holds the whole shape. */
+function rampProblem({ stages }: CurveSetup, { id, shape }: ShapePreset, axis: ContinuousAxis): string | null {
+	if (!stages.includes('running')) return null;
+	return valueOf(shape.cdf(axis.from)) === 0 && valueOf(shape.cdf(axis.to)) === 1 ? null : `has "${id}", whose running total does not go from 0 to 1`;
+}
+
 /** Every preset's drawing on the scale, its tail where the axis ends, and μ ± σ inside the axis wherever the spread shows. */
 function drawingProblem(setup: CurveSetup): string | null {
 	const { axis, yMax, presets, controls } = setup;
 	if (axis.kind !== 'continuous') return stairsDrawingProblem(setup);
 	const stairs = presets.find(isStairsPreset);
 	if (stairs) return `has "${stairs.id}", bars on a continuous axis`;
-	for (const { id, shape } of shapePresets(presets)) {
+	for (const preset of shapePresets(presets)) {
+		const { id, shape } = preset;
+		const ramped = rampProblem(setup, preset, axis);
+		if (ramped) return ramped;
 		if (shape.tail() && compareFractions(shape.support[1], axis.to) !== 0) return `has presets whose tail starts at ${positionText(shape.support[1])}, but its axis ends at ${positionText(axis.to)}`;
 		if (tallestDrawn(shape, axis) > toNumber(yMax)) return `draws "${id}" above its scale`;
 		if (!controls.includes('spread')) continue;

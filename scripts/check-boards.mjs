@@ -20191,4 +20191,352 @@ function curveRuntimeImports(start) {
 	assert.ok(!/--ms-(mu|sigma)|ms-mu|ms-sigma/.test(island + atLines + atMarks), 'no pink and no blue');
 }
 
+// ---- DistributionCurve (decision 0035): cdf-sand ----
+// Spec "Setup cdf-sand" (D:274-290), its scope lines, control names, table row and titles, the ramp (D:661), the reading
+// ring on a curve (D:532) and the Track D checklist. The question is where the running total climbs fastest, so before
+// Check only the pile and its height are there to read.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const density = await import('../src/components/react/distributionBoard/density.ts');
+	const { SHAPES } = await import('../src/components/react/distributionBoard/densitySetups.ts');
+	const { DENSITY_LABELS } = await import('../src/components/react/distributionBoard/densityDescribe.ts');
+	const { tableFoldAnnouncement } = await import('../src/components/react/guided/tableFold.ts');
+	const axes = await import('../src/components/react/distributionCurve/curveAxis.ts');
+	const shapes = await import('../src/components/react/distributionCurve/curveShapes.ts');
+	const total = await import('../src/components/react/distributionCurve/runningTotal.ts');
+	const setups = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const { curveChart } = await import('../src/components/react/distributionCurve/curveChart.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+	const ID = 'cdf-sand';
+	const F = fraction;
+	const setup = setups.getCurveSetup(ID);
+	const { axis } = setup;
+	const run = (state, ...actions) => actions.reduce(st.curveReducer, state);
+	const opening = st.initialCurveState(ID);
+	const GUESSES = [null, 'zero', 'one', 'four'];
+	const STOPS = Array.from({ length: 17 }, (_, index) => index);
+	const at = (cm) => ({ type: 'readAt', index: 4 * cm });
+	const show = (stage) => ({ type: 'stage', stage });
+	const pick = (id) => ({ type: 'preset', id });
+	const checked = (guess = 'one') => run(opening, { type: 'guess', id: guess }, { type: 'check' });
+	const open = checked();
+	// Each pile's height and running total at quarter q, worked out here from its own formula, as [numerator, denominator].
+	const PILES = {
+		even: { label: 'Even sand', name: 'Even sand', poured: 'spread evenly', height: () => [1, 4], total: (q) => [q, 16] },
+		heap: { label: 'Sand heap', name: 'The Sand heap', poured: 'poured', height: (q) => [Math.min(q, 16 - q), 16], total: (q) => (q <= 8 ? [q * q, 128] : [128 - (16 - q) ** 2, 128]) },
+		// The page's own list of running totals, over 192.
+		lopsided: { label: 'Lopsided heap', name: 'The Lopsided heap', poured: 'poured', height: (q) => (q <= 4 ? [q, 8] : [16 - q, 24]), total: (q) => [[0, 3, 12, 27, 48, 71, 92, 111, 128, 143, 156, 167, 176, 183, 188, 191, 192][q], 192] },
+	};
+	const PRESETS = Object.keys(PILES);
+
+	// ---- The shapes, exact and read-only (D:96, D:626) ----
+	for (const [id, pile] of Object.entries(PILES)) {
+		const shape = shapes.sandShape(id);
+		for (const q of STOPS) {
+			const x = F(q, 4);
+			assert.deepEqual(shape.cdf(x), { exact: true, value: F(...pile.total(q)) }, `${id}: F(${q / 4})`);
+			assert.deepEqual(shape.cdf(x).value, density.cdf(SHAPES[id].shape, x), `${id}: the published board's own running total`);
+			assert.deepEqual(shape.heightAt(x), { exact: true, value: F(...pile.height(q)) }, `${id}: the height at ${q / 4}`);
+			assert.deepEqual(shape.survival(x), { exact: true, value: subtractFractions(F(1, 1), F(...pile.total(q))) }, `${id}: S = 1 − F at ${q / 4}`);
+		}
+		assert.deepEqual(shape.support, [F(0, 1), F(4, 1)]);
+		assert.deepEqual([shape.mean(), shape.variance(), shape.tail()], [{ exact: true, value: density.meanOf(SHAPES[id].shape) }, { exact: true, value: density.varianceOf(SHAPES[id].shape) }, null]);
+		const drawn = shape.drawPoints(axis);
+		for (const q of STOPS) assert.ok(drawn.some(([x, y]) => x === q / 4 && y === toNumber(F(...pile.height(q)))), `${id}: the curve is drawn through ${q / 4} cm`);
+		assert.deepEqual([drawn[0], drawn.at(-1)], [[0, 0], [4, 0]], `${id}: the outline starts and ends on the baseline, a block's sides included`);
+	}
+	assert.deepEqual(PRESETS.map((id) => shapes.sandShape(id).peak()), [null, { at: F(2, 1), height: { exact: true, value: F(1, 2) } }, { at: F(1, 1), height: { exact: true, value: F(1, 2) } }], 'the flat pile has no tallest point');
+
+	// ---- The setup, its scales and its controls (D:161, D:619) ----
+	assert.deepEqual([axis.kind, axis.lump, axis.unit, axis.per.visible, axis.noun, axis.variable.visible], ['continuous', null, { one: 'cm', many: 'cm' }, 'per cm', 'of the sand', 'X']);
+	assert.deepEqual(axes.stopsOf(axis), STOPS.map((q) => F(q, 4)));
+	assert.deepEqual(axis.ticks.map(({ at: x, label }) => [toNumber(x), label]), [0, 1, 2, 3, 4].map((cm) => [cm, String(cm)]));
+	assert.deepEqual([setup.stages, setup.waitsForCheck, setup.waits, setup.readBack, setup.gate.cover, setup.gate.answer], [['curve', 'running'], ['running'], null, null, { kind: 'stage' }, 'one']);
+	assert.deepEqual(setup.presets.map(({ id, label }) => [id, label.visible, label.spoken]), PRESETS.map((id) => [id, PILES[id].label, PILES[id].label]));
+	assert.deepEqual([opening.preset, opening.stage, toNumber(st.readingAt(opening)), opening.guess, opening.tableOpen], ['lopsided', 'curve', 2, null, false]);
+	assert.deepEqual(st.controlsFor(opening), ['guess', 'check', 'readAt', 'table'], 'no Show as and no preset before Check');
+	for (const stage of ['curve', 'running']) assert.deepEqual(st.controlsFor(run(open, show(stage))), ['stage', 'readAt', 'presets', 'table'], `the controls in ${stage}, with no Read back`);
+	assert.deepEqual(['curve', 'running', 'bars'].map((stage) => [st.stageAllowed(opening, stage), st.stageAllowed(open, stage)]), [[true, true], [false, true], [false, false]]);
+	assert.equal(st.chartCovered(opening), false, 'the pile is drawn from the start');
+
+	// ---- The reducer contract ----
+	for (const action of [show('running'), pick('heap'), at(2), { type: 'table', open: false }, { type: 'reset' }]) assert.equal(run(opening, action), opening, `"${action.type}" waits for Check or changes nothing`);
+	const refused = run(opening, { type: 'check' });
+	assert.deepEqual(refused, { ...opening, refusal: 'no-guess' });
+	assert.equal(run(refused, at(1)).refusal, null, 'a new reading clears the stale refusal');
+	assert.equal(run(refused, { type: 'guess', id: 'four' }).refusal, null);
+	for (const guess of GUESSES.slice(1)) {
+		for (const readAt of STOPS) {
+			const start = { ...opening, readAt, guess, tableOpen: true };
+			const after = run(start, { type: 'check' });
+			assert.deepEqual(after, { ...start, checked: true, failedChecks: guess === 'one' ? 0 : 1, stage: 'running', readAt: 4 }, `Check on "${guess}" moves only the stage and Read at`);
+			assert.equal(toNumber(st.readingAt(after)), 1);
+		}
+	}
+	for (const action of [show('running'), pick('lopsided'), at(1), { type: 'check' }, { type: 'guess', id: 'zero' }]) assert.equal(run(open, action), open, `"${action.type}" is a no-op`);
+	for (const stage of ['curve', 'running']) assert.deepEqual(run(open, show(stage), at(3.25), pick('even')), { ...open, stage, readAt: 13, preset: 'even' }, 'a preset keeps the stage and Read at');
+	assert.deepEqual(run(open, pick('heap'), at(0), { type: 'table', open: true }, { type: 'reset' }), opening, 'Reset restores the opening, table folded');
+	for (const index of [-1, 17, 0.5]) assert.throws(() => run(open, { type: 'readAt', index }), /DistributionCurve: setup "cdf-sand" has no Read at stop/);
+	for (const action of [show('bars'), { type: 'readBack', direction: 1 }, { type: 'from', index: 1 }, { type: 'to', index: 1 }, { type: 'waited', index: 1 }, { type: 'spread', on: true }, { type: 'heads', count: 1 }, { type: 'tails', count: 1 }]) {
+		assert.throws(() => run(open, action), /DistributionCurve: setup "cdf-sand" has no /, `cdf-sand has no "${action.type}" control`);
+	}
+
+	// ---- Pinned strings ----
+	const both = (line) => [line.visible, line.spoken];
+	const same = (text) => [text, text];
+	const readouts = (state) => say.readoutLines(state).map(both);
+	const ASK = ' Pick where the running total climbs fastest, then press Check.';
+	const STATUS = (id, equals) => `${PILES[id].name}: one bag of sand ${PILES[id].poured} along a 4 cm ruler. X ${equals} where one grain, picked at random, lies.`;
+	assert.equal(STATUS('lopsided', '='), 'The Lopsided heap: one bag of sand poured along a 4 cm ruler. X = where one grain, picked at random, lies.');
+	assert.equal(STATUS('even', '='), 'Even sand: one bag of sand spread evenly along a 4 cm ruler. X = where one grain, picked at random, lies.');
+	const LABEL_BEFORE = 'Sand poured along a 4 cm ruler, drawn as a curve. Read the height of the pile with the Read at slider. Set Your guess for where the running total climbs fastest, then press Check to see the running total.';
+	const LABEL_AFTER = 'Sand poured along a 4 cm ruler, drawn as a curve or as its running total, a smooth ramp from 0 to 1. Switch between Curve and Running total with Show as, read both with Read at, and switch presets between Even sand, Sand heap and Lopsided heap.';
+	assert.deepEqual(both(setup.gate.question), same('Your guess for where the running total climbs fastest'));
+	assert.deepEqual(setup.gate.options.map(({ id, label }) => [id, ...both(label)]), [['zero', ...same('Near 0 cm')], ['one', ...same('Near 1 cm')], ['four', ...same('Near 4 cm')]]);
+	assert.throws(() => say.coveredText(opening), /setup "cdf-sand" never covers its chart/);
+
+	const heightAt = (cm, preset = 'lopsided') => readouts(run(open, pick(preset), show('curve'), at(cm)));
+	assert.deepEqual(heightAt(1.5), [['Height of the pile at 1.5 cm: 5/12 ≈ 0.4167 per cm.', 'Height of the pile at 1.5 cm: 5 over 12, about 0.4167 per cm.']]);
+	assert.deepEqual(heightAt(1), [same('Height of the pile at 1 cm: 0.5 per cm.')]);
+	assert.deepEqual(heightAt(0), [same('Height of the pile at 0 cm: 0 per cm.')]);
+	for (const q of STOPS) assert.deepEqual(heightAt(q / 4, 'even'), [same(`Height of the pile at ${q / 4} cm: 0.25 per cm.`)], 'Even sand stands at 0.25 per cm, both ends included');
+	const totalAt = (cm, preset = 'lopsided') => readouts(run(open, pick(preset), at(cm)));
+	assert.deepEqual(totalAt(1.5), [
+		['Running total at 1.5 cm: F(1.5) = 23/48 ≈ 0.4792 of the sand.', 'Running total at 1.5 cm: F of 1.5 equals 23 over 48, about 0.4792 of the sand.'],
+		['At 1.5 cm the running total climbs at 5/12 ≈ 0.4167 per cm, the height of the pile there.', 'At 1.5 cm the running total climbs at 5 over 12, about 0.4167 per cm, the height of the pile there.'],
+	]);
+	assert.equal(totalAt(1.75)[0][0], 'Running total at 1.75 cm: F(1.75) = 37/64 ≈ 0.5781 of the sand.');
+	assert.deepEqual(readouts(open), [['Running total at 1 cm: F(1) = 1/4 = 0.25 of the sand.', 'Running total at 1 cm: F of 1 equals 1 over 4 equals 0.25 of the sand.'], same('At 1 cm the running total climbs at 0.5 per cm, the height of the pile there.')], 'what Check shows');
+	const FLAT = (cm) => same(`At ${cm} cm the running total is flat: the pile has no height there.`);
+	const STARTS = same('At 0 cm the running total starts to climb, at 0.25 per cm, the height of the pile just right of 0.');
+	const STOPS_THERE = same('At 4 cm the running total stops climbing: the pile ends there, after 0.25 per cm just left of 4.');
+	assert.deepEqual([totalAt(0)[1], totalAt(4)[1], totalAt(0, 'heap')[1], totalAt(4, 'heap')[1]], [FLAT(0), FLAT(4), FLAT(0), FLAT(4)]);
+	assert.deepEqual([totalAt(0, 'even')[1], totalAt(4, 'even')[1]], [STARTS, STOPS_THERE]);
+	// "0 of the sand" and "1 of the sand" are no sentences, so the two ends take the sand board's own words.
+	assert.deepEqual([totalAt(0)[0], totalAt(4)[0]], [['Running total at 0 cm: F(0) = 0, none of the sand.', 'Running total at 0 cm: F of 0 equals 0, none of the sand.'], ['Running total at 4 cm: F(4) = 1, all the sand.', 'Running total at 4 cm: F of 4 equals 1, all the sand.']]);
+
+	const VERDICTS = {
+		one: same('Yes, near 1 cm. The running total climbs at the height of the pile, and the pile is tallest at 1 cm: there it climbs at 0.5 per cm.'),
+		zero: same('Not quite: near 0 cm the pile is almost empty, so the running total barely moves. It climbs fastest at 1 cm, at 0.5 per cm, the height of the pile there.'),
+		four: same('Not quite: near 4 cm the running total is almost 1, but it gets there slowly, because the pile is almost empty. It climbs fastest at 1 cm, at 0.5 per cm, the height of the pile there.'),
+	};
+	const SCOPES = {
+		even: same('That verdict is for the Lopsided heap. On Even sand the pile is flat, so the running total climbs at 0.25 per cm everywhere: a straight ramp.'),
+		heap: same('That verdict is for the Lopsided heap. On Sand heap the pile is tallest at 2 cm, so the running total climbs fastest there, at 0.5 per cm.'),
+		lopsided: null,
+	};
+	for (const [cm, text] of [[1.5, '1.5 cm'], [0, '0 cm'], [1, '1 cm'], [3.75, '3.75 cm']]) assert.deepEqual(both(say.valueText(open, 'readAt', 4 * cm)), [text, `reading at ${text}`]);
+	assert.throws(() => say.valueText(open, 'from', 1), /has no from stop/);
+	assert.deepEqual([say.chartTitles(opening), say.chartTitles(open)], [{ unit: 'Position on the ruler (cm)', heightUnit: 'Height (per cm)' }, { unit: 'Position on the ruler (cm)', heightUnit: 'Running total' }]);
+	assert.deepEqual([DENSITY_LABELS.axis, DENSITY_LABELS.heightAxis], Object.values(say.chartTitles(opening)), 'the sand board titles its axes alike');
+	const CAPTION = (id) => `${PILES[id].name}: the height of the pile at each quarter centimeter`;
+	assert.equal(say.tableOf(opening).caption.visible, 'The Lopsided heap: the height of the pile at each quarter centimeter');
+	const BODY = 'It lists the height of the pile, in sand per cm, at every quarter centimeter from 0 to 4 cm';
+	assert.deepEqual(both(say.tableFoldBody(open)), [`${BODY}, and the running total F(x), the share of the sand left of x. Values with ≈ are rounded to 4 decimal places.`, `${BODY}, and the running total F of x, the share of the sand left of x. Values said with about are rounded to 4 decimal places.`]);
+	assert.equal(say.tableFoldBody(opening).visible, `${BODY}. Values with ≈ are rounded to 4 decimal places.`);
+
+	// ---- What each state draws: one pile or one ramp, and one ochre reading on it (D:523, D:532) ----
+	const near = (found, wanted, what) => assert.ok(Math.abs(found - wanted) < 1e-8, `${what}: ${found} is ${wanted}`);
+	const xAt = (q) => (q / 16) * 100;
+	const checkDrawing = (state, where) => {
+		const pile = PILES[state.preset];
+		const drawing = curveChart(state);
+		const running = state.stage === 'running';
+		const { curve, guide, ...rest } = drawing.overlay;
+		assert.deepEqual(rest, { stairs: null, gone: [], startOutline: null, shaded: null }, `${where}: no stairs, stretch or outline`);
+		assert.deepEqual([drawing.columns, drawing.marks, drawing.pitchColumns, drawing.touching, drawing.columnsClass], [[], {}, null, true, undefined], `${where}: no column, μ or σ`);
+		assert.deepEqual(drawing.ticks.map(({ label, x }) => [label, x]), [0, 1, 2, 3, 4].map((cm) => [String(cm), cm * 25]));
+		assert.deepEqual(drawing.gridlines.map((line) => [line.label, line.y, line.solid]), running ? [['1/4', 25, false], ['1/2', 50, false], ['3/4', 75, false], ['1', 100, false]] : [['1/4', 50, false], ['1/2', 100, false]], `${where}: the stage's own scale`);
+		const heightOf = (q) => 100 * (running ? pile.total(q)[0] / pile.total(q)[1] : (2 * pile.height(q)[0]) / pile.height(q)[1]);
+		for (const q of STOPS) assert.ok(curve.some(({ x, y }) => Math.abs(x - xAt(q)) < 1e-9 && Math.abs(y - heightOf(q)) < 1e-8), `${where}: the line passes its exact value at ${q / 4} cm`);
+		assert.ok(curve.every(({ y }) => y >= 0 && y <= 100 && y === Math.round(y * 1e10) / 1e10), `${where}: on the scale, and rounded past every engine's last digit`);
+		if (running) {
+			assert.deepEqual([curve[0], curve.at(-1)], [{ x: 0, y: 0 }, { x: 100, y: 100 }], `${where}: the ramp runs from 0 to 1`);
+			assert.ok(curve.every((point, index) => index === 0 || (point.y >= curve[index - 1].y && point.x > curve[index - 1].x)), `${where}: and never falls`);
+		}
+		assert.deepEqual(drawing.dots.map(({ kind, read }) => [kind, read]), [['ring', true]], `${where}: one ring`);
+		const [ring] = drawing.dots;
+		assert.equal(ring.x, xAt(state.readAt));
+		near(ring.y, heightOf(state.readAt), `${where}: the ring is on the line`);
+		assert.ok(curve.some(({ x, y }) => x === ring.x && y === ring.y), `${where}: at a point the line is drawn through`);
+		assert.deepEqual(guide, ring.y === 0 ? null : { x1: ring.x, y1: 0, x2: ring.x, y2: ring.y }, `${where}: the guide rises to the ring`);
+	};
+	for (const id of ['bus-wait', 'bus-memory']) {
+		const waits = curveChart(run(st.initialCurveState(id), { type: 'guess', id: setups.getCurveSetup(id).gate.answer }, { type: 'check' }));
+		assert.ok(waits.overlay.shaded && !waits.overlay.guide && waits.dots.length === 0, `${id} shades a stretch and draws no reading`);
+	}
+
+	// ---- The full sweep, with every readout, title and table row rebuilt ----
+	const lines = [];
+	const keep = (...found) => {
+		for (const line of found.flat()) if (line) lines.push(typeof line === 'string' ? line : line.spoken);
+	};
+	const cells = (table) => [table.caption, ...table.headers, ...table.rows.flat()];
+	const reduce = (a, b) => (b === 0 ? a : reduce(b, a % b));
+	const bareOf = ([a, b]) => (a % b === 0 ? String(a / b) : `${a / reduce(a, b)}/${b / reduce(a, b)}`);
+	const exactIn4 = ([a, b]) => Number.isInteger((a * 10_000) / b);
+	const amountOf = (value) => (exactIn4(value) ? String(value[0] / value[1]) : `${bareOf(value)} ≈ ${(value[0] / value[1]).toFixed(4)}`);
+	const shareOf = (value) => (value[0] % value[1] === 0 ? bareOf(value) : `${bareOf(value)} ${exactIn4(value) ? '=' : '≈'} ${exactIn4(value) ? value[0] / value[1] : (value[0] / value[1]).toFixed(4)}`);
+	const heardFrom = (text) => text.replace(/F\(([^)]+)\)/g, 'F of $1').replaceAll(' ≈ ', ', about ').replaceAll(' = ', ' equals ').replace(/(\d)\/(\d)/g, '$1 over $2');
+	const expectedReadouts = ({ preset, stage, readAt: q }) => {
+		const pile = PILES[preset];
+		const height = pile.height(q);
+		const cm = q / 4;
+		if (stage === 'curve') return [`Height of the pile at ${cm} cm: ${amountOf(height)} per cm.`];
+		const share = q === 0 ? '0, none of the sand' : q === 16 ? '1, all the sand' : `${shareOf(pile.total(q))} of the sand`;
+		const climb = height[0] === 0 ? FLAT(cm)[0] : preset === 'even' && q === 0 ? STARTS[0] : preset === 'even' && q === 16 ? STOPS_THERE[0] : `At ${cm} cm the running total climbs at ${amountOf(height)} per cm, the height of the pile there.`;
+		return [`Running total at ${cm} cm: F(${cm}) = ${share}.`, climb];
+	};
+	const cellOf = (value) => (exactIn4(value) ? String(value[0] / value[1]) : `about ${(value[0] / value[1]).toFixed(4)}`);
+	const sweepState = (state, where) => {
+		checkDrawing(state, where);
+		const { preset, stage } = state;
+		const running = stage === 'running';
+		assert.deepEqual(readouts(state), expectedReadouts(state).map((text) => [text, heardFrom(text)]), `${where}: every readout`);
+		const table = say.tableOf(state);
+		curveAssertTable(table, where);
+		assert.equal(table.caption.visible, CAPTION(preset));
+		assert.deepEqual(table.headers, ['Position', 'Height', ...(running ? ['Running total'] : [])], `${where}: the running total has its column in its own view only`);
+		assert.deepEqual(table.rows.map((row) => row.map((cell) => (typeof cell === 'string' ? cell : cell.spoken))), STOPS.map((q) => [String(q / 4), cellOf(PILES[preset].height(q)), ...(running ? [cellOf(PILES[preset].total(q))] : [])]), `${where}: every table row`);
+		const body = say.tableFoldBody(state);
+		assert.equal(body.visible.endsWith(C.ROUNDED_TABLE_SENTENCE.visible), cells(table).some((cell) => (cell.visible ?? cell).includes('≈')), `${where}: the rounding sentence goes with a rounded cell`);
+		assert.ok(body.visible.startsWith(`${BODY}${running ? ', and the running total F(x), the share of the sand left of x.' : '.'}`));
+		assert.deepEqual(both(say.statusLine(state)), ['=', 'equals'].map((equals) => `${STATUS(preset, equals)}${state.checked ? '' : ASK}`));
+		assert.equal(say.boardLabel(state), state.checked ? LABEL_AFTER : LABEL_BEFORE);
+		const [verdict, scope] = [say.feedbackLine(state), say.scopeLine(state)];
+		assert.deepEqual([verdict && both(verdict), scope && both(scope)], state.checked ? [VERDICTS[state.guess], SCOPES[preset]] : [null, null], `${where}: the verdict stands, with a scope line only off its preset`);
+		keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), verdict, scope, cells(table), body);
+	};
+	for (const readAt of STOPS) for (const guess of GUESSES) for (const tableOpen of [false, true]) sweepState({ ...opening, readAt, guess, tableOpen }, `cdf-sand before Check, stop ${readAt}, guess ${guess}`);
+	const heard = (state) => say.readoutLines(state).map((line) => line.spoken).join(' ');
+	const climbs = [];
+	for (const preset of PRESETS) {
+		for (const stage of ['curve', 'running']) {
+			for (const readAt of STOPS) {
+				const where = `cdf-sand ${preset}, ${stage}, stop ${readAt}`;
+				for (const guess of GUESSES.slice(1)) sweepState({ ...open, guess, failedChecks: guess === 'one' ? 0 : 1, preset, stage, readAt }, where);
+				const state = { ...open, preset, stage, readAt };
+				const said = (action) => {
+					const next = run(state, action);
+					const text = say.announcementFor(state, action, next);
+					keep(text);
+					return [next, text];
+				};
+				const [other, otherText] = said(show(stage === 'curve' ? 'running' : 'curve'));
+				assert.equal(otherText, `${stage === 'curve' ? 'Running total' : 'Curve'}. ${heard(other)}`, `${where}: a stage switch says its name, then the lines`);
+				const [moved, movedText] = said({ type: 'readAt', index: 16 - readAt });
+				assert.equal(movedText, heard(moved), `${where}: a reading says its lines`);
+				for (const id of PRESETS.filter((candidate) => candidate !== preset)) {
+					const [next, text] = said(pick(id));
+					assert.equal(text, `${say.statusLine(next).spoken} ${heard(next)}`, `${where}: a preset says the status, then the lines`);
+				}
+				if (stage === 'running' && /starts to climb|stops climbing/.test(heard(state))) climbs.push([preset, readAt]);
+			}
+		}
+	}
+	assert.deepEqual(climbs, [['even', 0], ['even', 16]], 'the one-sided lines are Even sand\'s two ends only');
+	assert.equal(say.announcementFor(opening, { type: 'check' }, refused), 'Pick a guess first.');
+	assert.equal(say.announcementFor({ ...opening, guess: 'one' }, { type: 'check' }, open), null, 'Check moves focus to the verdict');
+	const unfold = say.announcementFor(opening, { type: 'table', open: true }, { ...opening, tableOpen: true });
+	assert.equal(unfold, tableFoldAnnouncement(true, say.tableFoldBody(opening).spoken));
+	keep(unfold, 'Pick a guess first.', setup.gate.question, setup.gate.options.map(({ label }) => label), setup.presets.map(({ label }) => label), Object.values(say.controlLabels), Object.values(say.STAGE_LABELS), say.announcementFor(open, { type: 'reset' }, opening), PRESETS.map((id) => say.alreadyShowingLine(open, id)), STOPS.map((index) => say.valueText(open, 'readAt', index)));
+	curveCollect(ID, lines);
+	const sandNvda = ['F of 1.5 equals 23 over 48, about 0.4792 of the sand', 'reading at 1.5 cm', 'X equals where one grain', 'the running total starts to climb, at 0.25 per cm'];
+	curveNvdaLines.push(...sandNvda);
+	for (const heardLine of sandNvda) assert.ok(lines.some((line) => line.includes(heardLine)), `the sweep says "${heardLine}"`);
+	for (const line of lines) assert.ok(!/⁻|from the left|inverse/i.test(line), `"${line}" writes no left limit and no inverse`);
+
+	// ---- Commit before reveal (D:290, D:649): 17 readings × 4 guesses × table open and closed ----
+	const EXEMPT = [ASK.trim(), LABEL_BEFORE];
+	const LEAKS = [/F\(|F of/, /running total/i, /climb/i, /fastest/, /of the sand|the share/, /tallest|peak|highest|steep/i, /presets|Show as|Even sand|Sand heap/];
+	const leaksIn = (text) => LEAKS.filter((leak) => leak.test(EXEMPT.reduce((rest, allowed) => rest.replace(allowed, ''), text)));
+	for (const [text] of [...totalAt(1), ...totalAt(0), VERDICTS.one, SCOPES.heap]) assert.ok(leaksIn(text).length > 0, `the scan catches "${text}"`);
+	let scanned = 0;
+	for (const readAt of STOPS) {
+		for (const guess of GUESSES) {
+			for (const tableOpen of [false, true]) {
+				const state = { ...opening, readAt, guess, tableOpen };
+				const where = `before Check, stop ${readAt}, guess ${guess}`;
+				const table = say.tableOf(state);
+				const toggled = { type: 'table', open: !tableOpen };
+				const strings = [
+					say.statusLine(state), say.boardLabel(state), ...say.readoutLines(state), ...cells(table), say.tableFoldBody(state), ...Object.values(say.chartTitles(state)),
+					...STOPS.flatMap((index) => [say.valueText(state, 'readAt', index), say.announcementFor(state, { type: 'readAt', index }, run(state, { type: 'readAt', index }))]),
+					say.announcementFor(state, toggled, run(state, toggled)), say.announcementFor(opening, { type: 'check' }, refused),
+				].flatMap((line) => (typeof line === 'string' ? [line] : both(line)));
+				for (const text of strings) assert.deepEqual(leaksIn(text), [], `${where}: "${text}" gives nothing away`);
+				const { overlay, dots } = curveChart(state);
+				const pile = PILES.lopsided;
+				// The line drawn is the pile, and the one mark on it stands where the slider does, never at the answer.
+				assert.ok(overlay.curve.every(({ x, y }) => Math.abs(y - 200 * (x <= 25 ? x / 50 : (100 - x) / 150)) < 1e-8), `${where}: the pile is drawn, and no ramp`);
+				assert.deepEqual(dots.map(({ x, y }) => [x, Math.round(y * 1e6) / 1e6]), [[xAt(readAt), Math.round((2e8 * pile.height(readAt)[0]) / pile.height(readAt)[1]) / 1e6]], `${where}: the only mark is the reading`);
+				assert.deepEqual([say.feedbackLine(state), say.scopeLine(state)], [null, null]);
+				assert.deepEqual(st.controlsFor(state), ['guess', 'check', 'readAt', 'table']);
+				scanned++;
+			}
+		}
+	}
+	assert.equal(scanned, 17 * 4 * 2);
+
+	// ---- Labels (D:175-183): ticks and gridline labels clear each other at every area ----
+	for (const area of labelAreas(S)) {
+		const boxes = axis.ticks.map(({ at: x, label }) => [(axes.xPercent(axis, x) / 100) * area, S.labelWidthPx(label, 'tick') / 2]);
+		boxes.slice(1).forEach(([x, half], index) => assert.ok(x - half - (boxes[index][0] + boxes[index][1]) >= S.MIN_LABEL_GAP_PX, `ticks ${index} and ${index + 1} clear each other at ${area} px`));
+	}
+
+	// ---- CSS: the ring on a curve, 0.75rem across, with its own size because no column caps it (D:532, D:507) ----
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	const pairText = (from, to) => css.slice(css.indexOf(from), css.indexOf(to)).replace(/\/\*[\s\S]*?\*\//g, '');
+	const main = pairText('/* ---- DistributionCurve (decision 0035) ---- */', '/* ---- end DistributionCurve ---- */');
+	const forced = pairText('/* ---- DistributionCurve forced colors (decision 0035) ---- */', '/* ---- end DistributionCurve forced colors ---- */');
+	const RING = '.ms-dist-curve .ms-curve-dot.is-ring';
+	const declarations = (text, selector) => {
+		const found = text.indexOf(`${selector} {`);
+		assert.ok(found > text.indexOf('.ms-curve-dot.is-read {'), `"${selector}" follows the stairs' ring, so it wins over it`);
+		return text.slice(text.indexOf('{', found) + 1, text.indexOf('}', found)).split(';').map((declaration) => declaration.trim()).filter(Boolean);
+	};
+	assert.deepEqual(declarations(main, RING), ['inline-size: 0.75rem', 'block-size: 0.75rem', 'border: 0.125rem solid var(--ms-attention)', 'outline: none'], 'a hollow ochre ring, so the line shows through it');
+	assert.deepEqual(declarations(forced, RING), ['inline-size: 0.375rem', 'block-size: 0.375rem', 'border: none', 'outline: 3px solid Highlight'], 'in forced colors, the published Highlight ring with no fill, as wide across');
+
+	// ---- Validation, on synthetic setups ----
+	assert.equal(setups.validateCurveSetup(setup), setup);
+	const fails = (changed, pattern, what) => assert.throws(() => setups.validateCurveSetup({ ...setup, ...changed }), (error) => error.message.startsWith('DistributionCurve: setup "cdf-sand" ') && pattern.test(error.message), what);
+	fails({ opening: { ...setup.opening, readAt: 4 } }, /opens on the reading Check sets/, 'an opening at the answer');
+	fails({ opening: { ...setup.opening, readAt: 17 } }, /opens on reading 17/);
+	fails({ gate: { ...setup.gate, onCheck: { stage: 'running', readAt: 17 } } }, /Check set reading 17/);
+	fails({ yMax: F(1, 4), gridlines: [] }, /draws "heap" above its scale/);
+	fails({ axis: { ...axis, step: F(1, 5) } }, /has 21 stops, more than 17/);
+	fails({ axis: { ...axis, ticks: [{ at: F(1, 3), label: '1/3' }] } }, /tick at 1\/3, which is not a stop/);
+	fails({ axis: { ...axis, to: F(3, 1), ticks: axis.ticks.slice(0, 4) } }, /"even", whose running total does not go from 0 to 1/);
+	assert.equal(setups.validateCurveSetup({ ...setup, stages: ['curve'], waitsForCheck: [], gate: null, controls: ['readAt', 'table'] }).stages.length, 1, 'a setup without the running total may draw part of a shape');
+
+	// ---- Server render: the opening, then the ramp after Check ----
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: DistributionCurve } = await import('./src/components/react/DistributionCurve.tsx');
+		const { default: CurveOverlay } = await import('./src/components/react/distributionCurve/CurveOverlay.tsx');
+		const { default: CurveMarks } = await import('./src/components/react/distributionCurve/CurveMarks.tsx');
+		const { overlay, dots, pitchColumns } = ${JSON.stringify(curveChart(open))};
+		process.stdout.write(JSON.stringify({
+			island: renderToStaticMarkup(createElement(DistributionCurve, { setup: '${ID}' })),
+			ramp: renderToStaticMarkup(createElement(CurveOverlay, { overlay })),
+			marks: renderToStaticMarkup(createElement(CurveMarks, { dots, pitchColumns })),
+		}));
+	`);
+	const { island, ramp, marks } = rendered;
+	assertIdsResolve(island, ID);
+	assert.ok(island.includes(say.statusLine(opening).visible), 'the status line is drawn');
+	const count = (html, text) => html.split(text).length - 1;
+	for (const html of [island, ramp]) assert.deepEqual([count(html, 'class="ms-curve-line"'), count(html, 'class="ms-curve-guide"'), count(html, 'ms-curve-shade'), count(html, 'ms-curve-edge')], [1, 1, 0, 0], 'one line, one guide, no stretch');
+	assert.ok(ramp.indexOf('ms-curve-guide') < ramp.indexOf('ms-curve-line'), 'the guide lies under the ramp');
+	assert.equal(marks, '<div class="ms-curve-marks" aria-hidden="true"><span class="ms-curve-dot is-ring is-read" style="--x:25%;--y:25%"></span></div>');
+	assert.ok(!/Show as|Presets|Even sand|ms-dist-covered|--ms-(mu|sigma)|ms-mu|ms-sigma/.test(island), 'no control that would answer, no cover, no pink and no blue');
+	assert.match(island, /type="range"[^>]*aria-valuetext="reading at 2 cm"|aria-valuetext="reading at 2 cm"[^>]*type="range"/, 'Read at is a slider a keyboard moves');
+	const order = [setup.gate.question.visible, '>Check<', 'Read at', 'Table view'].map((text) => island.lastIndexOf(text));
+	assert.ok(order.every((place, index) => place > (index === 0 ? -1 : order[index - 1])), `the tray's order: ${order.join(', ')}`);
+}
+
 console.log('Board check passed.');

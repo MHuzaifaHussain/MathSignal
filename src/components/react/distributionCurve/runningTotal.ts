@@ -77,8 +77,11 @@ export function stairs(model: StairsModel, axis: DiscreteAxis): Stairs {
 	};
 }
 
+/** How high the ramp stands at x. */
+export const rampHeight = (shape: CurveShape, x: Fraction): number => drawnPercent(valueOf(shape.cdf(x)) * 100);
+
 /** The running total of a density, through every point its curve is drawn through. */
-export const ramp = (shape: CurveShape, axis: ContinuousAxis): PlotPoint[] => drawnPositions(axis).map((x) => ({ x: xPercent(axis, x), y: drawnPercent(valueOf(shape.cdf(x)) * 100) }));
+export const ramp = (shape: CurveShape, axis: ContinuousAxis): PlotPoint[] => drawnPositions(axis).map((x) => ({ x: xPercent(axis, x), y: rampHeight(shape, x) }));
 
 export function guide(axis: CurveAxis, reading: GuideReading): GuideLine {
 	const x = xPercent(axis, reading.x);
