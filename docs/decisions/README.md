@@ -27,7 +27,7 @@ Format: context, decision, consequences, alternatives considered. Number them in
 | [0019](0019-normal-distribution-z-mode.md) | NormalDistribution z mode | Accepted |
 | [0020](0020-function-curve-board.md) | FunctionCurve, a Mafs board for slopes, rulers and corners | Accepted; the drawing is provisional until its browser pass; amended by [0026](0026-function-curve-float-curves.md) |
 | [0021](0021-norm-balls-and-normball-model.md) | Norm balls on VectorBoard2D, and the NormBall model | Accepted; amends [0014](0014-vector-board.md); copy provisional, NormBall's UI follows its page specs; amended by [0029](0029-vector-board-numbers-and-speech.md) (proposed) |
-| [0022](0022-regression-board-model.md) | The regression board, rebuilt on an exact model | Accepted for the model and data sets; the UI follows its page specs |
+| [0022](0022-regression-board-model.md) | The regression board, rebuilt on an exact model | Accepted for the model and data sets; the UI follows its page specs; amended by [0032](0032-regression-board-ui.md) (proposed) |
 | [0023](0023-page-footer-and-properties-table.md) | The full page footer and PropertiesTable | Accepted; extends [0009](0009-single-sources-of-truth.md) |
 | [0024](0024-focusable-scroll-boxes.md) | Wide tables and formulas scroll in focusable, named boxes | Accepted; amended by [0027](0027-distribution-board-counts-and-sums.md) |
 | [0025](0025-large-screen-scaling.md) | The site grows on very large screens | Accepted |
@@ -36,5 +36,6 @@ Format: context, decision, consequences, alternatives considered. Number them in
 | [0028](0028-indexnow-after-deploy.md) | Notify IndexNow of changed pages after each deploy, instead of Crawler Hints | Accepted |
 | [0029](0029-vector-board-numbers-and-speech.md) | VectorBoard2D: 4-place numbers, spoken numbers and the city-walk re-pin | Proposed; amends [0014](0014-vector-board.md) and [0021](0021-norm-balls-and-normball-model.md) |
 | [0030](0030-vector-rank.md) | VectorRank: a query and stored arrows, ranked by dot product, cosine and distance | Proposed; amends [0014](0014-vector-board.md) |
+| [0032](0032-regression-board-ui.md) | The regression board's UI: setup families, an HTML frame around the plane, and exact r and Huber lines | Proposed; amends [0022](0022-regression-board-model.md) |
 | [0034](0034-function-curve-sigmoid-logit.md) | FunctionCurve: the sigmoid-logit setup, read by a probability | Proposed; amends [0026](0026-function-curve-float-curves.md) |
 | [0035](0035-distribution-curve.md) | DistributionBoard batch 3: a second island for running totals, the exponential wait and beta curves | Proposed; amends [0018](0018-distribution-families-and-density.md) and [0027](0027-distribution-board-counts-and-sums.md) |
