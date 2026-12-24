@@ -20599,4 +20599,340 @@ async function regressionLineSweep() {
 	}
 }
 
+// ---- Regression board (decision 0032): strings ----
+// Every string of arm-span-loss outside its table, on screen and spoken, at the lines the loss-functions page walks
+// through, and the room the live lines keep.
+
+/** The state of arm-span-loss with the line at (left, right), before or after the reveal, reached as a reader does. */
+async function regressionStateAt(left, right, revealed = false) {
+	const { initialLineState, lineReducer } = await import('../src/components/react/linearRegression/lineState.ts');
+	// The first move only opens the gate, also for the line the board opens with.
+	const moves = [['left', left === 110 ? 111 : 110], ['left', left], ['right', right]].map(([side, value]) => ({ type: 'line', side, value }));
+	const state = [...moves, ...(revealed ? [{ type: 'check' }] : [])].reduce(lineReducer, initialLineState('arm-span-loss'));
+	assert.equal(state.checked, revealed, `(${left}, ${right}) ${revealed ? 'is' : 'is not'} revealed`);
+	return state;
+}
+
+/** Lines the loss-functions page names, and two whose misses leave the plane. */
+const REGRESSION_PINNED_LINES = [[132, 132], [125, 145], [124, 144], [122, 142], [126, 141], [123, 143], [110, 165], [165, 110], [131, 131], [133, 153]];
+const isPinnedRegressionLine = ({ left, right }) => REGRESSION_PINNED_LINES.some(([l, r]) => l === left && r === right);
+/** Notation a screen reader names by symbol or drops: none may be left in a spoken string. */
+const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
+
+{
+	const d = await import('../src/components/react/linearRegression/lineDescribe.ts');
+	const { initialLineState, lineReducer } = await import('../src/components/react/linearRegression/lineState.ts');
+	const opening = initialLineState('arm-span-loss');
+	const revealed = await regressionStateAt(125, 145, true);
+	const same = (text) => ({ visible: text, spoken: text });
+
+	// Before the reveal.
+	assert.equal(d.boardLabel(opening), 'Scatter plot of arm span against height for 9 children, with a line you can move. Move your line, then press Show the least-squares line.');
+	assert.deepEqual(d.statusLine(opening), same('Your line predicts arm span (up) from height (across), in cm. Make its total squared miss as small as you can, then press Show the least-squares line.'));
+	assert.equal(d.verdictLine(opening), null);
+	assert.equal(d.SHOW_LINE_LABEL, 'Show the least-squares line');
+	assert.equal(d.refusalText, 'Move your line first.');
+	assert.deepEqual(d.chalkNote, { long: 'big misses count most', short: 'big misses count most' });
+	assert.equal(d.sliderLabel('left', 'arm-span-loss'), 'Your line at height 125 cm');
+	assert.equal(d.sliderLabel('right', 'arm-span-loss'), 'Your line at height 145 cm');
+	assert.equal(d.sliderReadout(132), '132 cm');
+	assert.equal(d.sliderValueText(132), 'arm span 132 cm');
+
+	// After it.
+	assert.equal(d.boardLabel(revealed), 'Scatter plot of arm span against height for 9 children, with your line and the least-squares line.');
+	assert.deepEqual(d.statusLine(revealed), same("Your line still moves. Compare its total with the least-squares line's."));
+	const verdict = {
+		visible: 'The least-squares line is arm span = height − 2 cm. Its total squared miss is 324 cm², 36 cm² per child. No straight line does better. It still misses every child, by 1 to 9 cm.',
+		spoken: 'The least-squares line is arm span equals height minus 2 cm. Its total squared miss is 324 square centimeters, 36 square centimeters per child. No straight line does better. It still misses every child, by 1 to 9 cm.',
+	};
+	for (const [left, right] of REGRESSION_PINNED_LINES) assert.deepEqual(d.verdictLine(await regressionStateAt(left, right, true)), verdict, `the verdict stays true at (${left}, ${right})`);
+
+	// The live lines: [left, right, total, average, how the total compares].
+	const more = (difference) => [`Your total is ${difference} cm² more than the least-squares line's.`, `Your total is ${difference} square centimeters more than the least-squares line's.`];
+	const pinnedLiveLines = [
+		[132, 132, '900', '100', more('576')],
+		[125, 145, '360', '40', more('36')],
+		[124, 144, '333', '37', more('9')],
+		[122, 142, '333', '37', more('9')],
+		[126, 141, '365.0625', '40.5625', more('41.0625')],
+		[123, 143, '324', '36', ['Your line is the least-squares line.', 'Your line is the least-squares line.']],
+	];
+	for (const [left, right, total, average, [comparison, spokenComparison]] of pinnedLiveLines) {
+		const where = `at (${left}, ${right})`;
+		const first = { visible: `Total squared miss: ${total} cm², ${average} cm² per child.`, spoken: `Total squared miss: ${total} square centimeters, ${average} square centimeters per child.` };
+		const before = await regressionStateAt(left, right);
+		const after = await regressionStateAt(left, right, true);
+		assert.deepEqual(d.liveLines(before).map(({ id, line }) => [id, line]), [['total', first]], `one live line ${where} before the reveal`);
+		assert.deepEqual(d.liveLines(after).map(({ id, line }) => [id, line]), [['total', first], ['comparison', { visible: comparison, spoken: spokenComparison }]], `two live lines ${where} after it`);
+		// A slider commit says the live lines; the end of a drag says first where the line is.
+		const move = { type: 'line', side: 'left', value: left };
+		const predicts = `Your line: at height 125 cm it predicts ${left} cm, at height 145 cm it predicts ${right} cm.`;
+		assert.equal(d.announcementFor(before, move), first.spoken);
+		assert.equal(d.announcementFor(after, move), `${first.spoken} ${spokenComparison}`);
+		assert.equal(d.dragAnnouncement(before), `${predicts} ${first.spoken}`);
+		assert.equal(d.dragAnnouncement(after), `${predicts} ${first.spoken} ${spokenComparison}`);
+	}
+
+	// The other announcements.
+	const press = { type: 'check' };
+	assert.equal(d.announcementFor(lineReducer(opening, press), press), 'Move your line first.');
+	assert.equal(d.announcementFor(revealed, press), null, 'the focused verdict is read, so nothing else is said');
+	const lists = 'Table shown under the switch. It lists 9 children: height, arm span, what your line predicts, your miss and your miss squared.';
+	assert.equal(d.announcementFor(opening, { type: 'table', open: true }), lists);
+	assert.equal(d.announcementFor(revealed, { type: 'table', open: true }), `${lists} Then the same three for the least-squares line.`);
+	for (const state of [opening, revealed]) assert.equal(d.announcementFor(state, { type: 'table', open: false }), 'Table hidden.');
+	assert.equal(d.announcementFor(opening, { type: 'reset' }), 'Board reset.');
+
+	// Over every line: the numbers are the model's, written by another formatter, and every wording fits its room.
+	const written = (value) => toNumber(value).toLocaleString('en-US', { maximumFractionDigits: 4 });
+	const children = fraction(9, 1);
+	const least = fraction(324, 1);
+	const texts = { total: new Set(), comparison: new Set() };
+	const slots = { total: 0, average: 0, difference: 0 };
+	for (const { left, right, total } of await regressionLineSweep()) {
+		const [totalLine, comparisonLine] = d.liveLines({ ...revealed, left, right });
+		const [totalText, average, difference] = [total, divideFractions(total, children), subtractFractions(total, least)].map(written);
+		assert.equal(totalLine.line.visible, `Total squared miss: ${totalText} cm², ${average} cm² per child.`, `(${left}, ${right})`);
+		assert.equal(comparisonLine.line.visible, difference === '0' ? 'Your line is the least-squares line.' : more(difference)[0], `(${left}, ${right})`);
+		texts.total.add(totalLine.line.visible);
+		texts.comparison.add(comparisonLine.line.visible);
+		slots.total = Math.max(slots.total, totalText.length);
+		slots.average = Math.max(slots.average, average.length);
+		slots.difference = Math.max(slots.difference, difference.length);
+		for (const { line } of [totalLine, comparisonLine]) assert.ok(!REGRESSION_UNSPOKEN.test(line.spoken), `a symbol is left in "${line.spoken}"`);
+	}
+	assert.equal([...texts.comparison].filter((text) => text === 'Your line is the least-squares line.').length, 1);
+
+	const longest = d.LONGEST_LINES['arm-span-loss'];
+	assert.deepEqual({ ...longest }, { total: 'Total squared miss: 10,320.8625 cm², 1,003.3625 cm² per child.', comparison: "Your total is 10,170.5625 cm² more than the least-squares line's." });
+	assert.deepEqual(slots, { total: '10,320.8625'.length, average: '1,003.3625'.length, difference: '10,170.5625'.length }, 'no number is longer than the one its slot keeps room for');
+	assert.deepEqual(d.liveLines(opening).map((live) => live.longest), [[longest.total]], 'no room is kept for the comparison before the reveal');
+	assert.deepEqual(d.liveLines(revealed).map((live) => live.longest), [[longest.total], [longest.comparison]]);
+	// The count of characters proves the room only for characters the mono font has: no "≈", "ρ", "√" or "Σ".
+	const MONO_TEXT = /^[A-Za-z0-9 .,:'²-]+$/;
+	for (const [id, wordings] of Object.entries(texts)) {
+		const said = [...wordings];
+		const kept = [longest[id]];
+		assert.ok(said.length > 0 && kept.length > 0, `the ${id} line has texts and keeps room`);
+		for (const text of [...said, ...kept]) assert.match(text, MONO_TEXT, `the ${id} line has a character the mono font may lack`);
+		assert.ok(liveCovered(said, kept), `the ${id} line: a wording takes more lines than its room holds`);
+	}
+	assert.equal(texts.total.size, texts.comparison.size, 'each total has its own comparison');
+}
+
+// ---- Regression board (decision 0032): the table ----
+// Nine children and two closing rows: the reader's misses alone, and after the reveal the least-squares line's beside them.
+{
+	const { tableFor } = await import('../src/components/react/linearRegression/lineDescribe.ts');
+	const shown = (cell) => (typeof cell === 'string' ? cell : cell.visible);
+	const rowsOf = (state) => tableFor(state).rows.map((row) => row.map(shown).join(' | '));
+	const yourHeaders = ['Child', 'Height', 'Arm span', 'Your line predicts', 'Your miss', 'Your miss squared'];
+	const minus = "A minus means the child's dot is below the line.";
+
+	const before = await regressionStateAt(125, 145);
+	const table = tableFor(before);
+	assert.equal(table.fit, true, 'a table wider than the tray scrolls inside its own box');
+	assert.deepEqual(table.caption, { visible: `Your line's misses, child by child, in cm and cm². ${minus}`, spoken: `Your line's misses, child by child, in cm and square centimeters. ${minus}` });
+	assert.deepEqual(table.headers, yourHeaders);
+	const yours = [
+		'1 | 133 | 123 | 133 | −10 | 100',
+		'2 | 122 | 124 | 122 | 2 | 4',
+		'3 | 140 | 139 | 140 | −1 | 1',
+		'4 | 128 | 132 | 128 | 4 | 16',
+		'5 | 148 | 149 | 148 | 1 | 1',
+		'6 | 125 | 116 | 125 | −9 | 81',
+		'7 | 137 | 126 | 137 | −11 | 121',
+		'8 | 131 | 137 | 131 | 6 | 36',
+		'9 | 142 | 142 | 142 | 0 | 0',
+		'Total |  |  |  |  | 360',
+		'Per child |  |  |  |  | 40',
+	];
+	assert.deepEqual(rowsOf(before), yours);
+
+	const after = await regressionStateAt(125, 145, true);
+	const wide = tableFor(after);
+	assert.deepEqual(wide.caption, {
+		visible: `Your line's misses and the least-squares line's, child by child, in cm and cm². ${minus}`,
+		spoken: `Your line's misses and the least-squares line's, child by child, in cm and square centimeters. ${minus}`,
+	});
+	assert.deepEqual(wide.headers, [...yourHeaders, 'Least-squares line predicts', 'Least-squares miss', 'Least-squares miss squared']);
+	assert.equal(new Set(wide.headers).size, 9, 'the headers are React keys, so no two are the same');
+	assert.equal(new Set(wide.rows.map(([header]) => header)).size, 11, 'and so are the row headers');
+	const leastSquares = ['131 | −8 | 64', '120 | 4 | 16', '138 | 1 | 1', '126 | 6 | 36', '146 | 3 | 9', '123 | −7 | 49', '135 | −9 | 81', '129 | 8 | 64', '140 | 2 | 4', ' |  | 324', ' |  | 36'];
+	assert.deepEqual(rowsOf(after), yours.map((row, i) => `${row} | ${leastSquares[i]}`));
+	assert.deepEqual(wide.rows[0][7], { visible: '−8', spoken: 'minus 8' });
+
+	const flat = rowsOf(await regressionStateAt(132, 132));
+	assert.deepEqual(flat.slice(-2), ['Total |  |  |  |  | 900', 'Per child |  |  |  |  | 100']);
+	assert.equal(flat[4], '5 | 148 | 149 | 132 | 17 | 289');
+	assert.equal(rowsOf(await regressionStateAt(126, 141))[0], '1 | 133 | 123 | 132 | −9 | 81');
+	assert.equal(rowsOf(await regressionStateAt(126, 141))[1], '2 | 122 | 124 | 123.75 | 0.25 | 0.0625');
+
+	// The closing rows against the model, on every tenth line and the pinned ones, and every cell spoken without symbols.
+	const lines = await regressionLineSweep();
+	const sampled = lines.filter((line, i) => i % 10 === 0 || isPinnedRegressionLine(line));
+	assert.ok(sampled.length > 300);
+	for (const { left, right, total, predictions } of sampled) {
+		const { caption, headers, rows } = tableFor({ ...after, left, right });
+		assert.ok(rows.length === 11 && rows.every((row) => row.length === headers.length), `(${left}, ${right}): every row fills the headers`);
+		const number = (cell) => Number(shown(cell).replaceAll(',', '').replace('−', '-'));
+		assert.equal(number(rows[9][5]), toNumber(total), `(${left}, ${right}): the total`);
+		assert.equal(number(rows[10][5]), toNumber(divideFractions(total, fraction(9, 1))), `(${left}, ${right}): the average`);
+		predictions.forEach((prediction, i) => assert.equal(number(rows[i][3]), prediction, `(${left}, ${right}): child ${i + 1}'s prediction`));
+		for (const cell of [caption, ...headers, ...rows.flat()]) {
+			const spoken = typeof cell === 'string' ? cell : cell.spoken;
+			assert.ok(!REGRESSION_UNSPOKEN.test(spoken), `(${left}, ${right}): a symbol is left in "${spoken}"`);
+			assert.ok(!shown(cell).includes('≈'), `(${left}, ${right}): "${shown(cell)}" is rounded`);
+		}
+	}
+}
+
+// ---- Regression board (decision 0032): nothing given away before the reveal ----
+// Everything a reader can see, hear or find in the markup before the reveal, scanned two ways: for words that tell the
+// answer, and for its total and average by value. Numbers can't be searched as text: at (131, 131) child 5's miss
+// squared is 324, and at (133, 153) the average is 136 cm².
+{
+	const d = await import('../src/components/react/linearRegression/lineDescribe.ts');
+	const { lineScene } = await import('../src/components/react/linearRegression/lineScene.ts');
+	const { allLineStates } = await import('../src/components/react/linearRegression/lineState.ts');
+
+	const halves = (text) => (typeof text === 'string' ? [text] : [text.visible, text.spoken]);
+	/**
+	 * What a state puts on the page: its live lines, its table (in the markup and in print even while folded), and every
+	 * line of text, announcements included. Texts that keep room are on the page but never spoken.
+	 */
+	function contentOf(state) {
+		const [live, table, scene, verdict] = [d.liveLines(state), d.tableFor(state), lineScene(state), d.verdictLine(state)];
+		const actions = [{ type: 'line', side: 'left', value: state.left }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }, { type: 'check' }];
+		const lines = [
+			d.boardLabel(state), d.statusLine(state), ...(verdict ? [verdict] : []), d.SHOW_LINE_LABEL, d.refusalText, d.chalkNote.long, d.chalkNote.short,
+			...live.map(({ line }) => line),
+			...['left', 'right'].flatMap((side) => [d.sliderLabel(side, state.setupId), d.sliderReadout(state[side]), d.sliderValueText(state[side])]),
+			table.caption, ...table.headers, ...table.rows.flat(),
+			...scene.key.map(({ name }) => name), ...Object.values(scene.axisNames),
+			...actions.flatMap((action) => d.announcementFor(state, action) ?? []), d.dragAnnouncement(state),
+		];
+		return { live, table, spoken: lines.map((text) => halves(text).at(-1)), strings: [...lines.flatMap(halves), ...live.flatMap(({ longest }) => longest)] };
+	}
+	const TELLING = ['height − 2', 'height minus 2', 'least-squares line, arm', 'least-squares line is', 'is the least-squares line', 'best line', 'lowest', 'no straight line does better', 'misses every child', 'more than the least-squares line'];
+	const tellingPhrase = (strings) => TELLING.find((phrase) => strings.some((text) => text.toLowerCase().includes(phrase))) ?? null;
+
+	const valueOf = (text) => Number(text.replaceAll(',', ''));
+	/** The numbers in the Total and Per child fields, on the live line and in the table's closing rows. */
+	function totalFields({ live, table }) {
+		const [, total, average] = live[0].line.visible.match(/^Total squared miss: ([\d,.]+) cm², ([\d,.]+) cm² per child\.$/);
+		const [totals, averages] = table.rows.slice(-2).map((row) => row.slice(1).flatMap((cell) => halves(cell)[0] || []).map(valueOf));
+		return { totals: [valueOf(total), ...totals], averages: [valueOf(average), ...averages] };
+	}
+	const showsAnswer = (content) => {
+		const { totals, averages } = totalFields(content);
+		return totals.includes(324) || averages.includes(36);
+	};
+
+	const before = allLineStates('arm-span-loss').filter(({ checked }) => !checked);
+	const scanned = before.filter((state, i) => (!state.tableOpen && !state.refused) || i % 10 === 0 || isPinnedRegressionLine(state));
+	assert.equal(new Set(scanned.map(({ left, right }) => `${left}, ${right}`)).size, 3136, 'every line is scanned');
+	assert.ok(scanned.some(({ refused }) => refused) && scanned.filter(({ tableOpen }) => tableOpen).length > 300, 'and so are a refusal and open tables');
+	const answered = new Set();
+	for (const state of scanned) {
+		const where = `(${state.left}, ${state.right})`;
+		const content = contentOf(state);
+		assert.equal(tellingPhrase(content.strings), null, `${where}: a phrase gives the answer away before the reveal`);
+		assert.equal(content.live.length, 1, `${where}: the comparison has no line and no kept room`);
+		assert.equal(content.table.headers.length, 6, `${where}: the table has no column for the least-squares line`);
+		if (showsAnswer(content)) answered.add(where);
+	}
+	assert.deepEqual([...answered], ['(123, 143)'], "324 and 36 show only for the reader's own best line");
+
+	// The two states a search for the numbers as text would trip over.
+	const manyMisses = contentOf(await regressionStateAt(131, 131));
+	assert.equal(halves(manyMisses.table.rows[4][5])[0], '324', "child 5's miss squared");
+	assert.equal(showsAnswer(manyMisses), false);
+	const average136 = contentOf(await regressionStateAt(133, 153));
+	assert.ok(average136.live[0].line.visible.includes('136 cm² per child'));
+	assert.equal(showsAnswer(average136), false);
+
+	// Both scans catch a revealed board, and each phrase that is on it is caught alone.
+	const revealed = contentOf(await regressionStateAt(125, 145, true));
+	assert.ok(showsAnswer(revealed), 'the scan by value bites');
+	assert.ok(tellingPhrase(revealed.strings), 'the scan for phrases bites');
+	const onBoard = [...revealed.strings, ...contentOf(await regressionStateAt(123, 143, true)).strings].join(' ').toLowerCase();
+	for (const phrase of ['height − 2', 'height minus 2', 'least-squares line is', 'is the least-squares line', 'no straight line does better', 'misses every child', 'more than the least-squares line']) {
+		assert.ok(onBoard.includes(phrase), `"${phrase}" is on the revealed board, so the scan looks for real words`);
+	}
+
+	// No symbol is left in any spoken string, before or after the reveal.
+	for (const [left, right] of REGRESSION_PINNED_LINES) {
+		for (const state of [await regressionStateAt(left, right), await regressionStateAt(left, right, true)]) {
+			for (const text of contentOf(state).spoken) assert.ok(!REGRESSION_UNSPOKEN.test(text), `(${left}, ${right}): a symbol is left in "${text}"`);
+		}
+	}
+}
+
+// ---- Regression board (decision 0032): what the plane draws ----
+// The marks and the key of arm-span-loss: one ochre thing at a time, nine misses of the reader's line, and a key that
+// names what is on the plane and nothing else.
+{
+	const { lineScene } = await import('../src/components/react/linearRegression/lineScene.ts');
+	const { LINE_SETUPS } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { clippedSegment } = await import('../src/components/react/linearRegression/scene.ts');
+	const setup = LINE_SETUPS['arm-span-loss'];
+	const dots = setup.data.map(([x, y]) => [toNumber(x), toNumber(y)]);
+	const childKey = { sample: { kind: 'dot', shape: 'dot', color: 'ink' }, name: 'a child' };
+	const missKey = { sample: { kind: 'segment', color: 'miss' }, name: "your line's misses" };
+	const yourKey = (color) => ({ sample: { kind: 'line', style: 'dashed', color, handle: true }, name: 'your line' });
+	const fitKey = { sample: { kind: 'line', style: 'solid', color: 'ochre', handle: false }, name: 'least-squares line' };
+
+	const opening = lineScene(await regressionStateAt(132, 132));
+	assert.deepEqual(opening.view, setup.view);
+	assert.deepEqual(opening.ticks, setup.ticks);
+	assert.deepEqual(opening.gridStep, setup.gridStep);
+	assert.deepEqual({ ...opening.axisNames }, { x: 'Height (cm)', y: 'Arm span (cm)' });
+	assert.deepEqual(opening.dots, dots.map((at) => ({ at, shape: 'dot', color: 'ink' })));
+	assert.deepEqual(opening.lines, [{ slope: 0, intercept: 132, style: 'dashed', color: 'ochre' }]);
+	assert.deepEqual(opening.key, [childKey, yourKey('ochre'), missKey]);
+
+	/** The marks a scene draws, each kind once, as the key's samples describe them. */
+	const drawn = ({ dots: points, lines, segments, handles }) => {
+		const kinds = [
+			...points.map(({ shape, color }) => ({ kind: 'dot', shape, color })),
+			...lines.map(({ style, color }) => ({ kind: 'line', style, color, handle: handles.some((handle) => handle.color === color) })),
+			...segments.map(({ color }) => ({ kind: 'segment', color })),
+		];
+		return [...new Set(kinds.map((kind) => JSON.stringify(kind)))].sort();
+	};
+	const PLANE_COLORS = ['ink', 'muted', 'miss', 'ochre'];
+	const template = { before: await regressionStateAt(125, 145), after: await regressionStateAt(125, 145, true) };
+	for (const { left, right, predictions } of await regressionLineSweep()) {
+		for (const [stage, state] of Object.entries(template)) {
+			const where = `(${left}, ${right}) ${stage} the reveal`;
+			const scene = lineScene({ ...state, left, right });
+			const revealed = stage === 'after';
+			const yours = revealed ? 'muted' : 'ochre';
+
+			// Your line first, so the least-squares line covers it where they are the same, and the handles over both.
+			assert.deepEqual(scene.lines.map(({ style, color }) => [style, color]), [['dashed', yours], ...(revealed ? [['solid', 'ochre']] : [])], where);
+			const [your, fit] = scene.lines;
+			assert.ok(Math.abs(your.slope * 125 + your.intercept - left) < 1e-9 && Math.abs(your.slope * 145 + your.intercept - right) < 1e-9, `${where}: your line runs through both handles`);
+			if (revealed) assert.deepEqual([fit.slope, fit.intercept], [1, -2], where);
+			assert.deepEqual(scene.handles, [{ id: 'left', at: [125, left], color: yours }, { id: 'right', at: [145, right], color: yours }], where);
+
+			// One ochre thing: your line with its handles, then the least-squares line alone.
+			const ochreLines = scene.lines.filter(({ color }) => color === 'ochre');
+			assert.equal(ochreLines.length, 1, where);
+			assert.ok(scene.handles.every(({ color }) => (color === 'ochre') === !revealed), where);
+			assert.ok([...scene.dots, ...scene.segments].every(({ color }) => color !== 'ochre'), where);
+			for (const { color } of [...scene.dots, ...scene.lines, ...scene.segments, ...scene.handles, ...scene.key.map(({ sample }) => sample)]) {
+				assert.ok(PLANE_COLORS.includes(color), `${where}: ${color} has a meaning of its own (pink is the mean)`);
+			}
+
+			// The misses stay the reader's after the reveal, since the live total adds them up.
+			assert.deepEqual(scene.segments, dots.map((dot, i) => clippedSegment(dot, predictions[i], setup.view, 'miss')), `${where}: nine misses, from each dot to your line`);
+
+			assert.deepEqual(scene.key, revealed ? [childKey, fitKey, yourKey('muted'), missKey] : opening.key, `${where}: the key never changes while a slider moves`);
+			assert.deepEqual(scene.key.map(({ sample }) => JSON.stringify(sample)).sort(), drawn(scene), `${where}: the key names exactly the marks on the plane`);
+		}
+	}
+}
+
 console.log('Board check passed.');

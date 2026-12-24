@@ -2,7 +2,7 @@
 // at import, so a wrong setup stops the build. Design and reasoning: decision 0032.
 import { formatFraction, fraction, toNumber } from '../boardMath.ts';
 import { OUR_CLASS } from './datasets.ts';
-import { lineThrough, type DataPoint, type Line } from './model.ts';
+import { leastSquares, lineThrough, type DataPoint, type Line } from './model.ts';
 import { withinView, type PlaneRanges, type Range, type Scene, type Tick } from './scene.ts';
 import type { LineSetupId } from './setupIds.ts';
 
@@ -56,6 +56,13 @@ export const LINE_SETUPS: Readonly<Record<LineSetupId, LineSetup>> = {
 export function readerLine({ handleHeights }: LineSetup, values: LineValues): Line {
 	const handleAt = (side: LineSide): DataPoint => [fraction(handleHeights[side], 1), fraction(values[side], 1)];
 	return lineThrough(handleAt('left'), handleAt('right'));
+}
+
+/** The line the reveal shows, exact. */
+export function leastSquaresLine({ id, data }: LineSetup): Line {
+	const fit = leastSquares(data);
+	if (fit.kind === 'undefined') throw new Error(`LinearRegression setup "${id}": no least-squares line, every point has the same x`);
+	return fit.line;
 }
 
 /**
