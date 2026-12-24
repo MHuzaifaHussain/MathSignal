@@ -154,12 +154,14 @@ function stretchLine(state: CurveState): SpokenLine {
 
 /**
  * What a run of Read back presses says: the reading, led by a notice when `state`, where the run began, was still reading
- * at a value. A refusal is said on its own, except inside a run whose line it cut off, which it brings along.
+ * at a value. A refusal cuts off the run's line, so it brings the reading along when the run changed it; on its own it
+ * says only itself.
  */
 function readBackAnnouncement(state: CurveState, next: CurveState): string {
 	const startsReading = state.reader === 'at' && next.reader === 'back';
 	const refusal = next.refusal ? refusalText(next.refusal) : null;
-	if (refusal && !startsReading) return refusal;
+	const readingChanged = startsReading || state.readBack !== next.readBack;
+	if (refusal && !readingChanged) return refusal;
 	const reading = spokenSentences(startsReading ? readingBackLine(next) : null, ...readoutLines(next));
 	return refusal ? `${reading} ${refusal}` : reading;
 }

@@ -19121,6 +19121,10 @@ function curveRuntimeImports(start) {
 	const last = { ...stairs, readBack: 4 };
 	assert.deepEqual(heardOver(last, [[0, press(1)], [150, press(1)]]), [`${NOTICE(0.95)}${reads(4)} This is the largest chance on the list.`], 'a quick second press refused at the end still says the reading');
 	assert.deepEqual(heardOver(last, [[0, press(1)], [2000, press(1)]]).at(-1), 'This is the largest chance on the list.');
+	// Once in use too: quick presses that reach an end and are then refused say the reading they stopped on.
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, press(1)], [2400, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(4)} This is the largest chance on the list.`], 'quick presses to 0.95, then refused, still say its reading');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(-1)], [2200, press(-1)], [2400, press(-1)]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(0)} This is the smallest chance on the list.`], 'and so do quick presses to 0.05');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, press(1)], [5000, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, reads(4), 'This is the largest chance on the list.'], 'a reading already heard is not said again');
 	assert.ok(board.includes('backRun.pressed(stateRef.current, ') && board.includes('backRun.startedIn()'), 'CurveBoard keeps the Read back run');
 }
 
