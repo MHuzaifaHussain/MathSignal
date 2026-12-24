@@ -21427,4 +21427,427 @@ function curveRuntimeImports(start) {
 	assert.deepEqual([parts(curveMarkup), parts(rampMarkup)], [[1, 1, 2, 0], [1, 0, 0, 1]], 'a shaded stretch on the curve, a guide on the ramp, never both');
 }
 
+// ---- DistributionCurve (decision 0035): First six ----
+// The third preset of cdf-stairs (D:233-265, D:399, D:459, D:530-536, D:624, D:660): rolls until the first six, on an axis
+// of its own, where the running total climbs toward 1 and the "16 or more" column is the last riser. Every line is rebuilt
+// here from BigInt powers of 5 and 6. It also pins the strings that list the three presets, which the cdf-stairs block
+// left open.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const families = await import('../src/components/react/distributionBoard/countFamilies.ts');
+	const { COUNT_SETUPS, columnsClassOf } = await import('../src/components/react/distributionBoard/countSetups.ts');
+	const { initialCountState } = await import('../src/components/react/distributionBoard/countState.ts');
+	const { firstSixCopy } = await import('../src/components/react/distributionBoard/geometricCopy.ts');
+	const model = await import('../src/components/react/distributionCurve/stairsModel.ts');
+	const total = await import('../src/components/react/distributionCurve/runningTotal.ts');
+	const setups = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const { curveChart } = await import('../src/components/react/distributionCurve/curveChart.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+	const ID = 'cdf-stairs';
+	const SIX = 'first-six';
+	const F = fraction;
+	const setup = setups.getCurveSetup(ID);
+	const preset = setup.presets.find(({ id }) => id === SIX);
+	const run = (state, ...actions) => actions.reduce(st.curveReducer, state);
+	const both = (line) => [line.visible, line.spoken];
+	const same = (text) => [text, text];
+	const show = (stage) => ({ type: 'stage', stage });
+	const pick = (id) => ({ type: 'preset', id });
+	const press = (direction) => ({ type: 'readBack', direction });
+	const opening = st.initialCurveState(ID);
+	const checked = (guess = 'total') => run(opening, { type: 'guess', id: guess }, { type: 'check' });
+	const open = run(checked(), pick(SIX));
+	/** Read at's position for so many rolls: 0.5 is the first. */
+	const place = (rolls) => 2 * rolls - 1;
+	const rollsAt = (index) => (index + 1) / 2;
+	const at = (rolls) => ({ type: 'readAt', index: place(rolls) });
+	const LAST = 15;
+	const ROLLS = Array.from({ length: LAST }, (_, index) => index + 1);
+	const STOPS = Array.from({ length: 2 * LAST + 1 }, (_, index) => rollsAt(index));
+	const CHANCES = [0.05, 0.25, 0.5, 0.75, 0.95];
+	const PRESETS = ['coins-4', 'coins-10', SIX];
+
+	// ---- The model (D:624) ----
+	assert.ok(preset, 'cdf-stairs has the First six preset');
+	const support = preset.axis.support;
+	assert.deepEqual(support, COUNT_SETUPS['first-six'].axis, "0027's first-six axis: rolls 1 to 15, and 16 or more");
+	assert.deepEqual(setup.presets.map(({ id, label }) => [id, ...both(label)]), [['coins-4', ...same('4 coins')], ['coins-10', ...same('10 coins')], [SIX, ...same('First six')]]);
+	assert.ok(setup.presets.slice(0, 2).every((coins) => coins.axis === undefined), 'the coins share the setup\'s axis');
+	const found = model.firstSixModel(support);
+	assert.deepEqual(preset.model, found);
+	const published = families.geometric(F(1, 6), support);
+	assert.deepEqual(found.bars.map(({ value, chance }) => [value, C.exactChance(chance)]), published.bars.map((bar, index) => [index + 1, bar]), "the bars are the geometric model's");
+	assert.deepEqual(C.exactChance(found.lump), published.lump, 'and so is the 16-or-more column');
+	const BIG_ONE = { numerator: 1n, denominator: 1n };
+	for (const k of ROLLS) {
+		const level = families.bigFraction(model.runningTotalAt(found, F(k, 1)));
+		const tail = families.bigFraction(families.geometricTail(F(1, 6), k).value);
+		assert.equal(tail.numerator * 6n ** BigInt(k), tail.denominator * 5n ** BigInt(k), `the tail after ${k} rolls is (5/6)^${k}`);
+		assert.deepEqual(families.bigSum([level, tail]), BIG_ONE, `F(${k}) + (5/6)^${k} = 1`);
+		assert.deepEqual(families.bigSum(found.bars.slice(0, k).map(({ chance }) => families.bigFraction(chance))), level, `F(${k}) is the bars up to ${k}`);
+		const step = model.stepAt(found, k);
+		assert.deepEqual(families.bigSum([families.bigFraction(step.before), families.bigFraction(step.jump)]), families.bigFraction(step.after), `the step at ${k}`);
+		assert.deepEqual(model.runningTotalAt(found, F(2 * k + 1, 2)), model.runningTotalAt(found, F(k, 1)), `flat after roll ${k}`);
+		assert.ok(toNumber(step.after) < 1, `F(${k}) stays below 1`);
+	}
+	assert.deepEqual([3, 4].map((k) => model.runningTotalAt(found, F(k, 1))), [F(91, 216), F(671, 1296)]);
+	assert.deepEqual(model.runningTotalAt(found, F(1, 2)), F(0, 1));
+	assert.deepEqual(setup.readBack.chances.map((u) => model.firstReach(found, u)), [1, 2, 4, 8, 'lump']);
+	assert.deepEqual(model.readingStops(found).map(toNumber), STOPS, 'Read at runs from 0.5 to 15.5 rolls, never into the lump');
+	assert.equal(STOPS.length, 31);
+
+	// ---- State: the preset, and every switch between the three ----
+	assert.deepEqual([st.readingAt(open), toNumber(st.chanceBack(open)), open.reader, open.stage], [F(4, 1), 0.5, 'at', 'running'], 'First six opens on 4 rolls');
+	assert.equal(run(opening, pick(SIX)), opening, 'the preset waits for Check');
+	assert.deepEqual(st.controlsFor(open), ['stage', 'readAt', 'readBack', 'presets', 'table']);
+	assert.deepEqual(st.controlsFor(run(open, show('bars'))), ['stage', 'readAt', 'presets', 'table']);
+	for (const index of [-1, 31]) assert.throws(() => run(open, { type: 'readAt', index }), /has no Read at stop/);
+	assert.deepEqual(run(open, press(1), press(1), at(15.5), { type: 'table', open: true }, { type: 'reset' }), opening);
+	const OPENS_AT = { 'coins-4': 6, 'coins-10': 9, [SIX]: 7 };
+	const UNIT_WORDS = { 'coins-4': /\bheads?\b/, 'coins-10': /\bheads?\b/, [SIX]: /\brolls?\b/i };
+	const OTHER_WORDS = { 'coins-4': /\brolls?\b|\bdie\b|\bT\b|16.or.more/i, 'coins-10': /\brolls?\b|\bdie\b|\bT\b|16.or.more/i, [SIX]: /\bheads?\b|\bcoins?\b|\bX\b/i };
+	/** What names the preset showing; the verdict and its scope line are about the four coins on every preset. */
+	const ownLines = (state) => [say.statusLine(state), say.boardLabel(state).replace(/switch presets between [^.]*\./, ''), ...say.readoutLines(state), ...[say.tableOf(state)].flatMap((table) => [table.caption, ...table.headers, ...table.rows.flat()]), say.tableFoldBody(state), ...Object.values(say.chartTitles(state)), ...st.readStops(state).map((_, index) => say.valueText(state, 'readAt', index))].flatMap((line) => (typeof line === 'string' ? [line] : both(line)));
+	for (const from of PRESETS) {
+		for (const to of PRESETS.filter((other) => other !== from)) {
+			for (const stage of ['bars', 'running']) {
+				for (const reader of stage === 'bars' ? ['at'] : ['at', 'back']) {
+					const start = { ...run(checked(), pick(from), show(stage)), reader, readBack: 4, tableOpen: true };
+					const last = st.readStops(start).length - 1;
+					const next = run({ ...start, readAt: last }, pick(to));
+					assert.deepEqual(next, { ...start, preset: to, readAt: OPENS_AT[to], readBack: 2, reader: 'at' }, `${from} to ${to}: its own opening, the stage and the table kept`);
+					const said = say.announcementFor(start, pick(to), next);
+					assert.equal(said, `${say.statusLine(next).spoken} ${say.readoutLines(next).map((line) => line.spoken).join(' ')}`);
+					for (const text of [said, ...ownLines(next)]) assert.ok(!OTHER_WORDS[to].test(text), `${from} to ${to}: "${text}" is about the preset showing`);
+					assert.match(said, UNIT_WORDS[to]);
+				}
+			}
+		}
+	}
+
+	// ---- Pinned strings ----
+	const readouts = (state) => say.readoutLines(state).map(both);
+	const visible = (state) => say.readoutLines(state).map((line) => line.visible);
+	assert.deepEqual(both(say.statusLine(open)), same('A fair die is rolled until the first six. T counts the rolls.'));
+	assert.deepEqual(both(say.statusLine(checked())), same('Four fair coins are flipped. X counts the heads.'));
+	const THREE = '4 coins, 10 coins and First six.';
+	const LABEL_STAIRS = `A running total of chance, drawn as stairs: each step is one bar, with a filled dot at the top of each step and an open dot at its bottom. Switch between Bars and Running total with Show as, read it at a point with Read at, or read back from a chance u, a number from 0 to 1, with Read back from a chance, and switch presets between ${THREE}`;
+	const SMALL = ' Very small steps show only the filled dot.';
+	const LABEL_BARS = (lead) => `${lead} Read a bar with Read at, switch between Bars and Running total with Show as, and switch presets between ${THREE}`;
+	const LABELS = {
+		'coins-4': [LABEL_BARS('Four fair coins, drawn as bars, one for each number of heads.'), `${LABEL_STAIRS}${SMALL}`],
+		'coins-10': [LABEL_BARS('Ten fair coins, drawn as bars, one for each number of heads.'), `${LABEL_STAIRS}${SMALL}`],
+		// The two forms name the hatched column, which is no bar for one number of rolls.
+		[SIX]: [LABEL_BARS('Rolls until the first six on a fair die, drawn as bars, one for each number of rolls from 1 to 15, with the 16-or-more column hatched.'), `${LABEL_STAIRS} The hatched block at the top is the 16-or-more column.${SMALL}`],
+	};
+	for (const id of PRESETS) assert.deepEqual(['bars', 'running'].map((stage) => say.boardLabel(run(checked(), pick(id), show(stage)))), LABELS[id], `${id}: the label of each stage`);
+	const barAt = (rolls) => readouts(run(open, show('bars'), at(rolls)))[0];
+	assert.deepEqual(barAt(4), ['Roll 4: P(T = 4) = (5/6)³ × 1/6 = 125/1296 ≈ 0.0965.', 'Roll 4: the chance that T is 4 equals the quantity 5 over 6, all to the power 3, times 1 over 6, equals 125 over 1296, about 0.0965.']);
+	assert.equal(barAt(6)[0], 'Roll 6: P(T = 6) = (5/6)⁵ × 1/6 ≈ 0.0670.');
+	assert.equal(barAt(1)[0], 'Roll 1: P(T = 1) = 1/6 ≈ 0.1667.');
+	assert.equal(barAt(0.5)[0], '0.5 rolls: left of every bar.');
+	assert.deepEqual(barAt(2.5), same('2.5 rolls: between the bars for rolls 2 and 3.'));
+	assert.deepEqual(barAt(15.5), same('15.5 rolls: between the bar for roll 15 and the 16-or-more column.'));
+	for (const k of ROLLS) assert.deepEqual(barAt(k), both(firstSixCopy.read({ ...initialCountState('first-six'), checked: true, read: k })), `roll ${k} reads as on the geometric page`);
+
+	const totalAt = (rolls) => readouts(run(open, at(rolls)));
+	assert.deepEqual(totalAt(4)[0], ['At most 4 rolls: F(4) = 1 − (5/6)⁴ = 671/1296 ≈ 0.5177.', 'At most 4 rolls: F of 4 equals 1 minus the quantity 5 over 6, all to the power 4, equals 671 over 1296, about 0.5177.']);
+	assert.equal(totalAt(4)[1][0], 'Step at roll 4: the running total jumps by P(T = 4) = (5/6)³ × 1/6 = 125/1296 ≈ 0.0965, from 91/216 to 671/1296.');
+	assert.deepEqual(totalAt(1).map(([shown]) => shown), ['At most 1 roll: F(1) = 1/6 ≈ 0.1667.', 'Step at roll 1: the running total jumps by P(T = 1) = 1/6 ≈ 0.1667, from 0 to 1/6.']);
+	assert.equal(totalAt(6)[0][0], 'At most 6 rolls: F(6) = 1 − (5/6)⁶ ≈ 0.6651.');
+	assert.deepEqual(totalAt(6)[1], ['Step at roll 6: the running total jumps by P(T = 6) = (5/6)⁵ × 1/6 ≈ 0.0670, from 1 − (5/6)⁵ to 1 − (5/6)⁶.', 'Step at roll 6: the running total jumps by the chance that T is 6 equals the quantity 5 over 6, all to the power 5, times 1 over 6, about 0.0670, from 1 minus the quantity 5 over 6, all to the power 5, to 1 minus the quantity 5 over 6, all to the power 6.']);
+	assert.equal(totalAt(2.5)[1][0], 'Flat since roll 2: no value lies between 2 and 2.5.');
+	assert.deepEqual(totalAt(0.5).map(([shown]) => shown), ['At most 0.5 rolls: F(0.5) = 0.', 'No value lies at or below 0.5.']);
+	assert.deepEqual(totalAt(15.5), [
+		['At most 15.5 rolls: F(15.5) = 1 − (5/6)¹⁵ ≈ 0.9351.', 'At most 15.5 rolls: F of 15.5 equals 1 minus the quantity 5 over 6, all to the power 15, about 0.9351.'],
+		['Flat since roll 15: the rest, P(T ≥ 16) = (5/6)¹⁵ ≈ 0.0649, is in the 16-or-more column; with it the total is 1.', 'Flat since roll 15: the rest, the chance that T is at least 16 equals the quantity 5 over 6, all to the power 15, about 0.0649, is in the 16-or-more column; with it the total is 1.'],
+	]);
+	const backAt = (index) => readouts({ ...open, reader: 'back', readBack: index })[0];
+	assert.equal(backAt(0)[0], 'u = 0.05: the running total first reaches 0.05 at roll 1: F(1) = 1/6 already reaches it.');
+	assert.equal(backAt(1)[0], 'u = 0.25: the running total first reaches 0.25 at roll 2: F(1) = 1/6 is below it, and F(2) = 11/36 is not.');
+	assert.equal(backAt(2)[0], 'u = 0.5: the running total first reaches the chance 0.5 at roll 4: F(3) = 91/216 is below it, and F(4) = 671/1296 is not.');
+	assert.deepEqual(backAt(3), ['u = 0.75: the running total first reaches 0.75 at roll 8: F(7) = 1 − (5/6)⁷ is below it, and F(8) = 1 − (5/6)⁸ is not.', 'u equals 0.75: the running total first reaches 0.75 at roll 8: F of 7 equals 1 minus the quantity 5 over 6, all to the power 7, is below it, and F of 8 equals 1 minus the quantity 5 over 6, all to the power 8, is not.']);
+	assert.deepEqual(backAt(4), ['u = 0.95: the running total is still F(15) = 1 − (5/6)¹⁵ ≈ 0.9351 at roll 15, below 0.95, so u lands in the 16-or-more column.', 'u equals 0.95: the running total is still F of 15 equals 1 minus the quantity 5 over 6, all to the power 15, about 0.9351 at roll 15, below 0.95, so u lands in the 16-or-more column.']);
+	const SCOPE = ['That verdict is for four coins. On First six the running total is flat between rolls too: F(2.5) = F(2) = 1 − (5/6)² = 11/36 ≈ 0.3056.', 'That verdict is for four coins. On First six the running total is flat between rolls too: F of 2.5 equals F of 2 equals 1 minus the quantity 5 over 6, all to the power 2, equals 11 over 36, about 0.3056.'];
+	for (const [rolls, shown, heard] of [[4, '4 rolls', 'reading at 4 rolls'], [1, '1 roll', 'reading at 1 roll'], [0.5, '0.5 rolls', 'reading at 0.5 rolls']]) assert.deepEqual(both(say.valueText(open, 'readAt', place(rolls))), [shown, heard]);
+	assert.throws(() => say.valueText(open, 'readAt', 31), /has no readAt stop 31/);
+	assert.deepEqual(say.chartTitles(open), { unit: 'Rolls until the first six', heightUnit: 'Running total' });
+	assert.deepEqual(say.chartTitles(run(open, show('bars'))), { unit: 'Rolls until the first six' });
+	assert.equal(say.alreadyShowingLine(open, SIX), 'First six is already showing.');
+	const table = say.tableOf(open);
+	assert.deepEqual(both(table.caption), ['Rolls until the first six: each chance and the running total F(k)', 'Rolls until the first six: each chance and the running total F of k']);
+	assert.deepEqual(table.headers, ['Roll', 'Chance', 'Running total']);
+	assert.deepEqual(table.rows.at(-1).map((cell) => (typeof cell === 'string' ? cell : cell.visible.replaceAll('\u00a0', ' '))), ['16 or more', '≈ 0.0649', '1']);
+	const BODY = (f) => `It lists rolls 1 to 15 and the 16-or-more column, their chances and the running total ${f}, which includes k itself; with the 16-or-more column the total is 1.`;
+	assert.deepEqual(both(say.tableFoldBody(open)), [`${BODY('F(k)')} ${C.ROUNDED_TABLE_SENTENCE.visible}`, `${BODY('F of k')} ${C.ROUNDED_TABLE_SENTENCE.spoken}`]);
+
+	// ---- The drawing ----
+	const near = (value, wanted, what) => assert.ok(Math.abs(value - wanted) < 1e-8, `${what}: ${value} is ${wanted}`);
+	const COLUMNS = 16;
+	const center = (rolls) => ((rolls - 0.5) / COLUMNS) * 100;
+	const LUMP_EDGE = (LAST / COLUMNS) * 100;
+	const missed = (k) => (5 / 6) ** k;
+	const F100 = (rolls) => (1 - missed(Math.floor(rolls))) * 100;
+	assert.equal(S.columnsOf(support), COLUMNS);
+	/** The steps with no room for an open dot: one list for every text size, from the one constant in runningTotal.ts. */
+	const CLOSED_ONLY = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+	const drawn = total.stairs(found, preset.axis);
+	assert.deepEqual(drawn.dots.filter(({ kind }) => kind === 'closed').map(({ value }) => value), ROLLS, 'every step has its filled dot');
+	assert.deepEqual(ROLLS.filter((k) => !drawn.dots.some(({ kind, value }) => kind === 'open' && value === k)), CLOSED_ONLY, 'the steps with only the filled dot');
+	assert.equal(drawn.treads.length, LAST + 1, 'the block takes the place of a tread at 1');
+	drawn.treads.forEach((tread, index) => {
+		near(tread.y, F100(index), `tread ${index} stands at its running total`);
+		near(tread.from, index === 0 ? 0 : center(index), `tread ${index} starts at its roll, or the plot's left edge`);
+		near(tread.to, index === LAST ? LUMP_EDGE : center(index + 1), `tread ${index} ends at the next roll, or the block`);
+	});
+	assert.equal(drawn.risers.length, LAST, 'one dotted step a roll, and none for 16 or more');
+	drawn.risers.forEach((riser, index) => {
+		near(riser.x, S.columnCenter(support, index + 1), `the step at roll ${index + 1} stands where its bar does`);
+		near(riser.from, F100(index), `the step at roll ${index + 1} starts at F before it`);
+		near(riser.to, F100(index + 1), `and ends at F(${index + 1})`);
+	});
+	for (const dot of drawn.dots) assert.deepEqual([dot.x, dot.y], [drawn.risers[dot.value - 1].x, drawn.risers[dot.value - 1][dot.kind === 'closed' ? 'to' : 'from']]);
+	assert.deepEqual([drawn.lump.left, drawn.lump.left + drawn.lump.width, drawn.lump.from, drawn.lump.to], [LUMP_EDGE, 100, drawn.risers.at(-1).to, 100], 'the block fills the 16-or-more slot from F(15) to 1');
+	assert.equal(total.stairs(model.coinsModel(4), setup.axis).lump, null, 'the coins have no block');
+
+	// The dots at 16 columns, by the CSS's own formulas (its budget at 16 columns is checked in the cdf-stairs block).
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	for (const formula of ['--ms-curve-dot-size: min(0.5rem, var(--ms-curve-pitch) - 0.25rem);', '--ms-curve-ring-room: calc((var(--ms-curve-pitch) - 0.125rem - var(--ms-curve-dot-size)) / 2);']) assert.ok(css.includes(formula), `components.css sizes the dots by "${formula}"`);
+	const CASES = [...S.AREAS.flatMap((area) => [1, 1.25, 1.5].map((scale) => [scale, area])), [1.25, S.SCALED_CHROME_AREAS[0] * 1.25], [1.5, S.SCALED_CHROME_AREAS[1] * 1.5]].map(([scale, area]) => {
+		const rem = 16 * scale;
+		const pitch = area / COLUMNS;
+		const dot = Math.min(0.5 * rem, pitch - 0.25 * rem);
+		// The wider of the two rings: forced colors ask for 3px.
+		return { scale, area, rem, pitch, dot, ring: Math.max(rem / 16, Math.min(3, (pitch - 0.125 * rem - dot) / 2)) };
+	});
+	for (const { scale, rem, dot, pitch } of CASES) {
+		assert.ok(dot >= 0.25 * rem, `scale ${scale}: a dot of ${dot} px`);
+		for (const k of ROLLS.filter((roll) => !CLOSED_ONLY.includes(roll))) {
+			const normalRing = Math.min(0.125 * rem, (pitch - 0.125 * rem - dot) / 2);
+			assert.ok((missed(k - 1) / 6) * total.PLOT_REM * rem >= dot + 2 * normalRing + total.DOT_GAP_REM * rem, `scale ${scale}: the step at roll ${k} has room for both dots`);
+		}
+	}
+
+	const barsScale = ['0.25', '0.5'];
+	const runningScale = ['1/4', '1/2', '3/4', '1'];
+	const checkDrawing = (state, where) => {
+		const drawing = curveChart(state);
+		const rolls = rollsAt(state.readAt);
+		const running = state.stage === 'running';
+		const { guide, stairs } = drawing.overlay;
+		assert.deepEqual([drawing.touching, drawing.pitchColumns, drawing.columnsClass, drawing.marks], [false, COLUMNS, columnsClassOf(support), {}], where);
+		assert.deepEqual(drawing.ticks, S.tickPlan(support), `${where}: the geometric page's ticks`);
+		assert.deepEqual(drawing.gridlines.map((line) => line.label), running ? runningScale : barsScale, `${where}: the coins' scales`);
+		assert.ok(drawing.columns.every((column) => !column.look), `${where}: the bars and the hatched column are ink`);
+		const read = drawing.dots.filter((dot) => dot.read);
+		for (const y of [...drawing.dots.map((dot) => dot.y), ...(guide ? [guide.y1, guide.y2] : [])]) assert.equal(y, Math.round(y * 1e10) / 1e10, `${where}: drawn heights are rounded`);
+		if (!running) {
+			assert.deepEqual([stairs, drawing.lumpBlock], [null, null]);
+			assert.deepEqual(drawing.columns.map(({ key, lump }) => [key, Boolean(lump)]), [...ROLLS.map((k) => [String(k), false]), ['lump', true]], `${where}: 15 bars, then the hatched column`);
+			drawing.columns.forEach((column, index) => near(column.height, (index < LAST ? missed(index) / 6 : missed(LAST)) * 200, `${where}: column ${column.key}`));
+			const height = Number.isInteger(rolls) ? (missed(rolls - 1) / 6) * 200 : 0;
+			assert.deepEqual([drawing.dots.length, read.length, read[0].kind], [1, 1, 'look']);
+			near(read[0].x, center(rolls), `${where}: the dot stands at the reading`);
+			near(read[0].y, height, `${where}: on the bar's top, or the baseline`);
+			assert.equal(guide === null, height === 0);
+			return drawing;
+		}
+		assert.deepEqual(drawing.columns, []);
+		assert.deepEqual([stairs, drawing.lumpBlock], [{ treads: drawn.treads, risers: drawn.risers }, drawn.lump], `${where}: the stairs and the block`);
+		if (state.reader === 'back') {
+			const u = CHANCES[state.readBack];
+			const value = [1, 2, 4, 8, 'lump'][state.readBack];
+			assert.equal(read.length, 0, `${where}: no ring while reading back`);
+			assert.deepEqual([guide.x1, guide.y1], [0, guide.y2], `${where}: across from the left edge`);
+			near(guide.y1, u * 100, `${where}: at the height u`);
+			near(guide.x2, value === 'lump' ? LUMP_EDGE : center(value), `${where}: to the step that reaches u, or the block's left edge`);
+			const [low, high] = value === 'lump' ? [drawn.lump.from, drawn.lump.to] : [F100(value - 1), F100(value)];
+			assert.ok(low < guide.y1 && guide.y1 < high, `${where}: between that step's levels`);
+			return drawing;
+		}
+		near(guide.x2, center(rolls), `${where}: the guide stands at the reading`);
+		assert.equal(guide.x1, guide.x2);
+		if (Number.isInteger(rolls)) {
+			assert.deepEqual(read.map((dot) => [dot.kind, dot.key]), [['closed', `closed-${rolls}`]], `${where}: the ring is on the filled dot read`);
+			near(guide.y2, CLOSED_ONLY.includes(rolls) ? F100(rolls) : F100(rolls - 1), `${where}: the guide stops at the step's lowest dot`);
+		} else {
+			assert.equal(read.length, 0);
+			near(guide.y2, rolls < 1 ? 0 : F100(rolls), `${where}: the guide meets the tread`);
+			assert.ok(guide.y2 - guide.y1 >= 5 - 1e-9, `${where}: and is long enough to see`);
+		}
+		return drawing;
+	};
+	const checkClearance = ({ dots, overlay: { guide, stairs } }, reader, where) => {
+		for (const { scale, area, rem, dot, ring } of CASES) {
+			const spot = ({ x, y }) => [(x / 100) * area, (y / 100) * total.PLOT_REM * rem];
+			const ringed = dots.find((candidate) => candidate.read);
+			if (ringed) {
+				const [x, y] = spot(ringed);
+				for (const other of dots.filter((candidate) => candidate !== ringed)) assert.ok(Math.hypot(spot(other)[0] - x, spot(other)[1] - y) >= dot + ring + total.DOT_GAP_REM * rem - 1e-6, `${where}, scale ${scale}: the ring clears ${other.key}`);
+				assert.ok((LUMP_EDGE / 100) * area - x >= dot / 2 + ring + 0.0625 * rem - 1e-9, `${where}, scale ${scale}: and the hatched block`);
+			} else if (reader === 'at') {
+				for (const other of dots) assert.ok(Math.abs(spot(other)[0] - (guide.x1 / 100) * area) >= dot / 2 + 0.0625 * rem - 1e-9, `${where}, scale ${scale}: the guide clears ${other.key}`);
+			} else {
+				// Two 0.125rem lines show apart when their centers are further apart than that.
+				for (const tread of stairs.treads.filter((level) => level.from < guide.x2)) assert.ok(Math.abs(spot({ x: 0, y: tread.y })[1] - spot({ x: 0, y: guide.y1 })[1]) > 0.125 * rem, `${where}, scale ${scale}: the guide runs apart from the tread at ${tread.y}`);
+			}
+		}
+	};
+	// The dots are drawn over the block, and the block over the lines; it takes the count boards' hatch, whole slot wide.
+	const marks = readText('src/components/react/distributionCurve/CurveMarks.tsx');
+	assert.ok(marks.indexOf('ms-cols-column is-lump ms-curve-lump') > 0 && marks.indexOf('ms-cols-column is-lump ms-curve-lump') < marks.indexOf('ms-curve-dot is-'));
+	const blockRule = css.slice(css.indexOf('.ms-dist-curve .ms-curve-lump {'), css.indexOf('}', css.indexOf('.ms-dist-curve .ms-curve-lump {')));
+	assert.ok(blockRule.includes('--ms-cols-gap: 0rem;') && blockRule.includes('bottom: var(--from);'), 'the block fills its slot from F(15) up');
+	for (const area of labelAreas(S)) {
+		const boxes = S.tickBoxes(support, area);
+		for (let index = 1; index < boxes.length; index++) assert.ok(boxes[index].left - boxes[index - 1].right >= S.MIN_LABEL_GAP_PX, `"${boxes[index - 1].label}" and "${boxes[index].label}" clear each other at ${area} px`);
+	}
+
+	// ---- The full sweep, with every readout and table row rebuilt from BigInt ----
+	const reduced = (n, d) => {
+		let [a, b] = [n, d];
+		while (b !== 0n) [a, b] = [b, a % b];
+		return [n / a, d / a];
+	};
+	const four = ([n, d]) => {
+		const digits = String((n * 20000n + d) / (2n * d)).padStart(5, '0');
+		return `${digits.slice(0, -4)}.${digits.slice(-4)}`;
+	};
+	const small = ([, d]) => d <= 10000n;
+	const barOf = (k) => reduced(5n ** BigInt(k - 1), 6n ** BigInt(k));
+	const levelOf = (k) => reduced(6n ** BigInt(k) - 5n ** BigInt(k), 6n ** BigInt(k));
+	const bare = ([n, d]) => (d === 1n ? String(n) : `${n}/${d}`);
+	const clause = (value) => (value[1] === 1n ? `= ${value[0]}` : small(value) ? `= ${bare(value)} ≈ ${four(value)}` : `≈ ${four(value)}`);
+	const raised = (k) => [...String(k)].map((digit) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[digit]).join('');
+	const misses = (k) => (k === 1 ? '5/6' : `(5/6)${raised(k)}`);
+	const barText = (k) => `P(T = ${k}) ${k === 1 ? '' : `= ${misses(k - 1)} × 1/6 `}${clause(barOf(k))}`;
+	const totalText = (rolls) => `F(${rolls}) ${Math.floor(rolls) < 2 ? '' : `= 1 − ${misses(Math.floor(rolls))} `}${clause(levelOf(Math.floor(rolls)))}`;
+	/** Two neighboring levels, both as fractions or both as expressions. */
+	const levels = (k) => (small(levelOf(k)) ? [bare(levelOf(k - 1)), bare(levelOf(k))] : [`1 − ${misses(k - 1)}`, `1 − ${misses(k)}`]);
+	const expectedReadouts = (state) => {
+		const rolls = rollsAt(state.readAt);
+		const below = Math.floor(rolls);
+		const isRoll = Number.isInteger(rolls);
+		if (state.stage === 'bars') {
+			if (isRoll) return [`Roll ${rolls}: ${barText(rolls)}.`];
+			return [`${rolls} rolls: ${rolls < 1 ? 'left of every bar' : rolls > LAST ? 'between the bar for roll 15 and the 16-or-more column' : `between the bars for rolls ${below} and ${below + 1}`}.`];
+		}
+		if (state.reader === 'back') {
+			const u = CHANCES[state.readBack];
+			const value = ROLLS.find((k) => 1 - missed(k) >= u);
+			if (value === undefined) return [`u = ${u}: the running total is still ${totalText(15)} at roll 15, below ${u}, so u lands in the 16-or-more column.`];
+			const [low, high] = levels(value);
+			const lead = `u = ${u}: the running total first reaches ${u === 0.5 ? 'the chance ' : ''}${u} at roll ${value}: `;
+			return [value === 1 ? `${lead}F(1) = ${high} already reaches it.` : `${lead}F(${value - 1}) = ${low} is below it, and F(${value}) = ${high} is not.`];
+		}
+		const second = isRoll
+			? `Step at roll ${rolls}: the running total jumps by ${barText(rolls)}, from ${levels(rolls)[0]} to ${levels(rolls)[1]}.`
+			: rolls < 1 ? `No value lies at or below ${rolls}.` : rolls > LAST ? `Flat since roll 15: the rest, P(T ≥ 16) = ${misses(15)} ≈ ${four(reduced(5n ** 15n, 6n ** 15n))}, is in the 16-or-more column; with it the total is 1.` : `Flat since roll ${below}: no value lies between ${below} and ${rolls}.`;
+		return [`At most ${rolls} ${rolls === 1 ? 'roll' : 'rolls'}: ${totalText(rolls)}.`, second];
+	};
+	const heardFrom = (text) => text
+		.replace(/P\(T = (\d+)\)/g, 'the chance that T is $1').replace('P(T ≥ 16)', 'the chance that T is at least 16').replace(/F\(([\d.]+)\)/g, 'F of $1')
+		.replace(/\(5\/6\)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, power) => `the quantity 5/6, all to the power ${[...power].map((digit) => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(digit)).join('')}`)
+		.replaceAll(' × ', ', times ').replaceAll(' − ', ' minus ')
+		.replace(/(times 1\/6|to the power \d+) = /g, '$1, equals ').replace(/(to the power \d+) (?=to |is )/g, '$1, ')
+		.replaceAll(' ≈ ', ', about ').replaceAll(' = ', ' equals ').replace(/(\d)\/(\d)/g, '$1 over $2');
+	const cell = (value) => (value[1] === 1n ? String(value[0]) : `about ${four(value)}`);
+	const expectedRows = [...ROLLS.map((k) => [String(k), cell(barOf(k)), cell(levelOf(k))]), ['16 or more', cell(reduced(5n ** 15n, 6n ** 15n)), '1']];
+	const lines = [];
+	const keep = (...items) => {
+		for (const line of items.flat()) if (line) lines.push(typeof line === 'string' ? line : line.spoken);
+	};
+	const shownText = [];
+	let swept = 0;
+	for (const guess of ['bar', 'total', 'between']) {
+		const verdict = both(say.feedbackLine(checked(guess)));
+		for (const rolls of STOPS) {
+			for (const [stage, reader, readBack] of [['bars', 'at', 2], ...CHANCES.flatMap((_, index) => ['at', 'back'].map((which) => ['running', which, index]))]) {
+				const state = { ...run(checked(guess), pick(SIX)), stage, reader, readBack, readAt: place(rolls) };
+				const where = `First six, ${stage}, ${reader}, ${rolls}, u ${CHANCES[readBack]}, guess ${guess}`;
+				const drawing = checkDrawing(state, where);
+				if (stage === 'running') checkClearance(drawing, reader, where);
+				assert.deepEqual(visible(state), expectedReadouts(state), `${where}: every readout`);
+				assert.deepEqual(readouts(state).map(([, heard]) => heard), expectedReadouts(state).map(heardFrom), `${where}: every readout, spoken`);
+				const shown = say.tableOf(state);
+				curveAssertTable(shown, where);
+				assert.deepEqual(shown.rows.map((row) => row.map((found) => (typeof found === 'string' ? found : found.spoken))), expectedRows, `${where}: every table row`);
+				assert.deepEqual(both(say.feedbackLine(state)), verdict, `${where}: the verdict stays the four coins' own`);
+				assert.deepEqual(both(say.scopeLine(state)), SCOPE, `${where}: the scope line`);
+				keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), say.scopeLine(state), shown.caption, shown.headers, shown.rows.flat(), say.tableFoldBody(state), say.readBackOutput(state), say.valueText(state, 'readAt', state.readAt));
+				shownText.push(...visible(state), say.scopeLine(state).visible);
+				swept++;
+				if (guess !== 'total') continue;
+				const heard = (next) => say.readoutLines(next).map((line) => line.spoken).join(' ');
+				const said = (action) => {
+					const next = run(state, action);
+					const text = say.announcementFor(state, action, next);
+					keep(text);
+					return [next, text];
+				};
+				const other = stage === 'bars' ? 'running' : 'bars';
+				const [switched, switchedText] = said(show(other));
+				assert.equal(switchedText, `${say.STAGE_LABELS[other]}. ${heard(switched)}`);
+				const [moved, movedText] = said(at(rolls === 3 ? 4 : 3));
+				assert.equal(movedText, heard(moved));
+				if (stage !== 'running') continue;
+				for (const direction of [-1, 1]) {
+					const [next, text] = said(press(direction));
+					assert.equal(text, next.refusal ? say.refusalText(next.refusal) : `${reader === 'at' ? `Reading back from the chance u equals ${CHANCES[next.readBack]}. ` : ''}${heard(next)}`, `${where}: a Read back press`);
+				}
+			}
+		}
+	}
+	assert.equal(swept, 31 * 11 * 3, 'every reading, stage, reader, chance and guess');
+	keep(say.alreadyShowingLine(open, SIX), setup.presets.map(({ label }) => label));
+	const REACHES_ONE = /F(?:\([\d.]+\)| of [\d.]+) (?:=|equals) 1(?![\d/]| (?:−|minus|over))/;
+	for (const wrong of ['F(15) = 1.', 'F of 15 equals 1.']) assert.match(wrong, REACHES_ONE);
+	for (const line of [...lines, ...shownText]) {
+		assert.ok(!/F(\(| of )1[67]/.test(line), `"${line}" gives no running total past 15.5 rolls`);
+		assert.ok(!REACHES_ONE.test(line), `"${line}" never says the running total is 1 at a roll`);
+	}
+	curveCollect(ID, lines);
+	const sixNvda = ['F of 4 equals 1 minus the quantity 5 over 6, all to the power 4, equals 671 over 1296', 'the rest, the chance that T is at least 16', 'so u lands in the 16-or-more column', 'reading at 15.5 rolls'];
+	curveNvdaLines.push(...sixNvda);
+	for (const heard of sixNvda) assert.ok(lines.some((line) => line.includes(heard)), `the sweep says "${heard}"`);
+
+	// ---- Before Check nothing of First six is drawn, listed or said ----
+	for (const readAt of st.readStops(opening).keys()) {
+		for (const guess of [null, 'bar', 'total', 'between']) {
+			const state = { ...opening, readAt, guess, tableOpen: true };
+			for (const text of ownLines(state)) assert.ok(!/first six|\brolls?\b|\bdie\b|\bT\b|16.or.more|16\+|hatched/i.test(text), `before Check: "${text}" names no First six`);
+			const drawing = curveChart(state);
+			assert.deepEqual([drawing.lumpBlock, drawing.columns.some(({ lump }) => lump), drawing.columnsClass, drawing.pitchColumns], [null, false, undefined, 11]);
+			assert.equal(run(state, pick(SIX)), state);
+		}
+	}
+
+	// ---- Validation: a preset's own axis and lump ----
+	const fails = (changed, pattern) => assert.throws(() => setups.validateCurveSetup({ ...setup, presets: [...setup.presets.slice(0, 2), { ...preset, ...changed }] }), pattern);
+	fails({ axis: undefined }, /"first-six", whose values run past its axis/);
+	fails({ axis: { ...preset.axis, support: { ...support, lump: null } } }, /setup "cdf-stairs" has "first-six", whose axis and bars don't agree on a "more" column/);
+	fails({ model: { ...found, lump: null } }, /don't agree on a "more" column/);
+	fails({ model: { ...found, lump: F(1, 16) } }, /"first-six", whose running total does not end at 1/);
+	fails({ axis: { ...preset.axis, support: { ...support, lump: { ...support.lump, from: 17 } } } }, /setup "cdf-stairs" has its lump at 17/);
+	fails({ readAt: 31 }, /"first-six" open on reading 31/);
+
+	// ---- Server render: both stages' charts ----
+	const { charts: [barsHtml, stairsHtml] } = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: ColumnChart } = await import('./src/components/react/distributionBoard/ColumnChart.tsx');
+		const { default: CurveMarks } = await import('./src/components/react/distributionCurve/CurveMarks.tsx');
+		const charts = ${JSON.stringify([curveChart(run(open, show('bars'))), curveChart({ ...open, reader: 'back', readBack: 4 })])};
+		process.stdout.write(JSON.stringify({ charts: charts.map(({ dots, pitchColumns, lumpBlock, overlay, ...chart }) => renderToStaticMarkup(createElement(ColumnChart, { ...chart, overlay: createElement(CurveMarks, { dots, pitchColumns, lumpBlock }) }))) }));
+	`);
+	const count = (html, text) => html.split(text).length - 1;
+	for (const html of [barsHtml, stairsHtml]) assert.ok(html.startsWith('<div class="ms-cols is-c16"') && html.includes('--ms-curve-columns:16') && html.includes('>16+</span>'));
+	assert.deepEqual([count(barsHtml, 'ms-cols-column is-lump"'), count(barsHtml, 'ms-curve-lump'), count(barsHtml, 'is-look')], [1, 0, 1]);
+	assert.deepEqual([count(stairsHtml, 'ms-cols-column is-lump ms-curve-lump'), count(stairsHtml, 'is-closed'), count(stairsHtml, 'is-open'), count(stairsHtml, 'is-read')], [1, 15, 4, 0]);
+	const board = readText('src/components/react/distributionCurve/CurveBoard.tsx');
+	assert.match(board, /<CurveMarks\b[^>]*lumpBlock=\{chart\.lumpBlock\}/, 'the board passes the block on');
+}
+
 console.log('Board check passed.');

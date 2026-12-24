@@ -12,9 +12,9 @@ import { chanceColumn, columnsOf, gridlinesOf, tickPlan } from '../distributionB
 import { drawnPercent, stopsOf, xPercent, type ContinuousAxis, type DiscreteAxis } from './curveAxis.ts';
 import { chartTitles } from './curveDescribe.ts';
 import { valueOf } from './curveShapes.ts';
-import { activePreset, asksGuess, asStairs, chanceBack, chartCovered, curveSetupOf, minutesWaited, readingAt, scaleNow, shapeOf, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
-import { guide, ramp, rampHeight, stairs, stairsReading, type GuideLine, type GuideReading, type Stairs } from './runningTotal.ts';
-import { barAt, firstReach, runningTotalAt, type StairsModel } from './stairsModel.ts';
+import { activePreset, asksGuess, asStairs, axisNow, chanceBack, chartCovered, curveSetupOf, minutesWaited, readingAt, scaleNow, shapeOf, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
+import { guide, ramp, rampHeight, stairs, stairsReading, type GuideLine, type GuideReading, type LumpBlock, type Stairs } from './runningTotal.ts';
+import { barAt, firstReach, readingStops, runningTotalAt, type StairsModel } from './stairsModel.ts';
 import { waitedView, type CurvePoint, type WaitedView } from './waitedView.ts';
 
 /** A round mark drawn as HTML over the column area (CurveMarks), in the column area's percents. */
@@ -52,6 +52,8 @@ export interface CurveChart {
 	dots: readonly CurveDot[];
 	/** The columns that share the width, which cap the stairs' dots; null on a continuous axis, where no dots are neighbors. */
 	pitchColumns: number | null;
+	/** The hatched block that ends the stairs of a count with no last value, drawn by CurveMarks; else null. */
+	lumpBlock: LumpBlock | null;
 	/** A histogram's columns touch; a count's bars stand apart. */
 	touching: boolean;
 	columnsClass: ColumnsClass | undefined;
@@ -129,15 +131,19 @@ function marksOf(state: CurveState, axis: ContinuousAxis): ChartMarks {
 	};
 }
 
-type Drawing = Pick<CurveChart, 'columns' | 'ticks' | 'marks' | 'overlay' | 'dots' | 'pitchColumns'>;
+type Drawing = Pick<CurveChart, 'columns' | 'ticks' | 'marks' | 'overlay' | 'dots' | 'pitchColumns' | 'lumpBlock' | 'columnsClass'>;
+type CountParts = Pick<Drawing, 'columns' | 'overlay' | 'dots' | 'lumpBlock'>;
 
 const NO_LINES: CurveOverlayData = { curve: [], stairs: null, guide: null, gone: [], startOutline: null, shaded: null };
 
 /** The guide up from the axis to a mark at this height, or null where the mark stands on the axis. */
 const guideTo = (axis: DiscreteAxis | ContinuousAxis, x: Fraction, height: number): GuideLine | null => (height > 0 ? guide(axis, { reader: 'at', x, height, onDot: true }) : null);
 
+/** The hatched column of a count with no last value; none where every value has a bar. */
+const lumpBar = (axis: DiscreteAxis, { lump }: StairsModel, top: number): ChartColumn[] => (lump ? [{ ...chanceColumn(axis.support, 'lump', toNumber(lump), false, top), lump: true }] : []);
+
 /** The bars, with an ochre dot on the one read, or on the baseline where no bar stands, and a guide up to it. */
-function barsDrawing(state: CurveState, axis: DiscreteAxis, model: StairsModel): Pick<Drawing, 'columns' | 'overlay' | 'dots'> {
+function barsDrawing(state: CurveState, axis: DiscreteAxis, model: StairsModel): CountParts {
 	const top = toNumber(scaleNow(state).yMax);
 	const x = readingAt(state);
 	const chanceAt = (at: Fraction): number => toNumber(barAt(model, at)?.chance ?? fraction(0, 1));
@@ -145,22 +151,23 @@ function barsDrawing(state: CurveState, axis: DiscreteAxis, model: StairsModel):
 	const values = Array.from({ length: last - first + 1 }, (_, index) => first + index);
 	const height = drawnHeight(chanceAt(x), top);
 	return {
-		columns: values.map((value) => chanceColumn(axis.support, value, chanceAt(fraction(value, 1)), false, top)),
+		columns: [...values.map((value) => chanceColumn(axis.support, value, chanceAt(fraction(value, 1)), false, top)), ...lumpBar(axis, model, top)],
 		overlay: { ...NO_LINES, guide: guideTo(axis, x, height) },
 		dots: [{ key: 'reading', x: xPercent(axis, x), y: height, kind: 'look', read: true }],
+		lumpBlock: null,
 	};
 }
 
-/** Where a reading across meets the stairs: the step that first reaches the chance. */
+/** Where a reading across meets the stairs: the step that first reaches the chance, or the side of the lump's block. */
 function backReading(state: CurveState, model: StairsModel): GuideReading {
 	const u = chanceBack(state);
 	const value = firstReach(model, u);
-	if (value === 'lump') throw new Error(`curveChart: the running total of "${state.preset}" never reaches the chance read back`);
-	return { reader: 'back', u, x: fraction(value, 1) };
+	const stops = readingStops(model);
+	return { reader: 'back', u, x: value === 'lump' ? stops[stops.length - 1] : fraction(value, 1) };
 }
 
 /** The stairs with their dots, and the reading: a guide, and a ring only on a dot read at its value. */
-function stairsDrawing(state: CurveState, axis: DiscreteAxis, model: StairsModel): Pick<Drawing, 'columns' | 'overlay' | 'dots'> {
+function stairsDrawing(state: CurveState, axis: DiscreteAxis, model: StairsModel): CountParts {
 	const drawn = stairs(model, axis);
 	const x = readingAt(state);
 	const reading = state.reader === 'back' ? backReading(state, model) : stairsReading(drawn, x, runningTotalAt(model, x));
@@ -168,13 +175,18 @@ function stairsDrawing(state: CurveState, axis: DiscreteAxis, model: StairsModel
 		columns: [],
 		overlay: { ...NO_LINES, stairs: { treads: drawn.treads, risers: drawn.risers }, guide: guide(axis, reading) },
 		dots: drawn.dots.map(({ kind, value, x: left, y }) => ({ key: `${kind}-${value}`, x: left, y, kind, read: state.reader === 'at' && kind === 'closed' && value === toNumber(x) })),
+		lumpBlock: drawn.lump,
 	};
 }
+
+/** The label-thinning queries of 0027's 16-column axis; the coins' 11 columns need none. */
+const COLUMNS_CLASSES: Readonly<Partial<Record<number, ColumnsClass>>> = { 16: 'is-c16' };
 
 function countDrawing(state: CurveState, axis: DiscreteAxis): Drawing {
 	const { model } = asStairs(activePreset(state));
 	const drawing = state.stage === 'running' ? stairsDrawing(state, axis, model) : barsDrawing(state, axis, model);
-	return { ...drawing, ticks: tickPlan(axis.support), marks: {}, pitchColumns: columnsOf(axis.support) };
+	const columns = columnsOf(axis.support);
+	return { ...drawing, ticks: tickPlan(axis.support), marks: {}, pitchColumns: columns, columnsClass: COLUMNS_CLASSES[columns] };
 }
 
 /** A curve or a ramp alone, with no mark on it. */
@@ -185,6 +197,8 @@ const plainDrawing = (state: CurveState, axis: ContinuousAxis, curve: readonly P
 	overlay: { ...NO_LINES, curve },
 	dots: [],
 	pitchColumns: null,
+	lumpBlock: null,
+	columnsClass: undefined,
 });
 
 /** A curve with an ochre dot on its tallest point; a flat curve has none to mark. */
@@ -227,14 +241,16 @@ function curveDrawing(state: CurveState, axis: ContinuousAxis): Drawing {
 		},
 		dots: [],
 		pitchColumns: null,
+		lumpBlock: null,
+		columnsClass: undefined,
 	};
 }
 
 export function curveChart(state: CurveState): CurveChart {
 	const titles = chartTitles(state);
-	const { axis } = curveSetupOf(state);
-	const shared = { touching: axis.kind === 'continuous', columnsClass: undefined, ...titles };
-	if (chartCovered(state)) return { columns: [], ticks: [], gridlines: [], marks: {}, overlay: null, dots: [], pitchColumns: null, ...shared };
+	const axis = axisNow(state);
+	const shared = { touching: axis.kind === 'continuous', ...titles };
+	if (chartCovered(state)) return { columns: [], ticks: [], gridlines: [], marks: {}, overlay: null, dots: [], pitchColumns: null, lumpBlock: null, columnsClass: undefined, ...shared };
 	const { yMax, gridlines } = scaleNow(state);
 	return { ...(axis.kind === 'discrete' ? countDrawing(state, axis) : curveDrawing(state, axis)), gridlines: gridlinesOf(gridlines, toNumber(yMax)), ...shared };
 }

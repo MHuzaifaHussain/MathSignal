@@ -1875,6 +1875,13 @@
 	transform: translate(-50%, 50%);
 }
 
+/* The last step of a count with no last value: its hatched column fills the whole slot, from the running total at the last
+ * bar up to 1, so the guide that ends at its side touches it. */
+.ms-dist-curve .ms-curve-lump {
+	--ms-cols-gap: 0rem;
+	bottom: var(--from);
+}
+
 .ms-dist-curve .ms-curve-dot.is-closed {
 	background-color: var(--ms-board-ink);
 }

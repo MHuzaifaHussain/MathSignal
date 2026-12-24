@@ -208,7 +208,7 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
             overlay={
               <>
                 {chart.overlay && <CurveOverlay overlay={chart.overlay} />}
-                <CurveMarks dots={chart.dots} pitchColumns={chart.pitchColumns} />
+                <CurveMarks dots={chart.dots} pitchColumns={chart.pitchColumns} lumpBlock={chart.lumpBlock} />
               </>
             }
             unit={chart.unit}

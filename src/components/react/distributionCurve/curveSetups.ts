@@ -12,7 +12,7 @@ import { bareFraction, labelsValue, stopsOf, validateCurveAxis, type ContinuousA
 import { BETA_EXACT_LIMIT, betaShape, exponentialShape, sandShape, valueOf, WAIT_AXIS_END, type CurveShape, type SandId } from './curveShapes.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
 import { PLOT_REM } from './runningTotal.ts';
-import { coinsModel, readingStops, type StairsModel } from './stairsModel.ts';
+import { coinsModel, firstSixModel, readingStops, type StairsModel } from './stairsModel.ts';
 import { waitedView } from './waitedView.ts';
 
 /** "Show as": bars or a curve, and the running total. */
@@ -44,6 +44,8 @@ export interface ShapePreset extends PresetName {
 /** A count, drawn as bars and as the stairs of its running total over a discrete axis. */
 export interface StairsPreset extends PresetName {
 	model: StairsModel;
+	/** Its own axis where it counts something else than the setup's other presets; without one it shares the setup's. */
+	axis?: DiscreteAxis;
 	/** Where the preset puts `Read at`, as a position in its own stops. */
 	readAt: number;
 }
@@ -55,6 +57,8 @@ export interface BeliefPreset extends ShapePreset {
 
 export type CurvePreset = ShapePreset | StairsPreset | BeliefPreset;
 export const isStairsPreset = (preset: CurvePreset): preset is StairsPreset => 'model' in preset;
+/** The axis a preset is drawn on. Only a preset that changes the variable itself has its own (decision 0035 item 3). */
+export const axisOf = (axis: CurveAxis, preset: CurvePreset): CurveAxis => (isStairsPreset(preset) ? (preset.axis ?? axis) : axis);
 export const isBeliefPreset = (preset: CurvePreset): preset is BeliefPreset => 'seen' in preset;
 
 /**
@@ -142,10 +146,16 @@ const COIN_SCALE_TOP = fraction(1, 2);
 /** No chance here equals a running total, so a reading across always meets a step between its two levels. */
 const CHANCES_TO_READ = [fraction(1, 20), fraction(1, 4), fraction(1, 2), fraction(3, 4), fraction(19, 20)];
 
-/** A position on a coins preset's `Read at`, from the number of heads it stands on. */
-const headsStop = (heads: number): number => 2 * heads + 1;
+/** A position on `Read at`, from the value it stands on: the first stop is half a value before the axis starts. */
+const readingStop = ({ support }: DiscreteAxis, value: number): number => 2 * (value - support.first) + 1;
+const headsStop = (heads: number): number => readingStop(COIN_AXIS, heads);
 
 const coinsPreset = (coins: 4 | 10, heads: number): StairsPreset => ({ id: `coins-${coins}`, label: line(`${coins} coins`), model: coinsModel(coins), readAt: headsStop(heads) });
+
+/** Rolls, not heads, so the preset has an axis of its own: the geometric page's. */
+const ROLL_AXIS: DiscreteAxis = { kind: 'discrete', support: { first: 1, last: 15, lump: { from: 16, relation: '≥', short: '16+', words: '16 or more' }, variable: line('T'), unit: { one: 'roll', many: 'rolls' } } };
+
+const firstSixPreset = (rolls: number): StairsPreset => ({ id: 'first-six', label: line('First six'), model: firstSixModel(ROLL_AXIS.support), axis: ROLL_AXIS, readAt: readingStop(ROLL_AXIS, rolls) });
 
 // ---- cdf-sand (C board 2) ----
 
@@ -258,7 +268,7 @@ export const CURVE_SETUPS: Readonly<Record<CurveSetupId, CurveSetup>> = {
 			cover: { kind: 'stage' },
 			onCheck: { stage: 'running', readAt: headsStop(2.5) },
 		},
-		presets: [coinsPreset(4, 2.5), coinsPreset(10, 4)],
+		presets: [coinsPreset(4, 2.5), coinsPreset(10, 4), firstSixPreset(4)],
 		opening: { preset: 'coins-4', stage: 'bars', readAt: headsStop(2), from: 0, to: 0, waited: 0 },
 	},
 	'cdf-sand': {
@@ -450,15 +460,21 @@ function gridlinesProblem(setup: CurveSetup): string | null {
 	return null;
 }
 
-/** Every bar on the axis and under the scale, and a running total that ends at exactly 1. */
-function stairsDrawingProblem({ axis, yMax, presets }: CurveSetup): string | null {
-	if (axis.kind !== 'discrete') return 'needs a discrete axis for its bars';
+/** Every bar and lump on the preset's axis and under the scale, and a running total that ends, lump included, at exactly 1. */
+function stairsDrawingProblem({ id, axis: shared, yMax, presets }: CurveSetup): string | null {
+	if (shared.kind !== 'discrete') return 'needs a discrete axis for its bars';
 	for (const preset of presets) {
 		if (!isStairsPreset(preset)) return `has "${preset.id}", a curve on an axis of whole values`;
+		const axis = preset.axis ?? shared;
+		validateCurveAxis(axis, id);
 		const { bars } = preset.model;
+		const rest = preset.model.lump ?? ZERO;
 		if (bars.some(({ value }) => value < axis.support.first || value > axis.support.last)) return `has "${preset.id}", whose values run past its axis`;
-		if (bars.some(({ chance }) => compareFractions(chance, yMax) > 0)) return `draws "${preset.id}" above its scale`;
-		if (compareFractions(bars[bars.length - 1].total, ONE) !== 0) return `has "${preset.id}", whose running total does not end at 1`;
+		if ((axis.support.lump === null) !== (rest.numerator === 0)) return `has "${preset.id}", whose axis and bars don't agree on a "more" column`;
+		if ([...bars.map(({ chance }) => chance), rest].some((chance) => compareFractions(chance, yMax) > 0)) return `draws "${preset.id}" above its scale`;
+		// Both are reduced, and compareFractions would run past the safe integers on First six's.
+		const left = subtractFractions(ONE, bars[bars.length - 1].total);
+		if (left.numerator !== rest.numerator || left.denominator !== rest.denominator) return `has "${preset.id}", whose running total does not end at 1`;
 	}
 	return null;
 }

@@ -6,9 +6,10 @@ import { KEYBOARD_COMMIT_DELAY_MS } from '../boardTiming.ts';
 import type { CheckProgress } from '../guided/guided.ts';
 import { stageAllowed as guidedStageAllowed } from '../guided/guided.ts';
 import { applyGateCheck, checkRefusal, isCovered } from '../distributionBoard/guessGate.ts';
+import type { CurveAxis } from './curveAxis.ts';
 import type { CurveShape } from './curveShapes.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
-import { beliefAfter, getCurveSetup, isStairsPreset, readStopsOf, scaleOf, stretchPositions, TRAY_ORDER, type CurveControlId, type CurvePreset, type CurveSetup, type CurveStage, type Scale, type StairsPreset } from './curveSetups.ts';
+import { axisOf, beliefAfter, getCurveSetup, isStairsPreset, readStopsOf, scaleOf, stretchPositions, TRAY_ORDER, type CurveControlId, type CurvePreset, type CurveSetup, type CurveStage, type Scale, type StairsPreset } from './curveSetups.ts';
 
 export { MAX_PRESETS } from './curveSetups.ts';
 export type { CurveControlId, CurveStage };
@@ -96,11 +97,14 @@ export function asStairs(preset: CurvePreset): StairsPreset {
 	return preset;
 }
 
+/** The axis the preset showing is drawn on. */
+export const axisNow = (state: CurveState): CurveAxis => axisOf(curveSetupOf(state).axis, activePreset(state));
+
 /** The scale the stage showing is drawn on. */
 export const scaleNow = (state: CurveState): Scale => scaleOf(curveSetupOf(state), state.stage);
 
 /** Where `Read at` can stand on the preset showing, and where it stands. */
-export const readStops = (state: CurveState): Fraction[] => readStopsOf(curveSetupOf(state).axis, activePreset(state));
+export const readStops = (state: CurveState): Fraction[] => readStopsOf(axisNow(state), activePreset(state));
 export const readingAt = (state: CurveState): Fraction => readStops(state)[state.readAt];
 
 /** The chance u that Read back stands on, whether or not it is in use. */

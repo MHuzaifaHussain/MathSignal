@@ -3,6 +3,7 @@
 // both come from here, so they can't drift apart. Pure, so scripts/check-boards.mjs checks the positions.
 import { toNumber, type Fraction } from '../boardMath.ts';
 import type { PlotPoint } from '../distributionBoard/densityChart.ts';
+import { columnCenter, columnsOf } from '../distributionBoard/supportAxis.ts';
 import { drawnPercent, xPercent, type ContinuousAxis, type CurveAxis, type DiscreteAxis } from './curveAxis.ts';
 import { drawnPositions, valueOf, type CurveShape } from './curveShapes.ts';
 import { stepAt, type StairsModel } from './stairsModel.ts';
@@ -29,10 +30,19 @@ export interface StairDot {
 	y: number;
 }
 
+/** The last riser of a count with no last value: its lump's whole slot, from the total at the last bar up to 1. */
+export interface LumpBlock {
+	left: number;
+	width: number;
+	from: number;
+	to: number;
+}
+
 export interface Stairs {
 	treads: Tread[];
 	risers: Riser[];
 	dots: StairDot[];
+	lump: LumpBlock | null;
 }
 
 export interface GuideLine {
@@ -61,19 +71,29 @@ const SHORTEST_GUIDE = 5;
 /** A chance or running total on the 0-to-1 scale, in percent. */
 export const totalPercent = (total: Fraction): number => drawnPercent(toNumber(total) * 100);
 
+function lumpBlock({ support }: DiscreteAxis, from: number): LumpBlock | null {
+	if (!support.lump) return null;
+	const width = 100 / columnsOf(support);
+	return { left: columnCenter(support, 'lump') - width / 2, width, from, to: 100 };
+}
+
 export function stairs(model: StairsModel, axis: DiscreteAxis): Stairs {
 	const steps = model.bars.map(({ value }) => {
 		const { before, after } = stepAt(model, value);
 		return { value, x: xPercent(axis, value), before: totalPercent(before), after: totalPercent(after) };
 	});
 	const [first] = steps;
+	const lump = lumpBlock(axis, steps[steps.length - 1].after);
+	// The block's top is the level 1, so the last tread stops at its side.
+	const end = lump?.left ?? 100;
 	return {
-		treads: [{ from: 0, to: first.x, y: first.before }, ...steps.map(({ x, after }, index) => ({ from: x, to: steps[index + 1]?.x ?? 100, y: after }))],
+		treads: [{ from: 0, to: first.x, y: first.before }, ...steps.map(({ x, after }, index) => ({ from: x, to: steps[index + 1]?.x ?? end, y: after }))],
 		risers: steps.map(({ x, before, after }) => ({ x, from: before, to: after })),
 		dots: steps.flatMap(({ value, x, before, after }): StairDot[] => {
 			const closed: StairDot = { kind: 'closed', value, x, y: after };
 			return after - before < SMALLEST_OPEN_STEP ? [closed] : [{ kind: 'open', value, x, y: before }, closed];
 		}),
+		lump,
 	};
 }
 
