@@ -11,7 +11,7 @@ export const PRESS_RUN_GAP_MS = KEYBOARD_COMMIT_DELAY_MS + REANNOUNCE_GAP_MS;
 export interface PressRun {
 	/** A button was pressed in `state`, at `now` in milliseconds; `refused` when the press moves nothing, at an end of the list. */
 	pressed(state: CurveState, now: number, refused: boolean): void;
-	/** Table view was pressed in `state`, at `now`: it speaks at once, which would drop a line still waiting. */
+	/** Table view or a preset was pressed in `state`, at `now`: it speaks at once, which would drop a line still waiting. */
 	interrupted(state: CurveState, now: number): void;
 	/** The state the live run began in, or null before any press. */
 	startedIn(): CurveState | null;

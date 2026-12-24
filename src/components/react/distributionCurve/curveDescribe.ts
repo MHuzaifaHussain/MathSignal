@@ -172,10 +172,16 @@ function readingAnnouncement(state: CurveState): string {
 /** Whether Read back came into use, or moved to another chance, from `state` to `next`. */
 const readingBackChanged = (state: CurveState, next: CurveState): boolean => next.reader === 'back' && (state.reader === 'at' || state.readBack !== next.readBack);
 
-/** Table view's own line, led by the reading of a Read back run it would otherwise cut off. */
-function tableAnnouncement(state: CurveState, next: CurveState, open: boolean): string {
-	const table = tableFoldAnnouncement(open, tableFoldBody(next).spoken);
-	return readingBackChanged(state, next) ? `${readBackAnnouncement(state, next)} ${table}` : table;
+/** A line said at once, led by the reading of the Read back run it would otherwise cut off; `state` is where that run began. */
+const withCutReading = (state: CurveState, next: CurveState, said: string): string => (readingBackChanged(state, next) ? `${readBackAnnouncement(state, next)} ${said}` : said);
+
+/**
+ * What a press on the preset already showing says. It changes nothing, so a refusal stays in `state`, but the press
+ * answers it. `cutRun` is where a Read back run still waiting to be said began, or null.
+ */
+export function alreadyShowingAnnouncement(cutRun: CurveState | null, state: CurveState, presetId: string): string {
+	const said = alreadyShowingLine(state, presetId);
+	return cutRun ? withCutReading(cutRun, { ...state, refusal: null }, said) : said;
 }
 
 /**
@@ -220,7 +226,7 @@ export function announcementFor(state: CurveState, action: CurveAction, next: Cu
 			// A passed Check moves focus to the verdict, which is read there (decision 0019).
 			return next.refusal ? refusalText(next.refusal) : null;
 		case 'table':
-			return chartCovered(next) ? null : tableAnnouncement(state, next, action.open);
+			return chartCovered(next) ? null : withCutReading(state, next, tableFoldAnnouncement(action.open, tableFoldBody(next).spoken));
 		case 'reset':
 			return 'Board reset.';
 		case 'heads':

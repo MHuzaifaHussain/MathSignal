@@ -18,7 +18,7 @@ import CurveOverlay from "./CurveOverlay.tsx";
 import { curveChart } from "./curveChart.ts";
 import {
   STAGE_LABELS,
-  alreadyShowingLine,
+  alreadyShowingAnnouncement,
   announcementFor,
   boardLabel,
   chanceButtons,
@@ -167,7 +167,10 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
           caption={controlLabels.presets}
           presets={presets}
           activeId={state.preset}
-          onPick={(id) => pickPreset({ type: "preset", id }, alreadyShowingLine(state, id))}
+          onPick={(id) => {
+            backRun.interrupted(stateRef.current, performance.now());
+            pickPreset({ type: "preset", id }, alreadyShowingAnnouncement(backRun.interruptedLine(), stateRef.current, id));
+          }}
         />
       )}
       {table && draws("table") && (

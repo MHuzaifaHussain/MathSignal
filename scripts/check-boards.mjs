@@ -19122,7 +19122,12 @@ function curveRuntimeImports(start) {
 			if (waiting && waiting.due <= ms) heard.push(waiting.said);
 			const pressed = action.type === 'readBack';
 			if (pressed) live.pressed(state, ms, st.readBackBlocked(state, action.direction) !== null);
-			if (action.type === 'table') live.interrupted(state, ms);
+			if (action.type === 'table' || action.type === 'preset') live.interrupted(state, ms);
+			if (action.type === 'preset' && st.curveReducer(state, action) === state) {
+				// useGuidedBoard's pickPreset: a press that changes nothing runs no effect, so its line is said here, at once.
+				waiting = { said: say.alreadyShowingAnnouncement(live.interruptedLine(), state, action.id), due: ms + REANNOUNCE_GAP_MS };
+				continue;
+			}
 			const before = pressed ? live.startedIn() : action.type === 'table' ? live.interruptedLine() : null;
 			state = st.curveReducer(state, action);
 			waiting = { said: say.announcementFor(before ?? state, action, state), due: ms + st.announceDelay(state, action) + REANNOUNCE_GAP_MS };
@@ -19161,6 +19166,20 @@ function curveRuntimeImports(start) {
 	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, table(true)], [2200, table(false)]]), [`${NOTICE(0.5)}${reads(2)}`, TABLE, say.announcementFor(stairs, table(false), stairs)], 'a reading already heard is not said with the table');
 	assert.deepEqual(heardOver(stairs, [[0, press(1)], [100, { type: 'readAt', index: 3 }], [200, table(true)]]).at(-1), TABLE, 'nor one that Read at has replaced');
 	assert.deepEqual(heardOver(last, [[0, press(1)], [200, press(1)], [400, table(true)], [600, press(-1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, TABLE, reads(3)], 'and a press back from the end says its own reading');
+	// So does pressing the preset already showing.
+	const again = { type: 'preset', id: stairs.preset };
+	const SHOWING = say.alreadyShowingLine(stairs, stairs.preset);
+	assert.equal(SHOWING, '4 coins is already showing.');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, again]]), [`${NOTICE(0.5)}${reads(2)} ${SHOWING}`], 'the preset showing brings along the reading that was waiting');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, again], [400, press(1)]]), [`${NOTICE(0.5)}${reads(2)} ${SHOWING}`, reads(3)], 'and once it is said, the next press says its own reading only');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, again], [400, again]]), [`${NOTICE(0.5)}${reads(2)} ${SHOWING}`, SHOWING], 'and a second press on the preset says only its own line');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, again]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(3)} ${SHOWING}`], 'also once Read back is in use');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, again]]), [`${NOTICE(0.5)}${reads(2)}`, SHOWING], 'a reading already heard is not said again');
+	assert.deepEqual(heardOver(last, [[0, press(1)], [200, press(1)], [400, again], [600, press(1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, SHOWING, LARGEST], 'nor a refusal already heard');
+	assert.deepEqual(heardOver(last, [[0, press(1)], [200, press(1)], [230, again]]), [`${NOTICE(0.95)}${reads(4)} ${SHOWING}`], 'a refusal cut off gives way, as with Table view, but its reading is kept');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [100, { type: 'readAt', index: 3 }], [200, again]]).at(-1), SHOWING, 'nor one that Read at has replaced');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, { type: 'preset', id: 'coins-10' }]]).at(-1), say.announcementFor(stairs, { type: 'preset', id: 'coins-10' }, st.curveReducer(stairs, { type: 'preset', id: 'coins-10' })), 'another preset says its own reading, not the one it replaced');
+	assert.match(board, /backRun\.interrupted\(stateRef\.current, performance\.now\(\)\);\s*pickPreset\(\{ type: "preset", id \}, alreadyShowingAnnouncement\(backRun\.interruptedLine\(\), stateRef\.current, id\)\);/, 'CurveBoard tells the run when a preset speaks');
 	assert.match(board, /const blocked = readBackBlocked\(stateRef\.current, direction\);\s*backRun\.pressed\(stateRef\.current, performance\.now\(\), blocked !== null\);/, 'CurveBoard tells the run which presses are refused');
 	assert.ok(board.includes('backRun.startedIn()'), 'CurveBoard keeps the Read back run');
 	assert.match(board, /backRun\.interrupted\(stateRef\.current, performance\.now\(\)\);\s*send\(\{ type: "table", open \}\);/, 'and tells it when Table view speaks');
