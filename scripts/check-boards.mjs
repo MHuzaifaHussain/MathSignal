@@ -24457,4 +24457,85 @@ const vectorSpeech = renderOnServer(`
 	for (const file of ['setups.ts', 'normsDescribe.ts']) assert.ok(!/provisional/i.test(readText(`src/components/react/vectorBoard/${file}`)), `${file} no longer calls its copy provisional`);
 }
 
+// ---- VectorBoard2D batch 4: the published setups in words (decision 0029) ----
+// The vectors, dot product and span boards say their symbols in words too. Two kinds of text stay as they are, because
+// they never pass through spoken(): the column names of the Lists stage and the slider values. A published edge note
+// ("its entries stay between −4 and 4.") and a bare coordinate are plain visible text, read as written.
+{
+	const vst = await import('../src/components/react/vectorBoard/state.ts');
+	const vd = await import('../src/components/react/vectorBoard/describe.ts');
+	const { VECTOR_SETUPS, statesOf } = await import('./fixtures/make-vector-board-published.mjs');
+
+	// What each kind of text sounds like, from a state a page walks through.
+	const run = (setupId, ...actions) => actions.reduce(vst.reducer, vst.initialState(setupId));
+	const check = { type: 'check' };
+	const moveTo = (id, to) => ({ type: 'move', id, to });
+	const trips = run('trips-add', moveTo('guess', [4, 5]), check);
+	const arrows = vst.reducer(trips, { type: 'stage', stage: 'arrows' });
+	const lists = vst.reducer(trips, { type: 'stage', stage: 'lists' });
+	const aligned = run('align', { type: 'sign', sign: 'negative' }, check);
+	const reached = run('span-reach', { type: 'scalar', weight: 'd', value: 2 }, check);
+	assert.deepEqual(vd.readoutSpokenLines(arrows), [
+		{ visible: 'a = (3, 2), b = (1, 3), a + b = (4, 5).', spoken: 'a equals (3, 2), b equals (1, 3), a plus b equals (4, 5).' },
+		{
+			visible: "Length of a + b: √41 ≈ 6.4031. The two trips' lengths add to √13 + √10 ≈ 6.7678.",
+			spoken: "Length of a plus b: the square root of 41, about 6.4031. The two trips' lengths add to the square root of 13 plus the square root of 10, about 6.7678.",
+		},
+	]);
+	assert.deepEqual(vd.spokenLine(vd.listsLine(lists)), { visible: 'a + b = (3 + 1, 2 + 3) = (4, 5)', spoken: 'a plus b equals (3 plus 1, 2 plus 3) equals (4, 5)' });
+	assert.deepEqual(vd.readoutSpokenLines(aligned).map(({ spoken }) => spoken), [
+		'a dot b equals 4 times (minus 1) plus 1 times 3 equals minus 1.',
+		'Angle: about 94.4°.',
+		'Shadow of b along a: a dot b divided by the length of a equals minus 1 divided by the square root of 17, about minus 0.2425.',
+	]);
+	assert.equal(vd.feedbackSpokenLine(aligned).spoken, vd.spoken(vd.feedbackLine(aligned)));
+	assert.deepEqual(vd.tableRows(arrows).map(({ name, length }) => [vd.spokenLine(name).spoken, vd.spokenLine(length).spoken]), [
+		['a', 'the square root of 13, about 3.6056'],
+		['b', 'the square root of 10, about 3.1623'],
+		['a plus b', 'the square root of 41, about 6.4031'],
+	]);
+	assert.equal(vd.spokenLine(vd.feedbackLine(reached)).spoken, 'Yes. 1 times a plus 2 times b equals (2, 1) plus (2, 4) equals (4, 5), the flag.');
+	assert.equal(vd.spoken('c a + d b = (c − 2d) × a'), 'c a plus d b equals (c minus 2d) times a');
+
+	// The two kinds of text that stay.
+	assert.equal(vd.columnVectors(lists).at(-1).spoken, 'a + b is the column 4, 5');
+	assert.deepEqual([vd.weightDescription('d')(-0.5), vd.scalarDescription(1)], ['scale d, −0.5', 'scale c, 1']);
+
+	// Every state of the snapshots: no line, caption, row name or Length cell leaves a symbol to the screen reader.
+	const seen = new Set();
+	for (const setupId of VECTOR_SETUPS.filter((id) => id !== 'city-walk')) {
+		for (const { state } of statesOf(setupId)) {
+			const rows = vd.tableRows(state);
+			for (const text of [vd.boardLabel(state), vd.statusLine(state), ...vd.readoutLines(state), vd.feedbackLine(state), vd.listsLine(state), vd.tableHeaders(state).caption, ...rows.map(({ name }) => name), ...rows.map(({ length }) => length)]) if (text) seen.add(text);
+		}
+	}
+	assert.ok(seen.size > 50000, `${seen.size} different texts`);
+	for (const text of seen) {
+		const { visible, spoken } = vd.spokenLine(text);
+		assert.equal(visible, text);
+		assert.ok(!VECTOR_SPOKEN_SYMBOL.test(spoken), `"${text}" is said "${spoken}"`);
+	}
+
+	// What the island and the live region really say, but for the texts named above.
+	const LEFT_AS_WRITTEN = [
+		{ where: /^sr-only$/, text: /^(?:a \+ b|c a \+ d b|[abû]|c a) is the column −?[\d.]+, −?[\d.]+$/ },
+		{ where: /^ms-board-refusal$/, text: /^(?:a|b|Your guess|Your push) can(?:'|&#x27;)t go further (?:east|west|north|south): (?:the board ends at −5|a \+ b would leave the board|its entries stay between −\d and \d)\.$/ },
+		{ where: /^(?:td|span|ms-vec-value|ms-slider-readout)$/, text: /^−\d+(?:\.\d+)?$/ },
+	];
+	// A column's drawing ("a + b =" and its two numbers) is hidden from screen readers, which hear its spoken name.
+	const HIDDEN_COLUMN_NAME = /^ms-vec-column-name$/;
+	const columnSource = readText('src/components/react/vectorBoard/ColumnVector.tsx');
+	for (const hidden of ['ms-vec-column-name', 'ms-vec-column-body']) assert.ok(columnSource.includes(`className="${hidden}" aria-hidden="true"`), `${hidden} is hidden from screen readers`);
+	const usedRules = new Set();
+	for (const { setupId, symbols } of vectorSpeech.setups) {
+		for (const [where, text] of symbols) {
+			if (HIDDEN_COLUMN_NAME.test(where)) continue;
+			const rule = LEFT_AS_WRITTEN.find((left) => left.where.test(where) && left.text.test(text));
+			assert.ok(rule, `${setupId}, ${where}: "${text}" leaves a symbol to a screen reader`);
+			usedRules.add(rule);
+		}
+	}
+	assert.equal(usedRules.size, LEFT_AS_WRITTEN.length, 'each exception is still needed');
+}
+
 console.log('Board check passed.');
