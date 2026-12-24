@@ -6,8 +6,9 @@ import type { CurveOverlayData } from "./curveChart.ts";
 const points = (list: readonly PlotPoint[]) => list.map((point) => `${point.x},${100 - point.y}`).join(" ");
 
 /**
- * The lines of a DistributionCurve chart (decision 0035), over ColumnChart's column area: the curve, the shaded stretch
- * with its two ochre edges, and after a wait the dotted minutes gone and the starting curve moved along. That dashed
+ * The lines of a DistributionCurve chart (decision 0035), over ColumnChart's column area: the curve or the stairs'
+ * treads and dotted risers, the ochre reading guide, the shaded stretch with its two ochre edges, and after a wait the
+ * dotted minutes gone and the starting curve moved along. That dashed
  * outline is an SVG of its own, because it takes the published skyline's class (OutlinePath.tsx), whose raise is a rem
  * length: inside the stretched SVG it would scale with the chart. It is drawn first, so its casing never covers the
  * curve it traces. The main SVG reuses the published density curve's classes and their forced-colors
@@ -17,7 +18,7 @@ const points = (list: readonly PlotPoint[]) => list.map((point) => `${point.x},$
  */
 export default function CurveOverlay({ overlay }: { overlay: CurveOverlayData }) {
   const hatchId = useId();
-  const { curve, gone, startOutline, shaded } = overlay;
+  const { curve, stairs, guide, gone, startOutline, shaded } = overlay;
   const lines = (
     <svg className="ms-curve" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false" style={{ "--ms-curve-hatch": `url(#${hatchId})` } as CSSProperties}>
       <defs>
@@ -33,7 +34,10 @@ export default function CurveOverlay({ overlay }: { overlay: CurveOverlayData })
         </>
       )}
       {gone.length > 0 && <polyline className="ms-curve-gone" points={points(gone)} />}
-      <polyline className="ms-curve-line" points={points(curve)} />
+      {curve.length > 0 && <polyline className="ms-curve-line" points={points(curve)} />}
+      {stairs?.risers.map(({ x, from, to }) => <line key={x} className="ms-curve-riser" x1={x} y1={100 - from} x2={x} y2={100 - to} />)}
+      {stairs?.treads.map(({ from, to, y }) => <line key={from} className="ms-curve-line" x1={from} y1={100 - y} x2={to} y2={100 - y} />)}
+      {guide && <line className="ms-curve-guide" x1={guide.x1} y1={100 - guide.y1} x2={guide.x2} y2={100 - guide.y2} />}
     </svg>
   );
   if (!startOutline) return lines;

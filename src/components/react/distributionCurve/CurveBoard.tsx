@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import Board from "../Board";
 import TrayChoice from "../TrayChoice";
 import TraySlider from "../TraySlider";
 import GuessCheck from "../guided/GuessCheck.tsx";
 import PresetButtons from "../guided/PresetButtons.tsx";
 import SpokenText from "../guided/SpokenText.tsx";
+import StageChoice from "../guided/StageChoice.tsx";
 import TableFold from "../guided/TableFold.tsx";
 import useGuidedBoard from "../guided/useGuidedBoard.ts";
 import ColumnChart from "../distributionBoard/ColumnChart.tsx";
+import ReadPair from "../distributionBoard/ReadPair.tsx";
 import SpreadSwitch from "../distributionBoard/SpreadSwitch.tsx";
 import ValueTable from "../distributionBoard/ValueTable.tsx";
 import { PICK_A_GUESS } from "../distributionBoard/guessGate.ts";
@@ -15,13 +17,17 @@ import CurveMarks from "./CurveMarks.tsx";
 import CurveOverlay from "./CurveOverlay.tsx";
 import { curveChart } from "./curveChart.ts";
 import {
+  STAGE_LABELS,
   alreadyShowingLine,
   announcementFor,
   boardLabel,
+  chanceButtons,
   controlLabels,
   coveredText,
   feedbackLine,
+  readBackOutput,
   readoutLines,
+  refusalText,
   scopeLine,
   statusLine,
   tableOf,
@@ -30,10 +36,23 @@ import {
 } from "./curveDescribe.ts";
 import { assertCurveSetupId } from "./curveSetupIds.ts";
 import { getCurveSetup, stretchPositions } from "./curveSetups.ts";
-import { announceDelay, chartCovered, controlsFor, curveReducer, initialCurveState, type CurveAction, type CurveControlId, type CurveState } from "./curveState.ts";
+import {
+  announceDelay,
+  chartCovered,
+  controlsFor,
+  curveReducer,
+  initialCurveState,
+  readBackBlocked,
+  readStops,
+  stageAllowed,
+  type CurveAction,
+  type CurveControlId,
+  type CurveState,
+} from "./curveState.ts";
 import { createSliderRun } from "./sliderRun.ts";
 
-const isSliderAction = (action: CurveAction): action is Extract<CurveAction, { type: CurveSliderId }> => action.type === "from" || action.type === "to" || action.type === "waited";
+const SLIDERS: readonly string[] = ["waited", "readAt", "from", "to"] satisfies CurveSliderId[];
+const isSliderAction = (action: CurveAction): action is Extract<CurveAction, { type: CurveSliderId }> => SLIDERS.includes(action.type);
 const sliderAction = (_state: CurveState, key: CurveSliderId, value: number): CurveAction => ({ type: key, index: value });
 const sliderHolds = (state: CurveState, key: CurveSliderId, value: number) => state[key] === value;
 
@@ -44,13 +63,19 @@ const sliderHolds = (state: CurveState, key: CurveSliderId, value: number) => st
  */
 export default function CurveBoard({ setup: setupId }: { setup: string }) {
   assertCurveSetupId(setupId);
-  const { axis, gate, presets, waits } = getCurveSetup(setupId);
+  const { axis, gate, presets, readBack, stages, waits } = getCurveSetup(setupId);
   // Where a slider's run began, so a From or To commit says whether it carried the other end.
   const [sliderRun] = useState(() => createSliderRun<CurveSliderId, CurveState>());
+  // The state a Read back button was pressed in, so its first press says that the chance is now in use.
+  const pressedIn = useRef<CurveState | null>(null);
+  const stateBefore = (action: CurveAction): CurveState | null => {
+    if (isSliderAction(action)) return sliderRun.startOf(action.type);
+    return action.type === "readBack" ? pressedIn.current : null;
+  };
   const { state, stateRef, announcement, feedbackRef, send, moveSlider, commitSlider, pickPreset } = useGuidedBoard(
     {
       reducer: curveReducer,
-      announcementFor: (next: CurveState, action: CurveAction) => announcementFor(isSliderAction(action) ? (sliderRun.startOf(action.type) ?? next) : next, action, next),
+      announcementFor: (next: CurveState, action: CurveAction) => announcementFor(stateBefore(action) ?? next, action, next),
       sliderAction,
       sliderHolds,
       announceDelay,
@@ -59,6 +84,8 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
     setupId,
     initialCurveState,
   );
+
+  const chanceIds = { fewer: useId(), more: useId() };
 
   const controls = controlsFor(state);
   const draws = (control: CurveControlId) => controls.includes(control);
@@ -89,13 +116,41 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
     />
   );
 
+  const chanceRefusal = (direction: 1 | -1) => {
+    const blocked = readBackBlocked(state, direction);
+    return blocked ? refusalText(blocked) : null;
+  };
+
   const tray = (
     <>
+      {draws("stage") && (
+        <StageChoice
+          legend={controlLabels.stage}
+          options={stages.map((stage) => ({ value: stage, label: STAGE_LABELS[stage] }))}
+          isAllowed={(stage) => stageAllowed(state, stage)}
+          value={state.stage}
+          onChange={(stage) => send({ type: "stage", stage })}
+        />
+      )}
       {waits && draws("waited") && stopSlider("waited", waits.length)}
       {gate && draws("guess") && (
         <TrayChoice legend={gate.question} options={gate.options.map(({ id, label }) => ({ value: id, label }))} value={state.guess} onChange={(id) => send({ type: "guess", id })} />
       )}
       {draws("check") && <GuessCheck label={controlLabels.check} reason={PICK_A_GUESS} picked={state.guess !== null} onCheck={() => send({ type: "check" })} />}
+      {draws("readAt") && stopSlider("readAt", readStops(state).length)}
+      {readBack && draws("readBack") && (
+        <ReadPair
+          label={controlLabels.readBack}
+          output={readBackOutput(state).visible}
+          names={{ fewer: chanceButtons.smaller, more: chanceButtons.larger }}
+          refused={{ fewer: chanceRefusal(-1), more: chanceRefusal(1) }}
+          ids={chanceIds}
+          onStep={(direction) => {
+            pressedIn.current = stateRef.current;
+            send({ type: "readBack", direction });
+          }}
+        />
+      )}
       {positions && stopSlider("from", positions.from)}
       {positions && draws("to") && stopSlider("to", positions.to)}
       {draws("spread") && <SpreadSwitch on={state.spreadShown} label={controlLabels.spread} onToggle={(on) => send({ type: "spread", on })} />}
@@ -138,7 +193,7 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
           </div>
         ) : (
           <ColumnChart
-            touching
+            touching={chart.touching}
             columns={chart.columns}
             ticks={chart.ticks}
             gridlines={chart.gridlines}
@@ -147,7 +202,7 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
             overlay={
               <>
                 {chart.overlay && <CurveOverlay overlay={chart.overlay} />}
-                <CurveMarks dots={chart.dots} />
+                <CurveMarks dots={chart.dots} pitchColumns={chart.pitchColumns} />
               </>
             }
             unit={chart.unit}

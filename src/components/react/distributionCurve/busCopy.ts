@@ -10,8 +10,7 @@ import { aside, byFormula, chanceOf, EQUALS, LAMBDA, line, MU, NO_BREAK_SPACE, P
 import { stopAt as axisStop, stopsOf, type ContinuousAxis } from './curveAxis.ts';
 import type { CurveCopy, CurveSliderId, CurveTable } from './curveDescribe.ts';
 import { exponentialMedian, shareBetween, type CurveShape } from './curveShapes.ts';
-import type { CurvePreset } from './curveSetups.ts';
-import { activePreset, asksGuess, curveSetupOf, minutesWaited, presetById, shapeOf, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
+import { activePreset, asksGuess, checkedPreset, curveSetupOf, minutesWaited, presetById, shapeOf, shapeOfPreset, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
 import { shareGiven, survivalGiven } from './waitedView.ts';
 
 const ONE_OVER_LAMBDA: SpokenLine = { visible: '1/λ', spoken: '1 over lambda' };
@@ -41,9 +40,6 @@ const chanceOfShare = (share: Exactness): ChanceValue => (share.exact ? exactCha
 /** The mean wait, 1/λ, in minutes: "every 10 minutes". */
 const meanOf = (shape: CurveShape): Fraction => exactOf(shape.mean(), 'mean wait');
 const rateOf = (shape: CurveShape): Fraction => divideFractions(fraction(1, 1), meanOf(shape));
-
-/** The preset the verdict answers: Check runs before any preset is drawn, so it is the opening one. */
-const checkedPreset = (state: CurveState): CurvePreset => presetById(curveSetupOf(state).presets, curveSetupOf(state).opening.preset, `DistributionCurve: setup "${state.setupId}"`);
 
 /** "2.5 minutes", "1 minute". */
 function minutes(state: CurveState, value: Fraction): string {
@@ -159,7 +155,7 @@ const readouts = (state: CurveState): SpokenLine[] => [...spreadLines(state), gh
 function verdict(state: CurveState): SpokenLine {
 	const { gate } = curveSetupOf(state);
 	if (!gate || state.guess === null) throw new Error(`busCopy: setup "${state.setupId}" has no guess to answer`);
-	const shape = checkedPreset(state).shape;
+	const shape = shapeOfPreset(checkedPreset(state));
 	const [first, second, third] = GUESSED_STRETCHES.map((stretch) => ({ name: stretchName(state, stretch), share: chanceLine(stretchShare(state, shape, stretch)) }));
 	const facts = line(`${first.name} holds `, first.share, `, ${second.name} `, second.share, `, and ${third.name} `, third.share, '.');
 	const why: Readonly<Record<string, string>> = {
@@ -179,13 +175,13 @@ function scope(state: CurveState): SpokenLine | null {
 	const [first] = GUESSED_STRETCHES;
 	return line(
 		'That verdict is for buses every ',
-		amountLine(meanOf(checked.shape)),
+		amountLine(meanOf(shapeOfPreset(checked))),
 		' minutes, as on ',
 		checked.label,
 		'. ',
 		now.label,
 		`, the curve is tallest at 0 too: ${stretchName(state, first)} holds `,
-		chanceLine(stretchShare(state, now.shape, first)),
+		chanceLine(stretchShare(state, shapeOf(state), first)),
 		'.',
 	);
 }
@@ -224,11 +220,11 @@ const tableBody = (state: CurveState): SpokenLine =>
 	line(`It lists the share of the waits in each ${positionText(waitAxis(state).step)}-minute stretch and past ${minutes(state, waitAxis(state).to)}; together they add up to 1. `, ROUNDED_TABLE_SENTENCE);
 
 /** From's and To's value text: "10 minutes", and To's last stop "beyond 40 minutes". */
-function stopText(state: CurveState, control: CurveSliderId, index: number): string {
+function stopText(state: CurveState, control: CurveSliderId, index: number): SpokenLine {
 	const stops = stopsOf(waitAxis(state));
-	if (control === 'to' && index === stops.length) return `beyond ${minutes(state, waitAxis(state).to)}`;
+	if (control === 'to' && index === stops.length) return line(`beyond ${minutes(state, waitAxis(state).to)}`);
 	if (!Number.isInteger(index) || index < 0 || index >= stops.length) throw new Error(`busCopy: ${control} has no stop ${index}`);
-	return minutes(state, stops[index]);
+	return line(minutes(state, stops[index]));
 }
 
 export const busWaitCopy: CurveCopy = {
@@ -391,10 +387,10 @@ function memoryTableBody(state: CurveState): SpokenLine {
 }
 
 /** "Minutes already waited"'s value text: "10 minutes". */
-function waitText(state: CurveState, control: CurveSliderId, index: number): string {
+function waitText(state: CurveState, control: CurveSliderId, index: number): SpokenLine {
 	const wait = control === 'waited' ? curveSetupOf(state).waits?.[index] : undefined;
 	if (!wait) throw new Error(`busCopy: setup "${state.setupId}" has no ${control} stop ${index}`);
-	return minutes(state, wait);
+	return line(minutes(state, wait));
 }
 
 export const busMemoryCopy: CurveCopy = {

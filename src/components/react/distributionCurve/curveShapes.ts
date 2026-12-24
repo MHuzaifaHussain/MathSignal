@@ -40,7 +40,7 @@ export function shareBetween(shape: CurveShape, a: Fraction, b: Fraction): Exact
 }
 
 /** Every drawn x along the axis, in Fractions, so each stop is hit exactly. */
-function drawnPositions(axis: ContinuousAxis): Fraction[] {
+export function drawnPositions(axis: ContinuousAxis): Fraction[] {
 	const fine = divideFractions(axis.step, fraction(DRAWN_PER_STEP, 1));
 	const count = toNumber(divideFractions(subtractFractions(axis.to, axis.from), fine));
 	return Array.from({ length: count + 1 }, (_, index) => addFractions(axis.from, multiplyFractions(fine, fraction(index, 1))));

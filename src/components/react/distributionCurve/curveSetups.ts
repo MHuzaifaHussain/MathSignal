@@ -3,24 +3,28 @@
 // far are registered; each later setup adds its record and the controls it draws.
 import { compareFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { positionText } from '../distributionBoard/chanceNumbers.ts';
+import { countChanceLine, positionText, ratioLine } from '../distributionBoard/chanceNumbers.ts';
 import type { Gridline } from '../distributionBoard/familySetups.ts';
 import { gateProblem, type CoverRule, type GuessGate } from '../distributionBoard/guessGate.ts';
 import { line } from '../distributionBoard/spokenParts.ts';
-import { stopsOf, validateCurveAxis, type ContinuousAxis, type CurveAxis } from './curveAxis.ts';
+import { stopsOf, validateCurveAxis, type ContinuousAxis, type CurveAxis, type DiscreteAxis } from './curveAxis.ts';
 import { exponentialShape, valueOf, WAIT_AXIS_END, type CurveShape } from './curveShapes.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
+import { PLOT_REM } from './runningTotal.ts';
+import { coinsModel, readingStops, type StairsModel } from './stairsModel.ts';
 import { waitedView } from './waitedView.ts';
 
 /** "Show as": bars or a curve, and the running total. */
 export type CurveStage = 'bars' | 'curve' | 'running';
 const STAGES: readonly CurveStage[] = ['bars', 'curve', 'running'];
+/** The "Show as" options' names, shown on the buttons and spoken when the view changes; the running total's names its scale too. */
+export const STAGE_LABELS: Readonly<Record<CurveStage, string>> = { bars: 'Bars', curve: 'Curve', running: 'Running total' };
 
 export type CurveControlId = 'stage' | 'waited' | 'heads' | 'tails' | 'guess' | 'check' | 'readAt' | 'readBack' | 'from' | 'to' | 'spread' | 'presets' | 'table';
 /** The tray, in one order (spec "The tray"): the question before the readings it unlocks, "Show as" first. */
 export const TRAY_ORDER: readonly CurveControlId[] = ['stage', 'waited', 'heads', 'tails', 'guess', 'check', 'readAt', 'readBack', 'from', 'to', 'spread', 'presets', 'table'];
 /** The controls CurveBoard draws so far; a setup offering another fails here rather than drawing nothing. */
-const DRAWN_CONTROLS: readonly CurveControlId[] = ['waited', 'guess', 'check', 'from', 'to', 'spread', 'presets', 'table'];
+const DRAWN_CONTROLS: readonly CurveControlId[] = ['stage', 'waited', 'guess', 'check', 'readAt', 'readBack', 'from', 'to', 'spread', 'presets', 'table'];
 
 /** The covers a curve board draws; the count mode's `dial-from` and the sums mode's `marks` would leave its chart showing. */
 const CURVE_COVERS: readonly CoverRule['kind'][] = ['all', 'conditional', 'stage', 'controls'];
@@ -28,14 +32,31 @@ const CURVE_COVERS: readonly CoverRule['kind'][] = ['all', 'conditional', 'stage
 /** A board offers at most this many presets, as every published board does; check-boards ties it to sharedState's. */
 export const MAX_PRESETS = 4;
 
-export interface CurvePreset {
+interface PresetName {
 	id: string;
 	label: SpokenLine;
+}
+
+/** A density, drawn as a curve over a continuous axis. */
+export interface ShapePreset extends PresetName {
 	shape: CurveShape;
 }
 
-/** What Check sets: From and To, as stop positions (To's last one is the lump, "beyond"), or the wait, as its position. */
-export type CurveCheckEffect = Readonly<{ from: number; to: number }> | Readonly<{ waited: number }>;
+/** A count, drawn as bars and as the stairs of its running total over a discrete axis. */
+export interface StairsPreset extends PresetName {
+	model: StairsModel;
+	/** Where the preset puts `Read at`, as a position in its own stops. */
+	readAt: number;
+}
+
+export type CurvePreset = ShapePreset | StairsPreset;
+export const isStairsPreset = (preset: CurvePreset): preset is StairsPreset => 'model' in preset;
+
+/**
+ * What Check sets: From and To, as stop positions (To's last one is the lump, "beyond"); the wait, as its position; or
+ * the answer stage and `Read at`'s position on it.
+ */
+export type CurveCheckEffect = Readonly<{ from: number; to: number }> | Readonly<{ waited: number }> | Readonly<{ stage: CurveStage; readAt: number }>;
 
 export interface CurveGate extends GuessGate {
 	onCheck: CurveCheckEffect;
@@ -45,6 +66,8 @@ export interface CurveGate extends GuessGate {
 export interface CurveOpening {
 	preset: string;
 	stage: CurveStage;
+	/** `Read at`, as a position in the opening preset's stops; 0 on a setup without it. */
+	readAt: number;
 	/** From and To, as stop positions; 0 on a setup without them. */
 	from: number;
 	to: number;
@@ -55,7 +78,7 @@ export interface CurveOpening {
 export interface CurveSetup {
 	id: CurveSetupId;
 	axis: CurveAxis;
-	/** The fixed top of the height scale; every reachable drawn height fits under it, so the scale never moves. */
+	/** The bars' or curve's fixed scale; every reachable drawn height fits under it, so it never moves. A running total has its own (scaleOf). */
 	yMax: Fraction;
 	gridlines: readonly Gridline[];
 	stages: readonly CurveStage[];
@@ -65,6 +88,8 @@ export interface CurveSetup {
 	controls: readonly CurveControlId[];
 	/** The minutes "Minutes already waited" stops at, or null on a setup without it. */
 	waits: readonly Fraction[] | null;
+	/** The chances "Read back from a chance" steps through and the one it opens on, or null on a setup without it. */
+	readBack: Readonly<{ chances: readonly Fraction[]; opening: number }> | null;
 	gate: CurveGate | null;
 	presets: readonly CurvePreset[];
 	opening: CurveOpening;
@@ -79,7 +104,39 @@ export function stretchPositions(axis: CurveAxis): { from: number; to: number } 
 	return { from: stops, to: stops + (axis.lump ? 1 : 0) };
 }
 
+/** The positions `Read at` stops at on a preset: only values it can take, with half a step past each end. */
+export const readStopsOf = (axis: CurveAxis, preset: CurvePreset): Fraction[] => (isStairsPreset(preset) ? readingStops(preset.model) : stopsOf(axis));
+
+export interface Scale {
+	yMax: Fraction;
+	gridlines: readonly Gridline[];
+}
+
+const ONE = fraction(1, 1);
+/** Every running total runs from 0 to 1. */
+const RUNNING_SCALE: Scale = {
+	yMax: ONE,
+	gridlines: [...[1, 2, 3].map((quarter) => fraction(quarter, 4)), ONE].map((value) => ({ value, label: value.denominator === 1 ? positionText(value) : ratioLine(value.numerator, value.denominator).visible, solid: false })),
+};
+
+/** The height scale a stage is drawn on. */
+export const scaleOf = ({ yMax, gridlines }: CurveSetup, stage: CurveStage): Scale => (stage === 'running' ? RUNNING_SCALE : { yMax, gridlines });
+
 const within = (position: number, count: number): boolean => Number.isInteger(position) && position >= 0 && position < count;
+
+// ---- cdf-stairs (C board 1) ----
+
+/** One axis for 4 and 10 coins, so the two compare; 4 coins leaves the columns past 4 empty. */
+const COIN_AXIS: DiscreteAxis = { kind: 'discrete', support: { first: 0, last: 10, lump: null, variable: line('X'), unit: { one: 'head', many: 'heads' } } };
+/** Taller than every bar: 4 coins' middle one stands at 3/8. */
+const COIN_SCALE_TOP = fraction(1, 2);
+/** No chance here equals a running total, so a reading across always meets a step between its two levels. */
+const CHANCES_TO_READ = [fraction(1, 20), fraction(1, 4), fraction(1, 2), fraction(3, 4), fraction(19, 20)];
+
+/** A position on a coins preset's `Read at`, from the number of heads it stands on. */
+const headsStop = (heads: number): number => 2 * heads + 1;
+
+const coinsPreset = (coins: 4 | 10, heads: number): StairsPreset => ({ id: `coins-${coins}`, label: line(`${coins} coins`), model: coinsModel(coins), readAt: headsStop(heads) });
 
 // ---- bus-wait (E board 1) ----
 
@@ -104,7 +161,7 @@ const WAIT_AXIS: ContinuousAxis = {
 };
 
 /** "Every 10 minutes": buses at rate 1/10 a minute. */
-function busPreset(meanMinutes: number): CurvePreset {
+function busPreset(meanMinutes: number): ShapePreset {
 	const label = `Every ${meanMinutes} minutes`;
 	return { id: `every-${meanMinutes}`, label: line(label), shape: exponentialShape(fraction(1, meanMinutes)) };
 }
@@ -116,6 +173,30 @@ const WAIT_SCALE = { axis: WAIT_AXIS, yMax: WAIT_SCALE_TOP, gridlines: WAIT_GRID
 const MINUTES_WAITED = [0, 5, 10, 15, 20].map((minutes) => fraction(minutes, 1));
 
 export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> = {
+	'cdf-stairs': {
+		id: 'cdf-stairs',
+		axis: COIN_AXIS,
+		yMax: COIN_SCALE_TOP,
+		gridlines: [fraction(1, 4), COIN_SCALE_TOP].map((value) => ({ value, label: positionText(value), solid: false })),
+		stages: ['bars', 'running'],
+		waitsForCheck: ['running'],
+		controls: ['stage', 'guess', 'check', 'readAt', 'readBack', 'presets', 'table'],
+		waits: null,
+		readBack: { chances: CHANCES_TO_READ, opening: 2 },
+		gate: {
+			question: line('Your guess for the running total at 2.5 heads'),
+			options: [
+				{ id: 'bar', label: countChanceLine(6, 16) },
+				{ id: 'total', label: ratioLine(11, 16) },
+				{ id: 'between', label: line('Between ', ratioLine(11, 16), ' and ', ratioLine(15, 16)) },
+			],
+			answer: 'total',
+			cover: { kind: 'stage' },
+			onCheck: { stage: 'running', readAt: headsStop(2.5) },
+		},
+		presets: [coinsPreset(4, 2.5), coinsPreset(10, 4)],
+		opening: { preset: 'coins-4', stage: 'bars', readAt: headsStop(2), from: 0, to: 0, waited: 0 },
+	},
 	'bus-wait': {
 		id: 'bus-wait',
 		...WAIT_SCALE,
@@ -123,6 +204,7 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 		waitsForCheck: [],
 		controls: ['guess', 'check', 'from', 'to', 'spread', 'presets', 'table'],
 		waits: null,
+		readBack: null,
 		gate: {
 			question: line('Your guess for the most likely stretch'),
 			options: [
@@ -136,7 +218,7 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 			onCheck: { from: 0, to: 1 },
 		},
 		presets: [busPreset(10), busPreset(5), busPreset(20)],
-		opening: { preset: 'every-10', stage: 'curve', from: 0, to: 1, waited: 0 },
+		opening: { preset: 'every-10', stage: 'curve', readAt: 0, from: 0, to: 1, waited: 0 },
 	},
 	'bus-memory': {
 		id: 'bus-memory',
@@ -145,6 +227,7 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 		waitsForCheck: [],
 		controls: ['waited', 'guess', 'check', 'table'],
 		waits: MINUTES_WAITED,
+		readBack: null,
 		gate: {
 			question: line('Your guess: after 10 minutes with no bus, the chance of more than 10 more minutes is'),
 			options: [
@@ -159,7 +242,7 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 		},
 		// One wait to test, so no preset buttons.
 		presets: [busPreset(10)],
-		opening: { preset: 'every-10', stage: 'curve', from: 0, to: 0, waited: 0 },
+		opening: { preset: 'every-10', stage: 'curve', readAt: 0, from: 0, to: 0, waited: 0 },
 	},
 };
 
@@ -170,6 +253,8 @@ function spreadInside(mean: Fraction, variance: Fraction, axis: ContinuousAxis):
 	const room = [subtractFractions(mean, axis.from), subtractFractions(axis.to, mean)];
 	return room.every((distance) => distance.numerator >= 0 && compareFractions(variance, multiplyFractions(distance, distance)) <= 0);
 }
+
+const shapePresets = (presets: readonly CurvePreset[]): ShapePreset[] => presets.filter((preset): preset is ShapePreset => !isStairsPreset(preset));
 
 /** The tallest height a preset draws: its curve, its peak and its lump column (the tail spread over one slot). */
 function tallestDrawn(shape: CurveShape, axis: ContinuousAxis): number {
@@ -206,11 +291,48 @@ function presetsProblem({ presets, opening }: CurveSetup): string | null {
 	return presets.some((preset) => preset.id === opening.preset) ? null : `opens on preset "${opening.preset}", which is not one of its presets`;
 }
 
+/** What the gridline gutter holds in its mono type: the count boards' "0.25". */
+const MAX_GRIDLINE_LABEL_LENGTH = 4;
+/** A gridline label's room: its line height, its rise off its own line and a 0.125rem gap to the next. */
+const GRIDLINE_LABEL_REM = 0.6875 + 0.0625 + 0.125;
+
+/** Each stage's gridlines carry their own values, in labels that fit the gutter and clear each other. */
+function gridlinesProblem(setup: CurveSetup): string | null {
+	for (const stage of setup.stages) {
+		const { yMax, gridlines } = scaleOf(setup, stage);
+		const high = gridlines.find((gridline) => compareFractions(gridline.value, yMax) > 0);
+		if (high) return `has the gridline ${high.label} above its scale`;
+		const mislabeled = gridlines.find(({ value, label }) => label !== positionText(value) && label !== ratioLine(value.numerator, value.denominator).visible);
+		if (mislabeled) return `has the gridline at ${positionText(mislabeled.value)} labeled "${mislabeled.label}"`;
+		const wide = gridlines.find(({ label }) => label.length > MAX_GRIDLINE_LABEL_LENGTH);
+		if (wide) return `has the gridline label "${wide.label}", longer than the ${MAX_GRIDLINE_LABEL_LENGTH} characters its gutter holds`;
+		const heights = gridlines.map(({ value }) => (toNumber(value) / toNumber(yMax)) * PLOT_REM);
+		const crowded = heights.findIndex((height, index) => index > 0 && height - heights[index - 1] < GRIDLINE_LABEL_REM);
+		if (crowded > 0) return `has the gridline labels "${gridlines[crowded - 1].label}" and "${gridlines[crowded].label}" too close together`;
+	}
+	return null;
+}
+
+/** Every bar on the axis and under the scale, and a running total that ends at exactly 1. */
+function stairsDrawingProblem({ axis, yMax, presets }: CurveSetup): string | null {
+	if (axis.kind !== 'discrete') return 'needs a discrete axis for its bars';
+	for (const preset of presets) {
+		if (!isStairsPreset(preset)) return `has "${preset.id}", a curve on an axis of whole values`;
+		const { bars } = preset.model;
+		if (bars.some(({ value }) => value < axis.support.first || value > axis.support.last)) return `has "${preset.id}", whose values run past its axis`;
+		if (bars.some(({ chance }) => compareFractions(chance, yMax) > 0)) return `draws "${preset.id}" above its scale`;
+		if (compareFractions(bars[bars.length - 1].total, ONE) !== 0) return `has "${preset.id}", whose running total does not end at 1`;
+	}
+	return null;
+}
+
 /** Every preset's drawing on the scale, its tail where the axis ends, and μ ± σ inside the axis wherever the spread shows. */
 function drawingProblem(setup: CurveSetup): string | null {
-	const { axis, yMax, gridlines, presets, controls } = setup;
-	if (axis.kind !== 'continuous') return 'needs a continuous axis for its curve';
-	for (const { id, shape } of presets) {
+	const { axis, yMax, presets, controls } = setup;
+	if (axis.kind !== 'continuous') return stairsDrawingProblem(setup);
+	const stairs = presets.find(isStairsPreset);
+	if (stairs) return `has "${stairs.id}", bars on a continuous axis`;
+	for (const { id, shape } of shapePresets(presets)) {
 		if (shape.tail() && compareFractions(shape.support[1], axis.to) !== 0) return `has presets whose tail starts at ${positionText(shape.support[1])}, but its axis ends at ${positionText(axis.to)}`;
 		if (tallestDrawn(shape, axis) > toNumber(yMax)) return `draws "${id}" above its scale`;
 		if (!controls.includes('spread')) continue;
@@ -219,8 +341,38 @@ function drawingProblem(setup: CurveSetup): string | null {
 		if (!mean.exact || !variance.exact) return `has "${id}", whose mean or variance is not exact`;
 		if (!spreadInside(mean.value, variance.value, axis)) return `draws μ ± σ past its axis on "${id}"`;
 	}
-	const high = gridlines.find((gridline) => compareFractions(gridline.value, yMax) > 0);
-	return high ? `has the gridline ${high.label} above its scale` : null;
+	return null;
+}
+
+/** `Read at` opens and lands on stops its slider reaches, and never opens on the reading Check sets while it shows. */
+function readAtProblem({ axis, controls, stages, presets, opening, gate }: CurveSetup): string | null {
+	if (!controls.includes('readAt')) return null;
+	const openingPreset = presets.find((preset) => preset.id === opening.preset);
+	if (!openingPreset) return null;
+	const stops = readStopsOf(axis, openingPreset).length;
+	if (!within(opening.readAt, stops)) return `opens on reading ${opening.readAt}, which its slider can't show`;
+	const lost = presets.filter(isStairsPreset).find((preset) => !within(preset.readAt, readStopsOf(axis, preset).length));
+	if (lost) return `has "${lost.id}" open on reading ${lost.readAt}, which its slider can't show`;
+	if (!gate || !('readAt' in gate.onCheck)) return null;
+	const { stage, readAt } = gate.onCheck;
+	if (!stages.includes(stage)) return `has Check set the stage "${stage}", which it doesn't have`;
+	if (!within(readAt, stops)) return `has Check set reading ${readAt}, which its slider can't reach`;
+	return opening.readAt === readAt ? 'opens on the reading Check sets, so the opening gives it away' : null;
+}
+
+/** The chances to read back from rise between 0 and 1, and none is a level of the stairs, where the reading would run along a tread. */
+function readBackProblem({ controls, readBack, presets }: CurveSetup): string | null {
+	const drawn = controls.includes('readBack');
+	if (!readBack) return drawn ? 'offers Read back from a chance with no chances to read' : null;
+	if (!drawn) return 'has chances to read back but no Read back from a chance';
+	const { chances, opening } = readBack;
+	if (!within(opening, chances.length)) return `opens Read back on chance ${opening}, which is not on its list`;
+	const outside = chances.find((chance) => chance.numerator <= 0 || compareFractions(chance, ONE) >= 0);
+	if (outside) return `reads back from ${positionText(outside)}, which is not between 0 and 1`;
+	if (chances.some((chance, index) => index > 0 && compareFractions(chance, chances[index - 1]) <= 0)) return 'lists its chances to read back out of order';
+	const levels = presets.filter(isStairsPreset).flatMap(({ model }) => model.bars.map(({ total }) => total));
+	const onLevel = chances.find((chance) => levels.some((level) => compareFractions(level, chance) === 0));
+	return onLevel ? `reads back from ${positionText(onLevel)}, which is a level of its stairs` : null;
 }
 
 /** From and To open and land on stops their sliders reach, From never past To; the gate's own rules too. */
@@ -261,7 +413,7 @@ function waitsProblem({ axis, waits, controls, opening, gate }: CurveSetup): str
 /** Every curve, outline and lump after every wait, before and after Check, on the scale. */
 function waitedDrawingProblem({ axis, waits, presets, yMax }: CurveSetup): string | null {
 	if (!waits || axis.kind !== 'continuous') return null;
-	for (const { shape } of presets) {
+	for (const { shape } of shapePresets(presets)) {
 		for (const wait of waits) {
 			for (const revealed of [false, true]) {
 				const { gone, left, startOutline, lump } = waitedView(shape, axis, wait, revealed);
@@ -276,7 +428,7 @@ function waitedDrawingProblem({ axis, waits, presets, yMax }: CurveSetup): strin
 /** Throws, naming the setup and its first problem; returns the setup when every reachable state is sound. */
 export function validateCurveSetup(setup: CurveSetup): CurveSetup {
 	validateCurveAxis(setup.axis, setup.id);
-	const problem = controlsProblem(setup) ?? stagesProblem(setup) ?? presetsProblem(setup) ?? drawingProblem(setup) ?? curveGateProblem(setup) ?? stretchProblem(setup) ?? waitsProblem(setup) ?? waitedDrawingProblem(setup);
+	const problem = controlsProblem(setup) ?? stagesProblem(setup) ?? presetsProblem(setup) ?? drawingProblem(setup) ?? gridlinesProblem(setup) ?? curveGateProblem(setup) ?? readAtProblem(setup) ?? readBackProblem(setup) ?? stretchProblem(setup) ?? waitsProblem(setup) ?? waitedDrawingProblem(setup);
 	if (problem) throw new Error(`DistributionCurve: setup "${setup.id}" ${problem}.`);
 	return setup;
 }

@@ -1835,6 +1835,68 @@
 	stroke-dasharray: 0.0625rem 0.25rem;
 	vector-effect: non-scaling-stroke;
 }
+
+/* A step of the stairs, dotted: the running total jumps here, so the line isn't part of it. */
+.ms-dist-curve .ms-curve-riser {
+	stroke: var(--ms-board-ink);
+	stroke-width: 0.125rem;
+	stroke-dasharray: 0.125rem 0.125rem;
+	vector-effect: non-scaling-stroke;
+}
+
+/* The reading: a line from the axis to what it reads. */
+.ms-dist-curve .ms-curve-guide {
+	stroke: var(--ms-attention);
+	stroke-width: 0.125rem;
+	vector-effect: non-scaling-stroke;
+}
+
+/* Dots at a corner overhang the column area, so nothing clips them. */
+.ms-dist-curve .ms-curve-marks {
+	position: absolute;
+	inset: 0;
+	overflow: visible;
+}
+
+/* A dot of the stairs has a neighbor at its own height one column away, so the columns' width caps the dot, and the ring
+ * takes what is left after a 0.125rem gap. */
+.ms-dist-curve .ms-curve-dot {
+	--ms-curve-pitch: calc((100cqi - var(--ms-cols-gutter)) / var(--ms-curve-columns));
+	--ms-curve-dot-size: min(0.5rem, var(--ms-curve-pitch) - 0.25rem);
+	--ms-curve-ring-room: calc((var(--ms-curve-pitch) - 0.125rem - var(--ms-curve-dot-size)) / 2);
+	position: absolute;
+	left: var(--x);
+	bottom: var(--y);
+	box-sizing: border-box;
+	inline-size: var(--ms-curve-dot-size);
+	block-size: var(--ms-curve-dot-size);
+	border: max(0.0625rem, min(0.125rem, var(--ms-curve-dot-size) / 4)) solid var(--ms-board-ink);
+	border-radius: 50%;
+	transform: translate(-50%, 50%);
+}
+
+.ms-dist-curve .ms-curve-dot.is-closed {
+	background-color: var(--ms-board-ink);
+}
+
+.ms-dist-curve .ms-curve-dot.is-open {
+	background-color: var(--ms-board);
+}
+
+/* On a bar's top there is no dot to ring, so the reading brings its own. */
+.ms-dist-curve .ms-curve-dot.is-look {
+	border: none;
+	background-color: var(--ms-highlight);
+}
+
+.ms-dist-curve .ms-curve-dot.is-read {
+	outline: max(0.0625rem, min(0.125rem, var(--ms-curve-ring-room))) solid var(--ms-attention);
+}
+
+/* The bars have no height title, so their top gridline label needs the count boards' room above the plot. */
+.ms-dist-curve .ms-cols:not(:has(> .ms-cols-height-unit)) {
+	padding-block-start: 0.875rem;
+}
 /* ---- end DistributionCurve ---- */
 
 /* A sums chart this narrow (200 % zoom on a phone): "10" hides, since "12" stops at the chart's edge and would touch it.
@@ -3094,6 +3156,32 @@ td.ms-fncurve-wrap {
 	 * .is-lump and .ms-cols-outline rules above; a mark only this island draws adds its rule here. */
 	.ms-dist-curve .ms-curve-gone {
 		stroke: CanvasText;
+	}
+
+	.ms-dist-curve .ms-curve-riser {
+		stroke: CanvasText;
+	}
+
+	.ms-dist-curve .ms-curve-guide {
+		stroke: Highlight;
+	}
+
+	.ms-dist-curve .ms-curve-dot {
+		border-color: CanvasText;
+	}
+
+	.ms-dist-curve .ms-curve-dot.is-closed {
+		background-color: CanvasText;
+	}
+
+	.ms-dist-curve .ms-curve-dot.is-open,
+	.ms-dist-curve .ms-curve-dot.is-look {
+		background-color: Canvas;
+	}
+
+	/* The published boards' 3px Highlight ring, within the room the neighbors leave. */
+	.ms-dist-curve .ms-curve-dot.is-read {
+		outline: max(0.0625rem, min(3px, var(--ms-curve-ring-room))) solid Highlight;
 	}
 	/* ---- end DistributionCurve forced colors ---- */
 }

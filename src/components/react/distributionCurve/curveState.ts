@@ -2,18 +2,19 @@
 // states ignore what waits for Check, a value change clears a stale refusal, a no-op returns the same object, and Check
 // moves only what its gate names. Pure, so scripts/check-boards.mjs checks every rule.
 import type { Fraction } from '../boardMath.ts';
+import { KEYBOARD_COMMIT_DELAY_MS } from '../boardTiming.ts';
 import type { CheckProgress } from '../guided/guided.ts';
 import { stageAllowed as guidedStageAllowed } from '../guided/guided.ts';
 import { applyGateCheck, checkRefusal, isCovered } from '../distributionBoard/guessGate.ts';
 import type { CurveShape } from './curveShapes.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
-import { getCurveSetup, stretchPositions, TRAY_ORDER, type CurveControlId, type CurvePreset, type CurveSetup, type CurveStage } from './curveSetups.ts';
+import { getCurveSetup, isStairsPreset, readStopsOf, scaleOf, stretchPositions, TRAY_ORDER, type CurveControlId, type CurvePreset, type CurveSetup, type CurveStage, type Scale, type StairsPreset } from './curveSetups.ts';
 
 export { MAX_PRESETS } from './curveSetups.ts';
 export type { CurveControlId, CurveStage };
 
 /** Why a press was refused; the board says the matching sentence. */
-export type CurveRefusal = 'no-guess';
+export type CurveRefusal = 'no-guess' | 'first-chance' | 'last-chance';
 
 export interface CurveState extends CheckProgress {
 	readonly setupId: CurveSetupId;
@@ -78,7 +79,35 @@ export function presetById<Preset extends { readonly id: string }>(presets: read
 export const curveSetupOf = (state: CurveState): CurveSetup => getCurveSetup(state.setupId);
 const owner = (state: CurveState) => `DistributionCurve: setup "${state.setupId}"`;
 export const activePreset = (state: CurveState): CurvePreset => presetById(curveSetupOf(state).presets, state.preset, owner(state));
-export const shapeOf = (state: CurveState): CurveShape => activePreset(state).shape;
+/** The preset the verdict answers: Check runs before any preset is drawn, so it is the opening one. */
+export const checkedPreset = (state: CurveState): CurvePreset => presetById(curveSetupOf(state).presets, curveSetupOf(state).opening.preset, owner(state));
+
+/** The density a preset draws; a count has bars instead. */
+export function shapeOfPreset(preset: CurvePreset): CurveShape {
+	if (isStairsPreset(preset)) throw new Error(`DistributionCurve: preset "${preset.id}" is a count, which has no curve`);
+	return preset.shape;
+}
+export const shapeOf = (state: CurveState): CurveShape => shapeOfPreset(activePreset(state));
+
+/** The preset as a count with its bars; a density has none. */
+export function asStairs(preset: CurvePreset): StairsPreset {
+	if (!isStairsPreset(preset)) throw new Error(`DistributionCurve: preset "${preset.id}" is a curve, which has no bars`);
+	return preset;
+}
+
+/** The scale the stage showing is drawn on. */
+export const scaleNow = (state: CurveState): Scale => scaleOf(curveSetupOf(state), state.stage);
+
+/** Where `Read at` can stand on the preset showing, and where it stands. */
+export const readStops = (state: CurveState): Fraction[] => readStopsOf(curveSetupOf(state).axis, activePreset(state));
+export const readingAt = (state: CurveState): Fraction => readStops(state)[state.readAt];
+
+/** The chance u that Read back stands on, whether or not it is in use. */
+export function chanceBack(state: CurveState): Fraction {
+	const { readBack } = curveSetupOf(state);
+	if (!readBack) throw new Error(`${owner(state)} has no ${CONTROL_NAMES.readBack}`);
+	return readBack.chances[state.readBack];
+}
 
 /** True on an axis with a lump while To stands on its last position, "beyond" the axis end. */
 export const toIsBeyond = (state: CurveState): boolean => {
@@ -93,14 +122,14 @@ export function minutesWaited(state: CurveState): Fraction | null {
 }
 
 export function initialCurveState(setupId: CurveSetupId): CurveState {
-	const { opening } = getCurveSetup(setupId);
+	const { opening, readBack } = getCurveSetup(setupId);
 	return {
 		setupId,
 		preset: opening.preset,
 		stage: opening.stage,
 		// A field whose control the setup lacks keeps its opening value and never moves.
-		readAt: 0,
-		readBack: 0,
+		readAt: opening.readAt,
+		readBack: readBack?.opening ?? 0,
 		reader: 'at',
 		from: opening.from,
 		to: opening.to,
@@ -140,6 +169,11 @@ function drawsNow(state: CurveState, control: CurveControlId): boolean {
 			return asksGuess(state);
 		case 'presets':
 			return !asksGuess(state);
+		case 'stage':
+			// One stage is no choice.
+			return curveSetupOf(state).stages.filter((stage) => stageAllowed(state, stage)).length > 1;
+		case 'readBack':
+			return state.stage === 'running' && !asksGuess(state);
 		default:
 			return !chartCovered(state);
 	}
@@ -158,10 +192,21 @@ export function visibleGhost(state: CurveState): CurveState['ghost'] {
 }
 
 /**
- * How long to wait before saying an action: every control here is said at once. Passing it also makes the shared hook
- * empty the live region when an action has nothing to say, so a refusal doesn't outlive the pick that answers it.
+ * How long to wait before saying an action: a run of Read back presses is said once, after its last press, and everything
+ * else at once, a refusal included. Passing it also makes the shared hook empty the live region when an action has
+ * nothing to say, so a refusal doesn't outlive the pick that answers it.
  */
-export const announceDelay = (_state: CurveState, _action: CurveAction): number => 0;
+export const announceDelay = (state: CurveState, action: CurveAction): number => (action.type === 'readBack' && !state.refusal ? KEYBOARD_COMMIT_DELAY_MS : 0);
+
+/** Why a Read back press in this direction would be refused now, or null. The first press only starts reading back, so it never is. */
+export function readBackBlocked(state: CurveState, direction: 1 | -1): CurveRefusal | null {
+	const { readBack } = curveSetupOf(state);
+	if (!readBack) throw new Error(`${owner(state)} has no ${CONTROL_NAMES.readBack}`);
+	if (state.reader === 'at') return null;
+	const next = state.readBack + direction;
+	if (next < 0) return 'first-chance';
+	return next < readBack.chances.length ? null : 'last-chance';
+}
 
 function stop(state: CurveState, end: 'from' | 'to', index: number): number {
 	const positions = stretchPositions(curveSetupOf(state).axis)[end];
@@ -185,6 +230,29 @@ function moveWait(state: CurveState, index: number): CurveState {
 	return chartCovered(state) ? state : withChanges(state, { waited: index });
 }
 
+/** "Show as". The reader goes back to `Read at`, because the bars have no Read back and a stale one must not return with the stairs. */
+function showStage(state: CurveState, stage: CurveStage): CurveState {
+	if (!curveSetupOf(state).stages.includes(stage)) throw new Error(`${owner(state)} has no stage "${stage}"`);
+	if (state.stage === stage || !stageAllowed(state, stage)) return state;
+	return withChanges(state, { stage, reader: 'at' });
+}
+
+/** `Read at` moves before Check too, over whatever stage shows. */
+function moveReading(state: CurveState, index: number): CurveState {
+	const stops = readStops(state);
+	if (!stops[index]) throw new Error(`${owner(state)} has no ${CONTROL_NAMES.readAt} stop ${index}`);
+	return chartCovered(state) ? state : withChanges(state, { readAt: index, reader: 'at' });
+}
+
+/** The first press reads back at the chance already shown; later ones step along the list. */
+function stepBack(state: CurveState, direction: 1 | -1): CurveState {
+	if (!drawsNow(state, 'readBack')) return state;
+	const refusal = readBackBlocked(state, direction);
+	// A refused press is a new state every time, so each one says why.
+	if (refusal) return { ...state, refusal };
+	return withChanges(state, state.reader === 'at' ? { reader: 'back' } : { readBack: state.readBack + direction });
+}
+
 /** The preset's variance, exact on every setup with the spread switch (the validator checks it). */
 function exactVariance(state: CurveState): Fraction {
 	const variance = shapeOf(state).variance();
@@ -195,6 +263,7 @@ function exactVariance(state: CurveState): Fraction {
 function applyPreset(state: CurveState, id: string): CurveState {
 	const preset = presetById(curveSetupOf(state).presets, id, owner(state));
 	if (asksGuess(state) || state.preset === preset.id) return state;
+	if (isStairsPreset(preset)) return withChanges(state, { preset: preset.id, readAt: preset.readAt, readBack: curveSetupOf(state).readBack?.opening ?? 0, reader: 'at' });
 	// Decision 0012's ghost: a change from one named preset to another, while the spread shows.
 	return withChanges(state, { preset: preset.id, ghost: state.spreadShown ? { variance: exactVariance(state), preset: state.preset } : null });
 }
@@ -214,8 +283,22 @@ function pickGuess(state: CurveState, id: string): CurveState {
 	return state.checked ? state : withChanges(state, { guess: id });
 }
 
+/** Throws for an action whose control the setup doesn't have: such a press can only come from a bug. */
+function assertControl(state: CurveState, control: keyof typeof CONTROL_NAMES): void {
+	if (!curveSetupOf(state).controls.includes(control)) throw new Error(`${owner(state)} has no ${CONTROL_NAMES[control]}`);
+}
+
 export function curveReducer(state: CurveState, action: CurveAction): CurveState {
 	switch (action.type) {
+		case 'stage':
+			assertControl(state, 'stage');
+			return showStage(state, action.stage);
+		case 'readAt':
+			assertControl(state, 'readAt');
+			return moveReading(state, action.index);
+		case 'readBack':
+			assertControl(state, 'readBack');
+			return stepBack(state, action.direction);
 		case 'from':
 		case 'to':
 			return moveStretch(state, action.type, action.index);
@@ -236,9 +319,6 @@ export function curveReducer(state: CurveState, action: CurveAction): CurveState
 			return chartCovered(state) ? state : withChanges(state, { tableOpen: action.open });
 		case 'reset':
 			return withChanges(state, initialCurveState(state.setupId));
-		case 'stage':
-		case 'readAt':
-		case 'readBack':
 		case 'heads':
 		case 'tails':
 			// No built setup draws these yet; a press can only come from a bug.

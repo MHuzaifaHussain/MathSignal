@@ -1,18 +1,20 @@
 // What a DistributionCurve chart draws, as plain data for ColumnChart, CurveOverlay and CurveMarks (decision 0035).
-// Every x goes through curveAxis.xPercent and every height through columnAxis.columnHeight on the setup's fixed scale,
-// so the curve, the shaded stretch, the lump and the marks line up. Empty while the gate covers the chart. Pure, so
+// Every x goes through curveAxis.xPercent and every height through columnAxis.columnHeight on the stage's fixed scale, or
+// runningTotal.ts, so the curve, the stairs, the shaded stretch, the lump and the marks line up. Empty while the gate covers the chart. Pure, so
 // scripts/check-boards.mjs checks the positions.
-import { addFractions, toNumber, type Fraction } from '../boardMath.ts';
+import { addFractions, fraction, toNumber, type Fraction } from '../boardMath.ts';
 import { markLabel } from '../distributionBoard/chanceNumbers.ts';
 import type { ColumnsClass } from '../distributionBoard/chartClasses.ts';
 import type { ChartColumn, ChartGridline, ChartMarks, ChartTick } from '../distributionBoard/chartTypes.ts';
 import { columnHeight } from '../distributionBoard/columnAxis.ts';
 import type { PlotPoint } from '../distributionBoard/densityChart.ts';
-import { gridlinesOf } from '../distributionBoard/supportAxis.ts';
-import { stopsOf, xPercent, type ContinuousAxis } from './curveAxis.ts';
+import { chanceColumn, columnsOf, gridlinesOf, tickPlan } from '../distributionBoard/supportAxis.ts';
+import { drawnPercent, stopsOf, xPercent, type ContinuousAxis, type DiscreteAxis } from './curveAxis.ts';
 import { chartTitles } from './curveDescribe.ts';
 import { valueOf } from './curveShapes.ts';
-import { asksGuess, chartCovered, curveSetupOf, minutesWaited, shapeOf, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
+import { activePreset, asksGuess, asStairs, chanceBack, chartCovered, curveSetupOf, minutesWaited, readingAt, scaleNow, shapeOf, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
+import { guide, stairs, stairsReading, type GuideLine, type GuideReading, type Stairs } from './runningTotal.ts';
+import { barAt, firstReach, runningTotalAt, type StairsModel } from './stairsModel.ts';
 import { waitedView, type CurvePoint, type WaitedView } from './waitedView.ts';
 
 /** A round mark drawn as HTML over the column area (CurveMarks), in the column area's percents. */
@@ -20,11 +22,19 @@ export interface CurveDot {
 	key: string;
 	x: number;
 	y: number;
+	/** A step's filled top or hollow bottom, or the ochre dot reading a bar. */
+	kind: 'closed' | 'open' | 'look';
+	/** The dot being read, with the ochre ring. */
+	read: boolean;
 }
 
-/** The lines CurveOverlay draws: the curve, the shaded stretch with its two edges, and what a wait adds. */
+/** The lines CurveOverlay draws: the curve or the stairs, the reading guide, the shaded stretch, and what a wait adds. */
 export interface CurveOverlayData {
+	/** Empty where the distribution is drawn as bars or stairs. */
 	curve: readonly PlotPoint[];
+	stairs: Pick<Stairs, 'treads' | 'risers'> | null;
+	/** The ochre line of a reading. */
+	guide: GuideLine | null;
 	/** The part of the curve that can't happen now, dotted; empty with no minutes waited. */
 	gone: readonly PlotPoint[];
 	/** The starting curve moved along, a dashed outline; only once Check has shown the chances given the wait. */
@@ -40,23 +50,16 @@ export interface CurveChart {
 	marks: ChartMarks;
 	overlay: CurveOverlayData | null;
 	dots: readonly CurveDot[];
+	/** The columns that share the width, which cap the stairs' dots; null on a continuous axis, where no dots are neighbors. */
+	pitchColumns: number | null;
+	/** A histogram's columns touch; a count's bars stand apart. */
+	touching: boolean;
 	columnsClass: ColumnsClass | undefined;
 	unit: string;
-	heightUnit: string;
+	heightUnit?: string;
 }
 
-function continuousAxisOf(state: CurveState): ContinuousAxis {
-	const { axis } = curveSetupOf(state);
-	if (axis.kind !== 'continuous') throw new Error(`curveChart: setup "${state.setupId}" draws its curve over a continuous axis`);
-	return axis;
-}
-
-/**
- * Drawn heights keep 10 decimals of a percent. Math.exp may differ in its last digit between Node and the reader's
- * browser, and an unrounded height would then not match the server's markup at hydration.
- */
-const HEIGHT_PRECISION = 1e10;
-const drawnHeight = (height: number, yMax: number): number => Math.round(columnHeight(height, yMax) * HEIGHT_PRECISION) / HEIGHT_PRECISION;
+const drawnHeight = (height: number, yMax: number): number => drawnPercent(columnHeight(height, yMax));
 
 /** Raw (minutes, height) points in chart percents. */
 const drawnPoints = (raw: readonly CurvePoint[], axis: ContinuousAxis, yMax: number): PlotPoint[] => raw.map(([x, height]) => ({ x: xPercent(axis, x), y: drawnHeight(height, yMax) }));
@@ -120,27 +123,76 @@ function marksOf(state: CurveState, axis: ContinuousAxis): ChartMarks {
 	};
 }
 
-export function curveChart(state: CurveState): CurveChart {
-	const titles = chartTitles(state);
-	if (chartCovered(state)) return { columns: [], ticks: [], gridlines: [], marks: {}, overlay: null, dots: [], columnsClass: undefined, ...titles };
-	const { yMax, gridlines } = curveSetupOf(state);
-	const axis = continuousAxisOf(state);
-	const top = toNumber(yMax);
+type Drawing = Pick<CurveChart, 'columns' | 'ticks' | 'marks' | 'overlay' | 'dots' | 'pitchColumns'>;
+
+const NO_LINES: CurveOverlayData = { curve: [], stairs: null, guide: null, gone: [], startOutline: null, shaded: null };
+
+/** The bars, with an ochre dot on the one read, or on the baseline where no bar stands, and a guide up to it. */
+function barsDrawing(state: CurveState, axis: DiscreteAxis, model: StairsModel): Pick<Drawing, 'columns' | 'overlay' | 'dots'> {
+	const top = toNumber(scaleNow(state).yMax);
+	const x = readingAt(state);
+	const chanceAt = (at: Fraction): number => toNumber(barAt(model, at)?.chance ?? fraction(0, 1));
+	const { first, last } = axis.support;
+	const values = Array.from({ length: last - first + 1 }, (_, index) => first + index);
+	const height = drawnHeight(chanceAt(x), top);
+	return {
+		columns: values.map((value) => chanceColumn(axis.support, value, chanceAt(fraction(value, 1)), false, top)),
+		overlay: { ...NO_LINES, guide: height > 0 ? guide(axis, { reader: 'at', x, height, onDot: true }) : null },
+		dots: [{ key: 'reading', x: xPercent(axis, x), y: height, kind: 'look', read: true }],
+	};
+}
+
+/** Where a reading across meets the stairs: the step that first reaches the chance. */
+function backReading(state: CurveState, model: StairsModel): GuideReading {
+	const u = chanceBack(state);
+	const value = firstReach(model, u);
+	if (value === 'lump') throw new Error(`curveChart: the running total of "${state.preset}" never reaches the chance read back`);
+	return { reader: 'back', u, x: fraction(value, 1) };
+}
+
+/** The stairs with their dots, and the reading: a guide, and a ring only on a dot read at its value. */
+function stairsDrawing(state: CurveState, axis: DiscreteAxis, model: StairsModel): Pick<Drawing, 'columns' | 'overlay' | 'dots'> {
+	const drawn = stairs(model, axis);
+	const x = readingAt(state);
+	const reading = state.reader === 'back' ? backReading(state, model) : stairsReading(drawn, x, runningTotalAt(model, x));
+	return {
+		columns: [],
+		overlay: { ...NO_LINES, stairs: { treads: drawn.treads, risers: drawn.risers }, guide: guide(axis, reading) },
+		dots: drawn.dots.map(({ kind, value, x: left, y }) => ({ key: `${kind}-${value}`, x: left, y, kind, read: state.reader === 'at' && kind === 'closed' && value === toNumber(x) })),
+	};
+}
+
+function countDrawing(state: CurveState, axis: DiscreteAxis): Drawing {
+	const { model } = asStairs(activePreset(state));
+	const drawing = state.stage === 'running' ? stairsDrawing(state, axis, model) : barsDrawing(state, axis, model);
+	return { ...drawing, ticks: tickPlan(axis.support), marks: {}, pitchColumns: columnsOf(axis.support) };
+}
+
+function curveDrawing(state: CurveState, axis: ContinuousAxis): Drawing {
+	const top = toNumber(scaleNow(state).yMax);
 	const view = viewOf(state, axis);
 	const curve = drawnPoints(view.left, axis, top);
 	return {
 		columns: lumpColumn(state, axis, view.lump, top),
 		ticks: ticksOf(axis),
-		gridlines: gridlinesOf(gridlines, top),
 		marks: marksOf(state, axis),
 		overlay: {
+			...NO_LINES,
 			curve,
 			gone: drawnPoints(view.gone, axis, top),
 			startOutline: view.startOutline && drawnPoints(view.startOutline, axis, top),
 			shaded: shadedOf(state, axis, view.left, curve),
 		},
 		dots: [],
-		columnsClass: undefined,
-		...titles,
+		pitchColumns: null,
 	};
+}
+
+export function curveChart(state: CurveState): CurveChart {
+	const titles = chartTitles(state);
+	const { axis } = curveSetupOf(state);
+	const shared = { touching: axis.kind === 'continuous', columnsClass: undefined, ...titles };
+	if (chartCovered(state)) return { columns: [], ticks: [], gridlines: [], marks: {}, overlay: null, dots: [], pitchColumns: null, ...shared };
+	const { yMax, gridlines } = scaleNow(state);
+	return { ...(axis.kind === 'discrete' ? countDrawing(state, axis) : curveDrawing(state, axis)), gridlines: gridlinesOf(gridlines, toNumber(yMax)), ...shared };
 }

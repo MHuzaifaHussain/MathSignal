@@ -43,15 +43,15 @@ const stepsAcross = (axis: ContinuousAxis): Fraction => divideFractions(subtract
 /** The stop `index` steps after the start of a continuous axis. */
 export const stopAt = (axis: ContinuousAxis, index: number): Fraction => addFractions(axis.from, multiplyFractions(axis.step, fraction(index, 1)));
 
+/** Every half step from half a value before `first` to half a value past `last`. */
+export const halfSteps = (first: number, last: number): Fraction[] => Array.from({ length: 2 * (last - first + 1) + 1 }, (_, index) => fraction(2 * first - 1 + index, 2));
+
 /**
  * Every stop: on a continuous axis from `from` to `to` in steps of `step`; on a discrete axis every half step from half
  * a value before the first to half a value past the last, the positions a reading can stand on.
  */
 export function stopsOf(axis: CurveAxis): Fraction[] {
-	if (axis.kind === 'discrete') {
-		const { first, last } = axis.support;
-		return Array.from({ length: 2 * (last - first + 1) + 1 }, (_, index) => fraction(2 * first - 1 + index, 2));
-	}
+	if (axis.kind === 'discrete') return halfSteps(axis.support.first, axis.support.last);
 	const steps = toNumber(stepsAcross(axis));
 	return Array.from({ length: steps + 1 }, (_, index) => stopAt(axis, index));
 }
@@ -71,6 +71,13 @@ export function xPercent(axis: CurveAxis, x: Fraction | number): number {
 	const span = toNumber(axis.to) - from + (axis.lump ? toNumber(axis.step) : 0);
 	return ((at - from) / span) * 100;
 }
+
+/**
+ * Drawn heights keep 10 decimals of a percent. Math.exp may differ in its last digit between Node and the reader's
+ * browser, and an unrounded height would then not match the server's markup at hydration.
+ */
+const PERCENT_PRECISION = 1e10;
+export const drawnPercent = (percent: number): number => Math.round(percent * PERCENT_PRECISION) / PERCENT_PRECISION;
 
 /** Every column area a reader can reach, as its width at scale 1: the three viewports at each text size, and 320 px with the chrome scaled. */
 const READER_AREAS = [...AREAS.flatMap((area) => [1, 1.25, 1.5].map((scale) => area / scale)), ...SCALED_CHROME_AREAS];
