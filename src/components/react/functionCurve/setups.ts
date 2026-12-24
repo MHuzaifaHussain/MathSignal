@@ -39,11 +39,39 @@ export const ISLAND_OF: Readonly<Record<Family, string>> = {
 	jar: 'FunctionCurveJar',
 };
 
+/**
+ * The logit family's own registry (decision 0034), beside the two above, which stay as they are: its island,
+ * FunctionCurveLogit, draws the sigmoid-logit setup.
+ */
+export type LogitFamily = 'logit';
+export type LogitSetupId = 'sigmoid-logit';
+
+export const LOGIT_SETUP_FAMILIES: Readonly<Record<LogitSetupId, LogitFamily>> = {
+	'sigmoid-logit': 'logit',
+};
+
+export const LOGIT_ISLAND_OF: Readonly<Record<LogitFamily, string>> = {
+	logit: 'FunctionCurveLogit',
+};
+
+/** The family and island of a setup id from either registry, or null when neither holds it. */
+function setupHome(id: string): { family: Family | LogitFamily; island: string } | null {
+	if (Object.hasOwn(SETUP_FAMILIES, id)) {
+		const family = SETUP_FAMILIES[id as AnySetupId];
+		return { family, island: ISLAND_OF[family] };
+	}
+	if (Object.hasOwn(LOGIT_SETUP_FAMILIES, id)) {
+		const family = LOGIT_SETUP_FAMILIES[id as LogitSetupId];
+		return { family, island: LOGIT_ISLAND_OF[family] };
+	}
+	return null;
+}
+
 /** Throws unless the setup exists and belongs to this island's family, naming the island that draws it. */
-export function assertSetupFamily(island: string, family: Family, id: string): void {
-	if (!Object.hasOwn(SETUP_FAMILIES, id)) throw new Error(`FunctionCurve: unknown setup "${id}"`);
-	const its = SETUP_FAMILIES[id as AnySetupId];
-	if (its !== family) throw new Error(`${island}: setup "${id}" belongs to ${ISLAND_OF[its]}`);
+export function assertSetupFamily(island: string, family: Family | LogitFamily, id: string): void {
+	const home = setupHome(id);
+	if (home === null) throw new Error(`FunctionCurve: unknown setup "${id}"`);
+	if (home.family !== family) throw new Error(`${island}: setup "${id}" belongs to ${home.island}`);
 }
 
 export type Stage = 'slide' | 'ruler' | 'tangent' | 'slope-curve';

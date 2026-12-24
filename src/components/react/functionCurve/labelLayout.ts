@@ -8,7 +8,7 @@
 // legStruckNumbers numbers a week-3 setup drawn on that path (ReLU on activation-slopes) with its dotted legs striking.
 import { fraction } from '../boardMath.ts';
 import { pieceCurve } from './functions.ts';
-import { LABEL_DISTANCE, axisNumber, fitLabel, planeScale, textBox, viewNumbers, type Attach, type LabelBox, type Scale, type View } from './model.ts';
+import { LABEL_DISTANCE, axisNumber, fitLabel, labelFitsAcross, planeScale, textBox, viewNumbers, type Attach, type LabelBox, type Scale, type View } from './model.ts';
 import { WEIGHTS, optionalLabel, planeMarks, type Mark, type MarkColor, type MarkLabel, type Vec } from './marks.ts';
 import { exactNumber, numberLine } from './numbers.ts';
 import { TICK_HALF_LENGTH, areaTopEdge, floatCurvePoints, gridlineY, stripOutline, tickEnds, yAxisX, type PlaneDrawing, type PlaneView } from './planeModel.ts';
@@ -84,14 +84,16 @@ const multiplesInside = (low: number, high: number, step: number): number[] => {
 	return values;
 };
 
-/** What numbering a plane's axes reads: a week-2 CurveView or a week-3 PlaneView. */
-type NumberedGrid = Pick<CurveView, 'view' | 'xLines' | 'yLines' | 'axisNames'>;
+/** What numbering a plane's axes reads: a week-2 CurveView or a week-3 PlaneView, which may list its own numbers. */
+type NumberedGrid = Pick<CurveView, 'view' | 'xLines' | 'yLines' | 'axisNames'> & Pick<PlaneView, 'numbered'>;
 
 /**
- * The axis values a view can number: every grid line inside the view but 0. Where the axes are named, the top y
- * number gives way to the name ("loss" sits where 10 would).
+ * The axis values a view can number: the plane's own list when it sets one (decision 0034), else every grid line
+ * inside the view but 0. Where the axes are named, the top y grid number gives way to the name ("loss" sits where 10
+ * would); a plane's own list is taken as given.
  */
 export function gridNumbers(curveView: NumberedGrid): AxisValues {
+	if (curveView.numbered) return curveView.numbered;
 	const { x, y } = viewNumbers(curveView.view);
 	const ys = multiplesInside(y[0], y[1], curveView.yLines);
 	return { x: multiplesInside(x[0], x[1], curveView.xLines), y: curveView.axisNames ? ys.slice(0, -1) : ys };
@@ -500,8 +502,9 @@ export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): Axi
 
 /**
  * A week-3 plane's labels at this size, in drawing order, each on the first clear spot (bestSpot). Gridline labels
- * are always required; for any other label the drawing says whether it may be left out when no spot is clear. A
- * required label with no clear spot keeps its least-crowded one and lists what it touches. A caller that already has
+ * are always required; for any other label the drawing says whether it may be left out when no spot is clear, or when
+ * it is wider than the plane (a phone at 200% zoom). A required label with no clear spot keeps its least-crowded one
+ * and lists what it touches; one wider than the plane throws. A caller that already has
  * numberedValuesFor(drawing, planeSize) passes it as `numbered`, so it isn't worked out twice.
  */
 export function layoutLabels(drawing: PlaneDrawing, planeSize: number, numbered: AxisValues = numberedValuesFor(drawing, planeSize)): readonly PlacedLabel[] {
@@ -522,9 +525,12 @@ export function layoutLabels(drawing: PlaneDrawing, planeSize: number, numbered:
 	const byMark = new Map<Mark, PlacedLabel>();
 	for (const { mark, withLabel } of ordered) {
 		const gridline = mark.kind === 'gridline-label';
-		const sides = gridline ? GRIDLINE_LABEL_SIDES : undefined;
+		const mayGiveWay = !gridline && drawing.optionalLabel(mark);
+		if (mayGiveWay && !labelFitsAcross(withLabel.label.text, planeSize)) continue;
+		// A label held to its own side (decision 0034) tries only that side, still at each farther step.
+		const sides = gridline ? GRIDLINE_LABEL_SIDES : withLabel.label.ownSideOnly ? [withLabel.label.attach] : undefined;
 		const spot = bestSpot(withLabel, plane.view, planeSize, mark.kind === 'axis-name' ? obstacles : withAxes, placed, sides, drawingFirstDistance);
-		if (spot.collisions.length > 0 && !gridline && drawing.optionalLabel(mark)) continue;
+		if (spot.collisions.length > 0 && mayGiveWay) continue;
 		placed.push(spot);
 		byMark.set(mark, spot);
 	}

@@ -28,18 +28,25 @@ export interface CurveTable {
 	caption: SpokenLine;
 	columns: readonly SpokenLine[];
 	rows: readonly { key: string; header: SpokenLine; cells: readonly CurveCell[] }[];
+	/**
+	 * Sets the table in decision 0024's fit box, which scrolls a table that still doesn't fit inside itself and is
+	 * named from the caption (decision 0034, the logit family's tables at large default fonts). Unset, no box.
+	 */
+	fitBox?: true;
 }
 
 /**
- * The spaces a wrapping cell may break at: before the "≈" of a "p/q ≈ d" value ("−2/27 ≈ −0.0741"), and before the
- * side that ends a Miss cell ("under 0.0001 above"). A leading "≈" ("≈ 0.0123") has no fraction before it, so no break.
+ * The spaces a wrapping cell may break at: before the "≈" of a "p/q ≈ d" value ("−2/27 ≈ −0.0741"), before the side
+ * that ends a Miss cell ("under 0.0001 above"), and before the "to" of an odds cell ("1 to 99", decision 0034). A
+ * leading "≈" ("≈ 0.0123") has no fraction before it, so no break.
  */
-const BREAK_SPACES = /(?<=\d\/[\d,]*\d) (?=≈ )| (?=(?:above|below)$)/g;
+const BREAK_SPACES = /(?<=\d\/[\d,]*\d) (?=≈ )| (?=(?:above|below)$)| (?=to )/g;
 
 /**
- * A wrapping cell's visible text cut at its break spaces: "−2/27 ≈ −0.0741" gives "−2/27" and "≈ −0.0741", and
- * "under 0.0001 above" gives "under 0.0001" and "above". The pieces joined by single spaces are the text again. Throws
- * on a text with no break space, since a cell that cannot break must not be marked to wrap.
+ * A wrapping cell's visible text cut at its break spaces: "−2/27 ≈ −0.0741" gives "−2/27" and "≈ −0.0741",
+ * "under 0.0001 above" gives "under 0.0001" and "above", and "1 to 99" gives "1" and "to 99". The pieces joined by
+ * single spaces are the text again. Throws on a text with no break space, since a cell that cannot break must not be
+ * marked to wrap.
  */
 export function wrapPieces(visible: string): readonly string[] {
 	const pieces = visible.split(BREAK_SPACES);

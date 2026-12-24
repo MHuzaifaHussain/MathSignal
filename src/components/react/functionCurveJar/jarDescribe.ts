@@ -10,7 +10,7 @@ import { tableFoldAnnouncement } from '../guided/tableFold.ts';
 import { ROUNDED_VALUES_NOTE, type CurveTable } from '../functionCurve/curveTable.ts';
 import { curveValue } from '../functionCurve/model.ts';
 import { exactNumber, numberLine, positionLine, type BoardNumber } from '../functionCurve/numbers.ts';
-import { line } from '../functionCurve/rulerText.ts';
+import { line, spokenAll } from '../functionCurve/rulerText.ts';
 import { JAR_GUESS, JAR_PRESETS, TARGETS, backCurveOf, jarCurveOf, nightValue, type JarPreset, type JarPresetId, type JarStage } from './jarSetups.ts';
 import { allowedNights, guessNightOf, jarCovered, jarPresetOf, nightOf, targetOf, type JarAction, type JarState } from './jarState.ts';
 
@@ -255,8 +255,6 @@ export const targetFormat = (position: number): string => whole(TARGETS[position
 export const targetDescription = (position: number): string => candiesOf(TARGETS[position]).spoken;
 
 // ---- Announcements ----
-
-const spokenAll = (lines: readonly SpokenLine[]) => lines.map((entry) => entry.spoken).join(' ');
 
 /** What the live region says when an interaction ends; null when focus moves to the verdict. A notice comes first. */
 export function announcementFor(state: JarState, action: JarAction): string | null {

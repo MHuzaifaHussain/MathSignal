@@ -20,11 +20,10 @@ import {
 import { exactCell, tableCell, type CurveTable } from './curveTable.ts';
 import { offBoard, type BoardMiss, type Ruler } from './model.ts';
 import { exactNumber, numberLine, positionLine } from './numbers.ts';
-import { at, comparison, EQUALS, hNoteLine, line, missCell, movePointSentence, type Part } from './rulerText.ts';
+import { at, comparison, EQUALS, hNoteLine, line, missCell, movePointSentence, rowHeaderLine, spokenAll, TIMES, type Part } from './rulerText.ts';
 import { pointValue } from './setups.ts';
 
 const num = (value: Fraction): SpokenLine => numberLine(exactNumber(value));
-const TIMES: SpokenLine = { visible: ' × ', spoken: ' times ' };
 const LINK_NAMES: Readonly<Record<ChainLink, string>> = { inner: 'inner link', outer: 'outer link', whole: 'whole chain' };
 
 export const CHAIN_LABELS = {
@@ -277,7 +276,7 @@ export function chainTable(state: ChainState): CurveTable {
 		const cells = withMiss
 			? [exactCell(r.whole.slope), missCell(wholeMiss(r.whole.slope, tangent))]
 			: [exactCell(r.inner.slope), r.outer === null ? tableCell(line('none'), false) : exactCell(r.outer.slope), exactCell(r.whole.slope)];
-		return { key: String(hIndex), header: line(positionLine(h), hIndex === state.hIndex ? ' (shown)' : ''), cells };
+		return { key: String(hIndex), header: rowHeaderLine(h, hIndex === state.hIndex), cells };
 	});
 	return { caption: line('Rulers of length h from ', at(inputOf(preset), x), ' through ', preset.whole.name), columns: columns.map((column) => line(column)), rows };
 }
@@ -310,8 +309,6 @@ export function pointDescription(state: ChainState) {
 }
 
 // ---- Announcements ----
-
-const spokenAll = (lines: readonly SpokenLine[]) => lines.map((entry) => entry.spoken).join(' ');
 
 /** What the live region says when an interaction ends; null when the control speaks for itself or focus moves. */
 export function announcementFor(state: ChainState, action: ChainAction): string | null {

@@ -9,24 +9,12 @@ import { chainCovered, chainPointOf, chainPresetOf, chainRulersOf, drawsChainTan
 import { LABELED_RUN, WEIGHTS, insideRange, markLabel, optionalLabel, rulerShapeMarks, tangentShape, type Mark, type Vec } from './marks.ts';
 import type { Ruler, View } from './model.ts';
 import { exactNumber, numberLine, positionLine } from './numbers.ts';
-import { yAxisX, type PlaneDrawing } from './planeModel.ts';
+import { axisNameMarks, type PlaneDrawing } from './planeModel.ts';
 
 const plotted = (point: { x: Fraction; y: Fraction }): Vec => [toNumber(point.x), toNumber(point.y)];
 
 /** The link's plotted variable across: x (or w) on the inner link and the whole chain, u on the outer link. */
 const runIsPosition = (link: ChainLink): boolean => link !== 'outer';
-
-function axisNameMarks(state: ChainState): Mark[] {
-	const plane = chainPresetOf(state).views[state.link];
-	if (!plane.axisNames) return [];
-	const right = toNumber(plane.view.x[1]);
-	const top = toNumber(plane.view.y[1]);
-	const axisX = yAxisX(plane.view);
-	return [
-		{ kind: 'axis-name', at: [right, 0], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(plane.axisNames.x, [right, 0], 'n') },
-		{ kind: 'axis-name', at: [axisX, top], color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(plane.axisNames.y, [axisX, top], 'e') },
-	];
-}
 
 function curveMark(state: ChainState): Mark {
 	const preset = chainPresetOf(state);
@@ -56,7 +44,7 @@ export function chainDrawing(state: ChainState): PlaneDrawing {
 	const point = linkPoint(preset, state.link, chainPointOf(state));
 	const r = chainRulersOf(state)[state.link];
 	const tangent = drawsChainTangent(state);
-	const marks: Mark[] = [...axisNameMarks(state), curveMark(state)];
+	const marks: Mark[] = [...axisNameMarks(plane), curveMark(state)];
 	if (r !== null) marks.push(...rulerMarks(r, state.link, plane.view, !tangent));
 	const at = plotted(point);
 	if (tangent) marks.push(tangentShape(at, toNumber(linkSlope(preset[state.link], point.x)), plane.view));

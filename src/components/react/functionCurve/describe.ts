@@ -10,7 +10,7 @@ import { evaluate, type CurveFunction } from './functions.ts';
 import * as floatCopy from './floatRulerCopy.ts';
 import { asFloat, cornerLine, curveMiss, curveRuler, curveSlope, curveValue, numberText, pointOffView, ruler, spokenNumber } from './model.ts';
 import { equalsLine, listLine, numberLine, positionLine, type BoardNumber } from './numbers.ts';
-import { at, capitalized, comparison, cornerReadout, cornerSide, domainEdge, EQUALS, rulerBoardLabel, guessStatusLine, hNoteOpening, line, missCell, pointLabel, preCheckSlopes, questionPoint, rulerFrom, showsRise, showsValueTable, tableShowsMiss } from './rulerText.ts';
+import { at, capitalized, comparison, cornerReadout, cornerSide, domainEdge, EQUALS, rulerBoardLabel, guessStatusLine, hNoteOpening, line, missCell, pointLabel, preCheckSlopes, questionPoint, rowHeaderLine, rulerFrom, showsRise, showsValueTable, spokenAll, tableShowsMiss } from './rulerText.ts';
 import { H_LADDER, SLIDE_X_INDICES, curveOf, guessValue, pointValue, rulerPresetOf, setupGuessValue, type Choice, type RulerPresetId, type Stage } from './setups.ts';
 import {
 	allowedHIndices,
@@ -302,7 +302,7 @@ function rulerCells(state: CurveState, hIndex: number): readonly [CurveCell, Cur
 	return [showsRise(r) ? numberCell(r.rise) : tableCell(line('not shown'), false), numberCell(r.slope)];
 }
 
-const rowHeader = (state: CurveState, hIndex: number): SpokenLine => line(positionLine(H_LADDER[hIndex]), hIndex === state.hIndex ? ' (shown)' : '');
+const rowHeader = (state: CurveState, hIndex: number): SpokenLine => rowHeaderLine(H_LADDER[hIndex], hIndex === state.hIndex);
 
 export function tableRows(state: CurveState): readonly TableRow[] {
 	return allowedHIndices(state).map((hIndex) => {
@@ -375,8 +375,6 @@ export const lineSlopeFormat = (state: CurveState) => (index: number): string =>
 export const lineSlopeDescription = (state: CurveState) => (index: number): string => `line slope ${num(lineSlopesOf(state.preset)[index]).spoken}`;
 
 // ---- Announcements ----
-
-const spokenAll = (lines: readonly SpokenLine[]) => lines.map((entry) => entry.spoken).join(' ');
 
 /** What the live region says when an interaction ends; null when the control speaks for itself (a radio). */
 export function announcementFor(state: CurveState, action: Action): string | null {
