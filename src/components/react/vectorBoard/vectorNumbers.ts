@@ -63,6 +63,26 @@ export function angleText(degrees: number): string {
 	return degrees.toFixed(ANGLE_PLACES);
 }
 
+/** Each symbol but "≈" in words. The longer forms come first, so "(−1)²" isn't read as "minus 1 squared". */
+const SYMBOL_WORDS: readonly (readonly [RegExp, string])[] = [
+	[/\(−(\d+(?:\.\d+)?)\)²/g, 'the square of minus $1'],
+	[/(\d)²/g, '$1 squared'],
+	[/√\(([^()]+)\)/g, 'the square root of $1'],
+	[/√(\d+)/g, 'the square root of $1'],
+	[/ ≤ /g, ', at most '],
+	[/ = /g, ' equals '],
+	[/ \+ /g, ' plus '],
+	[/ × /g, ' times '],
+	[/ − /g, ' minus '],
+	[/−/g, 'minus '],
+	[/L∞/g, 'L infinity'],
+];
+
+/** The board's symbols in words: screen readers skip or misname "=", "√", "²", "≤", "+", "×", "−" and "∞". */
+export function spokenSymbols(text: string): string {
+	return SYMBOL_WORDS.reduce((line, [symbol, words]) => line.replace(symbol, words), text);
+}
+
 /** "≈" said "about": a screen reader reads the sign as "almost equal to". */
 export function spokenNumbers(text: string): string {
 	return text.replaceAll(' ≈ ', ', about ').replace(/^≈ /, 'about ');

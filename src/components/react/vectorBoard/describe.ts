@@ -41,14 +41,16 @@ import {
 } from './model.ts';
 import {
 	NORMS_LABELS,
+	NORM_NAMES,
+	NORM_SYMBOLS,
 	measureAnnouncement,
 	normTableSentence,
 	normsBoardLabel,
 	normsChalkNote,
+	normsLines,
 	normsOchre,
 	normsPosition,
 	normsPresetAnnouncement,
-	normsReadouts,
 	normsStageLabel,
 	normsStatusLine,
 	pinSentence,
@@ -57,6 +59,7 @@ import {
 	shapeLabels,
 	shapeVerdict,
 } from './normsDescribe.ts';
+import { MEASURES } from './norms.ts';
 import { isOnScale, type ScaleRange, type Setup, type SetupKind, type Stage } from './setups.ts';
 import {
 	AXES,
@@ -79,7 +82,7 @@ import {
 	type VectorState,
 	type Weight,
 } from './state.ts';
-import { angleText, exactText, floatText, rootSymbol, spokenNumbers } from './vectorNumbers.ts';
+import { angleText, exactText, floatText, rootSymbol, spokenNumbers, spokenSymbols } from './vectorNumbers.ts';
 
 export const STAGE_LABELS: Readonly<Record<Stage, string>> = { trips: 'Trips', arrows: 'Arrows', lists: 'Lists' };
 
@@ -222,7 +225,7 @@ export function statusLine(state: VectorState): string {
 		case 'span-choice':
 			return state.checked ? DRAG_OR_PRESET : 'What can c a + d b reach: only the origin, a line or the whole plane? Pick your guess, then press Check.';
 		case 'norms':
-			return normsStatusLine(state, setup);
+			return normsStatusLine(state, setup).visible;
 	}
 }
 
@@ -491,7 +494,7 @@ export function readoutLines(state: VectorState): string[] {
 		case 'span-choice':
 			return spanChoiceReadouts(state);
 		case 'norms':
-			return normsReadouts(state);
+			return normsLines(state).map((line) => line.visible);
 	}
 }
 
@@ -649,7 +652,7 @@ export function feedbackLine(state: VectorState): string | null {
 		case 'span':
 			return spanVerdict(state, feedback.guess, feedback.correct);
 		case 'shape':
-			return shapeVerdict(setupOf(state), feedback.guess);
+			return shapeVerdict(setupOf(state), feedback.guess).visible;
 	}
 	return canShowAnswer(state) ? `${line} You can now show the answer.` : line;
 }
@@ -1342,19 +1345,76 @@ export function spokenLine(text: string): SpokenLine {
 	return { visible: text, spoken: spoken(text) };
 }
 
+/** "L2 norm" for "‖v‖₂". */
+const NAMES_BY_SYMBOL: Readonly<Record<string, string>> = Object.fromEntries(MEASURES.map((measure) => [NORM_SYMBOLS[measure], NORM_NAMES[measure]]));
+const NORM = '(‖v‖[₁₂∞])';
+const SIZE = '\\|−?\\d\\|';
+const SQUARE = '(?:\\(−\\d\\)|\\d)²';
+/** The end of a formula, when it has one: " = " becomes ", which equals ". */
+const thenEquals = (result: string | undefined) => (result ? `, which equals ${result}` : '');
+
+/**
+ * city-walk's sentences that would come out garbled symbol by symbol, reworded for the ear: "every point with the L2
+ * norm of v equals 4", "the square root of 2 squared plus 2 squared". normsDescribe.ts builds its lines with the same words.
+ */
+const NORMS_SENTENCES: readonly (readonly [RegExp, (match: string, ...groups: string[]) => string])[] = [
+	[new RegExp(`with ${NORM} = (\\d)`, 'g'), (_match, norm, r) => `whose ${NAMES_BY_SYMBOL[norm]} is ${r}`],
+	[new RegExp(`Your pin has ${NORM} = `, 'g'), (_match, norm) => `Your pin's ${NAMES_BY_SYMBOL[norm]} is `],
+	[new RegExp(`the (diamond|circle|square) ${NORM} = (\\d)`, 'g'), (_match, shape, norm, r) => `the ${shape} where the ${NAMES_BY_SYMBOL[norm]} is ${r}`],
+	[/‖v‖∞ = (\d) ≤ ‖v‖₂ = (.+?) ≤ ‖v‖₁ = (\d+)/g, (_match, king, bird, walk) => `the L-infinity norm, ${king}, is at most the L2 norm, ${bird}, which is at most the L1 norm, ${walk}`],
+	[new RegExp(`(${SIZE} \\+ ${SIZE}) = (\\d+)`, 'g'), (_match, sum, total) => `${sum}${thenEquals(total)}`],
+	[new RegExp(`max\\((${SIZE}), (${SIZE})\\)(?: = (\\d))?`, 'g'), (_match, x, y, larger) => `the larger of ${x} and ${y}${thenEquals(larger)}`],
+	[
+		new RegExp(`√\\((${SQUARE}) \\+ (${SQUARE})\\)(?: = (√\\d+)(?: = (\\d))?)?`, 'g'),
+		(_match, x, y, root, value) => `the square root of the sum of ${x} and ${y}${thenEquals(root)}${value ? `, or ${value}` : ''}`,
+	],
+	[/is a (\d) \+ (\d) = (\d) block walk/g, (_match, east, north, total) => `is a walk of ${east} plus ${north}, or ${total}, blocks`],
+];
+
+/** spoken() for city-walk, whose every symbol is said in words. */
+export function normsSpoken(text: string): string {
+	return spokenSymbols(spoken(NORMS_SENTENCES.reduce((line, [sentence, words]) => line.replace(sentence, words), text)));
+}
+
+const isNorms = (state: VectorState) => setupOf(state).kind === 'norms';
+/** An announcement in the setup's own spoken form. */
+const announced = (state: VectorState, text: string) => (isNorms(state) ? normsSpoken(text) : spoken(text));
+
+/** The status line with its spoken half. city-walk builds both halves from parts (normsDescribe.ts), and so below. */
+export function statusSpokenLine(state: VectorState): SpokenLine {
+	return isNorms(state) ? normsStatusLine(state, setupOf(state)) : spokenLine(statusLine(state));
+}
+
+/** The readouts with their spoken halves. */
+export function readoutSpokenLines(state: VectorState): readonly SpokenLine[] {
+	return isNorms(state) ? normsLines(state) : readoutLines(state).map(spokenLine);
+}
+
+/** Check's verdict with its spoken half, or null when there is none. */
+export function feedbackSpokenLine(state: VectorState): SpokenLine | null {
+	if (state.feedback?.kind === 'shape') return shapeVerdict(setupOf(state), state.feedback.guess);
+	const line = feedbackLine(state);
+	return line === null ? null : spokenLine(line);
+}
+
+/** A stepper's refusal note: city-walk says "−5" as "minus 5", and the published setups read their notes as shown. */
+export function refusalSpokenLine(state: VectorState, text: string): SpokenLine {
+	return { visible: text, spoken: isNorms(state) ? normsSpoken(text) : text };
+}
+
 /** What a handle's move says when it ends: where things are now, any edge it reached, and stacked handles. */
 export function handleAnnouncement(state: VectorState, handle: HandleId): string {
 	const parts = [positionSentence(state, handle), ...edgeSentences(state, handleRefusals(state, handle))];
 	const points = handleIds(state).map((id) => handlePoint(state, id));
 	if (points.length === 2 && equals(points[0], points[1])) parts.push(`Both handles are at ${pairText(points[0])}.`);
-	return spoken(parts.join(' '));
+	return announced(state, parts.join(' '));
 }
 
 const HANDLE_OF_VECTOR = (state: VectorState, id: VectorId): HandleId => (id === 'b' && setupOf(state).kind === 'add' ? 'sum' : id);
 
 /** What the live region says once an interaction ends, with symbols in their spoken form. */
 export function announcementFor(state: VectorState, action: Action): string {
-	return spoken(announcementText(state, action));
+	return announced(state, announcementText(state, action));
 }
 
 function announcementText(state: VectorState, action: Action): string {

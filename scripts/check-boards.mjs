@@ -5351,13 +5351,13 @@ const labelsOverlap = (first, second, size) => {
 	assert.equal(vd.announcementFor(walk({ type: 'shape-guess', guess: 'square' }), { type: 'shape-guess', guess: 'square' }), 'Your guess: a square.');
 
 	// Pin announcements before Check: the walk only.
-	assert.equal(vd.announcementFor(walk(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking: 2 + 2 = 4 blocks.');
-	assert.equal(vd.announcementFor(walk(pinAt([-1, -3])), pinAt([-1, -3])), 'Your pin: 1 block west, 3 blocks south. Walking: 1 + 3 = 4 blocks.');
+	assert.equal(vd.announcementFor(walk(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking: 2 plus 2 equals 4 blocks.');
+	assert.equal(vd.announcementFor(walk(pinAt([-1, -3])), pinAt([-1, -3])), 'Your pin: 1 block west, 3 blocks south. Walking: 1 plus 3 equals 4 blocks.');
 	assert.equal(vd.announcementFor(walk(pinAt([0, 0])), pinAt([0, 0])), 'Your pin is at home. Walking: 0 blocks.');
-	assert.equal(vd.announcementFor(walk(pinAt([4, 0])), pinAt([4, 0])), 'Your pin: 4 blocks east. Walking: 4 + 0 = 4 blocks.');
-	assert.equal(vd.announcementFor(walk(pinAt([0, 1])), pinAt([0, 1])), 'Your pin: 1 block north. Walking: 0 + 1 = 1 block.');
+	assert.equal(vd.announcementFor(walk(pinAt([4, 0])), pinAt([4, 0])), 'Your pin: 4 blocks east. Walking: 4 plus 0 equals 4 blocks.');
+	assert.equal(vd.announcementFor(walk(pinAt([0, 1])), pinAt([0, 1])), 'Your pin: 1 block north. Walking: 0 plus 1 equals 1 block.');
 	const atEdge = walk(...Array.from({ length: 2 }, () => ({ type: 'step', id: 'a', axis: 'x', direction: 1 })));
-	assert.equal(vd.announcementFor(atEdge, { type: 'step', id: 'a', axis: 'x', direction: 1 }), 'Your pin: 5 blocks east, 4 blocks north. Walking: 5 + 4 = 9 blocks. Your pin is at the right edge of the board.');
+	assert.equal(vd.announcementFor(atEdge, { type: 'step', id: 'a', axis: 'x', direction: 1 }), 'Your pin: 5 blocks east, 4 blocks north. Walking: 5 plus 4 equals 9 blocks. Your pin is at the right edge of the board.');
 	const pastEdge = vst.reducer(atEdge, { type: 'step', id: 'a', axis: 'x', direction: 1 });
 	assert.equal(vd.announcementFor(pastEdge, { type: 'step', id: 'a', axis: 'x', direction: 1 }), "Your pin can't go further east: the board ends at 5.");
 
@@ -5444,15 +5444,15 @@ const labelsOverlap = (first, second, size) => {
 	]);
 	assert.deepEqual(vd.planeLabels(afterNumbers).map((label) => label.text), ['v', 'L1']);
 	assert.equal(vd.announcementFor(afterNumbers, numbers), 'Showing numbers.');
-	assert.equal(vd.announcementFor(checked(numbers, pinAt([2, 2])), pinAt([2, 2])), 'Your pin: (2, 2). The L1 norm of v = 4, the L2 norm of v = √8, about 2.8284, the L-infinity norm of v = 2. Your pin is on the diamond.');
+	assert.equal(vd.announcementFor(checked(numbers, pinAt([2, 2])), pinAt([2, 2])), 'Your pin: (2, 2). The L1 norm of v equals 4, the L2 norm of v equals the square root of 8, about 2.8284, the L-infinity norm of v equals 2. Your pin is on the diamond.');
 	assert.equal(vd.announcementFor(checked(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking 4 blocks, flying about 2.8284, king 2 moves. Your pin is on the diamond.');
 	// The length and the shape.
-	assert.equal(vd.announcementFor(checked({ type: 'radius', value: 3 }), { type: 'radius', value: 3 }), 'Length r = 3. Your pin is outside the diamond.');
+	assert.equal(vd.announcementFor(checked({ type: 'radius', value: 3 }), { type: 'radius', value: 3 }), 'Length r equals 3. Your pin is outside the diamond.');
 	assert.throws(() => checked({ type: 'radius', value: 2.5 }), /isn't on the slider/);
 	assert.throws(() => checked({ type: 'radius', value: 6 }), /isn't on the slider/);
 	assert.equal(nd.radiusDescription(4), 'length r, 4');
 	assert.equal(vd.announcementFor(checked({ type: 'measure', measure: 'l2' }), { type: 'measure', measure: 'l2' }), 'Showing the circle: every point exactly 4 blocks from home, flying straight.');
-	assert.equal(vd.announcementFor(checked(numbers, { type: 'measure', measure: 'l2' }), { type: 'measure', measure: 'l2' }), 'Showing the circle: every point with the L2 norm of v = 4.');
+	assert.equal(vd.announcementFor(checked(numbers, { type: 'measure', measure: 'l2' }), { type: 'measure', measure: 'l2' }), 'Showing the circle: every point whose L2 norm is 4.');
 	assert.equal(vd.announcementFor(checked({ type: 'measure', measure: 'all' }), { type: 'measure', measure: 'all' }), 'Showing all three shapes at length 4.');
 	// Changing the shape clears the verdict, as every value change does.
 	assert.equal(vd.feedbackLine(checked({ type: 'measure', measure: 'l2' })), null);
@@ -5502,7 +5502,7 @@ const labelsOverlap = (first, second, size) => {
 		['straight-street', 'On a straight street all three agree: 4. The three shapes touch here.', 'On a straight street all three norms agree: 4. The three shapes touch here.', 'On a straight street all three agree: 4. The three shapes touch here.'],
 		[
 			'diagonal',
-			'Walking 2 + 2 = 4 blocks, flying about 2.8284 blocks, king 2 moves. On the diagonal the three measures differ most. Your pin is on the diamond.',
+			'Walking 2 plus 2 equals 4 blocks, flying about 2.8284 blocks, king 2 moves. On the diagonal the three measures differ most. Your pin is on the diamond.',
 			'‖v‖₁ = 4, ‖v‖₂ = √8 ≈ 2.8284, ‖v‖∞ = 2. On the diagonal the three norms differ most. Your pin is on the diamond.',
 			'On the diagonal the three measures differ most.',
 		],
@@ -5518,7 +5518,7 @@ const labelsOverlap = (first, second, size) => {
 		const blocksState = checked(preset);
 		assert.equal(blocksState.activePreset, id);
 		assert.equal(vd.announcementFor(blocksState, preset), blocksSentence);
-		assert.equal(vd.announcementFor(checked(numbers, preset), preset), vd.spoken(numbersSentence));
+		assert.equal(vd.announcementFor(checked(numbers, preset), preset), vd.normsSpoken(numbersSentence));
 		assert.equal(vd.readoutLines(blocksState).length, lesson ? 5 : 4, id);
 		if (lesson) assert.equal(vd.readoutLines(blocksState)[4], lesson);
 		// Moving the pin, or changing the shape or its length, leaves the preset and its lesson.

@@ -15,7 +15,7 @@ import useCommittedSlider from "./guided/useCommittedSlider.ts";
 import ColumnVector from "./vectorBoard/ColumnVector.tsx";
 import CoordinateTable from "./vectorBoard/CoordinateTable.tsx";
 import NormTable from "./vectorBoard/NormTable.tsx";
-import { NORMS_LABELS, SHAPE_OPTIONS, measureOptions, radiusDescription } from "./vectorBoard/normsDescribe.ts";
+import { NORMS_LABELS, SHAPE_OPTIONS, measureChoiceOptions, radiusDescription } from "./vectorBoard/normsDescribe.ts";
 import VectorPlane from "./vectorBoard/VectorPlane.tsx";
 import VectorSteppers from "./vectorBoard/VectorSteppers.tsx";
 import {
@@ -29,17 +29,17 @@ import {
   chalkNoteCorner,
   checkRefusal,
   columnVectors,
-  feedbackLine,
+  feedbackSpokenLine,
   handleAnnouncement,
   handlesFor,
   listsLine,
   presetsFor,
-  readoutLines,
+  readoutSpokenLines,
   scalarFormat,
   spoken,
   spokenLine,
   stageOptions,
-  statusLine,
+  statusSpokenLine,
   weightDescription,
   type TableRow,
 } from "./vectorBoard/describe.ts";
@@ -179,7 +179,7 @@ export default function VectorBoard2D({ setup: setupId }: VectorBoard2DProps) {
     if ((action.type === "check" || action.type === "show-answer") && state.checked) feedbackRef.current?.focus();
   }, [state, announce]);
 
-  const verdict = feedbackLine(state);
+  const verdict = feedbackSpokenLine(state);
   const checkReason = checkRefusal(state);
   const note = chalkNote(state);
   const columns = columnVectors(state);
@@ -236,7 +236,7 @@ export default function VectorBoard2D({ setup: setupId }: VectorBoard2DProps) {
       />
       {/* The shape and its length are the answer, so they wait for Check. */}
       {norms && state.checked && (
-        <TrayChoice legend={NORMS_LABELS.measureLegend} options={measureOptions(state)} value={state.measure} onChange={(measure) => send({ type: "measure", measure })} />
+        <TrayChoice legend={NORMS_LABELS.measureLegend} options={measureChoiceOptions(state)} value={state.measure} onChange={(measure) => send({ type: "measure", measure })} />
       )}
       {norms && state.checked && radiusRange && (
         <TraySlider
@@ -295,7 +295,7 @@ export default function VectorBoard2D({ setup: setupId }: VectorBoard2DProps) {
     >
       <div className="ms-vec">
         <p className="ms-vec-status">
-          <SpokenText line={spokenLine(statusLine(state))} />
+          <SpokenText line={statusSpokenLine(state)} />
         </p>
         <div className="ms-vec-body">
           <div ref={planeRef} className="ms-vec-plane">
@@ -304,9 +304,9 @@ export default function VectorBoard2D({ setup: setupId }: VectorBoard2DProps) {
           </div>
           <div className="ms-vec-side">
             <div className="ms-vec-readouts">
-              {readoutLines(state).map((line) => (
-                <p key={line} className="ms-board-readout">
-                  <SpokenText line={spokenLine(line)} />
+              {readoutSpokenLines(state).map((line) => (
+                <p key={line.visible} className="ms-board-readout">
+                  <SpokenText line={line} />
                 </p>
               ))}
             </div>
@@ -329,7 +329,7 @@ export default function VectorBoard2D({ setup: setupId }: VectorBoard2DProps) {
         </div>
         {verdict && (
           <p ref={feedbackRef} className="ms-vec-feedback" tabIndex={-1}>
-            <SpokenText line={spokenLine(verdict)} />
+            <SpokenText line={verdict} />
           </p>
         )}
       </div>
