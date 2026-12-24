@@ -4,15 +4,16 @@
 import { compareFractions, toNumber, type Fraction } from '../boardMath.ts';
 import { joinWords } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { amountCell, amountLine, chanceClause, chanceTableCell, exactChance, positionLine, positionText, ROUNDED_TABLE_SENTENCE } from '../distributionBoard/chanceNumbers.ts';
+import { amountCell, amountLine, chanceTableCell, exactChance, positionLine, positionText } from '../distributionBoard/chanceNumbers.ts';
 import type { Exactness } from '../distributionBoard/density.ts';
 import { gateVerdictLead } from '../distributionBoard/guessGate.ts';
-import { EQUALS, line, withValue } from '../distributionBoard/spokenParts.ts';
+import { EQUALS, line } from '../distributionBoard/spokenParts.ts';
 import { stopsOf, type ContinuousAxis } from './curveAxis.ts';
 import type { CurveCopy, CurveSliderId, CurveTable } from './curveDescribe.ts';
 import type { CurveShape } from './curveShapes.ts';
 import { STAGE_LABELS, type CurvePreset } from './curveSetups.ts';
 import { activePreset, asksGuess, checkedPreset, curveSetupOf, readingAt, readStops, shapeOf, shapeOfPreset, type CurveState } from './curveState.ts';
+import { runningTotalLine, totalName, withRounding } from './sharedCopy.ts';
 
 /** How sentences name each pile, and how its sand lies. */
 const PILES: Readonly<Record<string, { name: string; poured: string }>> = {
@@ -20,7 +21,7 @@ const PILES: Readonly<Record<string, { name: string; poured: string }>> = {
 	heap: { name: 'The Sand heap', poured: 'poured' },
 	lopsided: { name: 'The Lopsided heap', poured: 'poured' },
 };
-const F_OF_X: SpokenLine = { visible: 'F(x)', spoken: 'F of x' };
+const F_OF_X = totalName(line('x'));
 
 function pileOf(preset: CurvePreset): { name: string; poured: string } {
 	const found = PILES[preset.id];
@@ -70,14 +71,7 @@ const titles = (state: CurveState) => ({
 
 const heightLine = (state: CurveState, x: Fraction): SpokenLine => line(`Height of the pile at ${cm(state, x)}: `, perCm(state, heightAt(state, x)), '.');
 
-/** "F(1.5) = 23/48 ≈ 0.4792 of the sand"; at the ends "F(0) = 0, none of the sand", because "0 of the sand" is no phrase. */
-function totalLine(state: CurveState, x: Fraction): SpokenLine {
-	const at = positionLine(x);
-	const share = totalAt(state, x);
-	const words = share.numerator === 0 ? ', none of the sand' : share.numerator === share.denominator ? ', all the sand' : ` ${rulerOf(state).noun}`;
-	const name: SpokenLine = { visible: `F(${at.visible})`, spoken: `F of ${at.spoken}` };
-	return line(`${STAGE_LABELS.running} at ${cm(state, x)}: `, withValue(name, chanceClause(exactChance(share))), words, '.');
-}
+const totalLine = (state: CurveState, x: Fraction): SpokenLine => runningTotalLine(cm(state, x), positionLine(x), shapeOf(state).cdf(x), rulerOf(state).noun);
 
 /** How fast the running total climbs at x: the height there, or at an end where the pile drops at once, the height on its one side. */
 function climbLine(state: CurveState, x: Fraction): SpokenLine {
@@ -143,8 +137,7 @@ function tableBody(state: CurveState): SpokenLine {
 	const { from, to } = rulerOf(state);
 	const heights = `It lists the height of the pile, in sand ${rulerOf(state).per.visible}, at every quarter centimeter from ${toNumber(from)} to ${cm(state, to)}`;
 	const body = state.stage === 'running' ? line(heights, ', and the running total ', F_OF_X, ', the share of the sand left of x.') : line(heights, '.');
-	const rounded = table(state).rows.flat().some((cell) => typeof cell !== 'string' && cell.visible.startsWith('≈'));
-	return rounded ? line(body, ' ', ROUNDED_TABLE_SENTENCE) : body;
+	return withRounding(body, table(state).rows);
 }
 
 function stopText(state: CurveState, control: CurveSliderId, index: number): SpokenLine {

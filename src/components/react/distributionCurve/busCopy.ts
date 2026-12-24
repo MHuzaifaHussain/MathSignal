@@ -3,14 +3,15 @@
 // number goes through chanceNumbers.ts; curveDescribe.ts picks each copy and adds what every setup shares.
 import { addFractions, compareFractions, divideFractions, fraction, multiplyFractions, squareRoot, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { amountLine, chanceClause, chanceLine, chanceTableCell, expLine, floatChance, positionText, ratioLine, ROUNDED_TABLE_SENTENCE, sigmaLine, sizeLine, exactChance, type ChanceValue } from '../distributionBoard/chanceNumbers.ts';
+import { amountLine, chanceClause, chanceLine, chanceTableCell, expLine, floatChance, positionText, ratioLine, ROUNDED_TABLE_SENTENCE, sizeLine, exactChance, type ChanceValue } from '../distributionBoard/chanceNumbers.ts';
 import type { Exactness } from '../distributionBoard/density.ts';
 import { gateVerdictLead } from '../distributionBoard/guessGate.ts';
-import { aside, byFormula, chanceOf, EQUALS, LAMBDA, line, MU, NO_BREAK_SPACE, PAUSE, SIGMA, withValue } from '../distributionBoard/spokenParts.ts';
+import { byFormula, chanceOf, EQUALS, LAMBDA, line, MU, NO_BREAK_SPACE, PAUSE, SIGMA, withValue } from '../distributionBoard/spokenParts.ts';
 import { stopAt as axisStop, stopsOf, type ContinuousAxis } from './curveAxis.ts';
 import type { CurveCopy, CurveSliderId, CurveTable } from './curveDescribe.ts';
 import { exponentialMedian, shareBetween, type CurveShape } from './curveShapes.ts';
-import { activePreset, asksGuess, checkedPreset, curveSetupOf, minutesWaited, presetById, shapeOf, shapeOfPreset, toIsBeyond, visibleGhost, type CurveState } from './curveState.ts';
+import { activePreset, asksGuess, checkedPreset, curveSetupOf, minutesWaited, shapeOf, shapeOfPreset, toIsBeyond, type CurveState } from './curveState.ts';
+import { chanceOfShare, ghostLine, varianceOf } from './sharedCopy.ts';
 import { shareGiven, survivalGiven } from './waitedView.ts';
 
 const ONE_OVER_LAMBDA: SpokenLine = { visible: '1/λ', spoken: '1 over lambda' };
@@ -35,7 +36,6 @@ const exactOf = (value: Exactness, what: string): Fraction => {
 	if (!value.exact) throw new Error(`busCopy: the ${what} has a closed form and must be exact`);
 	return value.value;
 };
-const chanceOfShare = (share: Exactness): ChanceValue => (share.exact ? exactChance(share.value) : floatChance(share.value));
 
 /** The mean wait, 1/λ, in minutes: "every 10 minutes". */
 const meanOf = (shape: CurveShape): Fraction => exactOf(shape.mean(), 'mean wait');
@@ -89,7 +89,7 @@ const titles = (state: CurveState) => titlesNaming(state, `share of waits past $
 function spreadLines(state: CurveState): SpokenLine[] {
 	if (!state.spreadShown) return [];
 	const shape = shapeOf(state);
-	const variance = exactOf(shape.variance(), 'variance');
+	const variance = varianceOf(state);
 	const sigma = squareRoot(variance);
 	if (!sigma.exact) throw new Error('busCopy: σ = 1/λ is exact');
 	return [
@@ -97,13 +97,6 @@ function spreadLines(state: CurveState): SpokenLine[] {
 		line('Variance: ', ONE_OVER_LAMBDA_SQUARED, EQUALS, amountLine(variance), ' ', MINUTES_SQUARED, '. Standard deviation: ', SIGMA, EQUALS, ONE_OVER_LAMBDA, EQUALS, amountLine(sigma.value), ' minutes.'),
 		line('Median: ', LOG_TWO_OVER_LAMBDA, ' ', sizeLine(floatChance(exponentialMedian(rateOf(shape)))), ' minutes: half the waits are shorter.'),
 	];
-}
-
-function ghostLine(state: CurveState): SpokenLine | null {
-	const ghost = visibleGhost(state);
-	if (!ghost) return null;
-	const before = presetById(curveSetupOf(state).presets, ghost.preset, `DistributionCurve: setup "${state.setupId}"`);
-	return line('Before: ', sigmaLine(ghost.variance), aside(before.label), '. Now: ', sigmaLine(exactOf(shapeOf(state).variance(), 'variance')), aside(activePreset(state).label), '.');
 }
 
 function tallestLine(state: CurveState): SpokenLine {

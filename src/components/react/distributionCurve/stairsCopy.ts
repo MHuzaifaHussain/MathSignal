@@ -4,7 +4,7 @@
 import { compareFractions, fraction, type Fraction } from '../boardMath.ts';
 import { joinWords } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { chanceClause, chanceTableCell, exactChance, positionLine, ROUNDED_TABLE_SENTENCE } from '../distributionBoard/chanceNumbers.ts';
+import { chanceClause, chanceTableCell, exactChance, positionLine } from '../distributionBoard/chanceNumbers.ts';
 import { gateVerdictLead } from '../distributionBoard/guessGate.ts';
 import { chanceOf, EQUALS, line, withValue } from '../distributionBoard/spokenParts.ts';
 import type { SupportAxis } from '../distributionBoard/supportAxis.ts';
@@ -12,6 +12,7 @@ import { bareFraction } from './curveAxis.ts';
 import type { CurveCopy, CurveSliderId, CurveTable } from './curveDescribe.ts';
 import { STAGE_LABELS, type CurvePreset } from './curveSetups.ts';
 import { activePreset, asksGuess, asStairs, chanceBack, checkedPreset, curveSetupOf, readingAt, readStops, type CurveState } from './curveState.ts';
+import { totalName, withRounding } from './sharedCopy.ts';
 import { barAt, firstReach, lastBarBy, readingStops, runningTotalAt, stepAt, type StairsBar, type StairsModel } from './stairsModel.ts';
 
 /** How sentences name each preset's experiment. */
@@ -21,7 +22,7 @@ const EXPERIMENTS: Readonly<Record<string, { coins: string; count: string }>> = 
 };
 /** Every preset has steps too short for an open dot (runningTotal.ts). */
 const SMALL_STEPS = 'Very small steps show only the filled dot.';
-const F_OF_K: SpokenLine = { visible: 'F(k)', spoken: 'F of k' };
+const F_OF_K = totalName(line('k'));
 
 function experimentOf(preset: CurvePreset): { coins: string; count: string } {
 	const found = EXPERIMENTS[preset.id];
@@ -45,13 +46,10 @@ function heads(state: CurveState, x: Fraction): SpokenLine {
 }
 
 /** "F(2.5)" / "F of 2.5". */
-function totalName(x: Fraction): SpokenLine {
-	const at = positionLine(x);
-	return { visible: `F(${at.visible})`, spoken: `F of ${at.spoken}` };
-}
+const nameAt = (x: Fraction): SpokenLine => totalName(positionLine(x));
 
 /** "F(2.5) = 11/16 = 0.6875". */
-const totalWithValue = (model: StairsModel, x: Fraction): SpokenLine => withValue(totalName(x), chanceClause(exactChance(runningTotalAt(model, x))));
+const totalWithValue = (model: StairsModel, x: Fraction): SpokenLine => withValue(nameAt(x), chanceClause(exactChance(runningTotalAt(model, x))));
 
 /** "P(X = 2) = 3/8 = 0.375". */
 const barWithValue = (state: CurveState, bar: StairsBar): SpokenLine => withValue(chanceOf(supportOf(state).variable, '=', bar.value), chanceClause(exactChance(bar.chance)));
@@ -120,9 +118,9 @@ function backLine(state: CurveState): SpokenLine {
 	const named = state.readBack === curveSetupOf(state).readBack?.opening ? line('the chance ', shown) : shown;
 	const reaches = line('u', EQUALS, shown, ': the running total first reaches ', named, ' at ', heads(state, whole(value)), ': ');
 	const { before, after } = stepAt(model, value);
-	const reached = line(totalName(whole(value)), EQUALS, bareFraction(after));
+	const reached = line(nameAt(whole(value)), EQUALS, bareFraction(after));
 	if (value === model.bars[0].value) return line(reaches, reached, ' already reaches it.');
-	return line(reaches, totalName(whole(value - 1)), EQUALS, bareFraction(before), ' is below it, and ', reached, ' is not.');
+	return line(reaches, nameAt(whole(value - 1)), EQUALS, bareFraction(before), ' is below it, and ', reached, ' is not.');
 }
 
 function readouts(state: CurveState): SpokenLine[] {
@@ -146,7 +144,7 @@ function asked(state: CurveState): { x: Fraction; before: number } {
 }
 
 /** "F(2.5) = F(2) = 11/16 = 0.6875". */
-const holds = (model: StairsModel, x: Fraction, before: number): SpokenLine => line(totalName(x), EQUALS, totalWithValue(model, whole(before)));
+const holds = (model: StairsModel, x: Fraction, before: number): SpokenLine => line(nameAt(x), EQUALS, totalWithValue(model, whole(before)));
 
 function verdict(state: CurveState): SpokenLine {
 	const { gate } = curveSetupOf(state);
@@ -196,8 +194,7 @@ function tableBody(state: CurveState): SpokenLine {
 	const values = `It lists ${bars[0].value} to ${bars[bars.length - 1].value} ${unit.many}`;
 	if (asksGuess(state)) return line(`${values} and their chances; together they add up to 1.`);
 	const body = line(`${values}, their chances and the running total `, F_OF_K, ', which includes k itself; the last running total is 1.');
-	const rounded = table(state).rows.flat().some((cell) => typeof cell !== 'string' && cell.visible.startsWith('≈'));
-	return rounded ? line(body, ' ', ROUNDED_TABLE_SENTENCE) : body;
+	return withRounding(body, table(state).rows);
 }
 
 function stopText(state: CurveState, control: CurveSliderId, index: number): SpokenLine {
