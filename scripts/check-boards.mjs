@@ -24075,4 +24075,826 @@ function curveRuntimeImports(start) {
 	}
 }
 
+// ---- Live lines (decision 0032) ----
+// guided/LiveLines.tsx keeps room for the longest wording of a changing line, so nothing on a board moves while a slider
+// moves. The wrap helpers are top-level, because the blocks of the boards that use the component check their own texts
+// with them. Counting characters proves a line only in the readout type, and only when the mono font has every character.
+
+/** The narrowest and the widest line, in characters, that a board's live lines are checked at. */
+const LIVE_COLUMNS = { min: 8, max: 79 };
+
+/**
+ * How many lines `text` takes at `columns` characters a line: words fill a line in turn, a hyphenated word may break after
+ * its hyphen, and a word longer than the line breaks anywhere.
+ */
+function liveWrapCount(text, columns) {
+	let count = 1;
+	let used = 0;
+	for (const word of text.split(' ')) {
+		const gap = used > 0 ? 1 : 0;
+		word.split(/(?<=\p{L}-)(?=\p{L})/u).forEach((piece, index) => {
+			const length = [...piece].length;
+			const before = index === 0 ? gap : 0;
+			if (used + before + length <= columns) {
+				used += before + length;
+				return;
+			}
+			if (used > 0) count += 1;
+			const extraLines = Math.max(0, Math.ceil(length / columns) - 1);
+			count += extraLines;
+			used = length - extraLines * columns;
+		});
+	}
+	return count;
+}
+
+/** Whether the room kept for `longest` holds every one of `texts` at each width of LIVE_COLUMNS. */
+function liveCovered(texts, longest) {
+	for (let columns = LIVE_COLUMNS.min; columns <= LIVE_COLUMNS.max; columns += 1) {
+		const room = Math.max(0, ...longest.map((text) => liveWrapCount(text, columns)));
+		if (texts.some((text) => liveWrapCount(text, columns) > room)) return false;
+	}
+	return true;
+}
+
+{
+	// The helpers, on lines counted by hand.
+	assert.equal(liveWrapCount('one two three', 13), 1);
+	assert.equal(liveWrapCount('one two three', 12), 2);
+	assert.equal(liveWrapCount('one two three', 7), 2);
+	assert.equal(liveWrapCount('one two three', 5), 3);
+	assert.equal(liveWrapCount('abcdefghij', 5), 2, 'a long word breaks, and fills its last line');
+	assert.equal(liveWrapCount('abcdefghijk xy', 5), 3, 'the next word goes on after a broken one');
+	assert.equal(liveWrapCount('ab abcdefgh', 5), 3, 'a long word starts on a line of its own');
+	assert.equal(liveWrapCount('the least-squares line', 10), 3, 'a line may end at a hyphen');
+	assert.equal(liveWrapCount('is −0.5', 4), 2, 'a minus sign stays with its number');
+	assert.ok(liveCovered(['short', 'a longer text'], ['a longer text']));
+	assert.ok(!liveCovered(['a longer text'], ['short']), 'a room that is too small fails');
+	assert.ok(!liveCovered(['aaaaaaa bbbbbbb ccccccc'], ['aaaa bbbb cccc dddd eeee']), 'more characters do not always make more lines');
+	assert.ok(liveCovered(['aaaaaaa bbbbbbb ccccccc'], ['aaaa bbbb cccc dddd eeee', 'aaaaaaa bbbbbbb ccccccc']), 'several texts keep the room of the tallest');
+	assert.ok(liveCovered(['x'.repeat(79)], ['y'.repeat(79)]) && !liveCovered([`${'x'.repeat(79)}x`], ['y'.repeat(79)]), 'checked up to 79 characters a line');
+	assert.ok(!liveCovered(['any text'], []), 'no text keeps no room');
+
+	const LONGEST = ['Apples: 1,000 & more.', 'No apples.'];
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: LiveLines } = await import('./src/components/react/guided/LiveLines.tsx');
+		const html = (props) => renderToStaticMarkup(createElement(LiveLines, props));
+		const longest = ${JSON.stringify(LONGEST)};
+		const same = { visible: 'Apples: 2.', spoken: 'Apples: 2.' };
+		const apart = { visible: 'x = 2', spoken: 'x equals 2' };
+		const types = ['readout', 'status', 'note'];
+		process.stdout.write(JSON.stringify({
+			line: html({ lines: [{ id: 'a', line: same, longest }] }),
+			spoken: html({ lines: [{ id: 'a', line: apart, longest: ['x = 10'] }] }),
+			kept: html({ lines: [{ id: 'a', line: null, longest }] }),
+			empty: html({ lines: [] }),
+			two: html({ lines: [{ id: 'a', line: same, longest: ['Apples: 10.'] }, { id: 'b', line: null, longest: ['Pears: 10.'] }] }),
+			types: Object.fromEntries(types.map((type) => [type, html({ type, lines: [{ id: 'a', line: same, longest }, { id: 'b', line: null, longest }] })])),
+		}));
+	`);
+	const room = '<span class="ms-live-room" aria-hidden="true" data-longest="Apples: 1,000 &amp; more."></span><span class="ms-live-room" aria-hidden="true" data-longest="No apples."></span>';
+	assert.equal(rendered.line, `<p class="ms-live-line is-readout"><span class="ms-live-text">Apples: 2.</span>${room}</p>`, 'a line, in the default type');
+	assert.equal(rendered.spoken, '<p class="ms-live-line is-readout"><span class="ms-live-text"><span aria-hidden="true">x = 2</span><span class="sr-only">x equals 2</span></span><span class="ms-live-room" aria-hidden="true" data-longest="x = 10"></span></p>', 'a line that is spoken another way');
+	assert.equal(rendered.kept, `<p class="ms-live-line is-readout" aria-hidden="true">${room}</p>`, 'a kept place is hidden from screen readers as a whole');
+	assert.equal(rendered.empty, '', 'no lines, no markup');
+	assert.deepEqual([...rendered.two.matchAll(/<p [^>]*>/g)].map(([tag]) => tag), ['<p class="ms-live-line is-readout">', '<p class="ms-live-line is-readout" aria-hidden="true">'], 'each line has its own place');
+	for (const [type, html] of Object.entries(rendered.types)) {
+		// The class sits on the line, so the text and its hidden copies wrap in the same type.
+		assert.deepEqual([...html.matchAll(/<p class="([^"]*)"/g)].map(([, name]) => name), Array(2).fill(`ms-live-line is-${type}`), `${type} sets its class on every line`);
+		assert.ok(!/<span[^>]*\bis-/.test(html), `${type}: no span has a type of its own`);
+	}
+	for (const html of [rendered.line, rendered.spoken, rendered.kept, rendered.two, ...Object.values(rendered.types)]) {
+		const copies = html.match(/<span [^>]*data-longest="[^"]*"[^>]*>/g) ?? [];
+		assert.ok(copies.length > 0);
+		assert.equal(html.match(/<span class="ms-live-room" aria-hidden="true" data-longest="[^"]*"><\/span>/g)?.length, copies.length, 'every hidden copy is an empty, hidden span');
+	}
+	for (const text of LONGEST) assert.ok(!rendered.kept.replace(/data-longest="[^"]*"/g, '').includes(text.slice(0, 6)), 'a kept text is only in its attribute');
+
+	const css = readText('src/styles/components.css');
+	const [start, end] = ['/* ---- Live lines (decision 0032) ---- */', '/* ---- end Live lines ---- */'];
+	for (const marker of [start, end]) assert.equal(css.split(marker).length, 2, `"${marker}" occurs once`);
+	const live = css.slice(css.indexOf(start), css.indexOf(end)).replace(/\/\*[\s\S]*?\*\//g, '');
+	const selectors = [...live.matchAll(/([^{};]+)\{/g)].map(([, selector]) => selector.trim()).filter((selector) => !selector.startsWith('@'));
+	assert.ok(selectors.length > 0 && selectors.flatMap((selector) => selector.split(',')).every((selector) => selector.trim().startsWith('.ms-live-')), 'only .ms-live selectors');
+	assert.equal(css.split('.ms-live-room').length, live.split('.ms-live-room').length, 'no hidden copy is styled elsewhere');
+	const rule = (selector) => {
+		const found = live.split(`\n${selector} {`);
+		assert.equal(found.length, 2, `one rule for ${selector}`);
+		return found[1].slice(0, found[1].indexOf('}')).split('\n').map((line) => line.trim()).filter(Boolean).sort();
+	};
+	assert.deepEqual(rule('.ms-live-line.is-readout'), ['font-family: var(--ms-font-mono);', 'font-size: 0.9375rem;', 'font-variant-numeric: tabular-nums;']);
+	assert.deepEqual(rule('.ms-live-line.is-status'), ['font-family: var(--ms-font-ui);', 'font-size: 0.9375rem;', 'font-variant-numeric: tabular-nums;', 'line-height: 1.5;']);
+	assert.deepEqual(rule('.ms-live-line.is-note'), ['color: var(--ms-board-ink-muted);', 'flex-basis: 100%;', 'font-family: var(--ms-font-ui);', 'font-size: 0.875rem;']);
+	assert.match(live, /@media print \{\s*\.ms-live-line\.is-note \{\s*display: none;\s*\}\s*\}/, 'a note is not printed');
+	assert.deepEqual(rule('.ms-live-line > *'), ['grid-area: 1 / 1;', 'min-inline-size: 0;', 'overflow-wrap: anywhere;'], 'the text and its copies share one cell and wrap alike');
+	assert.ok(rule('.ms-live-line').includes('display: grid;'));
+	// Positioned, or the absolute screen-reader text inside it would be placed against the board.
+	assert.deepEqual(rule('.ms-live-text'), ['position: relative;']);
+	assert.deepEqual(rule('.ms-live-room'), ['visibility: hidden;']);
+	assert.deepEqual(rule('.ms-live-room::after'), ['content: attr(data-longest);']);
+
+	const source = readText('src/components/react/guided/LiveLines.tsx');
+	assertWeek3FileRules('LiveLines.tsx', source);
+	assert.ok(!/regression|forecast|least.squares|squared|average|charge|\brain|chance|slope|tangent|\bcm\b|verdict|reveal/i.test(source), 'LiveLines.tsx holds no board word');
+	assert.ok(!/toLocaleString|Intl\.|toPrecision|\bNumber\(/.test(source), 'LiveLines.tsx formats no number');
+	assert.ok(!/aria-live|role=/.test(source), 'LiveLines.tsx announces nothing: the board does');
+	assert.ok(!source.includes('GuessCheck.tsx'), 'LiveLines.tsx does not name GuessCheck.tsx');
+}
+
+// ---- Regression board (decision 0032): setups and every line ----
+// The line family's setup, what its validation refuses, and the numbers behind all 3,136 lines the two sliders can
+// reach. Facts are checked per setup id: later setups join the same lists.
+
+/** Every line of arm-span-loss with its exact total and its predictions, worked out once and shared by the blocks below. */
+let regressionLineCache = null;
+async function regressionLineSweep() {
+	if (regressionLineCache) return regressionLineCache;
+	const { LINE_SETUPS, readerLine } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { allLines } = await import('../src/components/react/linearRegression/lineState.ts');
+	const { predict, squaredMissOfLine } = await import('../src/components/react/linearRegression/model.ts');
+	const setup = LINE_SETUPS['arm-span-loss'];
+	regressionLineCache = allLines(setup).map(({ left, right }) => {
+		const line = readerLine(setup, { left, right });
+		return { left, right, line, total: squaredMissOfLine(setup.data, line), predictions: setup.data.map(([x]) => toNumber(predict(line, x))) };
+	});
+	return regressionLineCache;
+}
+
+{
+	const { familyOf } = await import('../src/components/react/linearRegression/setupIds.ts');
+	const { LINE_SETUPS, readerLine, validateLineSetup } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { OUR_CLASS } = await import('../src/components/react/linearRegression/datasets.ts');
+
+	assert.equal(familyOf('arm-span-loss'), 'line');
+	assert.throws(() => familyOf('no-such-setup'), /^Error: LinearRegression: unknown setup "no-such-setup"/);
+	assert.throws(() => familyOf('toString'), /unknown setup "toString"/, 'a name every object has is not a setup');
+	assert.throws(() => familyOf(undefined), /unknown setup "undefined"/, 'a page that leaves the setup out is told so');
+
+	const setup = LINE_SETUPS['arm-span-loss'];
+	assert.equal(setup.id, 'arm-span-loss');
+	assert.equal(setup.data, OUR_CLASS);
+	assert.deepEqual(setup.view, { x: { min: 107, max: 168 }, y: { min: 107, max: 168 } }, '1 cm is as long up as across');
+	assert.deepEqual(setup.handleHeights, { left: 125, right: 145 });
+	assert.deepEqual(setup.slider, { min: 110, max: 165, step: 1, largeStep: 5 });
+	assert.deepEqual(setup.opening, { left: 132, right: 132 });
+	for (const axis of ['x', 'y']) {
+		assert.deepEqual(setup.ticks[axis].map(({ value }) => value), [110, 120, 130, 140, 150, 160], `${axis}: the numbers`);
+		assert.deepEqual(setup.ticks[axis].filter(({ minor }) => minor).map(({ value }) => value), [120, 140, 160], `${axis}: the numbers a narrow plane leaves out`);
+		assert.equal(setup.gridStep[axis], 10, `${axis}: a grid line under every number`);
+	}
+
+	// Each rule of the validation, on a copy with one thing wrong.
+	const refuses = (change, why) => assert.throws(() => validateLineSetup({ ...setup, ...change }), (error) => error.message.startsWith('LinearRegression setup "arm-span-loss": ') && why.test(error.message));
+	validateLineSetup(setup);
+	refuses({ opening: { left: 109, right: 132 } }, /opening line's left value, 109, is outside the slider range 110 to 165/);
+	refuses({ opening: { left: 132, right: 166 } }, /opening line's right value, 166, is outside the slider range 110 to 165/);
+	validateLineSetup({ ...setup, opening: { left: 110, right: 165 } });
+	refuses({ handleHeights: { left: 125, right: 125 } }, /both handles are at 125/);
+	const withPoint = (x, y) => ({ data: [...OUR_CLASS, [fraction(x, 1), fraction(y, 1)]] });
+	refuses(withPoint(169, 130), /point 10, \(169, 130\), is outside the view/);
+	refuses(withPoint(130, 106), /point 10, \(130, 106\), is outside the view/);
+	validateLineSetup({ ...setup, ...withPoint(168, 107) });
+
+	// Every line the sliders can reach.
+	const lines = await regressionLineSweep();
+	assert.equal(lines.length, 3136, '56 × 56 lines');
+	assert.equal(new Set(lines.map(({ left, right }) => `${left}, ${right}`)).size, 3136, 'each line once');
+	const TOTAL_PLACES = 4;
+	const children = fraction(setup.data.length, 1);
+	for (const { left, right, total } of lines) {
+		assert.ok(terminatesWithin(total, TOTAL_PLACES), `(${left}, ${right}): the total ends within 4 places`);
+		assert.ok(terminatesWithin(divideFractions(total, children), TOTAL_PLACES), `(${left}, ${right}): the average ends within 4 places`);
+	}
+	const totalAt = (left, right) => decimalText(lines.find((line) => line.left === left && line.right === right).total, TOTAL_PLACES);
+	for (const [left, right, total] of [[132, 132, '900'], [125, 145, '360'], [124, 144, '333'], [122, 142, '333'], [126, 141, '365.0625'], [123, 143, '324']]) {
+		assert.equal(totalAt(left, right), total, `the total at (${left}, ${right})`);
+	}
+	const lowest = lines.filter(({ total }) => compareFractions(total, fraction(324, 1)) <= 0);
+	assert.deepEqual(lowest.map(({ left, right, total }) => [left, right, total]), [[123, 143, fraction(324, 1)]], 'the minimum, at one line only');
+	assert.deepEqual(readerLine(setup, { left: 123, right: 143 }), { slope: fraction(1, 1), intercept: fraction(-2, 1) });
+}
+
+// ---- Regression board (decision 0032): line reducer ----
+// What the sliders, the reveal, the table switch and Reset do to the line family's state, and where a dragged handle
+// may go. The button stays shut until the line has moved once; only Reset shuts it again.
+{
+	const { LINE_SETUPS } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { allLineStates, constrainLine, initialLineState, lineReducer } = await import('../src/components/react/linearRegression/lineState.ts');
+	const setup = LINE_SETUPS['arm-span-loss'];
+	const opening = initialLineState('arm-span-loss');
+	const run = (...actions) => actions.reduce(lineReducer, opening);
+	const move = (side, value) => ({ type: 'line', side, value });
+	const [CHECK, RESET, OPEN, CLOSE] = [{ type: 'check' }, { type: 'reset' }, { type: 'table', open: true }, { type: 'table', open: false }];
+	assert.partialDeepStrictEqual(opening, { setupId: 'arm-span-loss', left: 132, right: 132, moved: false, checked: false, failedChecks: 0, refused: false, tableOpen: false });
+
+	// The gate.
+	const refused = run(CHECK);
+	assert.deepEqual(refused, { ...opening, refused: true }, 'a refused press changes nothing but the refusal');
+	assert.equal(lineReducer(refused, CHECK), refused, 'a second refused press changes nothing');
+	assert.equal(lineReducer(refused, move('left', 132)), refused, 'a value the line already has is no move, so the refusal stands');
+	assert.deepEqual(lineReducer(refused, move('left', 133)), { ...opening, left: 133, moved: true }, 'the first move takes the refusal away');
+	assert.deepEqual(run(move('right', 140), CHECK), { ...opening, right: 140, moved: true, checked: true });
+	const backAgain = run(move('left', 133), move('left', 132));
+	assert.deepEqual(backAgain, { ...opening, moved: true }, 'moved stays when the line is back where it opened');
+	assert.equal(lineReducer(backAgain, CHECK).checked, true, 'and still opens the gate');
+	assert.deepEqual(run(move('left', 133), move('left', 132), RESET, CHECK), { ...opening, refused: true }, 'Reset shuts it');
+
+	// After the reveal.
+	const revealed = run(move('left', 125), move('right', 145), CHECK);
+	assert.equal(lineReducer(revealed, CHECK), revealed, 'check is ignored once checked');
+	assert.deepEqual(lineReducer(revealed, move('left', 124)), { ...revealed, left: 124 }, 'your line still moves');
+
+	// Values are rounded and kept in range; what is not a number is an error.
+	for (const [value, kept] of [[124.4, 124], [124.6, 125], [0, 110], [109.6, 110], [165.4, 165], [900, 165]]) {
+		assert.equal(run(move('left', value)).left, kept, `left ${value}`);
+		assert.equal(run(move('right', value)).right, kept, `right ${value}`);
+	}
+	assert.equal(lineReducer(opening, move('left', 132.3)), opening, 'a move that rounds back is no move');
+	assert.throws(() => run(move('left', NaN)), /LinearRegression: NaN is not a value for the line/);
+
+	// No-ops return the same object.
+	assert.equal(lineReducer(opening, RESET), opening);
+	assert.equal(lineReducer(opening, CLOSE), opening);
+	const open = run(OPEN);
+	assert.deepEqual(open, { ...opening, tableOpen: true });
+	assert.equal(lineReducer(open, OPEN), open);
+
+	// Every state a reader can reach: 2 unmoved ones (refused or not) and 3,136 lines before and after the reveal, each
+	// with the table open or folded.
+	const states = allLineStates('arm-span-loss');
+	assert.equal(states.length, 2 * (2 + 2 * 3136));
+	assert.equal(new Set(states.map((state) => JSON.stringify(state))).size, states.length, 'each state once');
+	const lineValues = (value) => Number.isInteger(value) && value >= 110 && value <= 165;
+	for (const state of states) {
+		assert.ok(lineValues(state.left) && lineValues(state.right));
+		assert.ok(state.moved || (state.left === 132 && state.right === 132 && !state.checked), 'only the opening line has not moved');
+		assert.ok(!(state.refused && state.moved), 'no refusal is left once the line has moved');
+		assert.equal(state.failedChecks, 0, 'the reveal is not a test');
+		assert.deepEqual(lineReducer(state, RESET), opening, 'Reset gives the opening from any state');
+	}
+
+	// A dragged handle.
+	for (const [id, height] of [['left', 125], ['right', 145]]) {
+		for (const [point, value] of [[[height, 130], 130], [[111.7, 130.4], 130], [[160, 130.6], 131], [[height, 20], 110], [[height, 109.4], 110], [[height, 400], 165]]) {
+			assert.deepEqual(constrainLine(setup, id, point), [height, value], `${id} handle dragged to (${point})`);
+		}
+	}
+	assert.throws(() => constrainLine(setup, 'middle', [125, 130]), /LinearRegression: no handle "middle"/);
+	assert.throws(() => constrainLine(setup, 'left', [125, NaN]), /NaN is not a value for the line/);
+}
+
+// ---- Regression board (decision 0032): scene geometry ----
+// The plane's shared pieces: what is painted over what, where an axis number sits, and a miss cut at the edge.
+{
+	const { PLANE_LAYERS, clippedSegment, tickPercent } = await import('../src/components/react/linearRegression/scene.ts');
+	const { LINE_SETUPS } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { data, view } = LINE_SETUPS['arm-span-loss'];
+
+	// Handles come last: at (123, 143) after the reveal they are all that shows of the reader's line.
+	assert.deepEqual(PLANE_LAYERS.filter((layer) => ['segments', 'lines', 'dots', 'handles'].includes(layer)), ['segments', 'lines', 'dots', 'handles'], 'the paint order');
+	assert.equal(PLANE_LAYERS.at(-1), 'handles');
+
+	assert.equal(tickPercent(107, view.x), 0);
+	assert.equal(tickPercent(168, view.x), 100);
+	assert.equal(tickPercent(137.5, view.x), 50);
+	assert.equal(tickPercent(5, { min: -5, max: 35 }), 25);
+	assert.throws(() => tickPercent(169, view.x), /169 is outside 107 to 168/);
+	assert.throws(() => tickPercent(1, { min: 1, max: 1 }), /1 to 1 is not a range/);
+
+	assert.deepEqual(clippedSegment([140, 139], 132, view, 'muted'), { from: [140, 139], to: [140, 132], color: 'muted' }, 'a miss inside the view');
+	assert.deepEqual(clippedSegment([148, 149], 173.25, view, 'muted'), { from: [148, 149], to: [148, 168], color: 'muted' }, 'cut at the top');
+	assert.deepEqual(clippedSegment([122, 124], 101.75, view, 'ink'), { from: [122, 124], to: [122, 107], color: 'ink' }, 'cut at the bottom');
+	assert.deepEqual(clippedSegment([140, 139], 168, view, 'muted').to, [140, 168], 'an end on the edge stays');
+	assert.throws(() => clippedSegment([140, 169], 150, view, 'muted'), /the dot \(140, 169\) is outside the view/);
+
+	// Every miss of every line runs from its dot straight to the line, or to the edge.
+	let linesCut = 0;
+	for (const { left, right, predictions } of await regressionLineSweep()) {
+		let cut = false;
+		data.forEach(([x, y], i) => {
+			const dot = [toNumber(x), toNumber(y)];
+			const { from, to } = clippedSegment(dot, predictions[i], view, 'muted');
+			assert.deepEqual(from, dot);
+			assert.equal(to[0], dot[0], 'a miss is vertical');
+			const inside = predictions[i] >= 107 && predictions[i] <= 168;
+			assert.equal(to[1], inside ? predictions[i] : predictions[i] < 107 ? 107 : 168, `(${left}, ${right}), child ${i + 1}`);
+			if (!inside) cut = true;
+		});
+		if (cut) linesCut += 1;
+	}
+	assert.equal(linesCut, 350, 'the lines with a miss cut at the edge');
+}
+
+// ---- Regression board (decision 0032): equations and speech ----
+// A line written as the reader knows it, "arm span = height − 2 cm", and the board's notation in words.
+{
+	const { readdirSync } = await import('node:fs');
+	const { equationText } = await import('../src/components/react/linearRegression/equations.ts');
+	const { spokenRegression } = await import('../src/components/react/linearRegression/regressionSpeech.ts');
+	const { leastSquares } = await import('../src/components/react/linearRegression/model.ts');
+	const { LINE_SETUPS } = await import('../src/components/react/linearRegression/lineSetups.ts');
+
+	const fit = leastSquares(LINE_SETUPS['arm-span-loss'].data);
+	assert.equal(fit.kind, 'line');
+	const written = (line) => equationText(line, 'height', 'arm span', 'cm');
+	assert.equal(written(fit.line), 'arm span = height − 2 cm');
+	const equation = (slope, intercept) => written({ slope: fraction(...slope), intercept: fraction(...intercept) });
+	for (const [slope, intercept, text] of [
+		[[1, 1], [0, 1], 'arm span = height cm'],
+		[[1, 1], [2, 1], 'arm span = height + 2 cm'],
+		[[1, 4], [205, 2], 'arm span = 0.25 × height + 102.5 cm'],
+		[[1, 2], [0, 1], 'arm span = 0.5 × height cm'],
+		[[-1, 1], [264, 1], 'arm span = −1 × height + 264 cm'],
+		[[11, 4], [-1935, 8], 'arm span = 2.75 × height − 241.875 cm'],
+		[[0, 1], [132, 1], 'arm span = 132 cm'],
+		[[0, 1], [-3, 1], 'arm span = −3 cm'],
+		[[0, 1], [0, 1], 'arm span = 0 cm'],
+		[[1, 1], [-1234, 1], 'arm span = height − 1,234 cm'],
+	]) {
+		assert.equal(equation(slope, intercept), text);
+	}
+	assert.equal(equationText({ slope: fraction(16, 25), intercept: fraction(1238, 25) }, 'arm span', 'height', 'cm'), 'height = 0.64 × arm span + 49.52 cm');
+	// "5/7 ≈ 0.7143 × height" would be a false equation, so a number with no exact decimal is refused.
+	assert.throws(() => equation([5, 7], [0, 1]), /equationText: 5\/7 has no exact decimal/);
+	assert.throws(() => equation([1, 1], [284, 7]), /equationText: 284\/7 has no exact decimal/);
+	for (const { left, right, line } of await regressionLineSweep()) {
+		const text = written(line);
+		assert.ok(!/[+−] −|[+−] 0 cm|= 1 ×|≈/.test(text), `(${left}, ${right}): ${text}`);
+		assert.ok(!/[=≈−×√²ρ/]/.test(spokenRegression(text)), `(${left}, ${right}): a symbol is left in "${spokenRegression(text)}"`);
+	}
+
+	for (const [text, spoken] of [
+		['arm span = height − 2 cm', 'arm span equals height minus 2 cm'],
+		['arm span = 0.25 × height + 102.5 cm', 'arm span equals 0.25 times height plus 102.5 cm'],
+		['arm span = −3 cm', 'arm span equals minus 3 cm'],
+		['−8', 'minus 8'],
+		['−8, 4, 1, 6, 3, −7, −9, 8 and 2 cm', 'minus 8, 4, 1, 6, 3, minus 7, minus 9, 8 and 2 cm'],
+		['Total squared miss: 900 cm², 100 cm² per child.', 'Total squared miss: 900 square centimeters, 100 square centimeters per child.'],
+		['Move your line first.', 'Move your line first.'],
+		[
+			'The least-squares line is arm span = height − 2 cm. Its total squared miss is 324 cm², 36 cm² per child. No straight line does better. It still misses every child, by 1 to 9 cm.',
+			'The least-squares line is arm span equals height minus 2 cm. Its total squared miss is 324 square centimeters, 36 square centimeters per child. No straight line does better. It still misses every child, by 1 to 9 cm.',
+		],
+	]) {
+		assert.equal(spokenRegression(text), spoken);
+	}
+
+	// Every pure module of the board, whichever setups it has by now: no number formatting of its own, and no blue or pink
+	// by name. Files with marks are checked by what they draw.
+	const directory = 'src/components/react/linearRegression';
+	const pureModules = readdirSync(directory).filter((name) => name.endsWith('.ts'));
+	assert.ok(pureModules.includes('lineState.ts'));
+	for (const name of pureModules) {
+		const source = readText(`${directory}/${name}`);
+		assertWeek3FileRules(`linearRegression/${name}`, source);
+		assert.ok(!/toLocaleString|Intl\.|toPrecision/.test(source), `linearRegression/${name} formats a number outside functionCurve/numbers.ts`);
+		assert.ok(!/from '(react|mafs)'|\.tsx'/.test(source), `linearRegression/${name} is not pure`);
+	}
+}
+
+// ---- Live lines: its styles and limits (decision 0032) ----
+// What the first Live lines block leaves open: hidden copies whose texts repeat, every selector of the pair, the line's
+// own rule, and the narrowest line the boards' texts are checked at.
+{
+	// The kept texts change at Check, at Reset and between setups. React leaves an old copy behind when two copies share a
+	// key, and that copy would go on keeping its room.
+	const copyKeys = renderOnServer(`
+		const { default: LiveLines } = await import('./src/components/react/guided/LiveLines.tsx');
+		const { props } = LiveLines({ lines: [{ id: 'a', line: null, longest: ['Same.', 'Same.', 'Other.'] }] });
+		const copies = props.children[0].props.children.flat().filter((child) => child?.props?.className === 'ms-live-room');
+		process.stdout.write(JSON.stringify(copies.map(({ key }) => key)));
+	`);
+	assert.equal(copyKeys.length, 3, 'a text given twice has two copies');
+	assert.equal(new Set(copyKeys).size, 3, 'every hidden copy has a key of its own, also when two texts are the same');
+
+	const css = readText('src/styles/components.css');
+	const live = css
+		.slice(css.indexOf('/* ---- Live lines (decision 0032) ---- */'), css.indexOf('/* ---- end Live lines ---- */'))
+		.replace(/\/\*[\s\S]*?\*\//g, '');
+	// One more rule could give a text another size than its copies, so the list is complete.
+	assert.deepEqual([...live.matchAll(/([^{};]+)\{/g)].map(([, selector]) => selector.trim()), [
+		'.ms-live-line',
+		'.ms-live-line > *',
+		'.ms-live-text',
+		'.ms-live-room',
+		'.ms-live-room::after',
+		'.ms-live-line.is-readout',
+		'.ms-live-line.is-status',
+		'.ms-live-line.is-note',
+		'@media print',
+		'.ms-live-line.is-note',
+	]);
+	const lineRule = live.match(/\n\.ms-live-line \{([^}]*)\}/)[1];
+	assert.deepEqual(
+		lineRule.split('\n').map((line) => line.trim()).filter(Boolean),
+		['display: grid;', 'margin: 0;', 'color: var(--ms-board-ink);'],
+		'nothing on the line stops it from wrapping to its box',
+	);
+
+	assert.equal(LIVE_COLUMNS.min, 8, 'kept room is checked from 8 characters a line, as on a phone with large text');
+}
+
+// ---- Regression board (decision 0032): unequal views and what a move keeps ----
+// The class view has the same range both ways, so it can't show whether the plane's geometry mixes up x and y: this view
+// can. Then what the sliders and the reveal leave alone, in every state, and the one slider step the line can hold.
+{
+	const { clippedSegment, tickPercent, withinView } = await import('../src/components/react/linearRegression/scene.ts');
+	const { LINE_SETUPS, LINE_SIDES, validateLineSetup } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { allLineStates, lineReducer } = await import('../src/components/react/linearRegression/lineState.ts');
+
+	// x from 0 to 10, y from 30 to 70: no value is inside both ranges.
+	const view = { x: { min: 0, max: 10 }, y: { min: 30, max: 70 } };
+	for (const [point, inside] of [[[5, 50], true], [[0, 30], true], [[10, 70], true], [[5, 5], false], [[50, 50], false], [[50, 5], false], [[-1, 50], false], [[11, 50], false], [[5, 29], false], [[5, 71], false]]) {
+		assert.equal(withinView(point, view), inside, `(${point}) is ${inside ? 'inside' : 'outside'} the view`);
+	}
+	assert.deepEqual(clippedSegment([5, 50], 40, view, 'miss'), { from: [5, 50], to: [5, 40], color: 'miss' }, 'an end inside the y range is not cut');
+	assert.deepEqual(clippedSegment([5, 50], 90, view, 'miss').to, [5, 70], 'cut at the top of the y range');
+	assert.deepEqual(clippedSegment([5, 50], 5, view, 'miss').to, [5, 30], 'cut at the bottom of the y range');
+	assert.throws(() => clippedSegment([50, 5], 50, view, 'miss'), /the dot \(50, 5\) is outside the view/);
+	assert.deepEqual([tickPercent(5, view.x), tickPercent(40, view.y)], [50, 25]);
+
+	// A reader compares rows of the table while the line moves, so neither a move nor the reveal may fold it.
+	for (const state of allLineStates('arm-span-loss')) {
+		const where = JSON.stringify(state);
+		const checked = lineReducer(state, { type: 'check' });
+		assert.equal(checked.tableOpen, state.tableOpen, `the reveal leaves the table as it is: ${where}`);
+		assert.deepEqual([checked.left, checked.right], [state.left, state.right], `the reveal leaves the line where it is: ${where}`);
+		for (const side of LINE_SIDES) {
+			const other = side === 'left' ? 'right' : 'left';
+			const value = state[side] === 150 ? 120 : 150;
+			const moved = lineReducer(state, { type: 'line', side, value });
+			assert.equal(moved[side], value, `the ${side} handle moves: ${where}`);
+			assert.equal(moved[other], state[other], `the ${other} handle stays: ${where}`);
+			assert.equal(moved.tableOpen, state.tableOpen, `a move leaves the table as it is: ${where}`);
+			assert.equal(moved.checked, state.checked, `a move neither reveals nor hides the answer: ${where}`);
+		}
+	}
+
+	// The reducer rounds to whole numbers, so a slider with another step would show values the line can't hold.
+	const setup = LINE_SETUPS['arm-span-loss'];
+	for (const step of [0.5, 2, 0]) {
+		assert.throws(() => validateLineSetup({ ...setup, slider: { ...setup.slider, step } }), (error) => error.message === `LinearRegression setup "arm-span-loss": the slider step is ${step}, but the line moves in steps of 1`);
+	}
+}
+
+// ---- Regression board (decision 0032): strings ----
+// Every string of arm-span-loss outside its table, on screen and spoken, at the lines the loss-functions page walks
+// through, and the room the live lines keep.
+
+/** The state of arm-span-loss with the line at (left, right), before or after the reveal, reached as a reader does. */
+async function regressionStateAt(left, right, revealed = false) {
+	const { initialLineState, lineReducer } = await import('../src/components/react/linearRegression/lineState.ts');
+	// The first move only opens the gate, also for the line the board opens with.
+	const moves = [['left', left === 110 ? 111 : 110], ['left', left], ['right', right]].map(([side, value]) => ({ type: 'line', side, value }));
+	const state = [...moves, ...(revealed ? [{ type: 'check' }] : [])].reduce(lineReducer, initialLineState('arm-span-loss'));
+	assert.equal(state.checked, revealed, `(${left}, ${right}) ${revealed ? 'is' : 'is not'} revealed`);
+	return state;
+}
+
+/** Lines the loss-functions page names, and two whose misses leave the plane. */
+const REGRESSION_PINNED_LINES = [[132, 132], [125, 145], [124, 144], [122, 142], [126, 141], [123, 143], [110, 165], [165, 110], [131, 131], [133, 153]];
+const isPinnedRegressionLine = ({ left, right }) => REGRESSION_PINNED_LINES.some(([l, r]) => l === left && r === right);
+/** Notation a screen reader names by symbol or drops: none may be left in a spoken string. */
+const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
+
+{
+	const d = await import('../src/components/react/linearRegression/lineDescribe.ts');
+	const { initialLineState, lineReducer } = await import('../src/components/react/linearRegression/lineState.ts');
+	const opening = initialLineState('arm-span-loss');
+	const revealed = await regressionStateAt(125, 145, true);
+	const same = (text) => ({ visible: text, spoken: text });
+
+	// Before the reveal.
+	assert.equal(d.boardLabel(opening), 'Scatter plot of arm span against height for 9 children, with a line you can move. Move your line, then press Show the least-squares line.');
+	assert.deepEqual(d.statusLine(opening), { visible: 'Your line predicts arm span (up) from height (across), in cm. Make its total squared miss as small as you can, then press Show the least-squares line.', spoken: 'Your line predicts arm span from height, in cm. Make its total squared miss as small as you can, then press Show the least-squares line.' });
+	assert.equal(d.verdictLine(opening), null);
+	assert.equal(d.SHOW_LINE_LABEL, 'Show the least-squares line');
+	assert.equal(d.refusalText, 'Move your line first.');
+	assert.deepEqual(d.chalkNote, { long: 'big misses count most', short: 'big misses count most' });
+	assert.equal(d.sliderLabel('left', 'arm-span-loss'), 'Your line at height 125 cm');
+	assert.equal(d.sliderLabel('right', 'arm-span-loss'), 'Your line at height 145 cm');
+	assert.equal(d.sliderReadout(132), '132 cm');
+	assert.equal(d.sliderValueText(132), 'arm span 132 cm');
+
+	// After it.
+	assert.equal(d.boardLabel(revealed), 'Scatter plot of arm span against height for 9 children, with your line and the least-squares line.');
+	assert.deepEqual(d.statusLine(revealed), same("Your line still moves. Compare its total with the least-squares line's."));
+	const verdict = {
+		visible: 'The least-squares line is arm span = height − 2 cm. Its total squared miss is 324 cm², 36 cm² per child. No straight line does better. It still misses every child, by 1 to 9 cm.',
+		spoken: 'The least-squares line is arm span equals height minus 2 cm. Its total squared miss is 324 square centimeters, 36 square centimeters per child. No straight line does better. It still misses every child, by 1 to 9 cm.',
+	};
+	for (const [left, right] of REGRESSION_PINNED_LINES) assert.deepEqual(d.verdictLine(await regressionStateAt(left, right, true)), verdict, `the verdict stays true at (${left}, ${right})`);
+
+	// The live lines: [left, right, total, average, how the total compares].
+	const more = (difference) => [`Your total is ${difference} cm² more than the least-squares line's.`, `Your total is ${difference} square centimeters more than the least-squares line's.`];
+	const pinnedLiveLines = [
+		[132, 132, '900', '100', more('576')],
+		[125, 145, '360', '40', more('36')],
+		[124, 144, '333', '37', more('9')],
+		[122, 142, '333', '37', more('9')],
+		[126, 141, '365.0625', '40.5625', more('41.0625')],
+		[123, 143, '324', '36', ['Your line is the least-squares line.', 'Your line is the least-squares line.']],
+	];
+	for (const [left, right, total, average, [comparison, spokenComparison]] of pinnedLiveLines) {
+		const where = `at (${left}, ${right})`;
+		const first = { visible: `Total squared miss: ${total} cm², ${average} cm² per child.`, spoken: `Total squared miss: ${total} square centimeters, ${average} square centimeters per child.` };
+		const before = await regressionStateAt(left, right);
+		const after = await regressionStateAt(left, right, true);
+		assert.deepEqual(d.liveLines(before).map(({ id, line }) => [id, line]), [['total', first]], `one live line ${where} before the reveal`);
+		assert.deepEqual(d.liveLines(after).map(({ id, line }) => [id, line]), [['total', first], ['comparison', { visible: comparison, spoken: spokenComparison }]], `two live lines ${where} after it`);
+		// A slider commit says the live lines; the end of a drag says first where the line is.
+		const move = { type: 'line', side: 'left', value: left };
+		const predicts = `Your line: at height 125 cm it predicts ${left} cm, at height 145 cm it predicts ${right} cm.`;
+		assert.equal(d.announcementFor(before, move), first.spoken);
+		assert.equal(d.announcementFor(after, move), `${first.spoken} ${spokenComparison}`);
+		assert.equal(d.dragAnnouncement(before), `${predicts} ${first.spoken}`);
+		assert.equal(d.dragAnnouncement(after), `${predicts} ${first.spoken} ${spokenComparison}`);
+	}
+
+	// The other announcements.
+	const press = { type: 'check' };
+	assert.equal(d.announcementFor(lineReducer(opening, press), press), 'Move your line first.');
+	assert.equal(d.announcementFor(revealed, press), null, 'the focused verdict is read, so nothing else is said');
+	const lists = 'Table shown under the switch. It lists 9 children: height, arm span, what your line predicts, your miss and your miss squared.';
+	assert.equal(d.announcementFor(opening, { type: 'table', open: true }), lists);
+	assert.equal(d.announcementFor(revealed, { type: 'table', open: true }), `${lists} Then the prediction, the miss and the miss squared for the least-squares line.`);
+	for (const state of [opening, revealed]) assert.equal(d.announcementFor(state, { type: 'table', open: false }), 'Table hidden.');
+	assert.equal(d.announcementFor(opening, { type: 'reset' }), 'Board reset.');
+
+	// Over every line: the numbers are the model's, written by another formatter, and every wording fits its room.
+	const written = (value) => toNumber(value).toLocaleString('en-US', { maximumFractionDigits: 4 });
+	const children = fraction(9, 1);
+	const least = fraction(324, 1);
+	const texts = { total: new Set(), comparison: new Set() };
+	const slots = { total: 0, average: 0, difference: 0 };
+	for (const { left, right, total } of await regressionLineSweep()) {
+		const [totalLine, comparisonLine] = d.liveLines({ ...revealed, left, right });
+		const [totalText, average, difference] = [total, divideFractions(total, children), subtractFractions(total, least)].map(written);
+		assert.equal(totalLine.line.visible, `Total squared miss: ${totalText} cm², ${average} cm² per child.`, `(${left}, ${right})`);
+		assert.equal(comparisonLine.line.visible, difference === '0' ? 'Your line is the least-squares line.' : more(difference)[0], `(${left}, ${right})`);
+		texts.total.add(totalLine.line.visible);
+		texts.comparison.add(comparisonLine.line.visible);
+		slots.total = Math.max(slots.total, totalText.length);
+		slots.average = Math.max(slots.average, average.length);
+		slots.difference = Math.max(slots.difference, difference.length);
+		for (const { line } of [totalLine, comparisonLine]) assert.ok(!REGRESSION_UNSPOKEN.test(line.spoken), `a symbol is left in "${line.spoken}"`);
+	}
+	assert.equal([...texts.comparison].filter((text) => text === 'Your line is the least-squares line.').length, 1);
+
+	const longest = d.LONGEST_LINES['arm-span-loss'];
+	assert.deepEqual({ ...longest }, { total: 'Total squared miss: 10,320.8625 cm², 1,003.3625 cm² per child.', comparison: "Your total is 10,170.5625 cm² more than the least-squares line's." });
+	assert.deepEqual(slots, { total: '10,320.8625'.length, average: '1,003.3625'.length, difference: '10,170.5625'.length }, 'no number is longer than the one its slot keeps room for');
+	assert.deepEqual(d.liveLines(opening).map((live) => live.longest), [[longest.total]], 'no room is kept for the comparison before the reveal');
+	assert.deepEqual(d.liveLines(revealed).map((live) => live.longest), [[longest.total], [longest.comparison]]);
+	// The count of characters proves the room only for characters the mono font has: no "≈", "ρ", "√" or "Σ".
+	const MONO_TEXT = /^[A-Za-z0-9 .,:'²-]+$/;
+	for (const [id, wordings] of Object.entries(texts)) {
+		const said = [...wordings];
+		const kept = [longest[id]];
+		assert.ok(said.length > 0 && kept.length > 0, `the ${id} line has texts and keeps room`);
+		for (const text of [...said, ...kept]) assert.match(text, MONO_TEXT, `the ${id} line has a character the mono font may lack`);
+		assert.ok(liveCovered(said, kept), `the ${id} line: a wording takes more lines than its room holds`);
+	}
+	assert.equal(texts.total.size, texts.comparison.size, 'each total has its own comparison');
+}
+
+// ---- Regression board (decision 0032): the table ----
+// Nine children and two closing rows: the reader's misses alone, and after the reveal the least-squares line's beside them.
+{
+	const { tableFor } = await import('../src/components/react/linearRegression/lineDescribe.ts');
+	const shown = (cell) => (typeof cell === 'string' ? cell : cell.visible);
+	const rowsOf = (state) => tableFor(state).rows.map((row) => row.map(shown).join(' | '));
+	const yourHeaders = ['Child', 'Height', 'Arm span', 'Your line predicts', 'Your miss', 'Your miss squared'];
+	const minus = "A minus means the child's dot is below the line.";
+
+	const before = await regressionStateAt(125, 145);
+	const table = tableFor(before);
+	assert.equal(table.fit, true, 'a table wider than the tray scrolls inside its own box');
+	assert.deepEqual(table.caption, { visible: `Your line's misses, child by child, in cm and cm². ${minus}`, spoken: `Your line's misses, child by child, in cm and square centimeters. ${minus}` });
+	assert.deepEqual(table.headers, yourHeaders);
+	const yours = [
+		'1 | 133 | 123 | 133 | −10 | 100',
+		'2 | 122 | 124 | 122 | 2 | 4',
+		'3 | 140 | 139 | 140 | −1 | 1',
+		'4 | 128 | 132 | 128 | 4 | 16',
+		'5 | 148 | 149 | 148 | 1 | 1',
+		'6 | 125 | 116 | 125 | −9 | 81',
+		'7 | 137 | 126 | 137 | −11 | 121',
+		'8 | 131 | 137 | 131 | 6 | 36',
+		'9 | 142 | 142 | 142 | 0 | 0',
+		'Total |  |  |  |  | 360',
+		'Per child |  |  |  |  | 40',
+	];
+	assert.deepEqual(rowsOf(before), yours);
+
+	const after = await regressionStateAt(125, 145, true);
+	const wide = tableFor(after);
+	assert.deepEqual(wide.caption, {
+		visible: `Your line's misses and the least-squares line's, child by child, in cm and cm². ${minus}`,
+		spoken: `Your line's misses and the least-squares line's, child by child, in cm and square centimeters. ${minus}`,
+	});
+	assert.deepEqual(wide.headers, [...yourHeaders, 'Least-squares line predicts', 'Least-squares miss', 'Least-squares miss squared']);
+	assert.equal(new Set(wide.headers).size, 9, 'the headers are React keys, so no two are the same');
+	assert.equal(new Set(wide.rows.map(([header]) => header)).size, 11, 'and so are the row headers');
+	const leastSquares = ['131 | −8 | 64', '120 | 4 | 16', '138 | 1 | 1', '126 | 6 | 36', '146 | 3 | 9', '123 | −7 | 49', '135 | −9 | 81', '129 | 8 | 64', '140 | 2 | 4', ' |  | 324', ' |  | 36'];
+	assert.deepEqual(rowsOf(after), yours.map((row, i) => `${row} | ${leastSquares[i]}`));
+	assert.deepEqual(wide.rows[0][7], { visible: '−8', spoken: 'minus 8' });
+
+	const flat = rowsOf(await regressionStateAt(132, 132));
+	assert.deepEqual(flat.slice(-2), ['Total |  |  |  |  | 900', 'Per child |  |  |  |  | 100']);
+	assert.equal(flat[4], '5 | 148 | 149 | 132 | 17 | 289');
+	assert.equal(rowsOf(await regressionStateAt(126, 141))[0], '1 | 133 | 123 | 132 | −9 | 81');
+	assert.equal(rowsOf(await regressionStateAt(126, 141))[1], '2 | 122 | 124 | 123.75 | 0.25 | 0.0625');
+
+	// The closing rows against the model, on every tenth line and the pinned ones, and every cell spoken without symbols.
+	const lines = await regressionLineSweep();
+	const sampled = lines.filter((line, i) => i % 10 === 0 || isPinnedRegressionLine(line));
+	assert.ok(sampled.length > 300);
+	for (const { left, right, total, predictions } of sampled) {
+		const { caption, headers, rows } = tableFor({ ...after, left, right });
+		assert.ok(rows.length === 11 && rows.every((row) => row.length === headers.length), `(${left}, ${right}): every row fills the headers`);
+		const number = (cell) => Number(shown(cell).replaceAll(',', '').replace('−', '-'));
+		assert.equal(number(rows[9][5]), toNumber(total), `(${left}, ${right}): the total`);
+		assert.equal(number(rows[10][5]), toNumber(divideFractions(total, fraction(9, 1))), `(${left}, ${right}): the average`);
+		predictions.forEach((prediction, i) => assert.equal(number(rows[i][3]), prediction, `(${left}, ${right}): child ${i + 1}'s prediction`));
+		for (const cell of [caption, ...headers, ...rows.flat()]) {
+			const spoken = typeof cell === 'string' ? cell : cell.spoken;
+			assert.ok(!REGRESSION_UNSPOKEN.test(spoken), `(${left}, ${right}): a symbol is left in "${spoken}"`);
+			assert.ok(!shown(cell).includes('≈'), `(${left}, ${right}): "${shown(cell)}" is rounded`);
+		}
+	}
+}
+
+// ---- Regression board (decision 0032): nothing given away before the reveal ----
+// Everything a reader can see, hear or find in the markup before the reveal, scanned two ways: for words that tell the
+// answer, and for its total and average by value. Numbers can't be searched as text: at (131, 131) child 5's miss
+// squared is 324, and at (133, 153) the average is 136 cm².
+{
+	const d = await import('../src/components/react/linearRegression/lineDescribe.ts');
+	const { lineScene } = await import('../src/components/react/linearRegression/lineScene.ts');
+	const { allLineStates } = await import('../src/components/react/linearRegression/lineState.ts');
+
+	const halves = (text) => (typeof text === 'string' ? [text] : [text.visible, text.spoken]);
+	/**
+	 * What a state puts on the page: its live lines, its table (in the markup and in print even while folded), and every
+	 * line of text, announcements included. Texts that keep room are on the page but never spoken.
+	 */
+	function contentOf(state) {
+		const [live, table, scene, verdict] = [d.liveLines(state), d.tableFor(state), lineScene(state), d.verdictLine(state)];
+		const actions = [{ type: 'line', side: 'left', value: state.left }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }, { type: 'check' }];
+		const lines = [
+			d.boardLabel(state), d.statusLine(state), ...(verdict ? [verdict] : []), d.SHOW_LINE_LABEL, d.refusalText, d.chalkNote.long, d.chalkNote.short,
+			...live.map(({ line }) => line),
+			...['left', 'right'].flatMap((side) => [d.sliderLabel(side, state.setupId), d.sliderReadout(state[side]), d.sliderValueText(state[side])]),
+			table.caption, ...table.headers, ...table.rows.flat(),
+			...scene.key.map(({ name }) => name), ...Object.values(scene.axisNames),
+			...actions.flatMap((action) => d.announcementFor(state, action) ?? []), d.dragAnnouncement(state),
+		];
+		return { live, table, spoken: lines.map((text) => halves(text).at(-1)), strings: [...lines.flatMap(halves), ...live.flatMap(({ longest }) => longest)] };
+	}
+	const TELLING = ['height − 2', 'height minus 2', 'least-squares line, arm', 'least-squares line is', 'is the least-squares line', 'best line', 'lowest', 'no straight line does better', 'misses every child', 'more than the least-squares line'];
+	const tellingPhrase = (strings) => TELLING.find((phrase) => strings.some((text) => text.toLowerCase().includes(phrase))) ?? null;
+
+	const valueOf = (text) => Number(text.replaceAll(',', ''));
+	/** The numbers in the Total and Per child fields, on the live line and in the table's closing rows. */
+	function totalFields({ live, table }) {
+		const [, total, average] = live[0].line.visible.match(/^Total squared miss: ([\d,.]+) cm², ([\d,.]+) cm² per child\.$/);
+		const [totals, averages] = table.rows.slice(-2).map((row) => row.slice(1).flatMap((cell) => halves(cell)[0] || []).map(valueOf));
+		return { totals: [valueOf(total), ...totals], averages: [valueOf(average), ...averages] };
+	}
+	const showsAnswer = (content) => {
+		const { totals, averages } = totalFields(content);
+		return totals.includes(324) || averages.includes(36);
+	};
+
+	const before = allLineStates('arm-span-loss').filter(({ checked }) => !checked);
+	const scanned = before.filter((state, i) => (!state.tableOpen && !state.refused) || i % 10 === 0 || isPinnedRegressionLine(state));
+	assert.equal(new Set(scanned.map(({ left, right }) => `${left}, ${right}`)).size, 3136, 'every line is scanned');
+	assert.ok(scanned.some(({ refused }) => refused) && scanned.filter(({ tableOpen }) => tableOpen).length > 300, 'and so are a refusal and open tables');
+	const answered = new Set();
+	for (const state of scanned) {
+		const where = `(${state.left}, ${state.right})`;
+		const content = contentOf(state);
+		assert.equal(tellingPhrase(content.strings), null, `${where}: a phrase gives the answer away before the reveal`);
+		assert.equal(content.live.length, 1, `${where}: the comparison has no line and no kept room`);
+		assert.equal(content.table.headers.length, 6, `${where}: the table has no column for the least-squares line`);
+		if (showsAnswer(content)) answered.add(where);
+	}
+	assert.deepEqual([...answered], ['(123, 143)'], "324 and 36 show only for the reader's own best line");
+
+	// The two states a search for the numbers as text would trip over.
+	const manyMisses = contentOf(await regressionStateAt(131, 131));
+	assert.equal(halves(manyMisses.table.rows[4][5])[0], '324', "child 5's miss squared");
+	assert.equal(showsAnswer(manyMisses), false);
+	const average136 = contentOf(await regressionStateAt(133, 153));
+	assert.ok(average136.live[0].line.visible.includes('136 cm² per child'));
+	assert.equal(showsAnswer(average136), false);
+
+	// Both scans catch a revealed board, and each phrase that is on it is caught alone.
+	const revealed = contentOf(await regressionStateAt(125, 145, true));
+	assert.ok(showsAnswer(revealed), 'the scan by value bites');
+	assert.ok(tellingPhrase(revealed.strings), 'the scan for phrases bites');
+	const onBoard = [...revealed.strings, ...contentOf(await regressionStateAt(123, 143, true)).strings].join(' ').toLowerCase();
+	for (const phrase of ['height − 2', 'height minus 2', 'least-squares line is', 'is the least-squares line', 'no straight line does better', 'misses every child', 'more than the least-squares line']) {
+		assert.ok(onBoard.includes(phrase), `"${phrase}" is on the revealed board, so the scan looks for real words`);
+	}
+
+	// No symbol is left in any spoken string, before or after the reveal.
+	for (const [left, right] of REGRESSION_PINNED_LINES) {
+		for (const state of [await regressionStateAt(left, right), await regressionStateAt(left, right, true)]) {
+			for (const text of contentOf(state).spoken) assert.ok(!REGRESSION_UNSPOKEN.test(text), `(${left}, ${right}): a symbol is left in "${text}"`);
+		}
+	}
+}
+
+// ---- Regression board (decision 0032): what the plane draws ----
+// The marks and the key of arm-span-loss: one ochre thing at a time, nine misses of the reader's line, and a key that
+// names what is on the plane and nothing else.
+{
+	const { lineScene } = await import('../src/components/react/linearRegression/lineScene.ts');
+	const { LINE_SETUPS } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { clippedSegment } = await import('../src/components/react/linearRegression/scene.ts');
+	const setup = LINE_SETUPS['arm-span-loss'];
+	const dots = setup.data.map(([x, y]) => [toNumber(x), toNumber(y)]);
+	const childKey = { sample: { kind: 'dot', shape: 'dot', color: 'ink' }, name: 'a child' };
+	const missKey = { sample: { kind: 'segment', color: 'miss' }, name: "your line's misses" };
+	const yourKey = (color) => ({ sample: { kind: 'line', style: 'dashed', color, handle: true }, name: 'your line' });
+	const fitKey = { sample: { kind: 'line', style: 'solid', color: 'ochre', handle: false }, name: 'least-squares line' };
+
+	const opening = lineScene(await regressionStateAt(132, 132));
+	assert.deepEqual(opening.view, setup.view);
+	assert.deepEqual(opening.ticks, setup.ticks);
+	assert.deepEqual(opening.gridStep, setup.gridStep);
+	assert.deepEqual({ ...opening.axisNames }, { x: 'Height (cm)', y: 'Arm span (cm)' });
+	assert.deepEqual(opening.dots, dots.map((at) => ({ at, shape: 'dot', color: 'ink' })));
+	assert.deepEqual(opening.lines, [{ slope: 0, intercept: 132, style: 'dashed', color: 'ochre' }]);
+	assert.deepEqual(opening.key, [childKey, yourKey('ochre'), missKey]);
+
+	/** The marks a scene draws, each kind once, as the key's samples describe them. */
+	const drawn = ({ dots: points, lines, segments, handles }) => {
+		const kinds = [
+			...points.map(({ shape, color }) => ({ kind: 'dot', shape, color })),
+			...lines.map(({ style, color }) => ({ kind: 'line', style, color, handle: handles.some((handle) => handle.color === color) })),
+			...segments.map(({ color }) => ({ kind: 'segment', color })),
+		];
+		return [...new Set(kinds.map((kind) => JSON.stringify(kind)))].sort();
+	};
+	const PLANE_COLORS = ['ink', 'muted', 'miss', 'ochre'];
+	const template = { before: await regressionStateAt(125, 145), after: await regressionStateAt(125, 145, true) };
+	for (const { left, right, predictions } of await regressionLineSweep()) {
+		for (const [stage, state] of Object.entries(template)) {
+			const where = `(${left}, ${right}) ${stage} the reveal`;
+			const scene = lineScene({ ...state, left, right });
+			const revealed = stage === 'after';
+			const yours = revealed ? 'muted' : 'ochre';
+
+			// Your line first, so the least-squares line covers it where they are the same, and the handles over both.
+			assert.deepEqual(scene.lines.map(({ style, color }) => [style, color]), [['dashed', yours], ...(revealed ? [['solid', 'ochre']] : [])], where);
+			const [your, fit] = scene.lines;
+			assert.ok(Math.abs(your.slope * 125 + your.intercept - left) < 1e-9 && Math.abs(your.slope * 145 + your.intercept - right) < 1e-9, `${where}: your line runs through both handles`);
+			if (revealed) assert.deepEqual([fit.slope, fit.intercept], [1, -2], where);
+			assert.deepEqual(scene.handles, [{ id: 'left', at: [125, left], color: yours }, { id: 'right', at: [145, right], color: yours }], where);
+
+			// One ochre thing: your line with its handles, then the least-squares line alone.
+			const ochreLines = scene.lines.filter(({ color }) => color === 'ochre');
+			assert.equal(ochreLines.length, 1, where);
+			assert.ok(scene.handles.every(({ color }) => (color === 'ochre') === !revealed), where);
+			assert.ok([...scene.dots, ...scene.segments].every(({ color }) => color !== 'ochre'), where);
+			for (const { color } of [...scene.dots, ...scene.lines, ...scene.segments, ...scene.handles, ...scene.key.map(({ sample }) => sample)]) {
+				assert.ok(PLANE_COLORS.includes(color), `${where}: ${color} has a meaning of its own (pink is the mean)`);
+			}
+
+			// The misses stay the reader's after the reveal, since the live total adds them up.
+			assert.deepEqual(scene.segments, dots.map((dot, i) => clippedSegment(dot, predictions[i], setup.view, 'miss')), `${where}: nine misses, from each dot to your line`);
+
+			assert.deepEqual(scene.key, revealed ? [childKey, fitKey, yourKey('muted'), missKey] : opening.key, `${where}: the key never changes while a slider moves`);
+			assert.deepEqual(scene.key.map(({ sample }) => JSON.stringify(sample)).sort(), drawn(scene), `${where}: the key names exactly the marks on the plane`);
+		}
+	}
+}
+
+// ---- Regression board (decision 0032): lines that depend only on the reveal ----
+// The label, the status, the table's caption and headers, and the fixed announcements change at the reveal and never
+// with the line, so a hint added for one line only can't slip past the pinned ones. Parentheses are not spoken either.
+{
+	const d = await import('../src/components/react/linearRegression/lineDescribe.ts');
+	const { allLineStates } = await import('../src/components/react/linearRegression/lineState.ts');
+	const fixedLines = (state) => {
+		const { caption, headers } = d.tableFor(state);
+		const announced = [{ type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }].map((action) => d.announcementFor(state, action));
+		return { label: d.boardLabel(state), status: d.statusLine(state), verdict: d.verdictLine(state), caption, headers, announced };
+	};
+	const states = allLineStates('arm-span-loss').filter((state, i) => i % 10 === 0 || isPinnedRegressionLine(state));
+	for (const revealed of [false, true]) {
+		const expected = fixedLines(await regressionStateAt(125, 145, revealed));
+		const { label, status, verdict, caption, headers, announced } = expected;
+		for (const text of [label, status.spoken, verdict?.spoken ?? '', caption.spoken, ...headers, ...announced]) assert.ok(!/[()]/.test(text), `a parenthesis is left in "${text}"`);
+		const group = states.filter(({ checked }) => checked === revealed);
+		assert.ok(group.length > 300);
+		for (const state of group) assert.deepEqual(fixedLines(state), expected, JSON.stringify(state));
+	}
+}
+
 console.log('Board check passed.');

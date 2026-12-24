@@ -2937,6 +2937,63 @@
 	}
 }
 
+/* ---- Live lines (decision 0032) ---- */
+/* A line that changes under a slider shares one grid cell with hidden copies of its longest texts, so it always has
+ * their height and nothing below it moves. The copies are generated content: screen readers and search never meet them. */
+.ms-live-line {
+	display: grid;
+	margin: 0;
+	color: var(--ms-board-ink);
+}
+
+.ms-live-line > * {
+	grid-area: 1 / 1;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+/* Positioned, so the text's .sr-only half (absolute) stays inside its line. */
+.ms-live-text {
+	position: relative;
+}
+
+.ms-live-room {
+	visibility: hidden;
+}
+
+.ms-live-room::after {
+	content: attr(data-longest);
+}
+
+/* The type style sits on the line, so a text and its copies wrap at the same places. */
+.ms-live-line.is-readout {
+	font-family: var(--ms-font-mono);
+	font-size: 0.9375rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.ms-live-line.is-status {
+	font-family: var(--ms-font-ui);
+	font-size: 0.9375rem;
+	line-height: 1.5;
+	font-variant-numeric: tabular-nums;
+}
+
+.ms-live-line.is-note {
+	flex-basis: 100%;
+	font-family: var(--ms-font-ui);
+	font-size: 0.875rem;
+	color: var(--ms-board-ink-muted);
+}
+
+/* A note explains a control, and controls are not printed. */
+@media print {
+	.ms-live-line.is-note {
+		display: none;
+	}
+}
+/* ---- end Live lines ---- */
+
 /* ── FunctionCurve: rulers that shrink toward the tangent, and corners (decision 0020) ──
  * The curve and the point are ink, the rise and run legs muted and dotted, the ruler dashed. At most one element is
  * ochre at a time (the ruler, the tangent or the corner line; on the week-3 setups also the strip outlines, the area,
