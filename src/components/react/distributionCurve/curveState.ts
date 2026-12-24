@@ -177,6 +177,12 @@ function drawsNow(state: CurveState, control: CurveControlId): boolean {
 			return curveSetupOf(state).stages.filter((stage) => stageAllowed(state, stage)).length > 1;
 		case 'readBack':
 			return state.stage === 'running' && !asksGuess(state);
+		case 'from':
+		case 'to':
+			return state.stage !== 'running' && !chartCovered(state);
+		case 'readAt':
+			// Where From and To shade the curve, the reading is the running total's alone.
+			return (state.stage === 'running' || !curveSetupOf(state).controls.includes('from')) && !chartCovered(state);
 		default:
 			return !chartCovered(state);
 	}
@@ -221,7 +227,7 @@ function stop(state: CurveState, end: 'from' | 'to', index: number): number {
 function moveStretch(state: CurveState, end: 'from' | 'to', index: number): CurveState {
 	if (!curveSetupOf(state).controls.includes(end)) throw new Error(`${owner(state)} has no ${end === 'from' ? 'From' : 'To'}`);
 	const at = stop(state, end, index);
-	if (chartCovered(state)) return state;
+	if (!drawsNow(state, end)) return state;
 	return end === 'from' ? withChanges(state, { from: at, to: Math.max(state.to, at) }) : withChanges(state, { to: at, from: Math.min(state.from, at) });
 }
 
@@ -252,7 +258,7 @@ function showStage(state: CurveState, stage: CurveStage): CurveState {
 function moveReading(state: CurveState, index: number): CurveState {
 	const stops = readStops(state);
 	if (!stops[index]) throw new Error(`${owner(state)} has no ${CONTROL_NAMES.readAt} stop ${index}`);
-	return chartCovered(state) ? state : withChanges(state, { readAt: index, reader: 'at' });
+	return drawsNow(state, 'readAt') ? withChanges(state, { readAt: index, reader: 'at' }) : state;
 }
 
 /** The first press reads back at the chance already shown; later ones step along the list. */

@@ -1,6 +1,5 @@
 // The DistributionCurve setups (decision 0035) and their validator, which runs at import over every state a setup can
-// reach and throws naming the setup, so a bad setup fails the build before any board renders. Only the setups built so
-// far are registered; each later setup adds its record.
+// reach and throws naming the setup, so a bad setup fails the build before any board renders.
 import { compareFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { countChanceLine, positionText, ratioLine } from '../distributionBoard/chanceNumbers.ts';
@@ -49,8 +48,14 @@ export interface StairsPreset extends PresetName {
 	readAt: number;
 }
 
-export type CurvePreset = ShapePreset | StairsPreset;
+/** The belief about a bent coin's chance of heads after the flips seen, from a flat start. */
+export interface BeliefPreset extends ShapePreset {
+	seen: Readonly<{ heads: number; tails: number }>;
+}
+
+export type CurvePreset = ShapePreset | StairsPreset | BeliefPreset;
 export const isStairsPreset = (preset: CurvePreset): preset is StairsPreset => 'model' in preset;
+export const isBeliefPreset = (preset: CurvePreset): preset is BeliefPreset => 'seen' in preset;
 
 /**
  * What Check sets: From and To, as stop positions (To's last one is the lump, "beyond"); the wait, as its position; the
@@ -199,7 +204,7 @@ const WAIT_SCALE = { axis: WAIT_AXIS, yMax: WAIT_SCALE_TOP, gridlines: WAIT_GRID
 
 const MINUTES_WAITED = [0, 5, 10, 15, 20].map((minutes) => fraction(minutes, 1));
 
-// ---- beta-flips (B board 1) ----
+// ---- beta-flips and beta-sure (B boards 1 and 2) ----
 
 /** A coin's chance of heads, read at every sixteenth. Its heights are bare numbers. */
 const CHANCE_AXIS: ContinuousAxis = {
@@ -222,7 +227,15 @@ const MOST_FLIPS = 5;
 /** The belief about a coin's chance of heads after these flips, from a flat start. */
 export const beliefAfter = (heads: number, tails: number): CurveShape => betaShape(heads + 1, tails + 1);
 
-export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> = {
+const beliefPreset = (id: string, label: string, heads: number, tails: number): BeliefPreset => ({ id, label: line(label), shape: beliefAfter(heads, tails), seen: { heads, tails } });
+const NO_FLIPS = beliefPreset('no-flips', 'No flips', 0, 0);
+
+const BETA_SCALE = { axis: CHANCE_AXIS, yMax: fraction(BETA_SCALE_TOP, 1), gridlines: Array.from({ length: BETA_SCALE_TOP }, (_, index) => fractionGridline(fraction(index + 1, 1))) };
+
+/** 1/2 as a position on the chance axis: 8 sixteenths. */
+const ONE_HALF_STOP = 8;
+
+export const CURVE_SETUPS: Readonly<Record<CurveSetupId, CurveSetup>> = {
 	'cdf-stairs': {
 		id: 'cdf-stairs',
 		axis: COIN_AXIS,
@@ -324,9 +337,7 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 	},
 	'beta-flips': {
 		id: 'beta-flips',
-		axis: CHANCE_AXIS,
-		yMax: fraction(BETA_SCALE_TOP, 1),
-		gridlines: Array.from({ length: BETA_SCALE_TOP }, (_, index) => fractionGridline(fraction(index + 1, 1))),
+		...BETA_SCALE,
 		stages: ['curve'],
 		waitsForCheck: [],
 		controls: ['heads', 'tails', 'guess', 'check', 'table'],
@@ -345,8 +356,32 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 			onCheck: { heads: 3, tails: 1 },
 		},
 		// The flat start the flips add to, so no preset buttons.
-		presets: [{ id: 'no-flips', label: line('No flips'), shape: beliefAfter(0, 0) }],
-		opening: { preset: 'no-flips', stage: 'curve', readAt: 0, from: 0, to: 0, waited: 0 },
+		presets: [NO_FLIPS],
+		opening: { preset: NO_FLIPS.id, stage: 'curve', readAt: 0, from: 0, to: 0, waited: 0 },
+	},
+	'beta-sure': {
+		id: 'beta-sure',
+		...BETA_SCALE,
+		stages: ['curve', 'running'],
+		waitsForCheck: ['running'],
+		// From and To shade the curve and Read at reads the running total, so each view has one ochre mark.
+		controls: ['stage', 'guess', 'check', 'readAt', 'from', 'to', 'spread', 'presets', 'table'],
+		waits: null,
+		flips: null,
+		readBack: null,
+		gate: {
+			question: line('Your guess for the chance that X is below ', bareFraction(fraction(1, 2))),
+			options: [
+				{ id: 'one-in-50', label: line('About 1 in 50') },
+				{ id: 'one-in-5', label: line('About 1 in 5') },
+				{ id: 'one-in-2', label: line('About 1 in 2') },
+			],
+			answer: 'one-in-5',
+			cover: { kind: 'all' },
+			onCheck: { from: 0, to: ONE_HALF_STOP },
+		},
+		presets: [NO_FLIPS, beliefPreset('three-one', '3 heads 1 tail', 3, 1), beliefPreset('thirty-ten', '30 heads 10 tails', 30, 10)],
+		opening: { preset: 'three-one', stage: 'curve', readAt: ONE_HALF_STOP, from: 0, to: ONE_HALF_STOP, waited: 0 },
 	},
 };
 
@@ -568,11 +603,6 @@ export function validateCurveSetup(setup: CurveSetup): CurveSetup {
 	return setup;
 }
 
-for (const setup of Object.values(CURVE_SETUPS)) if (setup) validateCurveSetup(setup);
+for (const setup of Object.values(CURVE_SETUPS)) validateCurveSetup(setup);
 
-/** The setup for a known id; throws for one whose setup isn't built yet, so a page can't render an empty board. */
-export function getCurveSetup(id: CurveSetupId): CurveSetup {
-	const setup = CURVE_SETUPS[id];
-	if (!setup) throw new Error(`DistributionCurve: setup "${id}" is not built yet.`);
-	return setup;
-}
+export const getCurveSetup = (id: CurveSetupId): CurveSetup => CURVE_SETUPS[id];

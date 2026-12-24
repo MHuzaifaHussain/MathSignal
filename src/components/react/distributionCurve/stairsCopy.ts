@@ -211,6 +211,7 @@ export const stairsCopy: CurveCopy = {
 	readouts,
 	spread: null,
 	stretch: null,
+	reading: null,
 	counts: null,
 	verdict,
 	scope,

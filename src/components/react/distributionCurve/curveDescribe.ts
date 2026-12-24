@@ -7,7 +7,7 @@ import { positionLine } from '../distributionBoard/chanceNumbers.ts';
 import { PICK_A_GUESS } from '../distributionBoard/guessGate.ts';
 import { EQUALS, line, spokenSentences } from '../distributionBoard/spokenParts.ts';
 import type { TableCell } from '../distributionBoard/tableCell.ts';
-import { betaFlipsCopy } from './betaCopy.ts';
+import { betaFlipsCopy, betaSureCopy } from './betaCopy.ts';
 import { busMemoryCopy, busWaitCopy } from './busCopy.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
 import { STAGE_LABELS } from './curveSetups.ts';
@@ -42,6 +42,8 @@ export interface CurveCopy {
 	spread: Say<SpokenLine[]> | null;
 	/** The shaded stretch's line, which From, To and Minutes already waited say; null on a setup that shades none. */
 	stretch: Say<SpokenLine> | null;
+	/** The one line `Read at` says where the readouts hold others it doesn't move; null where it says them all. */
+	reading: Say<SpokenLine> | null;
 	/** The flips seen and the curve they make, which Heads seen and Tails seen say; null on a setup without them. */
 	counts: Say<SpokenLine> | null;
 	verdict: Say<SpokenLine>;
@@ -54,19 +56,16 @@ export interface CurveCopy {
 	stopText: (state: CurveState, control: CurveSliderId, index: number) => SpokenLine;
 }
 
-const COPY: Readonly<Partial<Record<CurveSetupId, CurveCopy>>> = {
+const COPY: Readonly<Record<CurveSetupId, CurveCopy>> = {
 	'cdf-stairs': stairsCopy,
 	'cdf-sand': sandCopy,
 	'bus-wait': busWaitCopy,
 	'bus-memory': busMemoryCopy,
 	'beta-flips': betaFlipsCopy,
+	'beta-sure': betaSureCopy,
 };
 
-function copyOf(state: CurveState): CurveCopy {
-	const copy = COPY[state.setupId];
-	if (!copy) throw new Error(`DistributionCurve: setup "${state.setupId}" has no copy yet`);
-	return copy;
-}
+const copyOf = (state: CurveState): CurveCopy => COPY[state.setupId];
 
 /** The board's control names. Sentences that name a control quote these, and each value text starts with its name. */
 export const controlLabels = {
@@ -165,6 +164,11 @@ function countsLine(state: CurveState): SpokenLine {
 	return counts(state);
 }
 
+function readingAnnouncement(state: CurveState): string {
+	const { reading } = copyOf(state);
+	return spokenSentences(...(reading ? [reading(state)] : readoutLines(state)));
+}
+
 /**
  * What a run of Read back presses says: the reading, led by a notice when `state`, where the run began, was still reading
  * at a value. A refusal cuts off the run's line, so it brings the reading along when the run changed it; on its own it
@@ -194,7 +198,7 @@ export function announcementFor(state: CurveState, action: CurveAction, next: Cu
 		case 'stage':
 			return spokenSentences(line(`${STAGE_LABELS[next.stage]}.`), ...readoutLines(next));
 		case 'readAt':
-			return chartCovered(next) ? null : spokenSentences(...readoutLines(next));
+			return chartCovered(next) ? null : readingAnnouncement(next);
 		case 'readBack':
 			return readBackAnnouncement(state, next);
 		case 'spread':

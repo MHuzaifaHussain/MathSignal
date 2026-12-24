@@ -228,6 +228,7 @@ export const busWaitCopy: CurveCopy = {
 	readouts,
 	spread: spreadLines,
 	stretch: stretchLine,
+	reading: null,
 	counts: null,
 	verdict,
 	scope,
@@ -395,6 +396,7 @@ export const busMemoryCopy: CurveCopy = {
 	readouts: memoryReadouts,
 	spread: null,
 	stretch: memoryStretch,
+	reading: null,
 	counts: null,
 	verdict: memoryVerdict,
 	// The verdict names its own wait, and no preset can change what its numbers describe.
