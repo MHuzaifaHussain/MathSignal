@@ -20004,4 +20004,51 @@ const logitPreCheckBans = [
 	logitSpokenLines.forEach(assertLogitSpoken);
 }
 
+// ---- FunctionCurve batch 3: labels wider than a narrow plane (decision 0034) ----
+// At 188px, a phone at 200% zoom, a plane is 138px and some published labels are wider than it. Such a label is left
+// out, since a readout says it; laying it out used to throw, which removed the whole board. Every state of the
+// published boards on the shared layout, drawn at that size.
+{
+	const states = await import('./fixtures/make-function-curve-batch1.mjs');
+	const { layoutLabels, planeLabels } = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const { rulerDrawing } = await import('../src/components/react/functionCurve/marks.ts');
+	const { curveFor } = await import('../src/components/react/functionCurve/state.ts');
+	const { isFloatCurve } = await import('../src/components/react/functionCurve/functions.ts');
+	const { chainDrawing } = await import('../src/components/react/functionCurve/chainMarks.ts');
+	const { areaDrawing } = await import('../src/components/react/functionCurve/areaMarks.ts');
+	const { layersDrawing } = await import('../src/components/react/functionCurve/layersMarks.ts');
+	const { jarDrawing } = await import('../src/components/react/functionCurveJar/jarMarks.ts');
+	const NARROW_PLANE = 138;
+	// Each board's states, its drawing, and one label too wide for the plane (null where every label fits across it).
+	const BOARDS = [
+		['doubling-jar', states.doublingJarStates, jarDrawing, '(1,000, ≈ 9.9658)'],
+		['exp-slope', states.expSlopeStates, rulerDrawing, '(−1, 1/3 ≈ 0.3333)'],
+		['chain-of-rulers', states.chainOfRulersStates, chainDrawing, 'rise −3.99609375'],
+		['strips-to-area', states.stripsToAreaStates, areaDrawing, null],
+		['area-so-far', states.areaSoFarStates, areaDrawing, null],
+		['stack-layers', states.stackLayersStates, layersDrawing, null],
+		['activation-slopes', states.activationSlopesStates, rulerDrawing, '(−0.5, ≈ −0.4621)'],
+	];
+	assert.deepEqual(BOARDS.map(([id]) => id), [...states.BATCH1_SETUPS]);
+	for (const [id, enumerate, drawingOf, tooWide] of BOARDS) {
+		const drawn = new Set();
+		const written = new Set();
+		const placed = new Set();
+		for (const state of enumerate()) {
+			const drawing = drawingOf(state);
+			const key = JSON.stringify(drawing);
+			if (drawn.has(key)) continue;
+			drawn.add(key);
+			// ReLU keeps the week-2 label path, as CurvePlane draws it.
+			const week2Path = drawingOf === rulerDrawing && !isFloatCurve(curveFor(state));
+			for (const { text } of week2Path ? planeLabels(state, NARROW_PLANE) : layoutLabels(drawing, NARROW_PLANE)) placed.add(text);
+			for (const mark of drawing.marks) if (mark.label) written.add(mark.label.text);
+		}
+		if (tooWide === null) continue;
+		assert.ok(placed.size > 0, `${id} keeps the labels that fit`);
+		assert.ok(written.has(tooWide), `${id} writes "${tooWide}"`);
+		assert.ok(!placed.has(tooWide), `${id}: "${tooWide}" gives way on a ${NARROW_PLANE}px plane`);
+	}
+}
+
 console.log('Board check passed.');
