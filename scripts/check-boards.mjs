@@ -20135,4 +20135,132 @@ const logitPreCheckBans = [
 	}
 }
 
+// ---- Live lines (decision 0032) ----
+// guided/LiveLines.tsx keeps room for the longest wording of a changing line, so nothing on a board moves while a slider
+// moves. The wrap helpers are top-level, because the blocks of the boards that use the component check their own texts
+// with them. Counting characters proves a line only in the readout type, and only when the mono font has every character.
+
+/** The narrowest and the widest line, in characters, that a board's live lines are checked at. */
+const LIVE_COLUMNS = { min: 8, max: 79 };
+
+/**
+ * How many lines `text` takes at `columns` characters a line: words fill a line in turn, a hyphenated word may break after
+ * its hyphen, and a word longer than the line breaks anywhere.
+ */
+function liveWrapCount(text, columns) {
+	let count = 1;
+	let used = 0;
+	for (const word of text.split(' ')) {
+		const gap = used > 0 ? 1 : 0;
+		word.split(/(?<=\p{L}-)(?=\p{L})/u).forEach((piece, index) => {
+			const length = [...piece].length;
+			const before = index === 0 ? gap : 0;
+			if (used + before + length <= columns) {
+				used += before + length;
+				return;
+			}
+			if (used > 0) count += 1;
+			const extraLines = Math.max(0, Math.ceil(length / columns) - 1);
+			count += extraLines;
+			used = length - extraLines * columns;
+		});
+	}
+	return count;
+}
+
+/** Whether the room kept for `longest` holds every one of `texts` at each width of LIVE_COLUMNS. */
+function liveCovered(texts, longest) {
+	for (let columns = LIVE_COLUMNS.min; columns <= LIVE_COLUMNS.max; columns += 1) {
+		const room = Math.max(0, ...longest.map((text) => liveWrapCount(text, columns)));
+		if (texts.some((text) => liveWrapCount(text, columns) > room)) return false;
+	}
+	return true;
+}
+
+{
+	// The helpers, on lines counted by hand.
+	assert.equal(liveWrapCount('one two three', 13), 1);
+	assert.equal(liveWrapCount('one two three', 12), 2);
+	assert.equal(liveWrapCount('one two three', 7), 2);
+	assert.equal(liveWrapCount('one two three', 5), 3);
+	assert.equal(liveWrapCount('abcdefghij', 5), 2, 'a long word breaks, and fills its last line');
+	assert.equal(liveWrapCount('abcdefghijk xy', 5), 3, 'the next word goes on after a broken one');
+	assert.equal(liveWrapCount('ab abcdefgh', 5), 3, 'a long word starts on a line of its own');
+	assert.equal(liveWrapCount('the least-squares line', 10), 3, 'a line may end at a hyphen');
+	assert.equal(liveWrapCount('is −0.5', 4), 2, 'a minus sign stays with its number');
+	assert.ok(liveCovered(['short', 'a longer text'], ['a longer text']));
+	assert.ok(!liveCovered(['a longer text'], ['short']), 'a room that is too small fails');
+	assert.ok(!liveCovered(['aaaaaaa bbbbbbb ccccccc'], ['aaaa bbbb cccc dddd eeee']), 'more characters do not always make more lines');
+	assert.ok(liveCovered(['aaaaaaa bbbbbbb ccccccc'], ['aaaa bbbb cccc dddd eeee', 'aaaaaaa bbbbbbb ccccccc']), 'several texts keep the room of the tallest');
+	assert.ok(liveCovered(['x'.repeat(79)], ['y'.repeat(79)]) && !liveCovered([`${'x'.repeat(79)}x`], ['y'.repeat(79)]), 'checked up to 79 characters a line');
+	assert.ok(!liveCovered(['any text'], []), 'no text keeps no room');
+
+	const LONGEST = ['Apples: 1,000 & more.', 'No apples.'];
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: LiveLines } = await import('./src/components/react/guided/LiveLines.tsx');
+		const html = (props) => renderToStaticMarkup(createElement(LiveLines, props));
+		const longest = ${JSON.stringify(LONGEST)};
+		const same = { visible: 'Apples: 2.', spoken: 'Apples: 2.' };
+		const apart = { visible: 'x = 2', spoken: 'x equals 2' };
+		const types = ['readout', 'status', 'note'];
+		process.stdout.write(JSON.stringify({
+			line: html({ lines: [{ id: 'a', line: same, longest }] }),
+			spoken: html({ lines: [{ id: 'a', line: apart, longest: ['x = 10'] }] }),
+			kept: html({ lines: [{ id: 'a', line: null, longest }] }),
+			empty: html({ lines: [] }),
+			two: html({ lines: [{ id: 'a', line: same, longest: ['Apples: 10.'] }, { id: 'b', line: null, longest: ['Pears: 10.'] }] }),
+			types: Object.fromEntries(types.map((type) => [type, html({ type, lines: [{ id: 'a', line: same, longest }, { id: 'b', line: null, longest }] })])),
+		}));
+	`);
+	const room = '<span class="ms-live-room" aria-hidden="true" data-longest="Apples: 1,000 &amp; more."></span><span class="ms-live-room" aria-hidden="true" data-longest="No apples."></span>';
+	assert.equal(rendered.line, `<p class="ms-live-line is-readout"><span class="ms-live-text">Apples: 2.</span>${room}</p>`, 'a line, in the default type');
+	assert.equal(rendered.spoken, '<p class="ms-live-line is-readout"><span class="ms-live-text"><span aria-hidden="true">x = 2</span><span class="sr-only">x equals 2</span></span><span class="ms-live-room" aria-hidden="true" data-longest="x = 10"></span></p>', 'a line that is spoken another way');
+	assert.equal(rendered.kept, `<p class="ms-live-line is-readout" aria-hidden="true">${room}</p>`, 'a kept place is hidden from screen readers as a whole');
+	assert.equal(rendered.empty, '', 'no lines, no markup');
+	assert.deepEqual([...rendered.two.matchAll(/<p [^>]*>/g)].map(([tag]) => tag), ['<p class="ms-live-line is-readout">', '<p class="ms-live-line is-readout" aria-hidden="true">'], 'each line has its own place');
+	for (const [type, html] of Object.entries(rendered.types)) {
+		// The class sits on the line, so the text and its hidden copies wrap in the same type.
+		assert.deepEqual([...html.matchAll(/<p class="([^"]*)"/g)].map(([, name]) => name), Array(2).fill(`ms-live-line is-${type}`), `${type} sets its class on every line`);
+		assert.ok(!/<span[^>]*\bis-/.test(html), `${type}: no span has a type of its own`);
+	}
+	for (const html of [rendered.line, rendered.spoken, rendered.kept, rendered.two, ...Object.values(rendered.types)]) {
+		const copies = html.match(/<span [^>]*data-longest="[^"]*"[^>]*>/g) ?? [];
+		assert.ok(copies.length > 0);
+		assert.equal(html.match(/<span class="ms-live-room" aria-hidden="true" data-longest="[^"]*"><\/span>/g)?.length, copies.length, 'every hidden copy is an empty, hidden span');
+	}
+	for (const text of LONGEST) assert.ok(!rendered.kept.replace(/data-longest="[^"]*"/g, '').includes(text.slice(0, 6)), 'a kept text is only in its attribute');
+
+	const css = readText('src/styles/components.css');
+	const [start, end] = ['/* ---- Live lines (decision 0032) ---- */', '/* ---- end Live lines ---- */'];
+	for (const marker of [start, end]) assert.equal(css.split(marker).length, 2, `"${marker}" occurs once`);
+	const live = css.slice(css.indexOf(start), css.indexOf(end)).replace(/\/\*[\s\S]*?\*\//g, '');
+	const selectors = [...live.matchAll(/([^{};]+)\{/g)].map(([, selector]) => selector.trim()).filter((selector) => !selector.startsWith('@'));
+	assert.ok(selectors.length > 0 && selectors.flatMap((selector) => selector.split(',')).every((selector) => selector.trim().startsWith('.ms-live-')), 'only .ms-live selectors');
+	assert.equal(css.split('.ms-live-room').length, live.split('.ms-live-room').length, 'no hidden copy is styled elsewhere');
+	const rule = (selector) => {
+		const found = live.split(`\n${selector} {`);
+		assert.equal(found.length, 2, `one rule for ${selector}`);
+		return found[1].slice(0, found[1].indexOf('}')).split('\n').map((line) => line.trim()).filter(Boolean).sort();
+	};
+	assert.deepEqual(rule('.ms-live-line.is-readout'), ['font-family: var(--ms-font-mono);', 'font-size: 0.9375rem;', 'font-variant-numeric: tabular-nums;']);
+	assert.deepEqual(rule('.ms-live-line.is-status'), ['font-family: var(--ms-font-ui);', 'font-size: 0.9375rem;', 'font-variant-numeric: tabular-nums;', 'line-height: 1.5;']);
+	assert.deepEqual(rule('.ms-live-line.is-note'), ['color: var(--ms-board-ink-muted);', 'flex-basis: 100%;', 'font-family: var(--ms-font-ui);', 'font-size: 0.875rem;']);
+	assert.match(live, /@media print \{\s*\.ms-live-line\.is-note \{\s*display: none;\s*\}\s*\}/, 'a note is not printed');
+	assert.deepEqual(rule('.ms-live-line > *'), ['grid-area: 1 / 1;', 'min-inline-size: 0;', 'overflow-wrap: anywhere;'], 'the text and its copies share one cell and wrap alike');
+	assert.ok(rule('.ms-live-line').includes('display: grid;'));
+	// Positioned, or the absolute screen-reader text inside it would be placed against the board.
+	assert.deepEqual(rule('.ms-live-text'), ['position: relative;']);
+	assert.deepEqual(rule('.ms-live-room'), ['visibility: hidden;']);
+	assert.deepEqual(rule('.ms-live-room::after'), ['content: attr(data-longest);']);
+
+	const source = readText('src/components/react/guided/LiveLines.tsx');
+	assertWeek3FileRules('LiveLines.tsx', source);
+	assert.ok(!/regression|forecast|least.squares|squared|average|charge|\brain|chance|slope|tangent|\bcm\b|verdict|reveal/i.test(source), 'LiveLines.tsx holds no board word');
+	assert.ok(!/toLocaleString|Intl\.|toPrecision|\bNumber\(/.test(source), 'LiveLines.tsx formats no number');
+	assert.ok(!/aria-live|role=/.test(source), 'LiveLines.tsx announces nothing: the board does');
+	assert.ok(!source.includes('GuessCheck.tsx'), 'LiveLines.tsx does not name GuessCheck.tsx');
+}
+
 console.log('Board check passed.');
