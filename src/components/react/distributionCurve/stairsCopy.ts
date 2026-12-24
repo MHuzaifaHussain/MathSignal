@@ -56,7 +56,6 @@ const totalWithValue = (model: StairsModel, x: Fraction): SpokenLine => withValu
 /** "P(X = 2) = 3/8 = 0.375". */
 const barWithValue = (state: CurveState, bar: StairsBar): SpokenLine => withValue(chanceOf(supportOf(state).variable, '=', bar.value), chanceClause(exactChance(bar.chance)));
 
-
 // ---- Status and labels ----
 
 function status(state: CurveState): SpokenLine {
