@@ -89,6 +89,8 @@ export default function FunctionCurveLogit({ setup }: FunctionCurveLogitProps) {
       onSend: () => {
         dragging.current = false;
       },
+      // No wait; setting it empties the live region when Check hands over to the verdict, so no old "Not yet" stays there.
+      announceDelay: () => 0,
     },
     undefined,
     initialLogitState,

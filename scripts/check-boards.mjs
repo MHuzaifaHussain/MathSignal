@@ -19962,6 +19962,8 @@ const logitPreCheckBans = [
 	assert.ok(!island.includes('handleLabels'), 'the point stays out of the tab order: Probability p is the keyboard path');
 	assert.ok(island.includes('dispatchSilently(') && island.includes('onInteractionEnd={'), 'a drag is silent until it ends');
 	assert.ok(island.includes('nearestPIndex(') && island.includes('pointAt('), 'a drag snaps to the grid');
+	// With a delay set, useGuidedBoard empties the live region when Check has nothing to say, so no "Not yet" outlives the answer.
+	assert.match(island, /useGuidedBoard\(\s*\{[^]*?\n {6}announceDelay: \(\) => 0,[^]*?\n {4}\},\n {4}undefined,\n {4}initialLogitState,/);
 	assert.ok(!island.includes(['Guess', 'Check.tsx'].join('')), 'a wrong slope may be tried again, so the island uses CheckButtons');
 	const folds = [...island.matchAll(/<TableFold\b(?:=>|[^>])*>([\s\S]*?)<\/TableFold>/g)].map(([, inner]) => inner.trim());
 	assert.deepEqual(folds, ['<CurveTables table={logitTable(state)} />'], 'CurveTables is the one thing under Table view');
