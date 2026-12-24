@@ -20263,4 +20263,255 @@ function liveCovered(texts, longest) {
 	assert.ok(!source.includes('GuessCheck.tsx'), 'LiveLines.tsx does not name GuessCheck.tsx');
 }
 
+// ---- Regression board (decision 0032): setups and every line ----
+// The line family's setup, what its validation refuses, and the numbers behind all 3,136 lines the two sliders can
+// reach. Facts are checked per setup id: later setups join the same lists.
+
+/** Every line of arm-span-loss with its exact total and its predictions, worked out once and shared by the blocks below. */
+let regressionLineCache = null;
+async function regressionLineSweep() {
+	if (regressionLineCache) return regressionLineCache;
+	const { LINE_SETUPS, readerLine } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { allLines } = await import('../src/components/react/linearRegression/lineState.ts');
+	const { predict, squaredMissOfLine } = await import('../src/components/react/linearRegression/model.ts');
+	const setup = LINE_SETUPS['arm-span-loss'];
+	regressionLineCache = allLines(setup).map(({ left, right }) => {
+		const line = readerLine(setup, { left, right });
+		return { left, right, line, total: squaredMissOfLine(setup.data, line), predictions: setup.data.map(([x]) => toNumber(predict(line, x))) };
+	});
+	return regressionLineCache;
+}
+
+{
+	const { familyOf } = await import('../src/components/react/linearRegression/setupIds.ts');
+	const { LINE_SETUPS, readerLine, validateLineSetup } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { OUR_CLASS } = await import('../src/components/react/linearRegression/datasets.ts');
+
+	assert.equal(familyOf('arm-span-loss'), 'line');
+	assert.throws(() => familyOf('no-such-setup'), /^Error: LinearRegression: unknown setup "no-such-setup"/);
+	assert.throws(() => familyOf('toString'), /unknown setup "toString"/, 'a name every object has is not a setup');
+	assert.throws(() => familyOf(undefined), /unknown setup "undefined"/, 'a page that leaves the setup out is told so');
+
+	const setup = LINE_SETUPS['arm-span-loss'];
+	assert.equal(setup.id, 'arm-span-loss');
+	assert.equal(setup.data, OUR_CLASS);
+	assert.deepEqual(setup.view, { x: { min: 107, max: 168 }, y: { min: 107, max: 168 } }, '1 cm is as long up as across');
+	assert.deepEqual(setup.handleHeights, { left: 125, right: 145 });
+	assert.deepEqual(setup.slider, { min: 110, max: 165, step: 1, largeStep: 5 });
+	assert.deepEqual(setup.opening, { left: 132, right: 132 });
+	for (const axis of ['x', 'y']) {
+		assert.deepEqual(setup.ticks[axis].map(({ value }) => value), [110, 120, 130, 140, 150, 160], `${axis}: the numbers`);
+		assert.deepEqual(setup.ticks[axis].filter(({ minor }) => minor).map(({ value }) => value), [120, 140, 160], `${axis}: the numbers a narrow plane leaves out`);
+		assert.equal(setup.gridStep[axis], 10, `${axis}: a grid line under every number`);
+	}
+
+	// Each rule of the validation, on a copy with one thing wrong.
+	const refuses = (change, why) => assert.throws(() => validateLineSetup({ ...setup, ...change }), (error) => error.message.startsWith('LinearRegression setup "arm-span-loss": ') && why.test(error.message));
+	validateLineSetup(setup);
+	refuses({ opening: { left: 109, right: 132 } }, /opening line's left value, 109, is outside the slider range 110 to 165/);
+	refuses({ opening: { left: 132, right: 166 } }, /opening line's right value, 166, is outside the slider range 110 to 165/);
+	validateLineSetup({ ...setup, opening: { left: 110, right: 165 } });
+	refuses({ handleHeights: { left: 125, right: 125 } }, /both handles are at 125/);
+	const withPoint = (x, y) => ({ data: [...OUR_CLASS, [fraction(x, 1), fraction(y, 1)]] });
+	refuses(withPoint(169, 130), /point 10, \(169, 130\), is outside the view/);
+	refuses(withPoint(130, 106), /point 10, \(130, 106\), is outside the view/);
+	validateLineSetup({ ...setup, ...withPoint(168, 107) });
+
+	// Every line the sliders can reach.
+	const lines = await regressionLineSweep();
+	assert.equal(lines.length, 3136, '56 × 56 lines');
+	assert.equal(new Set(lines.map(({ left, right }) => `${left}, ${right}`)).size, 3136, 'each line once');
+	const TOTAL_PLACES = 4;
+	const children = fraction(setup.data.length, 1);
+	for (const { left, right, total } of lines) {
+		assert.ok(terminatesWithin(total, TOTAL_PLACES), `(${left}, ${right}): the total ends within 4 places`);
+		assert.ok(terminatesWithin(divideFractions(total, children), TOTAL_PLACES), `(${left}, ${right}): the average ends within 4 places`);
+	}
+	const totalAt = (left, right) => decimalText(lines.find((line) => line.left === left && line.right === right).total, TOTAL_PLACES);
+	for (const [left, right, total] of [[132, 132, '900'], [125, 145, '360'], [124, 144, '333'], [122, 142, '333'], [126, 141, '365.0625'], [123, 143, '324']]) {
+		assert.equal(totalAt(left, right), total, `the total at (${left}, ${right})`);
+	}
+	const lowest = lines.filter(({ total }) => compareFractions(total, fraction(324, 1)) <= 0);
+	assert.deepEqual(lowest.map(({ left, right, total }) => [left, right, total]), [[123, 143, fraction(324, 1)]], 'the minimum, at one line only');
+	assert.deepEqual(readerLine(setup, { left: 123, right: 143 }), { slope: fraction(1, 1), intercept: fraction(-2, 1) });
+}
+
+// ---- Regression board (decision 0032): line reducer ----
+// What the sliders, the reveal, the table switch and Reset do to the line family's state, and where a dragged handle
+// may go. The button stays shut until the line has moved once; only Reset shuts it again.
+{
+	const { LINE_SETUPS } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { allLineStates, constrainLine, initialLineState, lineReducer } = await import('../src/components/react/linearRegression/lineState.ts');
+	const setup = LINE_SETUPS['arm-span-loss'];
+	const opening = initialLineState('arm-span-loss');
+	const run = (...actions) => actions.reduce(lineReducer, opening);
+	const move = (side, value) => ({ type: 'line', side, value });
+	const [CHECK, RESET, OPEN, CLOSE] = [{ type: 'check' }, { type: 'reset' }, { type: 'table', open: true }, { type: 'table', open: false }];
+	assert.deepEqual(opening, { setupId: 'arm-span-loss', left: 132, right: 132, moved: false, checked: false, failedChecks: 0, refused: false, tableOpen: false });
+
+	// The gate.
+	const refused = run(CHECK);
+	assert.deepEqual(refused, { ...opening, refused: true }, 'a refused press changes nothing but the refusal');
+	assert.equal(lineReducer(refused, CHECK), refused, 'a second refused press changes nothing');
+	assert.equal(lineReducer(refused, move('left', 132)), refused, 'a value the line already has is no move, so the refusal stands');
+	assert.deepEqual(lineReducer(refused, move('left', 133)), { ...opening, left: 133, moved: true }, 'the first move takes the refusal away');
+	assert.deepEqual(run(move('right', 140), CHECK), { ...opening, right: 140, moved: true, checked: true });
+	const backAgain = run(move('left', 133), move('left', 132));
+	assert.deepEqual(backAgain, { ...opening, moved: true }, 'moved stays when the line is back where it opened');
+	assert.equal(lineReducer(backAgain, CHECK).checked, true, 'and still opens the gate');
+	assert.deepEqual(run(move('left', 133), move('left', 132), RESET, CHECK), { ...opening, refused: true }, 'Reset shuts it');
+
+	// After the reveal.
+	const revealed = run(move('left', 125), move('right', 145), CHECK);
+	assert.equal(lineReducer(revealed, CHECK), revealed, 'check is ignored once checked');
+	assert.deepEqual(lineReducer(revealed, move('left', 124)), { ...revealed, left: 124 }, 'your line still moves');
+
+	// Values are rounded and kept in range; what is not a number is an error.
+	for (const [value, kept] of [[124.4, 124], [124.6, 125], [0, 110], [109.6, 110], [165.4, 165], [900, 165]]) {
+		assert.equal(run(move('left', value)).left, kept, `left ${value}`);
+		assert.equal(run(move('right', value)).right, kept, `right ${value}`);
+	}
+	assert.equal(lineReducer(opening, move('left', 132.3)), opening, 'a move that rounds back is no move');
+	assert.throws(() => run(move('left', NaN)), /LinearRegression: NaN is not a value for the line/);
+
+	// No-ops return the same object.
+	assert.equal(lineReducer(opening, RESET), opening);
+	assert.equal(lineReducer(opening, CLOSE), opening);
+	const open = run(OPEN);
+	assert.deepEqual(open, { ...opening, tableOpen: true });
+	assert.equal(lineReducer(open, OPEN), open);
+
+	// Every state a reader can reach: 2 unmoved ones (refused or not) and 3,136 lines before and after the reveal, each
+	// with the table open or folded.
+	const states = allLineStates('arm-span-loss');
+	assert.equal(states.length, 2 * (2 + 2 * 3136));
+	assert.equal(new Set(states.map((state) => JSON.stringify(state))).size, states.length, 'each state once');
+	const lineValues = (value) => Number.isInteger(value) && value >= 110 && value <= 165;
+	for (const state of states) {
+		assert.ok(lineValues(state.left) && lineValues(state.right));
+		assert.ok(state.moved || (state.left === 132 && state.right === 132 && !state.checked), 'only the opening line has not moved');
+		assert.ok(!(state.refused && state.moved), 'no refusal is left once the line has moved');
+		assert.equal(state.failedChecks, 0, 'the reveal is not a test');
+		assert.deepEqual(lineReducer(state, RESET), opening, 'Reset gives the opening from any state');
+	}
+
+	// A dragged handle.
+	for (const [id, height] of [['left', 125], ['right', 145]]) {
+		for (const [point, value] of [[[height, 130], 130], [[111.7, 130.4], 130], [[160, 130.6], 131], [[height, 20], 110], [[height, 109.4], 110], [[height, 400], 165]]) {
+			assert.deepEqual(constrainLine(setup, id, point), [height, value], `${id} handle dragged to (${point})`);
+		}
+	}
+	assert.throws(() => constrainLine(setup, 'middle', [125, 130]), /LinearRegression: no handle "middle"/);
+	assert.throws(() => constrainLine(setup, 'left', [125, NaN]), /NaN is not a value for the line/);
+}
+
+// ---- Regression board (decision 0032): scene geometry ----
+// The plane's shared pieces: what is painted over what, where an axis number sits, and a miss cut at the edge.
+{
+	const { PLANE_LAYERS, clippedSegment, tickPercent } = await import('../src/components/react/linearRegression/scene.ts');
+	const { LINE_SETUPS } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { data, view } = LINE_SETUPS['arm-span-loss'];
+
+	// Handles come last: at (123, 143) after the reveal they are all that shows of the reader's line.
+	assert.deepEqual(PLANE_LAYERS.filter((layer) => ['segments', 'lines', 'dots', 'handles'].includes(layer)), ['segments', 'lines', 'dots', 'handles'], 'the paint order');
+	assert.equal(PLANE_LAYERS.at(-1), 'handles');
+
+	assert.equal(tickPercent(107, view.x), 0);
+	assert.equal(tickPercent(168, view.x), 100);
+	assert.equal(tickPercent(137.5, view.x), 50);
+	assert.equal(tickPercent(5, { min: -5, max: 35 }), 25);
+	assert.throws(() => tickPercent(169, view.x), /169 is outside 107 to 168/);
+	assert.throws(() => tickPercent(1, { min: 1, max: 1 }), /1 to 1 is not a range/);
+
+	assert.deepEqual(clippedSegment([140, 139], 132, view, 'muted'), { from: [140, 139], to: [140, 132], color: 'muted' }, 'a miss inside the view');
+	assert.deepEqual(clippedSegment([148, 149], 173.25, view, 'muted'), { from: [148, 149], to: [148, 168], color: 'muted' }, 'cut at the top');
+	assert.deepEqual(clippedSegment([122, 124], 101.75, view, 'ink'), { from: [122, 124], to: [122, 107], color: 'ink' }, 'cut at the bottom');
+	assert.deepEqual(clippedSegment([140, 139], 168, view, 'muted').to, [140, 168], 'an end on the edge stays');
+	assert.throws(() => clippedSegment([140, 169], 150, view, 'muted'), /the dot \(140, 169\) is outside the view/);
+
+	// Every miss of every line runs from its dot straight to the line, or to the edge.
+	let linesCut = 0;
+	for (const { left, right, predictions } of await regressionLineSweep()) {
+		let cut = false;
+		data.forEach(([x, y], i) => {
+			const dot = [toNumber(x), toNumber(y)];
+			const { from, to } = clippedSegment(dot, predictions[i], view, 'muted');
+			assert.deepEqual(from, dot);
+			assert.equal(to[0], dot[0], 'a miss is vertical');
+			const inside = predictions[i] >= 107 && predictions[i] <= 168;
+			assert.equal(to[1], inside ? predictions[i] : predictions[i] < 107 ? 107 : 168, `(${left}, ${right}), child ${i + 1}`);
+			if (!inside) cut = true;
+		});
+		if (cut) linesCut += 1;
+	}
+	assert.equal(linesCut, 350, 'the lines with a miss cut at the edge');
+}
+
+// ---- Regression board (decision 0032): equations and speech ----
+// A line written as the reader knows it, "arm span = height − 2 cm", and the board's notation in words.
+{
+	const { readdirSync } = await import('node:fs');
+	const { equationText } = await import('../src/components/react/linearRegression/equations.ts');
+	const { spokenRegression } = await import('../src/components/react/linearRegression/regressionSpeech.ts');
+	const { leastSquares } = await import('../src/components/react/linearRegression/model.ts');
+	const { LINE_SETUPS } = await import('../src/components/react/linearRegression/lineSetups.ts');
+
+	const fit = leastSquares(LINE_SETUPS['arm-span-loss'].data);
+	assert.equal(fit.kind, 'line');
+	const written = (line) => equationText(line, 'height', 'arm span', 'cm');
+	assert.equal(written(fit.line), 'arm span = height − 2 cm');
+	const equation = (slope, intercept) => written({ slope: fraction(...slope), intercept: fraction(...intercept) });
+	for (const [slope, intercept, text] of [
+		[[1, 1], [0, 1], 'arm span = height cm'],
+		[[1, 1], [2, 1], 'arm span = height + 2 cm'],
+		[[1, 4], [205, 2], 'arm span = 0.25 × height + 102.5 cm'],
+		[[1, 2], [0, 1], 'arm span = 0.5 × height cm'],
+		[[-1, 1], [264, 1], 'arm span = −1 × height + 264 cm'],
+		[[11, 4], [-1935, 8], 'arm span = 2.75 × height − 241.875 cm'],
+		[[0, 1], [132, 1], 'arm span = 132 cm'],
+		[[0, 1], [-3, 1], 'arm span = −3 cm'],
+		[[0, 1], [0, 1], 'arm span = 0 cm'],
+		[[1, 1], [-1234, 1], 'arm span = height − 1,234 cm'],
+	]) {
+		assert.equal(equation(slope, intercept), text);
+	}
+	assert.equal(equationText({ slope: fraction(16, 25), intercept: fraction(1238, 25) }, 'arm span', 'height', 'cm'), 'height = 0.64 × arm span + 49.52 cm');
+	// "5/7 ≈ 0.7143 × height" would be a false equation, so a number with no exact decimal is refused.
+	assert.throws(() => equation([5, 7], [0, 1]), /equationText: 5\/7 has no exact decimal/);
+	assert.throws(() => equation([1, 1], [284, 7]), /equationText: 284\/7 has no exact decimal/);
+	for (const { left, right, line } of await regressionLineSweep()) {
+		const text = written(line);
+		assert.ok(!/[+−] −|[+−] 0 cm|= 1 ×|≈/.test(text), `(${left}, ${right}): ${text}`);
+		assert.ok(!/[=≈−×√²ρ/]/.test(spokenRegression(text)), `(${left}, ${right}): a symbol is left in "${spokenRegression(text)}"`);
+	}
+
+	for (const [text, spoken] of [
+		['arm span = height − 2 cm', 'arm span equals height minus 2 cm'],
+		['arm span = 0.25 × height + 102.5 cm', 'arm span equals 0.25 times height + 102.5 cm'],
+		['arm span = −3 cm', 'arm span equals minus 3 cm'],
+		['−8', 'minus 8'],
+		['−8, 4, 1, 6, 3, −7, −9, 8 and 2 cm', 'minus 8, 4, 1, 6, 3, minus 7, minus 9, 8 and 2 cm'],
+		['Total squared miss: 900 cm², 100 cm² per child.', 'Total squared miss: 900 square centimeters, 100 square centimeters per child.'],
+		['Move your line first.', 'Move your line first.'],
+		[
+			'The least-squares line is arm span = height − 2 cm. Its total squared miss is 324 cm², 36 cm² per child. No straight line does better. It still misses every child, by 1 to 9 cm.',
+			'The least-squares line is arm span equals height minus 2 cm. Its total squared miss is 324 square centimeters, 36 square centimeters per child. No straight line does better. It still misses every child, by 1 to 9 cm.',
+		],
+	]) {
+		assert.equal(spokenRegression(text), spoken);
+	}
+
+	// Every pure module of the board, whichever setups it has by now: no number formatting of its own, and no blue or pink
+	// by name. Files with marks are checked by what they draw.
+	const directory = 'src/components/react/linearRegression';
+	const pureModules = readdirSync(directory).filter((name) => name.endsWith('.ts'));
+	assert.ok(pureModules.includes('lineState.ts'));
+	for (const name of pureModules) {
+		const source = readText(`${directory}/${name}`);
+		assertWeek3FileRules(`linearRegression/${name}`, source);
+		assert.ok(!/toLocaleString|Intl\.|toPrecision/.test(source), `linearRegression/${name} formats a number outside functionCurve/numbers.ts`);
+		assert.ok(!/from '(react|mafs)'|\.tsx'/.test(source), `linearRegression/${name} is not pure`);
+	}
+}
+
 console.log('Board check passed.');
