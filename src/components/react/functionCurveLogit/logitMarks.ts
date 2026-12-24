@@ -112,6 +112,12 @@ function pointNumbers(state: LogitState): readonly [BoardNumber, BoardNumber] {
 	}
 }
 
+/** Where the point sits on its stage's plane; a drag reads it for the probability it snaps to. */
+export function pointAt(state: LogitState): Vec {
+	const [across, up] = pointNumbers(state);
+	return [asFloat(across), asFloat(up)];
+}
+
 /** On the sigmoid plane, a point this close to the y-axis carries its coordinates just past the axis. */
 const NEAR_AXIS = 1.5;
 /** How far above the point its loss is written, so the word "tangent" keeps room along the line. */
@@ -136,8 +142,7 @@ function pointLabel(state: LogitState, at: Vec): MarkLabel {
 export function logitDrawing(state: LogitState): PlaneDrawing {
 	const { stage } = state;
 	const plane = LOGIT_SETUP.planes[stage];
-	const [across, up] = pointNumbers(state);
-	const at: Vec = [asFloat(across), asFloat(up)];
+	const at = pointAt(state);
 	const marks: Mark[] = [...axisNameMarks(plane, NAME_SIDE[stage]), ...NUMBERS[stage].map(numberMark), curveMark(state)];
 	if (stage === 'ruler' || stage === 'tangent') marks.push(...rulerMarks(PROBABILITY_LADDER[state.pIndex], LOGIT_SETUP.hLadder[state.hIndex], stage === 'ruler'));
 	if (stage !== 'ruler') marks.push(tangentMark(state, at));

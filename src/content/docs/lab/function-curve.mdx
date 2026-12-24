@@ -9,6 +9,7 @@ import FunctionCurveArea from "../../../components/react/FunctionCurveArea.tsx";
 import FunctionCurveChain from "../../../components/react/FunctionCurveChain.tsx";
 import FunctionCurveJar from "../../../components/react/FunctionCurveJar.tsx";
 import FunctionCurveLayers from "../../../components/react/FunctionCurveLayers.tsx";
+import FunctionCurveLogit from "../../../components/react/FunctionCurveLogit.tsx";
 
 Development only. Each board below is one `setup`.
 
@@ -84,4 +85,12 @@ A jar of candies that doubles every night, opening on night 0. Before Check, the
 
 <div class="not-content">
   <FunctionCurveJar client:visible setup="doubling-jar" />
+</div>
+
+## sigmoid-logit
+
+A ruler on sigmoid(z) from the point where it equals 0.75, opening with h = 1. Before Check, try all six rulers, then a guess of 0.25 for its own miss sentence; miss twice to see Show the answer. After Check, move Probability p along its nine stops on Ruler and on Tangent with h = 0.01, then open Logit at p = 0.01 and 0.99 (the steepest tangents), and Loss with both outcomes. Drag the point on every plane: it snaps to the nearest of the nine. Open the table at 320px with a 24px default font on every stage; where it doesn't fit it scrolls inside its own box, never the page.
+
+<div class="not-content">
+  <FunctionCurveLogit client:visible setup="sigmoid-logit" />
 </div>

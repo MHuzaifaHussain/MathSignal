@@ -19866,4 +19866,140 @@ const logitPreCheckBans = [
 	assert.deepEqual([nearestPIndex('ruler', 1), nearestPIndex('logit', 1)], [5, 8], 'the same number is another point on the swapped plane');
 }
 
+// ---- FunctionCurve batch 3: the logit island and its files (decision 0034) ----
+// FunctionCurveLogit is wiring only: what it draws before Check, its family check and where a drag puts the point. Then
+// the board-wide scans for the files this family added, which the earlier FunctionCurve scans don't reach.
+{
+	const { readdirSync } = await import('node:fs');
+	const REACT = 'src/components/react';
+	const ISLAND = 'FunctionCurveLogit.tsx';
+	const LOGIT_DIR = 'functionCurveLogit';
+	const LOGIT_FILES = ['logitDescribe.ts', 'logitMarks.ts', 'logitModel.ts', 'logitSetups.ts', 'logitState.ts'];
+	const { allLogitStates, initialLogitState } = await import('../src/components/react/functionCurveLogit/logitState.ts');
+	const { logitDrawing, pointAt } = await import('../src/components/react/functionCurveLogit/logitMarks.ts');
+	const { LOGIT_ISLAND_OF } = await import('../src/components/react/functionCurve/setups.ts');
+	assert.equal(`${LOGIT_ISLAND_OF.logit}.tsx`, ISLAND);
+
+	// A setup of another family is refused by name; its own opens on the question and offers nothing that waits for Check.
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+		const { default: FunctionCurveLogit } = await import('./${REACT}/${ISLAND}');
+		const outcome = (setup) => {
+			try {
+				return { html: renderToString(createElement(FunctionCurveLogit, { setup })) };
+			} catch (error) {
+				return { error: error.message };
+			}
+		};
+		process.stdout.write(JSON.stringify({ own: outcome('sigmoid-logit'), foreign: outcome('exp-slope'), unknown: outcome('nope') }));
+	`);
+	assert.match(rendered.foreign.error, /^FunctionCurveLogit: setup "exp-slope" belongs to FunctionCurve$/);
+	assert.match(rendered.unknown.error, /^FunctionCurve: unknown setup "nope"$/);
+	const { html } = rendered.own;
+	assert.ok(html, `the island renders sigmoid-logit: ${rendered.own.error}`);
+	assertIdsResolve(html, 'sigmoid-logit');
+	const inOrder = (texts) => {
+		let from = 0;
+		for (const text of texts) {
+			const at = html.indexOf(text, from);
+			assert.ok(at >= 0, `the opening shows "${text}", after what comes before it`);
+			from = at + text.length;
+		}
+	};
+	inOrder([
+		'aria-label="The curve sigmoid of z with a ruler from the point where it equals 0.75.',
+		'class="ms-fncurve-status"', 'try rulers on both sides, set your guess, then press Check.',
+		'class="ms-fncurve-plane" aria-hidden="true"', 'Point: z ≈ 1.0986, sigmoid(z) = 0.75.',
+		'Your slope where sigmoid(z) = 0.75', 'Ruler length h', 'h = 0 is left out', '>Check<', 'Table view', '<div class="ms-dist-table-fit"><table', '>Reset<',
+	]);
+	for (const waits of ['Probability p', 'Show as', 'Outcome', 'ms-chalk-note', 'ms-fncurve-feedback', 'Show the answer', 'type="radio"', 'That verdict']) {
+		assert.ok(!html.includes(waits), `the opening holds no "${waits}"`);
+	}
+
+	// A drag puts the point where the drawing puts it, in every state after Check.
+	const seenPoints = new Set();
+	for (const state of allLogitStates().filter((entry) => entry.checked)) {
+		const key = [state.stage, state.pIndex, state.outcome].join('|');
+		if (seenPoints.has(key)) continue;
+		seenPoints.add(key);
+		const point = logitDrawing(state).marks.find((mark) => mark.kind === 'point');
+		assert.deepEqual(pointAt(state), point.at, key);
+		assert.equal(point.movable, true);
+	}
+	assert.equal(seenPoints.size, 9 * 4 * 2);
+	assert.deepEqual(pointAt({ ...initialLogitState(), stage: 'logit' }).map((value) => Number(value.toFixed(4))), [0.75, 1.0986]);
+
+	// On a 188px page (a phone at 200% zoom) the plane is 138px, narrower than some coordinates. Such a label is left
+	// out, as its readout line says it, and the board keeps working; a label that is always needed still has to fit.
+	const { layoutLabels } = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const ZOOMED_PHONE_PLANE = 138;
+	const seenDrawings = new Set();
+	const leftOut = new Set();
+	for (const state of allLogitStates()) {
+		const key = [state.checked, state.stage, state.pIndex, state.hIndex, state.outcome].join('|');
+		if (seenDrawings.has(key)) continue;
+		seenDrawings.add(key);
+		const drawing = logitDrawing(state);
+		const kept = new Set(layoutLabels(drawing, ZOOMED_PHONE_PLANE).map(({ text }) => text));
+		for (const mark of drawing.marks) {
+			if (!mark.label || kept.has(mark.label.text)) continue;
+			assert.ok(drawing.optionalLabel(mark), `${key}: "${mark.label.text}" is always drawn`);
+			leftOut.add(mark.label.text);
+		}
+	}
+	assert.ok(leftOut.has('(≈ −4.5951, 0.01)'), 'the widest coordinates give way');
+	const opening = logitDrawing(initialLogitState());
+	const tooWide = { ...opening, marks: opening.marks.map((mark) => (mark.kind === 'axis-name' ? { ...mark, label: { ...mark.label, text: 'x'.repeat(60) } } : mark)) };
+	assert.throws(() => layoutLabels(tooWide, ZOOMED_PHONE_PLANE), /doesn't fit a 138px plane/, 'a required label that cannot fit still fails loudly');
+
+	// The wiring.
+	const island = readText(`${REACT}/${ISLAND}`).replace(/\r\n/g, '\n');
+	assert.match(island, /export default function FunctionCurveLogit\(\{ setup \}: FunctionCurveLogitProps\) \{\n {2}assertSetupFamily\("FunctionCurveLogit", "logit", setup\);/, 'the first statement checks the setup');
+	assert.ok(island.includes('useGuidedBoard(') && island.includes('initialLogitState'));
+	assert.ok(island.includes('controlsFor('));
+	assert.ok(island.indexOf('assertSetupFamily(') < island.indexOf('controlsFor('));
+	assert.ok(!island.includes('handleLabels'), 'the point stays out of the tab order: Probability p is the keyboard path');
+	assert.ok(island.includes('dispatchSilently(') && island.includes('onInteractionEnd={'), 'a drag is silent until it ends');
+	assert.ok(island.includes('nearestPIndex(') && island.includes('pointAt('), 'a drag snaps to the grid');
+	assert.ok(!island.includes(['Guess', 'Check.tsx'].join('')), 'a wrong slope may be tried again, so the island uses CheckButtons');
+	const folds = [...island.matchAll(/<TableFold\b(?:=>|[^>])*>([\s\S]*?)<\/TableFold>/g)].map(([, inner]) => inner.trim());
+	assert.deepEqual(folds, ['<CurveTables table={logitTable(state)} />'], 'CurveTables is the one thing under Table view');
+	assert.equal(island.split('<CurveTables').length, 2);
+
+	// The files: none can join the folder unscanned.
+	assert.deepEqual(readdirSync(`${REACT}/${LOGIT_DIR}`).sort(), LOGIT_FILES, 'every file in functionCurveLogit/ is scanned');
+	const logitScanned = [...LOGIT_FILES.map((name) => `${LOGIT_DIR}/${name}`), ISLAND];
+	const LOGIT_FILE_TOKENS = [
+		'plotColors', '--ms-', 'var(--', 'Theme.', 'katex', '<LaTeX', 'σ(', 'sigma(', '—', '<Mafs', 'Line.Segment', 'strokeDasharray', 'stays under', 'under it on both sides', ['Show as', 'table'].join(' '),
+	];
+	const LOGIT_FILE_PATTERNS = [
+		[/#[0-9a-fA-F]{3,8}\b/, 'a hex color'],
+		[/\b(toFixed|formatNumber|decimalText)\(/, 'a number formatted outside numbers.ts'],
+		[/Values (with ≈|said with about) are rounded/, 'its own copy of the rounded-values sentence'],
+		[WEEK3_FILE_RULES.banned, 'a banned word'],
+		[WEEK3_FILE_RULES.british, 'a British form'],
+		[/attach="|strokeWidth: \d|weight=\{\d/, 'a label side or weight fixed in JSX'],
+	];
+	const scanLogitFile = (name, source) => {
+		for (const token of LOGIT_FILE_TOKENS) assert.ok(!source.includes(token), `${name} contains "${token}"`);
+		for (const [pattern, what] of LOGIT_FILE_PATTERNS) assert.ok(!pattern.test(source), `${name} holds ${what}`);
+	};
+	for (const name of logitScanned) scanLogitFile(name, readText(`${REACT}/${name}`));
+	assert.ok(/\bROUNDED_VALUES_NOTE\b/.test(readText(`${REACT}/${LOGIT_DIR}/logitDescribe.ts`)), 'the tables use the shared rounded-values sentence');
+	for (const broken of ['fill="#fff"', 'value.toFixed(4)', 'color: var(--ms-mu)', "'σ(z)'", 'a — b', 'plotColors.sigma', "' Values with ≈ are rounded to 4 decimal places.'", 'the centre']) {
+		assert.throws(() => scanLogitFile('sample.ts', broken), assert.AssertionError, `the scan catches ${broken}`);
+	}
+	// The plane's size is the one size in the island, and it is measured on screen already (decision 0025).
+	assert.deepEqual([...island.matchAll(/\b(height|size|weight)=\{([^{}]*)\}/g)].map(([text]) => text), ['size={planeSize}']);
+
+	// The lab page tries the setup.
+	const lab = readText('src/content/docs/lab/function-curve.mdx');
+	assert.ok(lab.includes('## sigmoid-logit') && lab.includes('<FunctionCurveLogit client:visible setup="sigmoid-logit" />'));
+
+	// Every spoken line the family's sweeps collected passes the strict scan.
+	assert.ok(logitSpokenLines.length > 1000, `the sweeps collected ${logitSpokenLines.length} spoken lines`);
+	logitSpokenLines.forEach(assertLogitSpoken);
+}
+
 console.log('Board check passed.');
