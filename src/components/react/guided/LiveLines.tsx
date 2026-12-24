@@ -5,7 +5,10 @@ export interface LiveLine {
   id: string;
   /** What the line says now, or null to keep its room while it says nothing. */
   line: SpokenLine | null;
-  /** The visible texts whose room is kept: the longest of each form the line can take. */
+  /**
+   * The visible texts whose room is kept: the longest of each form the line can take. Give at least one, or a line that
+   * says nothing keeps no room.
+   */
   longest: readonly string[];
 }
 
@@ -32,8 +35,9 @@ export default function LiveLines({ lines, type = "readout" }: LiveLinesProps) {
               <SpokenText line={line} />
             </span>
           )}
-          {longest.map((text) => (
-            <span key={text} className="ms-live-room" aria-hidden="true" data-longest={text} />
+          {/* Keyed by position: two texts can be the same, and copies that share a key would outlive a change of texts. */}
+          {longest.map((text, index) => (
+            <span key={index} className="ms-live-room" aria-hidden="true" data-longest={text} />
           ))}
         </p>
       ))}

@@ -20514,4 +20514,46 @@ async function regressionLineSweep() {
 	}
 }
 
+// ---- Live lines: its styles and limits (decision 0032) ----
+// What the first Live lines block leaves open: hidden copies whose texts repeat, every selector of the pair, the line's
+// own rule, and the narrowest line the boards' texts are checked at.
+{
+	// The kept texts change at Check, at Reset and between setups. React leaves an old copy behind when two copies share a
+	// key, and that copy would go on keeping its room.
+	const copyKeys = renderOnServer(`
+		const { default: LiveLines } = await import('./src/components/react/guided/LiveLines.tsx');
+		const { props } = LiveLines({ lines: [{ id: 'a', line: null, longest: ['Same.', 'Same.', 'Other.'] }] });
+		const copies = props.children[0].props.children.flat().filter((child) => child?.props?.className === 'ms-live-room');
+		process.stdout.write(JSON.stringify(copies.map(({ key }) => key)));
+	`);
+	assert.equal(copyKeys.length, 3, 'a text given twice has two copies');
+	assert.equal(new Set(copyKeys).size, 3, 'every hidden copy has a key of its own, also when two texts are the same');
+
+	const css = readText('src/styles/components.css');
+	const live = css
+		.slice(css.indexOf('/* ---- Live lines (decision 0032) ---- */'), css.indexOf('/* ---- end Live lines ---- */'))
+		.replace(/\/\*[\s\S]*?\*\//g, '');
+	// One more rule could give a text another size than its copies, so the list is complete.
+	assert.deepEqual([...live.matchAll(/([^{};]+)\{/g)].map(([, selector]) => selector.trim()), [
+		'.ms-live-line',
+		'.ms-live-line > *',
+		'.ms-live-text',
+		'.ms-live-room',
+		'.ms-live-room::after',
+		'.ms-live-line.is-readout',
+		'.ms-live-line.is-status',
+		'.ms-live-line.is-note',
+		'@media print',
+		'.ms-live-line.is-note',
+	]);
+	const lineRule = live.match(/\n\.ms-live-line \{([^}]*)\}/)[1];
+	assert.deepEqual(
+		lineRule.split('\n').map((line) => line.trim()).filter(Boolean),
+		['display: grid;', 'margin: 0;', 'color: var(--ms-board-ink);'],
+		'nothing on the line stops it from wrapping to its box',
+	);
+
+	assert.equal(LIVE_COLUMNS.min, 8, 'kept room is checked from 8 characters a line, as on a phone with large text');
+}
+
 console.log('Board check passed.');
