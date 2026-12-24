@@ -21891,4 +21891,141 @@ function curveRuntimeImports(start) {
 	assert.match(board, /<CurveMarks\b[^>]*lumpBlock=\{chart\.lumpBlock\}/, 'the board passes the block on');
 }
 
+// ---- DistributionCurve (decision 0035): every new file ----
+// Board-wide scans over every file of distributionCurve/ and every spoken line the six setups' sweeps above collected
+// ("Reducers and files", D:672-679), the forced-colors rules and the hatch (D:512, D:539), and the last digit of the
+// float curves before Check.
+{
+	const { readdirSync } = await import('node:fs');
+	const { CURVE_SETUP_IDS } = await import('../src/components/react/distributionCurve/curveSetupIds.ts');
+	const { CURVE_SETUPS } = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const { palette } = await import('../src/design/palette.mjs');
+	const { contrastRatio } = await import('./lib/color.mjs');
+
+	assert.deepEqual(Object.keys(CURVE_SETUPS), [...CURVE_SETUP_IDS], 'every id has its setup, in the ids\' order');
+	assert.deepEqual(CURVE_SETUPS['cdf-stairs'].presets.map(({ id, label }) => [id, label.visible]), [['coins-4', '4 coins'], ['coins-10', '10 coins'], ['first-six', 'First six']], 'cdf-stairs offers three presets, First six the last');
+
+	// Spoken lines: every setup's sweep reached this block, then the strict scan once more over all of them.
+	assert.deepEqual([...new Set(curveSpokenLines.map(({ setupId }) => setupId))].sort(), [...CURVE_SETUP_IDS].sort(), 'every curve setup collected its spoken lines');
+	for (const { setupId, line } of curveSpokenLines) assertStrictSpoken(line, `${setupId} (board-wide)`);
+
+	// The files: the whole folder, written out, so a new file or a subfolder can't skip the scans.
+	const CURVE_FILES = [
+		'CurveBoard.tsx', 'CurveMarks.tsx', 'CurveOverlay.tsx', 'betaCopy.ts', 'busCopy.ts', 'curveAxis.ts', 'curveChart.ts', 'curveDescribe.ts', 'curveSetupIds.ts', 'curveSetups.ts', 'curveShapes.ts',
+		'curveState.ts', 'pressRun.ts', 'runningTotal.ts', 'sandCopy.ts', 'sharedCopy.ts', 'sliderRun.ts', 'stairsCopy.ts', 'stairsModel.ts', 'stairsWords.ts', 'waitedView.ts',
+	];
+	assert.deepEqual(readdirSync(CURVE_FOLDER).sort(), [...CURVE_FILES].sort(), 'every file in distributionCurve/ is listed, so the scans below never skip one');
+	const curveSources = [...CURVE_FILES.map((name) => [`distributionCurve/${name}`, readText(`${CURVE_FOLDER}/${name}`)]), ['DistributionCurve.tsx', readText('src/components/react/DistributionCurve.tsx')]];
+	// The rules hold "<Mafs" and a chance writer called with its own places, among the rest.
+	for (const [name, source] of curveSources) {
+		assertWeek3FileRules(name, source);
+		assert.ok(!/from\s+["']mafs["']/.test(source), `${name} loads no Mafs`);
+	}
+	assert.deepEqual(curveSources.filter(([, source]) => source.includes('GuessCheck.tsx')).map(([name]) => name), ['distributionCurve/CurveBoard.tsx'], 'only the board imports GuessCheck');
+
+	// Forced colors: every mark this island draws in a color of its own has a rule there, by the same selector.
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n').replace(/\/\* ---- (end )?(DistributionCurve(?: forced colors)?)(?: \(decision 0035\))? ---- \*\//g, '@@$1$2@@').replace(/\/\*[\s\S]*?\*\//g, '');
+	const curveRules = (block) => css.slice(css.indexOf(`@@${block}@@`), css.indexOf(`@@end ${block}@@`)).replace(`@@${block}@@`, '').split('}').slice(0, -1)
+		.flatMap((rule) => rule.split('{')[0].split(',').map((selector) => ({ selector: selector.trim(), body: rule.split('{')[1] })));
+	const FORCED_CURVE_SELECTORS = ['.ms-curve-gone', '.ms-curve-riser', '.ms-curve-guide', '.ms-curve-dot', '.ms-curve-dot.is-closed', '.ms-curve-dot.is-open', '.ms-curve-dot.is-look', '.ms-curve-dot.is-read', '.ms-curve-dot.is-closed.is-read', '.ms-curve-dot.is-tallest', '.ms-curve-dot.is-ring'].map((selector) => `.ms-dist-curve ${selector}`);
+	const forcedRules = curveRules('DistributionCurve forced colors');
+	assert.deepEqual([...new Set(forcedRules.map(({ selector }) => selector))].sort(), [...FORCED_CURVE_SELECTORS].sort(), 'the forced-colors rules, one by one');
+	const coloredMarks = curveRules('DistributionCurve').filter(({ body }) => body.includes('var(--ms-board') || body.includes('var(--ms-attention') || body.includes('var(--ms-highlight')).map(({ selector }) => selector);
+	assert.ok(coloredMarks.length >= FORCED_CURVE_SELECTORS.length, `the main rules color ${coloredMarks.length} marks`);
+	for (const selector of coloredMarks) assert.ok(FORCED_CURVE_SELECTORS.includes(selector), `"${selector}" has a color, so forced colors need a rule for it`);
+	for (const { selector, body } of forcedRules) for (const [, value] of body.matchAll(/(?:stroke|color|outline): ([^;]+);/g)) assert.match(value, /(?:^| )(?:CanvasText|Canvas|Highlight)$/, `forced colors: "${selector}" takes a system color`);
+
+	// The lump's hatch (0027's assert, rerun for this island): ink lines on the board, and on the read column's highlight.
+	const ruleBody = (selector) => {
+		const at = css.indexOf(`\n${selector} {`);
+		assert.ok(at >= 0, `components.css has "${selector}"`);
+		return css.slice(at, css.indexOf('}', at));
+	};
+	assert.match(ruleBody('.ms-cols-column.is-lump'), /background-color: var\(--ms-board\);\s*background-image: repeating-linear-gradient\([^;]*var\(--ms-board-ink\)[^;]*transparent/, 'the hatch is ink over the board');
+	assert.match(ruleBody('.ms-cols-column.is-look.is-lump'), /background-color: var\(--ms-highlight\);/, 'and over the highlight when it is read');
+	assert.ok(!curveRules('DistributionCurve').some(({ selector, body }) => /lump|cols-column/.test(selector) && /background|border/.test(body)), 'no curve rule recolors it');
+	for (const [theme, colors] of Object.entries(palette)) {
+		for (const behind of ['board', 'highlight']) assert.ok(contrastRatio(colors.boardInk, colors[behind]) >= 3, `${theme}: the hatch on ${behind} is ${contrastRatio(colors.boardInk, colors[behind]).toFixed(2)}:1`);
+	}
+
+	// Engines may differ in the last digit of Math.exp and its kin, and a server and a browser that then draw or print
+	// different values break hydration. So nothing on any board before Check may change when those results move by one
+	// last digit. Each run patches Math before the board's modules load, so values worked out at import move too.
+	const beforeCheck = (way) => renderOnServer(`
+		const LAST_DIGIT = { none: null, up: () => true, down: () => false, mixed: (value) => oddBits(value) }['${way}'];
+		const view = new DataView(new ArrayBuffer(8));
+		const bitsOf = (value) => (view.setFloat64(0, value), view.getBigUint64(0));
+		const oddBits = (value) => bitsOf(value).toString(2).replaceAll('0', '').length % 2 === 1;
+		const moved = (value, away) => (view.setBigUint64(0, bitsOf(value) + (away ? 1n : -1n)), view.getFloat64(0));
+		let moves = 0;
+		for (const name of ['exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'pow']) {
+			const engine = Math[name];
+			Math[name] = (...values) => {
+				const result = engine(...values);
+				// The language fixes these: e to the 0, a 0th power, 0 and the infinities.
+				if (!LAST_DIGIT || !Number.isFinite(result) || result === 0 || values.at(-1) === 0) return result;
+				moves++;
+				return moved(result, LAST_DIGIT(values[0]));
+			};
+		}
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: DistributionCurve } = await import('./src/components/react/DistributionCurve.tsx');
+		const load = (name) => import('./${CURVE_FOLDER}/' + name);
+		const [st, say, { curveChart }, setups] = [await load('curveState.ts'), await load('curveDescribe.ts'), await load('curveChart.ts'), await load('curveSetups.ts')];
+		const indexes = (count) => Array.from({ length: count }, (_, index) => index);
+		const ACTIONS = {
+			waited: (state) => indexes(st.curveSetupOf(state).waits.length).map((index) => ({ type: 'waited', index })),
+			guess: (state) => st.curveSetupOf(state).gate.options.map(({ id }) => ({ type: 'guess', id })),
+			check: () => [{ type: 'check' }],
+			readAt: (state) => indexes(st.readStops(state).length).map((index) => ({ type: 'readAt', index })),
+			table: () => [true, false].map((open) => ({ type: 'table', open })),
+		};
+		const actionsIn = (state) => st.controlsFor(state).flatMap((control) => {
+			if (!ACTIONS[control]) throw new Error('drawn before Check with no action here: ' + control);
+			return ACTIONS[control](state);
+		});
+		const shownIn = (state) => {
+			const table = say.tableOf(state);
+			const steps = actionsIn(state).map((action) => [action, st.curveReducer(state, action)]).filter(([, next]) => !next.checked);
+			return {
+				chart: curveChart(state),
+				lines: [say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), say.scopeLine(state), st.chartCovered(state) ? say.coveredText(state) : null],
+				gate: [st.curveSetupOf(state).gate.question, st.curveSetupOf(state).gate.options],
+				table: table && [table, say.tableFoldBody(state)],
+				values: steps.filter(([action]) => 'index' in action).map(([action]) => say.valueText(state, action.type, action.index)),
+				said: steps.map(([action, next]) => say.announcementFor(state, action, next)),
+			};
+		};
+		const shown = Object.keys(setups.CURVE_SETUPS).map((id) => {
+			const states = [st.initialCurveState(id)];
+			const known = new Set([JSON.stringify(states[0])]);
+			for (const state of states) for (const action of actionsIn(state)) {
+				const next = st.curveReducer(state, action);
+				const key = JSON.stringify(next);
+				if (next.checked || known.has(key)) continue;
+				known.add(key);
+				states.push(next);
+			}
+			return [id, renderToStaticMarkup(createElement(DistributionCurve, { setup: id })), states.map((state) => [JSON.stringify(state), shownIn(state)])];
+		});
+		const memory = setups.CURVE_SETUPS['bus-memory'];
+		process.stdout.write(JSON.stringify({ moves, unrounded: memory.presets[0].shape.drawPoints(memory.axis).map(([, height]) => height), shown }));
+	`);
+	const asIs = beforeCheck('none');
+	// Read at's stops × the table × each guess, no guess, or no guess and refused; a covered chart draws no table.
+	const NO_GUESS_YET = 5;
+	assert.deepEqual(asIs.shown.map(([id, , states]) => [id, states.length]), [['cdf-stairs', 11 * 2 * NO_GUESS_YET], ['cdf-sand', 17 * 2 * NO_GUESS_YET], ['bus-wait', NO_GUESS_YET], ['bus-memory', 5 * 2 * NO_GUESS_YET], ['beta-flips', 2 * NO_GUESS_YET], ['beta-sure', NO_GUESS_YET]], 'every state before Check, for all six setups');
+	assert.ok(asIs.shown.find(([id]) => id === 'bus-memory')[2].every(([, { chart }]) => chart.overlay.curve.length > 0), 'the float curve is drawn before Check');
+	for (const way of ['up', 'down', 'mixed']) {
+		const nudged = beforeCheck(way);
+		assert.ok(nudged.moves > 0 && nudged.unrounded.some((height, index) => height !== asIs.unrounded[index]), `last digits ${way}: the heights behind the drawing did move`);
+		asIs.shown.forEach(([id, markup, states], place) => {
+			const [, nudgedMarkup, nudgedStates] = nudged.shown[place];
+			states.forEach(([state, shown], index) => assert.deepEqual(nudgedStates[index], [state, shown], `${id}, last digits ${way}: before Check, ${state} draws and prints the same`));
+			assert.equal(nudgedMarkup, markup, `${id}, last digits ${way}: the server's markup is the same`);
+		});
+	}
+}
+
 console.log('Board check passed.');
