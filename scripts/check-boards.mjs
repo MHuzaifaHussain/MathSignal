@@ -20691,6 +20691,8 @@ function curveRuntimeImports(start) {
 	const ASK = ' Pick where the curve will be tallest after 3 heads and 1 tail, then press Check.';
 	const LABEL_BEFORE = "A bent coin's chance of heads, from 0 to 1, drawn as a flat curve: no flips yet. Set Your guess for where the curve is tallest after 3 heads and 1 tail, then press Check.";
 	const LABEL_AFTER = "A bent coin's chance of heads, from 0 to 1, drawn as a curve of how believable each chance is, with its tallest point marked. Set Heads seen and Tails seen, from 0 to 5 each; the curve starts flat and adds the flips you set.";
+	// With no flips after Check the curve is flat again, so no tallest point is marked.
+	const LABEL_FLAT = "A bent coin's chance of heads, from 0 to 1, drawn as a flat curve: no flips yet. Set Heads seen and Tails seen, from 0 to 5 each; the curve adds the flips you set.";
 	assert.deepEqual(both(setup.gate.question), same('Your guess for where the curve is tallest after 3 heads and 1 tail'));
 	assert.deepEqual(setup.gate.options.map(({ id, label }) => [id, ...both(label)]), [['half', 'At 1/2', 'At 1 over 2'], ['two-thirds', 'At 2/3', 'At 2 over 3'], ['three-quarters', 'At 3/4', 'At 3 over 4']]);
 	assert.throws(() => say.coveredText(opening), /setup "beta-flips" never covers its chart/);
@@ -20790,7 +20792,7 @@ function curveRuntimeImports(start) {
 		const body = say.tableFoldBody(state);
 		assert.equal(body.visible, `${BODY}${cells(table).some((cell) => (cell.visible ?? cell).includes('≈')) ? ` ${C.ROUNDED_TABLE_SENTENCE.visible}` : ''}`, `${where}: the rounding sentence goes with a rounded cell`);
 		assert.deepEqual(both(say.statusLine(state)), same(`${STATUS}${state.checked ? '' : ASK}`));
-		assert.equal(say.boardLabel(state), state.checked ? LABEL_AFTER : LABEL_BEFORE);
+		assert.equal(say.boardLabel(state), !state.checked ? LABEL_BEFORE : flat(flips) ? LABEL_FLAT : LABEL_AFTER, `${where}: the board label`);
 		const verdict = say.feedbackLine(state);
 		assert.deepEqual([verdict && both(verdict), say.scopeLine(state)], [state.checked ? VERDICTS[state.guess] : null, null], `${where}: the verdict keeps its own counts and needs no scope line`);
 		keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), verdict, cells(table), body, Object.values(say.chartTitles(state)));

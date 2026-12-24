@@ -70,7 +70,10 @@ function status(state: CurveState): SpokenLine {
 function boardLabel(state: CurveState): string {
 	const drawn = "A bent coin's chance of heads, from 0 to 1, drawn as a";
 	if (asksGuess(state)) return `${drawn} flat curve: no flips yet. Set Your guess for where the curve is tallest after ${flipsText(askedFlips(state))}, then press Check.`;
-	return `${drawn} curve of how believable each chance is, with its tallest point marked. Set Heads seen and Tails seen, from 0 to ${curveSetupOf(state).flips} each; the curve starts flat and adds the flips you set.`;
+	const sliders = `Set Heads seen and Tails seen, from 0 to ${curveSetupOf(state).flips} each; the curve`;
+	// The flat curve has no tallest point to mark.
+	if (!tallestOf(state)) return `${drawn} flat curve: no flips yet. ${sliders} adds the flips you set.`;
+	return `${drawn} curve of how believable each chance is, with its tallest point marked. ${sliders} starts flat and adds the flips you set.`;
 }
 
 const titles = () => ({ unit: "The coin's chance of heads", heightUnit: 'Height' });
