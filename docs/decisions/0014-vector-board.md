@@ -1,6 +1,6 @@
 # 0014: VectorBoard2D, a Mafs board for vectors
 
-Status: accepted, 2026-11-24
+Status: accepted, 2026-11-24. Amended by [0029](0029-vector-board-numbers-and-speech.md) (proposed).
 
 ## Context
 The vectors and dot product pages need one board for arrows on a plane: two trips that add tip to tail, a vector and its multiples, a push and its part along a track, and the dot product and angle of two arrows. A vector lives on a continuous plane, so this is a Mafs board, the side of decision 0011's split that EventSpace and DistributionBoard don't cover. It is the first Mafs board with a goal and Check, the first with several vectors on one plane, and the first Mafs board built on the shared guided modules of decision 0013.
