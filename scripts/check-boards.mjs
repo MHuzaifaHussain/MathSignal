@@ -3974,12 +3974,12 @@ const labelsOverlap = (first, second, size) => {
 
 	// Lengths: exact when the square is a perfect square, otherwise "√n ≈ value". Square roots aren't simplified.
 	assert.equal(vm.rootText(25), '5');
-	assert.equal(vm.rootText(13), '√13 ≈ 3.61');
+	assert.equal(vm.rootText(13), '√13 ≈ 3.6056');
 	assert.equal(vm.rootText(0), '0');
-	assert.equal(vm.rootText(20), '√20 ≈ 4.47');
+	assert.equal(vm.rootText(20), '√20 ≈ 4.4721');
 	assert.throws(() => vm.rootText(1.25), /whole number/);
 	assert.equal(vm.lengthText([3, 4]), '5');
-	assert.equal(vm.lengthText([1, 0.5]), '≈ 1.12');
+	assert.equal(vm.lengthText([1, 0.5]), '≈ 1.1180');
 	assert.equal(vm.numberText(-1.5), '−1.5');
 	assert.equal(vm.numberText(4), '4');
 	assert.equal(vm.numberText(0.5), '0.5');
@@ -4213,7 +4213,7 @@ const labelsOverlap = (first, second, size) => {
 	assert.deepEqual(vd.chalkNote(tripsDone), { long: "the trips add, the lengths don't", short: "trips add, lengths don't" });
 	assert.equal(vd.chalkNote(tripsOpen), null);
 	const tripsArrows = vst.reducer(tripsDone, { type: 'stage', stage: 'arrows' });
-	assert.deepEqual(vd.readoutLines(tripsArrows), ['a = (3, 2), b = (1, 3), a + b = (4, 5).', 'Length of a + b: √41 ≈ 6.40. The two trips\' lengths add to √13 + √10 ≈ 6.77.']);
+	assert.deepEqual(vd.readoutLines(tripsArrows), ['a = (3, 2), b = (1, 3), a + b = (4, 5).', 'Length of a + b: √41 ≈ 6.4031. The two trips\' lengths add to √13 + √10 ≈ 6.7678.']);
 	const tripsLists = vst.reducer(tripsDone, { type: 'stage', stage: 'lists' });
 	assert.equal(tripsLists.stage, 'lists');
 	assert.equal(vd.listsLine(tripsLists), 'a + b = (3 + 1, 2 + 3) = (4, 5)');
@@ -4298,7 +4298,7 @@ const labelsOverlap = (first, second, size) => {
 	const backLabels = vd.planeLabels(tripPreset('there-and-back'));
 	const labelAt = (labels, id) => labels.find((label) => label.id === id).at;
 	assert.ok(vm.cross([3, 2], labelAt(backLabels, 'a')) * vm.cross([3, 2], labelAt(backLabels, 'b')) < 0);
-	assert.deepEqual(vd.readoutLines(tripPreset('same-direction')), ['a = (2, 1), b = (2, 1), a + b = (4, 2).', 'Both trips point the same way, so here the lengths do add: √5 + √5 = √20 ≈ 4.47.']);
+	assert.deepEqual(vd.readoutLines(tripPreset('same-direction')), ['a = (2, 1), b = (2, 1), a + b = (4, 2).', 'Both trips point the same way, so here the lengths do add: √5 + √5 = √20 ≈ 4.4721.']);
 	assert.deepEqual(vd.readoutLines(tripPreset('square-corner')), ['a = (3, 0), b = (0, 4), a + b = (3, 4).', "Length of a + b: 5. The two trips' lengths add to 3 + 4 = 7."]);
 	assert.deepEqual(vd.readoutLines(vst.reducer(tripPreset('there-and-back'), { type: 'stage', stage: 'trips' })).at(-1), 'Both trips: you end where you started.');
 	// Overlapping handles are named in the end-of-interaction sentence.
@@ -4348,16 +4348,16 @@ const labelsOverlap = (first, second, size) => {
 	const scaleDone = scaleCheck(-1);
 	assert.deepEqual(vd.presetsFor(scaleDone).map((preset) => preset.label), ['Double', 'Half', 'Turn around', 'Zero']);
 	const scalePreset = (id) => vd.readoutLines(vst.reducer(scaleDone, { type: 'preset', id }));
-	assert.deepEqual(scalePreset('double'), ['2 × a = (4, 2): same direction as a, 2 times as long. Length 2 × √5 ≈ 4.47.']);
+	assert.deepEqual(scalePreset('double'), ['2 × a = (4, 2): same direction as a, 2 times as long. Length 2 × √5 ≈ 4.4721.']);
 	assert.deepEqual(scalePreset('half'), ['0.5 × a = (1, 0.5): same direction as a, half as long.']);
 	assert.deepEqual(scalePreset('turn-around'), ['−1 × a = (−2, −1): opposite direction, same length.']);
 	assert.deepEqual(scalePreset('zero'), ['0 × a = (0, 0): the zero vector. It has no direction.']);
 	assert.equal(vd.ochreElement(vst.reducer(scaleDone, { type: 'preset', id: 'zero' })), null);
 	assert.deepEqual(vd.readoutLines(runVec('trips-scale', { type: 'check' }, { type: 'check' }, { type: 'show-answer' }, { type: 'scalar', weight: 'c', value: 1 })), ['1 × a = (2, 1): the same as a.']);
-	assert.deepEqual(vd.readoutLines(vst.reducer(scaleDone, { type: 'scalar', weight: 'c', value: -1.5 })), ['−1.5 × a = (−3, −1.5): opposite direction, 1.5 times as long. Length 1.5 × √5 ≈ 3.35.']);
+	assert.deepEqual(vd.readoutLines(vst.reducer(scaleDone, { type: 'scalar', weight: 'c', value: -1.5 })), ['−1.5 × a = (−3, −1.5): opposite direction, 1.5 times as long. Length 1.5 × √5 ≈ 3.3541.']);
 	assert.deepEqual(vd.tableRows(vst.reducer(scaleDone, { type: 'preset', id: 'half' })).map((row) => [row.name, row.x, row.y, row.length]), [
-		['a', '2', '1', '√5 ≈ 2.24'],
-		['c a', '1', '0.5', '≈ 1.12'],
+		['a', '2', '1', '√5 ≈ 2.2361'],
+		['c a', '1', '0.5', '≈ 1.1180'],
 	]);
 	// a stays within ±2, so c a never leaves the board.
 	assert.deepEqual(runVec('trips-scale', ...steps('a', 'x', 1, 3)).a, [2, 1]);
@@ -4381,7 +4381,7 @@ const labelsOverlap = (first, second, size) => {
 	const cartCheck = (push) => runVec('cart-push', moveTo('a', push), { type: 'check' });
 	assert.equal(vd.feedbackLine(cartCheck([3, 4])), 'Yes. (3, 4) has length 5, since 3 × 3 + 4 × 4 = 25, and 3 of it points along the track.');
 	assert.equal(vd.feedbackLine(cartCheck([3, -4])), 'Yes. (3, −4) has length 5, since 3 × 3 + (−4) × (−4) = 25, and 3 of it points along the track.');
-	assert.equal(vd.feedbackLine(cartCheck([4, 4])), 'Not quite. Your push (4, 4) has length √32 ≈ 5.66, not 5. Stay on the dotted circle.');
+	assert.equal(vd.feedbackLine(cartCheck([4, 4])), 'Not quite. Your push (4, 4) has length √32 ≈ 5.6569, not 5. Stay on the dotted circle.');
 	assert.equal(vd.feedbackLine(cartCheck([4, 3])), 'Not quite. (4, 3) has length 5, but 4 of it points along the track. Tilt it further from the track.');
 	assert.equal(vd.feedbackLine(cartCheck([0, 5])), 'Not quite. (0, 5) has length 5, but 0 of it points along the track. Tilt it back toward the track.');
 	assert.equal(vd.feedbackLine(cartCheck([-3, 4])), 'Not quite. (−3, 4) has length 5, but its part along the track is −3: it rolls the cart backward. Point it forward.');
@@ -4459,7 +4459,7 @@ const labelsOverlap = (first, second, size) => {
 	const alignDone = signCheck('negative');
 	assert.deepEqual(vd.handlesFor(alignDone).map((handle) => handle.label), ['Tip of vector a. It also moves with the buttons under the plane', 'Tip of vector b. It also moves with the buttons under the plane']);
 	assert.equal(vd.ochreElement(alignDone), 'shadow');
-	assert.deepEqual(vd.readoutLines(alignDone), ['a · b = 4 × (−1) + 1 × 3 = −1.', 'Angle: about 94.4°.', 'Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.24.']);
+	assert.deepEqual(vd.readoutLines(alignDone), ['a · b = 4 × (−1) + 1 × 3 = −1.', 'Angle: about 94.4°.', 'Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.2425.']);
 	assert.ok(vd.planeLabels(alignDone).some((label) => label.text === 'θ'));
 	assert.deepEqual(vd.chalkNote(alignDone), { long: 'wider than a right angle: negative', short: 'past a right angle: negative' });
 	// The note follows the current a and b, so a preset or a drag never leaves a stale "negative" next to the readouts.
@@ -4482,7 +4482,7 @@ const labelsOverlap = (first, second, size) => {
 	// Announcements say the symbols the way the notation registry does, so a screen reader can't drop ‖ or ·; the
 	// visible readouts keep the symbols.
 	const spokenPreset = vd.announcementFor(vst.reducer(alignDone, { type: 'preset', id: 'short-b' }), { type: 'preset', id: 'short-b' });
-	assert.ok(spokenPreset.includes('Shadow of b along a: a dot b divided by the length of a = 5 divided by √10 ≈ 1.58.'), spokenPreset);
+	assert.ok(spokenPreset.includes('Shadow of b along a: a dot b divided by the length of a = 5 divided by √10, about 1.5811.'), spokenPreset);
 	assert.ok(!/[‖·θû÷]/.test(spokenPreset));
 	assert.equal(vd.announcementFor(alignOpen, { type: 'sign', sign: 'zero' }), 'Your guess: a dot b is zero.');
 	assert.equal(vd.spoken('Along the track: a · û = 3. θ'), 'Along the track: a dot u hat = 3. theta');
@@ -4495,7 +4495,7 @@ const labelsOverlap = (first, second, size) => {
 	const fromZero = vst.reducer({ ...alignDone, activePreset: 'perpendicular', b: [0, 0] }, { type: 'preset', id: 'long-b' });
 	assert.equal(vd.readoutLines(fromZero).at(-1), 'Before: a · b = 0, with no angle.');
 	// The shadow readout uses ‖a‖ for a length and keeps exact roots exact.
-	assert.equal(alignPreset('short-b')[2], 'Shadow of b along a: a · b ÷ ‖a‖ = 5 ÷ √10 ≈ 1.58.');
+	assert.equal(alignPreset('short-b')[2], 'Shadow of b along a: a · b ÷ ‖a‖ = 5 ÷ √10 ≈ 1.5811.');
 	// A zero vector: a · b is 0 and the angle is undefined, never 0° or 90°.
 	const zeroB = runVec('align', { type: 'sign', sign: 'zero' }, { type: 'check' }, moveTo('b', [0, 0]));
 	assert.deepEqual(vd.readoutLines(zeroB), ['a · b = 0 because b is the zero vector. The angle is undefined: b has no direction.']);
@@ -4796,11 +4796,11 @@ const labelsOverlap = (first, second, size) => {
 	assert.equal(vd.listsLine(reachOpen), null);
 	// The table: a, b, c a, d b and c a + d b; only a and b have steppers.
 	assert.deepEqual(vd.tableRows(reachOpen).map((tableRow) => [tableRow.name, tableRow.x, tableRow.y, tableRow.length, tableRow.stepId]), [
-		['a', '2', '1', '√5 ≈ 2.24', 'a'],
-		['b', '1', '2', '√5 ≈ 2.24', 'b'],
-		['c a', '2', '1', '√5 ≈ 2.24', null],
-		['d b', '1', '2', '√5 ≈ 2.24', null],
-		['c a + d b', '3', '3', '√18 ≈ 4.24', null],
+		['a', '2', '1', '√5 ≈ 2.2361', 'a'],
+		['b', '1', '2', '√5 ≈ 2.2361', 'b'],
+		['c a', '2', '1', '√5 ≈ 2.2361', null],
+		['d b', '1', '2', '√5 ≈ 2.2361', null],
+		['c a + d b', '3', '3', '√18 ≈ 4.2426', null],
 	]);
 	assert.equal(vd.tableFoldSentence(reachOpen), 'It has a row each for a, b, c a, d b and c a + d b, with x, y and length.');
 	// The plane: no c a at c = 0 (not even a zero ring), one label for two zero vectors, and the flag's label clear of
@@ -5424,7 +5424,7 @@ const labelsOverlap = (first, second, size) => {
 	assert.deepEqual(vd.readoutLines(checked({ type: 'measure', measure: 'l2' })).slice(-1), ['The ochre circle: every point exactly 4 blocks from home, flying straight. Your pin is outside it.']);
 	assert.deepEqual(vd.readoutLines(checked({ type: 'measure', measure: 'linf' })).slice(-1), ['The ochre square: every corner 4 king moves from home at the fewest. Your pin is on it.']);
 	assert.deepEqual(vd.readoutLines(checked(pinAt([1, 1]))).slice(-1), ['The ochre diamond: every corner 4 blocks from home by the shortest walk. Your pin is inside it.']);
-	assert.deepEqual(vd.readoutLines(checked(pinAt([2, 2]))).slice(1, 3), ['Flying straight: about 2.83 blocks.', 'A chess king: 2 moves, all diagonal.']);
+	assert.deepEqual(vd.readoutLines(checked(pinAt([2, 2]))).slice(1, 3), ['Flying straight: about 2.8284 blocks.', 'A chess king: 2 moves, all diagonal.']);
 	assert.deepEqual(vd.readoutLines(checked(pinAt([0, 0]))).slice(0, 3), ['Walking the streets: 0 blocks.', 'Flying straight: 0 blocks.', 'A chess king: 0 moves.']);
 	assert.deepEqual(vd.readoutLines(checked(pinAt([0, 1]))).slice(0, 3), ['Walking the streets: 0 + 1 = 1 block.', 'Flying straight: 1 block.', 'A chess king: 1 move, the bigger of 0 and 1.']);
 	// After Check: Numbers.
@@ -5436,16 +5436,16 @@ const labelsOverlap = (first, second, size) => {
 		'The ochre diamond: every point with ‖v‖₁ = 4. Your pin has ‖v‖₁ = 7, so it is outside.',
 	]);
 	assert.deepEqual(nd.measureOptions(afterNumbers).map((option) => option.label), ['L1', 'L2', 'L∞', 'All three']);
-	assert.deepEqual(vd.readoutLines(checked(numbers, pinAt([-1, 3]))).slice(0, 2), ['‖v‖₁ = |−1| + |3| = 4.', '‖v‖₂ = √((−1)² + 3²) = √10 ≈ 3.16.']);
+	assert.deepEqual(vd.readoutLines(checked(numbers, pinAt([-1, 3]))).slice(0, 2), ['‖v‖₁ = |−1| + |3| = 4.', '‖v‖₂ = √((−1)² + 3²) = √10 ≈ 3.1623.']);
 	assert.deepEqual(vd.readoutLines(checked(numbers, pinAt([2, 2]), { type: 'measure', measure: 'l2' })).slice(1), [
-		'‖v‖₂ = √(2² + 2²) = √8 ≈ 2.83.',
+		'‖v‖₂ = √(2² + 2²) = √8 ≈ 2.8284.',
 		'‖v‖∞ = max(|2|, |2|) = 2.',
-		'The ochre circle: every point with ‖v‖₂ = 4. Your pin has ‖v‖₂ = √8 ≈ 2.83, so it is inside.',
+		'The ochre circle: every point with ‖v‖₂ = 4. Your pin has ‖v‖₂ = √8 ≈ 2.8284, so it is inside.',
 	]);
 	assert.deepEqual(vd.planeLabels(afterNumbers).map((label) => label.text), ['v', 'L1']);
 	assert.equal(vd.announcementFor(afterNumbers, numbers), 'Showing numbers.');
-	assert.equal(vd.announcementFor(checked(numbers, pinAt([2, 2])), pinAt([2, 2])), 'Your pin: (2, 2). The L1 norm of v = 4, the L2 norm of v = √8 ≈ 2.83, the L-infinity norm of v = 2. Your pin is on the diamond.');
-	assert.equal(vd.announcementFor(checked(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking 4 blocks, flying about 2.83, king 2 moves. Your pin is on the diamond.');
+	assert.equal(vd.announcementFor(checked(numbers, pinAt([2, 2])), pinAt([2, 2])), 'Your pin: (2, 2). The L1 norm of v = 4, the L2 norm of v = √8, about 2.8284, the L-infinity norm of v = 2. Your pin is on the diamond.');
+	assert.equal(vd.announcementFor(checked(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking 4 blocks, flying about 2.8284, king 2 moves. Your pin is on the diamond.');
 	// The length and the shape.
 	assert.equal(vd.announcementFor(checked({ type: 'radius', value: 3 }), { type: 'radius', value: 3 }), 'Length r = 3. Your pin is outside the diamond.');
 	assert.throws(() => checked({ type: 'radius', value: 2.5 }), /isn't on the slider/);
@@ -5502,14 +5502,14 @@ const labelsOverlap = (first, second, size) => {
 		['straight-street', 'On a straight street all three agree: 4. The three shapes touch here.', 'On a straight street all three norms agree: 4. The three shapes touch here.', 'On a straight street all three agree: 4. The three shapes touch here.'],
 		[
 			'diagonal',
-			'Walking 2 + 2 = 4 blocks, flying about 2.83 blocks, king 2 moves. On the diagonal the three measures differ most. Your pin is on the diamond.',
-			'‖v‖₁ = 4, ‖v‖₂ = √8 ≈ 2.83, ‖v‖∞ = 2. On the diagonal the three norms differ most. Your pin is on the diamond.',
+			'Walking 2 + 2 = 4 blocks, flying about 2.8284 blocks, king 2 moves. On the diagonal the three measures differ most. Your pin is on the diamond.',
+			'‖v‖₁ = 4, ‖v‖₂ = √8 ≈ 2.8284, ‖v‖∞ = 2. On the diagonal the three norms differ most. Your pin is on the diamond.',
 			'On the diagonal the three measures differ most.',
 		],
 		[
 			'nested-shapes',
-			"At length 4 the diamond sits inside the circle, and the circle inside the square. Your pin is outside the diamond and the circle but inside the square. King 3, bird about 4.24, walk 6: the king's count is never more than the bird's, and the bird's never more than the walk.",
-			'At length 4 the diamond sits inside the circle, and the circle inside the square. Your pin is outside the diamond and the circle but inside the square: ‖v‖∞ = 3 ≤ ‖v‖₂ = √18 ≈ 4.24 ≤ ‖v‖₁ = 6.',
+			"At length 4 the diamond sits inside the circle, and the circle inside the square. Your pin is outside the diamond and the circle but inside the square. King 3, bird about 4.2426, walk 6: the king's count is never more than the bird's, and the bird's never more than the walk.",
+			'At length 4 the diamond sits inside the circle, and the circle inside the square. Your pin is outside the diamond and the circle but inside the square: ‖v‖∞ = 3 ≤ ‖v‖₂ = √18 ≈ 4.2426 ≤ ‖v‖₁ = 6.',
 			"At length 4 the diamond sits inside the circle, and the circle inside the square: the king's count is never more than the bird's, and the bird's never more than the walk.",
 		],
 	];
@@ -5533,7 +5533,7 @@ const labelsOverlap = (first, second, size) => {
 		[[[3, 4], 'l2', 5]],
 	);
 	// The nesting preset's Numbers lesson.
-	assert.equal(vd.readoutLines(checked(numbers, { type: 'preset', id: 'nested-shapes' }))[4], 'At length 4 the diamond sits inside the circle, and the circle inside the square: ‖v‖∞ = 3 ≤ ‖v‖₂ = √18 ≈ 4.24 ≤ ‖v‖₁ = 6.');
+	assert.equal(vd.readoutLines(checked(numbers, { type: 'preset', id: 'nested-shapes' }))[4], 'At length 4 the diamond sits inside the circle, and the circle inside the square: ‖v‖∞ = 3 ≤ ‖v‖₂ = √18 ≈ 4.2426 ≤ ‖v‖₁ = 6.');
 	// Spoken names for the norms, before the generic "the length of".
 	assert.equal(vd.spoken('‖v‖₁ = 4, ‖v‖₂ = √8, ‖v‖∞ = 2, ‖a‖'), 'The L1 norm of v = 4, the L2 norm of v = √8, the L-infinity norm of v = 2, the length of a');
 	// A sentence that starts with a spoken name is capitalized; vector names keep their lowercase.
@@ -8136,7 +8136,7 @@ const zModel = await import('../src/components/react/normalDistribution/model.ts
 	}
 	assert.deepEqual(vecSay.spokenLine('Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.24.'), {
 		visible: 'Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.24.',
-		spoken: 'Shadow of b along a: a dot b divided by the length of a = −1 divided by √17 ≈ −0.24.',
+		spoken: 'Shadow of b along a: a dot b divided by the length of a = −1 divided by √17, about −0.24.',
 	});
 	assert.equal(vecSay.spoken(vecSay.CONTROL_LABELS.signLegend), 'Your guess: a dot b is');
 	assert.equal(vecSay.spoken('‖v‖₁ = |−3| + |4| = 7. ‖v‖∞ = max(|−3|, |4|) = 4.'), 'The L1 norm of v = the size of −3 + the size of 4 = 7. The L-infinity norm of v = the larger of the size of −3, the size of 4 = 4.');

@@ -43,7 +43,9 @@ export default function CoordinateTable({ state, linkedId, onLink }: CoordinateT
               </th>
               <td>{row.x}</td>
               <td>{row.y}</td>
-              <td>{row.length}</td>
+              <td>
+                <SpokenText line={spokenLine(row.length)} />
+              </td>
             </tr>
           ))}
         </tbody>

@@ -5,11 +5,11 @@
 // when it is written. Design and reasoning: decision 0021.
 import { fraction, isPerfectSquare } from '../boardMath.ts';
 import { joinWords, plural } from '../boardText.ts';
-import { formatNumber } from '../plotColors.ts';
 import { VIEW_LIMIT, numberText, rootText, type Vec2 } from './model.ts';
 import { MEASURES, ballSide, exactPoint, latticeOnBall, normParts, type BallSide, type Measure } from './norms.ts';
 import type { MeasureChoice, Setup, Stage } from './setups.ts';
 import type { ShapeGuess, VectorState } from './state.ts';
+import { aboutText, rootEquation } from './vectorNumbers.ts';
 
 /** The Blocks stage (id `trips`) speaks in blocks and words; the Numbers stage (id `arrows`) in coordinates and ‖v‖. */
 export const NORMS_STAGE_LABELS: Readonly<Partial<Record<Stage, string>>> = { trips: 'Blocks', arrows: 'Numbers' };
@@ -81,15 +81,15 @@ export function pinSentence(v: Vec2): string {
 
 const walkingTotal = (v: Vec2, lead: string) => (walkOf(v) === 0 ? `${lead}: 0 blocks.` : `${lead}: ${walkSum(v)} ${walkOf(v) === 1 ? 'block' : 'blocks'}.`);
 
-/** "5" or "about 2.83": the bird's distance in words, for the Blocks stage. */
+/** "5" or "about 2.8284": the bird's distance in words, for the Blocks stage. */
 function birdWords(v: Vec2): string {
 	const squared = birdSquaredOf(v);
-	return isPerfectSquare(squared) ? numberText(Math.sqrt(squared)) : `about ${formatNumber(Math.sqrt(squared))}`;
+	return isPerfectSquare(squared) ? numberText(Math.sqrt(squared)) : aboutText(Math.sqrt(squared));
 }
 
 const birdBlocks = (v: Vec2) => {
 	const squared = birdSquaredOf(v);
-	return isPerfectSquare(squared) ? blocks(Math.sqrt(squared)) : `about ${formatNumber(Math.sqrt(squared))} blocks`;
+	return isPerfectSquare(squared) ? blocks(Math.sqrt(squared)) : `${aboutText(Math.sqrt(squared))} blocks`;
 };
 
 function kingLine(v: Vec2): string {
@@ -110,14 +110,14 @@ function normLine(v: Vec2, measure: Measure): string {
 			return `‖v‖₁ = |${x}| + |${y}| = ${walkOf(v)}.`;
 		case 'l2': {
 			const n = birdSquaredOf(v);
-			return `‖v‖₂ = √(${squared(v[0])} + ${squared(v[1])}) = √${n} ${isPerfectSquare(n) ? `= ${Math.sqrt(n)}` : `≈ ${formatNumber(Math.sqrt(n))}`}.`;
+			return `‖v‖₂ = √(${squared(v[0])} + ${squared(v[1])}) = √${n} ${rootEquation(n)}.`;
 		}
 		case 'linf':
 			return `‖v‖∞ = max(|${x}|, |${y}|) = ${kingOf(v)}.`;
 	}
 }
 
-/** A norm's value as text: "7", "5", "√8 ≈ 2.83". */
+/** A norm's value as text: "7", "5", "√8 ≈ 2.8284". */
 function normValue(v: Vec2, measure: Measure): string {
 	switch (measure) {
 		case 'l1':

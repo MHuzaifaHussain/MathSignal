@@ -3,13 +3,12 @@
 // that nothing names an answer before Check. Plain Unicode only, never KaTeX (decision 0007). Notation follows
 // src/data/notation.mjs: ‖a‖ for a vector's length, |c| only for a number, · only for the dot product.
 // Design and reasoning: decision 0014.
-import { isPerfectSquare, toNumber, type Fraction } from '../boardMath.ts';
+import { absoluteFraction, fraction, isPerfectSquare, toNumber, type Fraction } from '../boardMath.ts';
 import { capitalize, fractionText, joinWords, plural } from '../boardText.ts';
 import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { spokenFractions } from '../spokenMath.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
-import { formatNumber } from '../plotColors.ts';
 import {
 	LABEL_OFFSET,
 	VIEW_LIMIT,
@@ -19,7 +18,6 @@ import {
 	clipToView,
 	combine,
 	cross,
-	decimalText,
 	dot,
 	equals,
 	flagWeights,
@@ -30,7 +28,6 @@ import {
 	lengthText,
 	lineMultiple,
 	numberText,
-	rootSymbol,
 	rootText,
 	scale,
 	shadowTip,
@@ -82,6 +79,7 @@ import {
 	type VectorState,
 	type Weight,
 } from './state.ts';
+import { angleText, exactText, floatText, rootSymbol, spokenNumbers } from './vectorNumbers.ts';
 
 export const STAGE_LABELS: Readonly<Record<Stage, string>> = { trips: 'Trips', arrows: 'Arrows', lists: 'Lists' };
 
@@ -135,10 +133,6 @@ export const pairText = (v: Vec2) => `(${numberText(v[0])}, ${numberText(v[1])})
 const factor = (n: number) => (n < 0 ? `(${numberText(n)})` : numberText(n));
 const dotTerms = (a: Vec2, b: Vec2) => `${factor(a[0])} × ${factor(b[0])} + ${factor(a[1])} × ${factor(b[1])}`;
 const dotExpression = (a: Vec2, b: Vec2) => `${dotTerms(a, b)} = ${numberText(dot(a, b))}`;
-const equalsOrApprox = (value: number) => {
-	const text = decimalText(value);
-	return text.startsWith('≈') ? text : `= ${text}`;
-};
 
 function stepsText(count: number, positive: string, negative: string): string {
 	return `${plural(Math.abs(count), 'step', 'steps')} ${count < 0 ? negative : positive}`;
@@ -158,7 +152,7 @@ const EDGE_WORDS: Readonly<Record<Axis, Readonly<Record<Direction, string>>>> = 
 
 function angleWords(angle: Angle | null): string {
 	if (!angle) return 'with no angle';
-	return 'exact' in angle ? `exactly ${angle.exact}°` : `about ${angle.approx.toFixed(1)}°`;
+	return 'exact' in angle ? `exactly ${angle.exact}°` : `about ${angleText(angle.approx)}°`;
 }
 
 // ---- Names ----
@@ -240,13 +234,11 @@ function sumLengthLine(a: Vec2, b: Vec2): string {
 	if (isZero(sum)) return 'Both trips: you end where you started. a + b = (0, 0), the zero vector.';
 	const lengths = `${rootSymbol(lengthSquared(a))} + ${rootSymbol(lengthSquared(b))}`;
 	if (!isZero(a) && !isZero(b) && cross(a, b) === 0 && dot(a, b) > 0) {
-		const squared = lengthSquared(sum);
-		const tail = isPerfectSquare(squared) ? '' : ` ≈ ${formatNumber(Math.sqrt(squared))}`;
-		return `Both trips point the same way, so here the lengths do add: ${lengths} = ${rootSymbol(squared)}${tail}.`;
+		return `Both trips point the same way, so here the lengths do add: ${lengths} = ${rootText(lengthSquared(sum))}.`;
 	}
 	const total = Math.sqrt(lengthSquared(a)) + Math.sqrt(lengthSquared(b));
 	const exact = isPerfectSquare(lengthSquared(a)) && isPerfectSquare(lengthSquared(b));
-	return `Length of a + b: ${rootText(lengthSquared(sum))}. The two trips' lengths add to ${lengths} ${exact ? `= ${total}` : `≈ ${formatNumber(total)}`}.`;
+	return `Length of a + b: ${rootText(lengthSquared(sum))}. The two trips' lengths add to ${lengths} ${exact ? `= ${total}` : floatText(total)}.`;
 }
 
 function addReadouts(state: VectorState): string[] {
@@ -261,13 +253,13 @@ function addReadouts(state: VectorState): string[] {
 
 const howLong = (size: number) => (size === 0.5 ? 'half as long' : `${numberText(size)} times as long`);
 
-/** " Length 2 × √5 ≈ 4.47." when c stretches a, so the length is written as |c| times the length of a. */
+/** " Length 2 × √5 ≈ 4.4721." when c stretches a, so the length is written as |c| times the length of a. */
 function stretchedLength(c: number, a: Vec2): string {
 	const size = Math.abs(c);
 	if (size <= 1) return '';
 	const squared = lengthSquared(a);
 	const value = size * Math.sqrt(squared);
-	return ` Length ${numberText(size)} × ${rootSymbol(squared)} ${isPerfectSquare(squared) ? `= ${numberText(value)}` : `≈ ${formatNumber(value)}`}.`;
+	return ` Length ${numberText(size)} × ${rootSymbol(squared)} ${isPerfectSquare(squared) ? `= ${numberText(value)}` : floatText(value)}.`;
 }
 
 /** What c a is, in words: the readout after Check. */
@@ -287,9 +279,9 @@ function scaleReadouts(state: VectorState): string[] {
 	return [scaleSentence(state.scalar, state.a)];
 }
 
-/** The push's part along the track: push · track ÷ ‖track‖. Track lengths are whole numbers (validateSetup). */
-const forwardPart = (push: Vec2, track: Vec2) => dot(push, track) / Math.sqrt(lengthSquared(track));
-const railsPart = (push: Vec2, track: Vec2) => Math.abs(cross(track, push)) / Math.sqrt(lengthSquared(track));
+/** The push's part along the track: push · track ÷ ‖track‖, exactly. Track lengths are whole numbers (validateSetup). */
+const forwardPart = (push: Vec2, track: Vec2) => fraction(dot(push, track), Math.sqrt(lengthSquared(track)));
+const railsPart = (push: Vec2, track: Vec2) => absoluteFraction(fraction(cross(track, push), Math.sqrt(lengthSquared(track))));
 const timesWord = (factorValue: number) => (factorValue === 2 ? 'twice' : `${numberText(factorValue)} times`);
 
 function cartAlongLine(push: Vec2, track: Vec2): string {
@@ -297,15 +289,15 @@ function cartAlongLine(push: Vec2, track: Vec2): string {
 	const trackLength = Math.sqrt(lengthSquared(track));
 	let line: string;
 	if (trackLength === 1) {
-		let outcome = `The cart gets ${decimalText(forward)} of your push.`;
-		if (forward === 0) outcome = "The cart doesn't move: your whole push goes into the rails.";
-		if (forward < 0) outcome = 'The cart rolls backward.';
+		let outcome = `The cart gets ${exactText(forward)} of your push.`;
+		if (forward.numerator === 0) outcome = "The cart doesn't move: your whole push goes into the rails.";
+		if (forward.numerator < 0) outcome = 'The cart rolls backward.';
 		line = `Along the track: a · û = ${dotExpression(push, track)}. ${outcome}`;
 	} else {
 		const value = dot(push, track);
 		line =
-			`a · b = ${dotExpression(push, track)}. That is ${timesWord(trackLength)} the part along the track, ${decimalText(forward)}, ` +
-			`because b has length ${numberText(trackLength)}. Divide by the length of b: ${numberText(value)} ÷ ${numberText(trackLength)} ${equalsOrApprox(forward)}.`;
+			`a · b = ${dotExpression(push, track)}. That is ${timesWord(trackLength)} the part along the track, ${exactText(forward)}, ` +
+			`because b has length ${numberText(trackLength)}. Divide by the length of b: ${numberText(value)} ÷ ${numberText(trackLength)} = ${exactText(forward)}.`;
 	}
 	const tip = shadowTip(track, push);
 	return tip && !withinView(tip) ? `${line} The shadow runs past the edge of the board.` : line;
@@ -315,7 +307,7 @@ function cartReadouts(state: VectorState): string[] {
 	if (!state.checked) return [`Your push: ${pairText(state.a)}, length ${lengthText(state.a)}.`];
 	if (isZero(state.a)) return ['Your push is the zero vector, so the cart gets nothing.'];
 	const rails = railsPart(state.a, state.b);
-	const railsLine = rails === 0 ? 'Into the rails: 0. Your whole push moves the cart.' : `Into the rails: ${decimalText(rails)}. That part doesn't move the cart.`;
+	const railsLine = rails.numerator === 0 ? 'Into the rails: 0. Your whole push moves the cart.' : `Into the rails: ${exactText(rails)}. That part doesn't move the cart.`;
 	return [cartAlongLine(state.a, state.b), railsLine];
 }
 
@@ -327,18 +319,24 @@ function zeroVectorSentence(a: Vec2, b: Vec2): string | null {
 }
 
 function angleLine(angle: Angle): string {
-	if ('approx' in angle) return `Angle: about ${angle.approx.toFixed(1)}°.`;
+	if ('approx' in angle) return `Angle: ${angleWords(angle)}.`;
 	if (angle.exact === 90) return 'Exactly 90°: a and b are perpendicular.';
 	if (angle.exact === 180) return 'Exactly 180°: b points the opposite way.';
 	if (angle.exact === 0) return 'Exactly 0°: b points the same way as a.';
 	return `Exactly ${angle.exact}°.`;
 }
 
+/** The end of the shadow's equation: "= 1.4" when ‖a‖ is whole, "= 0" for no shadow, else "≈ −0.2425". */
+function shadowValue(along: number, squaredLength: number): string {
+	const length = Math.sqrt(squaredLength);
+	if (along === 0) return '= 0';
+	return isPerfectSquare(squaredLength) ? `= ${exactText(fraction(along, length))}` : floatText(along / length);
+}
+
 function shadowLine(a: Vec2, b: Vec2): string {
 	const squared = lengthSquared(a);
-	const value = dot(a, b) / Math.sqrt(squared);
-	const result = isPerfectSquare(squared) || value === 0 ? equalsOrApprox(value) : `≈ ${formatNumber(value)}`;
-	return `Shadow of b along a: a · b ÷ ‖a‖ = ${numberText(dot(a, b))} ÷ ${rootSymbol(squared)} ${result}.`;
+	const along = dot(a, b);
+	return `Shadow of b along a: a · b ÷ ‖a‖ = ${numberText(along)} ÷ ${rootSymbol(squared)} ${shadowValue(along, squared)}.`;
 }
 
 const sameAngle = (first: Angle | null, second: Angle | null) =>
@@ -524,7 +522,7 @@ function cartLengthClaim(state: VectorState): string {
 	if (!goal) throw new Error(`VectorBoard2D: setup "${state.setupId}" has no cart goal.`);
 	const push = state.a;
 	const squares = `${factor(push[0])} × ${factor(push[0])} + ${factor(push[1])} × ${factor(push[1])}`;
-	return `${pairText(push)} has length ${rootSymbol(goal.targetLengthSquared)}, since ${squares} = ${goal.targetLengthSquared}, and ${decimalText(forwardPart(push, state.b))} of it points along the track.`;
+	return `${pairText(push)} has length ${rootSymbol(goal.targetLengthSquared)}, since ${squares} = ${goal.targetLengthSquared}, and ${exactText(forwardPart(push, state.b))} of it points along the track.`;
 }
 
 function cartMiss(state: VectorState, result: 'wrong-length' | 'too-much' | 'too-little' | 'backward'): string {
@@ -532,7 +530,7 @@ function cartMiss(state: VectorState, result: 'wrong-length' | 'too-much' | 'too
 	if (!goal) throw new Error(`VectorBoard2D: setup "${state.setupId}" has no cart goal.`);
 	const push = pairText(state.a);
 	const target = rootSymbol(goal.targetLengthSquared);
-	const forward = decimalText(forwardPart(state.a, state.b));
+	const forward = exactText(forwardPart(state.a, state.b));
 	switch (result) {
 		case 'wrong-length':
 			return `Not quite. Your push ${push} has length ${lengthText(state.a)}, not ${target}. Stay on the dotted circle.`;
@@ -1261,9 +1259,9 @@ function edgeSentences(state: VectorState, refusals: readonly Refusal[]): string
 
 function cartShort(state: VectorState): string {
 	const forward = forwardPart(state.a, state.b);
-	if (forward === 0) return "The cart doesn't move.";
-	if (forward < 0) return `Its part along the track is ${decimalText(forward)}: the cart rolls backward.`;
-	return `The cart gets ${decimalText(forward)} of it.`;
+	if (forward.numerator === 0) return "The cart doesn't move.";
+	if (forward.numerator < 0) return `Its part along the track is ${exactText(forward)}: the cart rolls backward.`;
+	return `The cart gets ${exactText(forward)} of it.`;
 }
 
 function alignShort(state: VectorState): string {
@@ -1272,7 +1270,7 @@ function alignShort(state: VectorState): string {
 		if (isZero(state.a) && isZero(state.b)) return 'The angle is undefined: neither has a direction.';
 		return `The angle is undefined: ${isZero(state.b) ? 'b' : 'a'} has no direction.`;
 	}
-	if ('approx' in angle) return `Angle about ${angle.approx.toFixed(1)}°.`;
+	if ('approx' in angle) return `Angle ${angleWords(angle)}.`;
 	if (angle.exact === 90) return 'Exactly 90°: perpendicular.';
 	if (angle.exact === 0) return 'Exactly 0°: same direction.';
 	if (angle.exact === 180) return 'Exactly 180°: opposite directions.';
@@ -1319,11 +1317,12 @@ const SENTENCE_START_THE = /(^|\. )the (?=(?:L1 norm|L2 norm|L-infinity norm|len
 /**
  * The live region's wording of the board's symbols. Screen readers at their default punctuation level skip ‖ and ·,
  * which would turn "a · b ÷ ‖a‖" into "a b divided by a", so announcements say them as the notation registry does:
- * "a dot b", "the length of a", "u hat", "theta". ÷ and fractions such as "7/8" are said "divided by" and "7 over 8".
+ * "a dot b", "the length of a", "u hat", "theta". ÷ and fractions such as "7/8" are said "divided by" and "7 over 8",
+ * and "≈" is said "about".
  * The visible text keeps the symbols.
  */
 export function spoken(text: string): string {
-	return spokenFractions(text)
+	const worded = spokenFractions(text)
 		.replace(/‖v‖₁/g, 'the L1 norm of v')
 		.replace(/‖v‖₂/g, 'the L2 norm of v')
 		.replace(/‖v‖∞/g, 'the L-infinity norm of v')
@@ -1335,6 +1334,7 @@ export function spoken(text: string): string {
 		.replace(/û/g, 'u hat')
 		.replace(/θ/g, 'theta')
 		.replace(SENTENCE_START_THE, '$1The ');
+	return spokenNumbers(worded);
 }
 
 /** A visible line with its symbols in words for screen readers, for SpokenText: readouts, the verdict, table headers. */

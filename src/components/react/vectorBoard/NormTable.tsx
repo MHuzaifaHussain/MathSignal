@@ -29,7 +29,9 @@ export default function NormTable({ state }: { state: VectorState }) {
               <td>
                 <SpokenText line={spokenLine(row.how)} />
               </td>
-              <td>{row.length}</td>
+              <td>
+                <SpokenText line={spokenLine(row.length)} />
+              </td>
             </tr>
           ))}
         </tbody>
