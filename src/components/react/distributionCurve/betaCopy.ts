@@ -8,7 +8,7 @@ import type { SpokenLine } from '../guided/spokenLine.ts';
 import { amountCell, amountLine, CHANCE_PLACES, namedAmountLine, ratioLine, ROUNDED_TABLE_SENTENCE } from '../distributionBoard/chanceNumbers.ts';
 import type { Exactness } from '../distributionBoard/density.ts';
 import { gateVerdictLead } from '../distributionBoard/guessGate.ts';
-import { EQUALS, line } from '../distributionBoard/spokenParts.ts';
+import { EQUALS, line, NO_BREAK_SPACE } from '../distributionBoard/spokenParts.ts';
 import { bareFraction, stopsOf } from './curveAxis.ts';
 import type { CurveCopy, CurveSliderId, CurveTable } from './curveDescribe.ts';
 import { beliefAfter } from './curveSetups.ts';
@@ -27,10 +27,10 @@ const tailsText = (count: number): string => `${count} ${count === 1 ? 'tail' : 
 /** "3 heads and 1 tail". */
 const flipsText = ({ heads, tails }: Flips): string => `${headsText(heads)} and ${tailsText(tails)}`;
 
-/** "Beta(4, 2)" / "Beta of 4 and 2" after 3 heads and 1 tail. */
+/** "Beta(4, 2)" / "Beta of 4 and 2" after 3 heads and 1 tail; the shown name never breaks after its comma. */
 function betaName({ heads, tails }: Flips): SpokenLine {
 	const [alpha, beta] = [heads + 1, tails + 1];
-	return { visible: `Beta(${alpha}, ${beta})`, spoken: `Beta of ${alpha} and ${beta}` };
+	return { visible: `Beta(${alpha},${NO_BREAK_SPACE}${beta})`, spoken: `Beta of ${alpha} and ${beta}` };
 }
 
 const exactOf = (value: Exactness): Fraction => {

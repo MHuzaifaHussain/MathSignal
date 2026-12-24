@@ -18336,6 +18336,11 @@ function curveAssertTable(table, where) {
 	for (const row of table.rows) assert.ok(runs(row[0]).every((run) => run.length <= 14), `${where}: the row header "${visible(row[0])}" keeps each line to 14 characters`);
 	for (const head of table.headers) assert.ok(!/ [=≈()|]|[=≈()|] /u.test(visible(head)), `${where}: the header "${visible(head)}" may break only between words`);
 }
+/** A visible string with "Beta(4, 2)" in the spec's own spelling, once it is sure that no Beta name can break after its comma. */
+function curveBetaText(visible) {
+	assert.ok(!/Beta\(\d+, /.test(visible), `"${visible}" may break after the comma of a Beta name`);
+	return visible.replace(/(Beta\(\d+,)\u00a0/g, '$1 ');
+}
 /** The relative files a module loads at run time, transitively (type-only imports are erased and skipped). */
 function curveRuntimeImports(start) {
 	const seen = new Set();
@@ -18426,6 +18431,8 @@ function curveRuntimeImports(start) {
 	// The week-3 file rules on every new file: no μ or σ color, no KaTeX, no em dash, no British form, no banned word, no
 	// number formatted outside chanceNumbers.ts, no call passing its own places.
 	for (const name of curveFiles) assertWeek3FileRules(`distributionCurve/${name}`, readText(`${CURVE_FOLDER}/${name}`));
+	// As in distributionBoard/: a no-break space is written through NO_BREAK_SPACE, so no clean-up mistakes it for a space.
+	for (const name of curveFiles) assert.ok(!/\u00a0|\\u00a0/i.test(readText(`${CURVE_FOLDER}/${name}`)), `${name} writes a no-break space through NO_BREAK_SPACE only`);
 	assertWeek3FileRules('DistributionCurve.tsx', island);
 
 	// CSS (D:668-669): each 0035 marker once, after the 0027 pairs; px only for hairlines and forced-colors 3px outlines;
@@ -20682,7 +20689,7 @@ function curveRuntimeImports(start) {
 	}
 
 	// ---- Pinned strings ----
-	const both = (line) => [line.visible, line.spoken];
+	const both = (line) => [curveBetaText(line.visible), line.spoken];
 	const same = (text) => [text, text];
 	const heard = (text) => text.replace(/Beta\((\d+), (\d+)\)/g, 'Beta of $1 and $2').replaceAll(': ≈ ', ': about ').replaceAll(' ≈ ', ', about ').replaceAll(' = ', ' equals ').replace(/(\d)\/(\d)/g, '$1 over $2');
 	const pair = (text) => [text, heard(text)];
@@ -20876,7 +20883,7 @@ function curveRuntimeImports(start) {
 
 	// ---- Notation (B9): the beta keys are the symbols the board writes ----
 	const texOf = (key) => NOTATION.find((entry) => entry.key === key).tex;
-	assert.ok(texOf('beta').includes('Beta') && say.readoutLines(open)[0].visible.includes('Beta(4, 2)'), 'the board writes Beta as the page does');
+	assert.ok(texOf('beta').includes('Beta') && curveBetaText(say.readoutLines(open)[0].visible).includes('Beta(4, 2)'), 'the board writes Beta as the page does');
 	assert.deepEqual([texOf('beta-alpha'), texOf('beta-beta')], ['\\alpha', '\\beta']);
 	assert.ok(texOf('beta').includes('\\alpha, \\beta'), 'α first, then β, as in Beta(4, 2) after 3 heads and 1 tail');
 
