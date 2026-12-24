@@ -21921,7 +21921,25 @@ function curveRuntimeImports(start) {
 		assertWeek3FileRules(name, source);
 		assert.ok(!/from\s+["']mafs["']/.test(source), `${name} loads no Mafs`);
 	}
-	assert.deepEqual(curveSources.filter(([, source]) => source.includes('GuessCheck.tsx')).map(([name]) => name), ['distributionCurve/CurveBoard.tsx'], 'only the board imports GuessCheck');
+	// GuessCheck would split CheckButtons out of the chunk every published DistributionBoard page loads, one request more.
+	const importersOf = (file) => curveSources.filter(([, source]) => source.includes(file)).map(([name]) => name);
+	assert.deepEqual([importersOf('GuessCheck.tsx'), importersOf('CheckButtons.tsx')], [[], ['distributionCurve/CurveBoard.tsx']], 'only the board draws Check, with CheckButtons');
+	const boardSource = readText(`${CURVE_FOLDER}/CurveBoard.tsx`);
+	const { CHECKS_BEFORE_ANSWER, canShowAnswer } = await import('../src/components/react/guided/guided.ts');
+	assert.ok(boardSource.includes('const ONE_SHOT: CheckProgress = { checked: false, failedChecks: 0 };') && boardSource.includes('progress={ONE_SHOT}'), 'Check is drawn as a one-shot guess, with no miss to count');
+	assert.ok(CHECKS_BEFORE_ANSWER > 0 && !canShowAnswer({ checked: false, failedChecks: 0 }), 'so CheckButtons never draws its second button');
+	assert.ok(boardSource.includes('showAnswerLabel=""'), 'whose label is empty, so no text of it is even sent');
+	// The button and its reason, as the guess boards of DistributionBoard draw them: the same markup, before and after a pick.
+	const checks = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: GuessCheck } = await import('./src/components/react/guided/GuessCheck.tsx');
+		const { CurveCheck } = await import('./${CURVE_FOLDER}/CurveBoard.tsx');
+		const drawn = (picked) => [GuessCheck, CurveCheck].map((Check) => renderToStaticMarkup(createElement(Check, { label: 'Check', reason: 'Pick a guess first.', picked, onCheck() {} })));
+		process.stdout.write(JSON.stringify([drawn(false), drawn(true)]));
+	`);
+	for (const [guessCheck, curveCheck] of checks) assert.equal(curveCheck, guessCheck, "Check has GuessCheck's own markup");
+	assert.match(checks[0][1], /^<button type="button" class="ms-board-button ms-board-button-primary" aria-disabled="true" aria-describedby="([^"]+)">Check<\/button><p id="\1" class="ms-board-refusal">Pick a guess first\.<\/p>$/);
 
 	// Forced colors: every mark this island draws in a color of its own has a rule there, by the same selector.
 	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n').replace(/\/\* ---- (end )?(DistributionCurve(?: forced colors)?)(?: \(decision 0035\))? ---- \*\//g, '@@$1$2@@').replace(/\/\*[\s\S]*?\*\//g, '');

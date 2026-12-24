@@ -2,11 +2,13 @@ import { useId, useState } from "react";
 import Board from "../Board";
 import TrayChoice from "../TrayChoice";
 import TraySlider from "../TraySlider";
-import GuessCheck from "../guided/GuessCheck.tsx";
+import CheckButtons from "../guided/CheckButtons.tsx";
 import PresetButtons from "../guided/PresetButtons.tsx";
 import SpokenText from "../guided/SpokenText.tsx";
 import StageChoice from "../guided/StageChoice.tsx";
 import TableFold from "../guided/TableFold.tsx";
+import type { CheckProgress } from "../guided/guided.ts";
+import { RefusalNote } from "../guided/refusal.tsx";
 import useGuidedBoard from "../guided/useGuidedBoard.ts";
 import ColumnChart from "../distributionBoard/ColumnChart.tsx";
 import ReadPair from "../distributionBoard/ReadPair.tsx";
@@ -58,6 +60,34 @@ const isSliderAction = (action: CurveAction): action is Extract<CurveAction, { t
 const sliderAction = (_state: CurveState, key: CurveSliderId, value: number): CurveAction =>
   key === "heads" || key === "tails" ? { type: key, count: value } : { type: key, index: value };
 const sliderHolds = (state: CurveState, key: CurveSliderId, value: number) => state[key] === value;
+
+/** Any pick reveals, so no miss is ever counted while Check is drawn, and CheckButtons never draws "Show the answer". */
+const ONE_SHOT: CheckProgress = { checked: false, failedChecks: 0 };
+const neverShown = () => {
+  throw new Error("CurveBoard: a one-shot guess has no answer button");
+};
+
+interface CurveCheckProps {
+  label: string;
+  /** Why Check is refused until a guess is picked, drawn under it and named by `aria-describedby`. */
+  reason: string;
+  picked: boolean;
+  onCheck: () => void;
+}
+
+/**
+ * GuessCheck's button and reason, drawn with CheckButtons, which every published DistributionBoard page already loads:
+ * GuessCheck in this island would split that shared chunk and cost each of those pages a request (decision 0035 item 9).
+ */
+export function CurveCheck({ label, reason, picked, onCheck }: CurveCheckProps) {
+  const reasonId = useId();
+  return (
+    <>
+      <CheckButtons progress={ONE_SHOT} checkLabel={label} showAnswerLabel="" checkRefusalId={picked ? null : reasonId} onCheck={onCheck} onShowAnswer={neverShown} />
+      {!picked && <RefusalNote id={reasonId}>{reason}</RefusalNote>}
+    </>
+  );
+}
 
 /**
  * The DistributionCurve island's one board (decision 0035): a distribution drawn as a curve over an axis of stops, behind
@@ -142,7 +172,7 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
       {gate && draws("guess") && (
         <TrayChoice legend={gate.question} options={gate.options.map(({ id, label }) => ({ value: id, label }))} value={state.guess} onChange={(id) => send({ type: "guess", id })} />
       )}
-      {draws("check") && <GuessCheck label={controlLabels.check} reason={PICK_A_GUESS} picked={state.guess !== null} onCheck={() => send({ type: "check" })} />}
+      {draws("check") && <CurveCheck label={controlLabels.check} reason={PICK_A_GUESS} picked={state.guess !== null} onCheck={() => send({ type: "check" })} />}
       {draws("readAt") && stopSlider("readAt", readStops(state).length)}
       {readBack && draws("readBack") && (
         <ReadPair
