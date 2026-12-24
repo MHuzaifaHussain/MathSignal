@@ -20628,7 +20628,7 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 
 	// Before the reveal.
 	assert.equal(d.boardLabel(opening), 'Scatter plot of arm span against height for 9 children, with a line you can move. Move your line, then press Show the least-squares line.');
-	assert.deepEqual(d.statusLine(opening), same('Your line predicts arm span (up) from height (across), in cm. Make its total squared miss as small as you can, then press Show the least-squares line.'));
+	assert.deepEqual(d.statusLine(opening), { visible: 'Your line predicts arm span (up) from height (across), in cm. Make its total squared miss as small as you can, then press Show the least-squares line.', spoken: 'Your line predicts arm span from height, in cm. Make its total squared miss as small as you can, then press Show the least-squares line.' });
 	assert.equal(d.verdictLine(opening), null);
 	assert.equal(d.SHOW_LINE_LABEL, 'Show the least-squares line');
 	assert.equal(d.refusalText, 'Move your line first.');
@@ -20679,7 +20679,7 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 	assert.equal(d.announcementFor(revealed, press), null, 'the focused verdict is read, so nothing else is said');
 	const lists = 'Table shown under the switch. It lists 9 children: height, arm span, what your line predicts, your miss and your miss squared.';
 	assert.equal(d.announcementFor(opening, { type: 'table', open: true }), lists);
-	assert.equal(d.announcementFor(revealed, { type: 'table', open: true }), `${lists} Then the same three for the least-squares line.`);
+	assert.equal(d.announcementFor(revealed, { type: 'table', open: true }), `${lists} Then the prediction, the miss and the miss squared for the least-squares line.`);
 	for (const state of [opening, revealed]) assert.equal(d.announcementFor(state, { type: 'table', open: false }), 'Table hidden.');
 	assert.equal(d.announcementFor(opening, { type: 'reset' }), 'Board reset.');
 
@@ -20932,6 +20932,28 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 			assert.deepEqual(scene.key, revealed ? [childKey, fitKey, yourKey('muted'), missKey] : opening.key, `${where}: the key never changes while a slider moves`);
 			assert.deepEqual(scene.key.map(({ sample }) => JSON.stringify(sample)).sort(), drawn(scene), `${where}: the key names exactly the marks on the plane`);
 		}
+	}
+}
+
+// ---- Regression board (decision 0032): lines that depend only on the reveal ----
+// The label, the status, the table's caption and headers, and the fixed announcements change at the reveal and never
+// with the line, so a hint added for one line only can't slip past the pinned ones. Parentheses are not spoken either.
+{
+	const d = await import('../src/components/react/linearRegression/lineDescribe.ts');
+	const { allLineStates } = await import('../src/components/react/linearRegression/lineState.ts');
+	const fixedLines = (state) => {
+		const { caption, headers } = d.tableFor(state);
+		const announced = [{ type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }].map((action) => d.announcementFor(state, action));
+		return { label: d.boardLabel(state), status: d.statusLine(state), verdict: d.verdictLine(state), caption, headers, announced };
+	};
+	const states = allLineStates('arm-span-loss').filter((state, i) => i % 10 === 0 || isPinnedRegressionLine(state));
+	for (const revealed of [false, true]) {
+		const expected = fixedLines(await regressionStateAt(125, 145, revealed));
+		const { label, status, verdict, caption, headers, announced } = expected;
+		for (const text of [label, status.spoken, verdict?.spoken ?? '', caption.spoken, ...headers, ...announced]) assert.ok(!/[()]/.test(text), `a parenthesis is left in "${text}"`);
+		const group = states.filter(({ checked }) => checked === revealed);
+		assert.ok(group.length > 300);
+		for (const state of group) assert.deepEqual(fixedLines(state), expected, JSON.stringify(state));
 	}
 }
 

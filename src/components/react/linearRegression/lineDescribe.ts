@@ -52,11 +52,10 @@ export function boardLabel({ setupId, checked }: LineState): string {
 }
 
 export function statusLine({ checked }: LineState): SpokenLine {
-	return spokenPair(
-		checked
-			? "Your line still moves. Compare its total with the least-squares line's."
-			: `Your line predicts ${Y_NAME} (up) from ${X_NAME} (across), in ${UNIT}. Make its total squared miss as small as you can, then press ${SHOW_LINE_LABEL}.`,
-	);
+	if (checked) return spokenPair("Your line still moves. Compare its total with the least-squares line's.");
+	const task = `in ${UNIT}. Make its total squared miss as small as you can, then press ${SHOW_LINE_LABEL}.`;
+	// The directions are for the picture. Read aloud without the parentheses, they would say "arm span up from height".
+	return { visible: `Your line predicts ${Y_NAME} (up) from ${X_NAME} (across), ${task}`, spoken: `Your line predicts ${Y_NAME} from ${X_NAME}, ${task}` };
 }
 
 /** Null before the reveal. It holds nothing about the reader's own line, which still moves after it. */
@@ -152,7 +151,7 @@ export function tableFor(state: LineState): MissTable {
 
 function tableBody({ setupId, checked }: LineState): string {
 	const lists = `It lists ${LINE_SETUPS[setupId].data.length} children: ${X_NAME}, ${Y_NAME}, what your line predicts, your miss and your miss squared.`;
-	return checked ? `${lists} Then the same three for the least-squares line.` : lists;
+	return checked ? `${lists} Then the prediction, the miss and the miss squared for the least-squares line.` : lists;
 }
 
 // ---- Announcements ----
