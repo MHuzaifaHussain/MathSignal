@@ -24075,4 +24075,180 @@ function curveRuntimeImports(start) {
 	}
 }
 
+// ---- VectorBoard2D batch 4: numbers (decision 0029) ----
+// The board prints rounded numbers to 4 places through FunctionCurve's formatter, reached through vectorNumbers.ts:
+// "≈" marks every rounded number and nothing else, an exact value prints exact, angles keep 1 place, and "≈" is said
+// "about". The board's sentences are pinned in the blocks above; this one holds the rules behind them.
+
+/** A symbol that a screen reader skips or misnames, so a spoken text says it in words instead. */
+const VECTOR_SPOKEN_SYMBOL = /[=≈√²≤+×−∞]/;
+
+/**
+ * Every text the seven setups speak that still holds one of those symbols, over every state of the snapshot fixtures, and
+ * every number `numberText` was given on the way. Announcements are read in every state; the island's own markup, which
+ * holds the lines, the Length cells and both halves of a SpokenText, in the states a page walks through. Worked out once,
+ * in a child process, because the island is .tsx.
+ */
+const vectorSpeech = renderOnServer(`
+	const { registerHooks } = await import('node:module');
+	const numbers = (globalThis.vectorNumbersSeen = new Set());
+	// numberText is wrapped where the board's modules import it, so the sweep sees what each caller passes.
+	registerHooks({
+		resolve(specifier, context, nextResolve) {
+			const found = nextResolve(specifier, context);
+			const wrapped = found.url.endsWith('/vectorBoard/model.ts') && !context.parentURL?.endsWith('?counted');
+			return wrapped ? { ...found, url: found.url + '?counted', format: 'module', shortCircuit: true } : found;
+		},
+		load(url, context, nextLoad) {
+			if (!url.endsWith('?counted')) return nextLoad(url, context);
+			const real = JSON.stringify(url.slice(0, -'?counted'.length));
+			return { format: 'module', shortCircuit: true, source: 'import { numberText as real } from ' + real + '; export * from ' + real + '; export const numberText = (n) => (globalThis.vectorNumbersSeen.add(n), real(n));' };
+		},
+	});
+	const load = (path) => import('./' + path);
+	const { VECTOR_SETUPS, loadIsland, loadModules, statesOf } = await load('scripts/fixtures/make-vector-board-published.mjs');
+	const { vst, vd } = await loadModules();
+	const render = await loadIsland();
+	const SYMBOL = ${VECTOR_SPOKEN_SYMBOL};
+	const HIDDEN = /<span aria-hidden="true">[^<]*<\\/span>/g;
+	const TEXT = /<([a-z]+)([^>]*)>([^<]+)/g;
+	const classOf = (attributes) => attributes.match(/class="([^"]*)"/)?.[1] ?? '';
+	const result = VECTOR_SETUPS.map((setupId) => {
+		const symbols = new Map();
+		const hear = (where, text) => {
+			if (SYMBOL.test(text)) symbols.set(where + ': ' + text, [where, text]);
+		};
+		let islands = 0;
+		let announced = 0;
+		for (const { state, actions, page } of statesOf(setupId)) {
+			for (const handle of vst.handleIds(state)) hear('announcement', vd.handleAnnouncement(state, handle));
+			for (const action of actions.values()) hear('announcement', vd.announcementFor(state, action));
+			hear('table', vd.tableFoldSentence(state));
+			announced += 1;
+			if (!page) continue;
+			islands += 1;
+			const markup = render(state).replace(HIDDEN, '');
+			hear('name', markup.match(/<figure[^>]* aria-label="([^"]*)"/)[1]);
+			for (const [, tag, attributes, text] of markup.matchAll(TEXT)) hear(classOf(attributes) || tag, text);
+		}
+		return { setupId, islands, announced, symbols: [...symbols.values()] };
+	});
+	process.stdout.write(JSON.stringify({ numbers: [...numbers], setups: result }));
+`);
+
+{
+	const vn = await import('../src/components/react/vectorBoard/vectorNumbers.ts');
+	const vm = await import('../src/components/react/vectorBoard/model.ts');
+	const vd = await import('../src/components/react/vectorBoard/describe.ts');
+	const vst = await import('../src/components/react/vectorBoard/state.ts');
+	const f = fraction;
+
+	// Each function on chosen values.
+	assert.equal(vn.floatText(Math.sqrt(13)), '≈ 3.6056');
+	assert.equal(vn.floatText(-1 / Math.sqrt(17)), '≈ −0.2425');
+	assert.equal(vn.aboutText(Math.sqrt(8)), 'about 2.8284');
+	assert.deepEqual([f(24, 5), f(4, 5), f(-3, 1), f(0, 1), f(5, 2)].map(vn.exactText), ['4.8', '0.8', '−3', '0', '2.5']);
+	assert.equal(vn.exactText(f(9, 41)), '9/41 ≈ 0.2195');
+	assert.deepEqual([13, 25, 0, 8, 18].map(vn.rootValueText), ['√13 ≈ 3.6056', '5', '0', '√8 ≈ 2.8284', '√18 ≈ 4.2426'], 'roots are never simplified');
+	assert.deepEqual([13, 25, 0].map(vn.rootEquation), ['≈ 3.6056', '= 5', '= 0']);
+	assert.equal(vn.halfStepLengthText([1.5, 2]), '2.5');
+	assert.equal(vn.halfStepLengthText([-1.5, -2]), '2.5');
+	assert.equal(vn.halfStepLengthText([1, 0.5]), '≈ 1.1180');
+	assert.equal(vm.lengthText([1.5, 2]), '2.5', 'the table prints it exact too');
+	assert.equal(vn.ANGLE_PLACES, 1);
+	assert.equal(vn.angleText((Math.atan2(13, -1) * 180) / Math.PI), '94.4');
+	assert.equal(vn.spokenNumbers('√13 ≈ 3.6056'), '√13, about 3.6056');
+	assert.equal(vn.spokenNumbers('≈ 1.1180'), 'about 1.1180');
+	assert.equal(vn.spokenNumbers('Angle: about 94.4°.'), 'Angle: about 94.4°.');
+
+	// What can't be printed honestly throws instead.
+	assert.throws(() => vn.floatText(0.00005), /rounding boundary/);
+	assert.throws(() => vn.floatText(0.00001), /rounds to 0/);
+	assert.throws(() => vn.floatText(NaN), /not a finite number/);
+	for (const n of [1.25, -1, NaN]) for (const print of [vn.rootValueText, vn.rootEquation, vn.rootSymbol]) assert.throws(() => print(n), /whole number/);
+	assert.throws(() => vn.halfStepLengthText([0.25, 0]), /whole number/, 'a quarter step is no half step');
+	assert.throws(() => vn.angleText(94.35), /1-place rounding boundary/);
+	for (const degrees of [-1, 180.5, NaN]) assert.throws(() => vn.angleText(degrees), /an angle is from 0° to 180°/);
+
+	// No float the seven setups can print sits on a rounding boundary or rounds to 0: every one of them prints.
+	const whole = (limit) => Array.from({ length: 2 * limit + 1 }, (_, index) => index - limit);
+	const vectors = (limit) => whole(limit).flatMap((x) => whole(limit).map((y) => [x, y]));
+	const isSquare = (n) => Number.isInteger(Math.sqrt(n));
+	const VIEW = vm.VIEW_LIMIT;
+	const squares = [...new Set(vectors(VIEW).map(vm.lengthSquared))];
+	const rounded = (value) => `≈ ${value < 0 ? '−' : ''}${Math.abs(value).toFixed(4)}`;
+	let printed = 0;
+	const prints = (text, value) => {
+		assert.equal(text, rounded(value));
+		printed += 1;
+	};
+	// Lengths: c a + d b with c and d up to 5 in half steps reaches 50 in each entry.
+	const FARTHEST_HALF_STEPS = 2 * VIEW * 2 * VIEW;
+	for (let x = 0; x <= FARTHEST_HALF_STEPS; x += 1) {
+		for (let y = x; y <= FARTHEST_HALF_STEPS; y += 1) {
+			const text = vn.halfStepLengthText([x / 2, y / 2]);
+			if (isSquare(x * x + y * y)) assert.equal(text, String(Math.sqrt(x * x + y * y) / 2), `(${x / 2}, ${y / 2}) has an exact length`);
+			else prints(text, Math.sqrt(x * x + y * y) / 2);
+		}
+	}
+	// trips-add: the sum of two lengths. trips-scale: a stretched length.
+	for (const one of squares) for (const two of squares) if (one && two && !(isSquare(one) && isSquare(two))) prints(vn.floatText(Math.sqrt(one) + Math.sqrt(two)), Math.sqrt(one) + Math.sqrt(two));
+	for (const stretch of [1.5, 2]) for (const n of squares) if (!isSquare(n)) prints(vn.floatText(stretch * Math.sqrt(n)), stretch * Math.sqrt(n));
+	// align: the shadow of b along a, and the angle between them.
+	const ALIGN_LIMIT_B = 4;
+	let angles = 0;
+	for (const a of vectors(VIEW)) {
+		for (const b of vectors(ALIGN_LIMIT_B)) {
+			const along = vm.dot(a, b);
+			const squared = vm.lengthSquared(a);
+			if (along !== 0 && !isSquare(squared)) prints(vn.floatText(along / Math.sqrt(squared)), along / Math.sqrt(squared));
+			const angle = vm.angleOf(a, b);
+			if (!angle || 'exact' in angle) continue;
+			assert.equal(vn.angleText(angle.approx), angle.approx.toFixed(1));
+			angles += 1;
+		}
+	}
+	assert.ok(printed > 10000 && angles > 5000, `the sweep printed ${printed} numbers and ${angles} angles`);
+
+	// numberText rounds to 2 places without a sign of it, so it may only get whole and half steps.
+	assert.ok(vectorSpeech.numbers.includes(0.5) && vectorSpeech.numbers.includes(-3.5) && vectorSpeech.numbers.length > 50, `the sweep saw ${vectorSpeech.numbers.length} numbers`);
+	for (const n of vectorSpeech.numbers) assert.ok(Number.isInteger(2 * n), `numberText was given ${n}, which isn't a whole or half step`);
+
+	// No other module of the board formats a number: comments aside, only vectorNumbers.ts and numberText may.
+	const { readdirSync } = await import('node:fs');
+	const FORMATTERS = /\bformatNumber\b|\btoFixed\b|\bdecimalText\s*\(/g;
+	const codeOf = (path) => readText(path).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+	const VECTOR_FOLDER = 'src/components/react/vectorBoard';
+	const vectorSources = readdirSync(VECTOR_FOLDER).filter((name) => /\.tsx?$/.test(name));
+	assert.ok(vectorSources.includes('vectorNumbers.ts') && vectorSources.length >= 13, 'the scan found the board');
+	for (const name of vectorSources) {
+		const found = codeOf(`${VECTOR_FOLDER}/${name}`).match(FORMATTERS) ?? [];
+		const allowed = { 'model.ts': ['formatNumber', 'formatNumber'], 'vectorNumbers.ts': ['toFixed'] }[name] ?? [];
+		assert.deepEqual(found, allowed, `${name} formats numbers itself`);
+	}
+	assert.match(codeOf(`${VECTOR_FOLDER}/model.ts`), /export function numberText\(n: number\): string \{\s*return formatNumber\(n, 2\)/, "model.ts' one call is numberText's");
+	assert.match(codeOf(`${VECTOR_FOLDER}/vectorNumbers.ts`), /return degrees\.toFixed\(ANGLE_PLACES\);/, "vectorNumbers.ts' one call is angleText's");
+	assert.ok(!FORMATTERS.test(codeOf('src/components/react/VectorBoard2D.tsx')), 'nor does the island');
+	assert.equal(vm.decimalText, undefined);
+
+	// "≈" is said "about" in every line, announcement, Length cell and spoken half.
+	assert.deepEqual(vectorSpeech.setups.map(({ setupId }) => setupId), ['trips-add', 'trips-scale', 'cart-push', 'align', 'span-reach', 'span-shape', 'city-walk']);
+	for (const { setupId, islands, announced, symbols } of vectorSpeech.setups) {
+		assert.ok(islands > 100 && announced > 1000, `${setupId}: ${islands} islands and ${announced} states were read`);
+		for (const [where, text] of symbols) assert.ok(!text.includes('≈'), `${setupId}, ${where}: "${text}" is read "almost equal to"`);
+	}
+
+	// The numbers the published pages quote, as the board prints them.
+	const run = (setupId, ...actions) => actions.reduce(vst.reducer, vst.initialState(setupId));
+	const answered = (setupId, guess) => run(setupId, guess, { type: 'check' });
+	const trips = answered('trips-add', { type: 'move', id: 'guess', to: [4, 5] });
+	assert.equal(vd.readoutLines(vst.reducer(trips, { type: 'stage', stage: 'arrows' }))[1], "Length of a + b: √41 ≈ 6.4031. The two trips' lengths add to √13 + √10 ≈ 6.7678.");
+	const scaled = answered('trips-scale', { type: 'scalar', weight: 'c', value: -1 });
+	assert.deepEqual(vd.readoutLines(vst.reducer(scaled, { type: 'preset', id: 'double' })), ['2 × a = (4, 2): same direction as a, 2 times as long. Length 2 × √5 ≈ 4.4721.']);
+	const aligned = answered('align', { type: 'sign', sign: 'negative' });
+	assert.deepEqual(vd.readoutLines(aligned).slice(1, 3), ['Angle: about 94.4°.', 'Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.2425.']);
+	assert.equal(vd.readoutLines([{ type: 'move', id: 'a', to: [3, 4] }, { type: 'move', id: 'b', to: [4, 3] }].reduce(vst.reducer, aligned))[1], 'Angle: about 16.3°.');
+	assert.ok(vd.spokenLine(vd.readoutLines(aligned)[2]).spoken.endsWith(', about −0.2425.') || vd.spokenLine(vd.readoutLines(aligned)[2]).spoken.endsWith(', about minus 0.2425.'));
+}
+
 console.log('Board check passed.');
