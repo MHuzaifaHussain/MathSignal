@@ -1900,6 +1900,12 @@
 	outline: max(0.0625rem, min(0.125rem, var(--ms-curve-ring-room))) solid var(--ms-attention);
 }
 
+/* The stairs' dot being read is ochre itself: at 320 px with larger text its ring is too thin to find on its own. */
+.ms-dist-curve .ms-curve-dot.is-closed.is-read {
+	border-color: var(--ms-attention);
+	background-color: var(--ms-attention);
+}
+
 /* On a curve or a ramp no dot is near, so the mark has its own size: the reading is a ring, hollow so that the line shows
  * through, and the tallest point a filled dot. */
 .ms-dist-curve .ms-curve-dot.is-tallest,
@@ -3203,6 +3209,11 @@ td.ms-fncurve-wrap {
 	/* The published boards' 3px Highlight ring, within the room the neighbors leave. */
 	.ms-dist-curve .ms-curve-dot.is-read {
 		outline: max(0.0625rem, min(3px, var(--ms-curve-ring-room))) solid Highlight;
+	}
+
+	.ms-dist-curve .ms-curve-dot.is-closed.is-read {
+		border-color: Highlight;
+		background-color: Highlight;
 	}
 
 	/* The outline lies outside the box, so a smaller box keeps the ring 0.75rem across and clear of the axis numbers. */

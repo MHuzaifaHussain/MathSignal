@@ -24,7 +24,7 @@ export interface CurveDot {
 	y: number;
 	/** A step's filled top or hollow bottom, the ochre dot reading a bar, the hollow ochre ring reading a curve or ramp, or the ochre dot on a curve's tallest point. */
 	kind: 'closed' | 'open' | 'look' | 'ring' | 'tallest';
-	/** The mark at the reading, ochre: on the stairs, a ring on the dot read. */
+	/** The mark at the reading, ochre: on the stairs, the filled dot read, with a ring. */
 	read: boolean;
 }
 
@@ -166,7 +166,7 @@ function backReading(state: CurveState, model: StairsModel): GuideReading {
 	return { reader: 'back', u, x: value === 'lump' ? stops[stops.length - 1] : fraction(value, 1) };
 }
 
-/** The stairs with their dots, and the reading: a guide, and a ring only on a dot read at its value. */
+/** The stairs with their dots, and the reading: a guide, and an ochre ringed dot only where a value is read. */
 function stairsDrawing(state: CurveState, axis: DiscreteAxis, model: StairsModel): CountParts {
 	const drawn = stairs(model, axis);
 	const x = readingAt(state);

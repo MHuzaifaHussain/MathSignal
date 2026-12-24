@@ -19948,7 +19948,8 @@ function curveRuntimeImports(start) {
 		near(guide.x1, center(x), `${where}: the guide stands at the reading`);
 		assert.equal(guide.x1, guide.x2);
 		if (Number.isInteger(x)) {
-			assert.deepEqual(read.map((dot) => [dot.kind, dot.x, dot.y]), [['closed', drawn.risers[x].x, drawn.risers[x].to]], `${where}: the ring is on the filled dot read`);
+			assert.deepEqual(read.map((dot) => [dot.kind, dot.x, dot.y]), [['closed', drawn.risers[x].x, drawn.risers[x].to]], `${where}: the ochre and its ring are on the filled dot read`);
+			assert.equal(read[0].x, guide.x1, `${where}: the dot, its ring and the guide are one ochre reading`);
 			// It stops at the open dot, so the step stays ink; a step too short for one is run up to its filled dot.
 			assert.deepEqual([guide.y1, guide.y2], [0, CLOSED_ONLY[state.preset].includes(x) ? drawn.risers[x].to : drawn.risers[x].from], `${where}: the guide stops at the step's lowest dot`);
 		} else {
@@ -20160,11 +20161,23 @@ function curveRuntimeImports(start) {
 	assert.equal(valueIn(ruleIn(main, '.ms-dist-curve .ms-curve-dot.is-closed'), 'background-color'), 'var(--ms-board-ink)');
 	assert.equal(valueIn(ruleIn(main, '.ms-dist-curve .ms-curve-dot.is-open'), 'background-color'), 'var(--ms-board)');
 	assert.match(valueIn(readRule, 'outline'), / solid var\(--ms-attention\)$/);
+	// The dot read is ochre too, because at 320 px with larger text its ring is only 1px wide. Only a filled dot takes the color.
+	const readDotRule = ruleIn(main, '.ms-dist-curve .ms-curve-dot.is-closed.is-read');
+	assert.deepEqual([valueIn(readDotRule, 'border-color'), valueIn(readDotRule, 'background-color')], ['var(--ms-attention)', 'var(--ms-attention)'], 'the dot read is ochre all through, inside its ring');
+	for (const text of [main, forced]) {
+		assert.ok(!/(?:background|border)/.test(ruleIn(text, '.ms-dist-curve .ms-curve-dot.is-read')), 'the ring alone colors no dot');
+		assert.ok(!/\.is-open\.is-read|\.is-read\.is-open/.test(text), 'and a hollow dot is never colored');
+	}
+	const { palette: curvePalette } = await import('../src/design/palette.mjs');
+	const { contrastRatio: curveContrast } = await import('./lib/color.mjs');
+	for (const [theme, colors] of Object.entries(curvePalette)) assert.ok(curveContrast(colors.attention, colors.board) >= 3, `${theme}: the ochre dot is ${curveContrast(colors.attention, colors.board).toFixed(2)}:1 on the board`);
 	assert.equal(valueIn(ruleIn(main, '.ms-dist-curve .ms-cols:not(:has(> .ms-cols-height-unit))'), 'padding-block-start'), '0.875rem', "the bars' top gridline label has the count boards' room");
 	assert.equal(valueIn(ruleIn(forced, '.ms-dist-curve .ms-curve-riser'), 'stroke'), 'CanvasText');
 	assert.equal(valueIn(ruleIn(forced, '.ms-dist-curve .ms-curve-guide'), 'stroke'), 'Highlight');
 	assert.equal(valueIn(ruleIn(forced, '.ms-dist-curve .ms-curve-dot'), 'border-color'), 'CanvasText');
 	assert.equal(valueIn(ruleIn(forced, '.ms-dist-curve .ms-curve-dot.is-closed'), 'background-color'), 'CanvasText', 'filled stays filled');
+	const readDotForced = ruleIn(forced, '.ms-dist-curve .ms-curve-dot.is-closed.is-read');
+	assert.deepEqual([valueIn(readDotForced, 'border-color'), valueIn(readDotForced, 'background-color')], ['Highlight', 'Highlight'], 'the dot read is Highlight in forced colors, filled too');
 	assert.match(forced, /\.is-open,\s*\.ms-dist-curve \.ms-curve-dot\.is-look \{\s*background-color: Canvas;/, 'and open stays hollow');
 	assert.equal(valueIn(readForced, 'outline'), 'max(0.0625rem, min(3px, var(--ms-curve-ring-room))) solid Highlight');
 
@@ -21678,7 +21691,8 @@ function curveRuntimeImports(start) {
 		near(guide.x2, center(rolls), `${where}: the guide stands at the reading`);
 		assert.equal(guide.x1, guide.x2);
 		if (Number.isInteger(rolls)) {
-			assert.deepEqual(read.map((dot) => [dot.kind, dot.key]), [['closed', `closed-${rolls}`]], `${where}: the ring is on the filled dot read`);
+			assert.deepEqual(read.map((dot) => [dot.kind, dot.key]), [['closed', `closed-${rolls}`]], `${where}: the ochre and its ring are on the filled dot read`);
+			assert.equal(read[0].x, guide.x1, `${where}: the dot, its ring and the guide are one ochre reading`);
 			near(guide.y2, CLOSED_ONLY.includes(rolls) ? F100(rolls) : F100(rolls - 1), `${where}: the guide stops at the step's lowest dot`);
 		} else {
 			assert.equal(read.length, 0);
