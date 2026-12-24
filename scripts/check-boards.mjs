@@ -19085,6 +19085,43 @@ function curveRuntimeImports(start) {
 
 	const board = readText('src/components/react/distributionCurve/CurveBoard.tsx');
 	for (const call of ['sliderRun.moved(key, stateRef.current)', 'sliderRun.ended(key)', 'sliderRun.interrupt', 'sliderRun.startOf(']) assert.ok(board.includes(call), `CurveBoard calls ${call}`);
+
+	// Read back presses are said once, after the last (announceDelay), so the line is about the run: it keeps the state the
+	// run began in, and quick presses still say that the chance is now in use.
+	const { createPressRun, PRESS_RUN_GAP_MS } = await import('../src/components/react/distributionCurve/pressRun.ts');
+	const { KEYBOARD_COMMIT_DELAY_MS } = await import('../src/components/react/boardTiming.ts');
+	const { REANNOUNCE_GAP_MS } = await import('../src/components/react/guided/announcer.ts');
+	assert.equal(PRESS_RUN_GAP_MS, KEYBOARD_COMMIT_DELAY_MS + REANNOUNCE_GAP_MS, 'a run lasts until its line is in the live region');
+	const stairs = [{ type: 'guess', id: 'total' }, { type: 'check' }].reduce(st.curveReducer, st.initialCurveState('cdf-stairs'));
+	const press = (direction) => ({ type: 'readBack', direction });
+	/** What is heard over [ms, action] presses, wired as useGuidedBoard wires them: a line still waiting gives way to the next. */
+	const heardOver = (start, steps) => {
+		const live = createPressRun();
+		let state = start;
+		let waiting = null;
+		const heard = [];
+		for (const [ms, action] of steps) {
+			if (waiting && waiting.due <= ms) heard.push(waiting.said);
+			const pressed = action.type === 'readBack';
+			if (pressed) live.pressed(state, ms);
+			state = st.curveReducer(state, action);
+			waiting = { said: say.announcementFor(pressed ? live.startedIn() : state, action, state), due: ms + st.announceDelay(state, action) + REANNOUNCE_GAP_MS };
+		}
+		return [...heard, waiting.said];
+	};
+	assert.equal(createPressRun().startedIn(), null, 'no run yet');
+	const reads = (index) => say.readoutLines({ ...stairs, reader: 'back', readBack: index }).map((line) => line.spoken).join(' ');
+	const NOTICE = (u) => `Reading back from the chance u equals ${u}. `;
+	assert.deepEqual(heardOver(stairs, [[0, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`]);
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [150, press(1)]]), [`${NOTICE(0.75)}${reads(3)}`], 'two quick presses still say the chance is in use');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [500, press(1)], [1000, press(-1)]]), [`${NOTICE(0.5)}${reads(2)}`], 'and so does a longer run');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, reads(3)], 'once said, a later press says its reading only');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, { type: 'readAt', index: 3 }], [2300, press(1)]]).at(-1), `${NOTICE(0.75)}${reads(3)}`, 'Read at in between puts the chance out of use, so the next press says it again');
+	// The refusal is said at once and drops the line still waiting, so it brings that line along.
+	const last = { ...stairs, readBack: 4 };
+	assert.deepEqual(heardOver(last, [[0, press(1)], [150, press(1)]]), [`${NOTICE(0.95)}${reads(4)} This is the largest chance on the list.`], 'a quick second press refused at the end still says the reading');
+	assert.deepEqual(heardOver(last, [[0, press(1)], [2000, press(1)]]).at(-1), 'This is the largest chance on the list.');
+	assert.ok(board.includes('backRun.pressed(stateRef.current, ') && board.includes('backRun.startedIn()'), 'CurveBoard keeps the Read back run');
 }
 
 // ---- DistributionCurve (decision 0035): bus-memory ----

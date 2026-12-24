@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import Board from "../Board";
 import TrayChoice from "../TrayChoice";
 import TraySlider from "../TraySlider";
@@ -49,6 +49,7 @@ import {
   type CurveControlId,
   type CurveState,
 } from "./curveState.ts";
+import { createPressRun } from "./pressRun.ts";
 import { createSliderRun } from "./sliderRun.ts";
 
 const SLIDERS: readonly string[] = ["waited", "readAt", "from", "to"] satisfies CurveSliderId[];
@@ -66,11 +67,11 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
   const { axis, gate, presets, readBack, stages, waits } = getCurveSetup(setupId);
   // Where a slider's run began, so a From or To commit says whether it carried the other end.
   const [sliderRun] = useState(() => createSliderRun<CurveSliderId, CurveState>());
-  // The state a Read back button was pressed in, so its first press says that the chance is now in use.
-  const pressedIn = useRef<CurveState | null>(null);
+  // Where a run of Read back presses began, so its line says that the chance is now in use.
+  const [backRun] = useState(createPressRun);
   const stateBefore = (action: CurveAction): CurveState | null => {
     if (isSliderAction(action)) return sliderRun.startOf(action.type);
-    return action.type === "readBack" ? pressedIn.current : null;
+    return action.type === "readBack" ? backRun.startedIn() : null;
   };
   const { state, stateRef, announcement, feedbackRef, send, moveSlider, commitSlider, pickPreset } = useGuidedBoard(
     {
@@ -146,7 +147,7 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
           refused={{ fewer: chanceRefusal(-1), more: chanceRefusal(1) }}
           ids={chanceIds}
           onStep={(direction) => {
-            pressedIn.current = stateRef.current;
+            backRun.pressed(stateRef.current, performance.now());
             send({ type: "readBack", direction });
           }}
         />

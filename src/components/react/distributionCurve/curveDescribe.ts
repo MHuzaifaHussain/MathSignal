@@ -150,16 +150,22 @@ function stretchLine(state: CurveState): SpokenLine {
 	return stretch(state);
 }
 
-/** What a Read back press says: a refusal, or the reading, led by a notice when `state` was still reading at a value. */
+/**
+ * What a run of Read back presses says: the reading, led by a notice when `state`, where the run began, was still reading
+ * at a value. A refusal is said on its own, except inside a run whose line it cut off, which it brings along.
+ */
 function readBackAnnouncement(state: CurveState, next: CurveState): string {
-	if (next.refusal) return refusalText(next.refusal);
-	return spokenSentences(state.reader === 'at' && next.reader === 'back' ? readingBackLine(next) : null, ...readoutLines(next));
+	const startsReading = state.reader === 'at' && next.reader === 'back';
+	const refusal = next.refusal ? refusalText(next.refusal) : null;
+	if (refusal && !startsReading) return refusal;
+	const reading = spokenSentences(startsReading ? readingBackLine(next) : null, ...readoutLines(next));
+	return refusal ? `${reading} ${refusal}` : reading;
 }
 
 /**
  * What the live region says once `action` took `state` to `next`; null when something else says it. For a slider run,
- * `state` is the state when the run began, so a push made and undone inside one run isn't said; for a Read back press,
- * the state it was pressed in.
+ * `state` is the state when the run began, so a push made and undone inside one run isn't said; for Read back
+ * presses, the state their run began in (pressRun.ts).
  */
 export function announcementFor(state: CurveState, action: CurveAction, next: CurveState): string | null {
 	switch (action.type) {
