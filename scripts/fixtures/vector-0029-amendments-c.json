@@ -1,0 +1,117 @@
+[
+	{
+		"line": 4224,
+		"old": "\tassert.equal(vd.announcementFor(aMoved, moveTo('a', [2, 2])), 'a = (2, 2). a + b = (3, 5). a + b is at the top edge of the board.');",
+		"new": "\tassert.equal(vd.announcementFor(aMoved, moveTo('a', [2, 2])), 'a equals (2, 2). a plus b equals (3, 5). a plus b is at the top edge of the board.');"
+	},
+	{
+		"line": 4227,
+		"old": "\tassert.equal(vd.announcementFor(sumMoved, moveTo('sum', [5, 5])), 'b = (2, 3). a + b = (5, 5). a + b is at the top-right corner of the board.');",
+		"new": "\tassert.equal(vd.announcementFor(sumMoved, moveTo('sum', [5, 5])), 'b equals (2, 3). a plus b equals (5, 5). a plus b is at the top-right corner of the board.');"
+	},
+	{
+		"line": 4229,
+		"old": "\tassert.equal(vd.handleAnnouncement(vst.reducer(sumMoved, moveTo('a', [3, 2])), 'a'), 'a = (3, 2). a + b = (5, 5). a + b is at the top-right corner of the board.');",
+		"new": "\tassert.equal(vd.handleAnnouncement(vst.reducer(sumMoved, moveTo('a', [3, 2])), 'a'), 'a equals (3, 2). a plus b equals (5, 5). a plus b is at the top-right corner of the board.');"
+	},
+	{
+		"line": 4307,
+		"old": "\tassert.equal(vd.handleAnnouncement(stacked, 'sum'), 'b = (0, 0). a + b = (3, 2). Both handles are at (3, 2).');",
+		"new": "\tassert.equal(vd.handleAnnouncement(stacked, 'sum'), 'b equals (0, 0). a plus b equals (3, 2). Both handles are at (3, 2).');"
+	},
+	{
+		"line": 4330,
+		"old": "\tassert.equal(vd.announcementFor(runVec('trips-scale', { type: 'scalar', weight: 'c', value: -1 }), { type: 'scalar', weight: 'c', value: -1 }), 'c = −1. c a = (−2, −1).');",
+		"new": "\tassert.equal(vd.announcementFor(runVec('trips-scale', { type: 'scalar', weight: 'c', value: -1 }), { type: 'scalar', weight: 'c', value: -1 }), 'c equals minus 1. c a equals (minus 2, minus 1).');"
+	},
+	{
+		"line": 4433,
+		"old": "\tassert.equal(vd.handleAnnouncement(vst.reducer(cartDone, moveTo('a', [-3, 4])), 'a'), 'Your push: (−3, 4), length 5. Its part along the track is −3: the cart rolls backward.');",
+		"new": "\tassert.equal(vd.handleAnnouncement(vst.reducer(cartDone, moveTo('a', [-3, 4])), 'a'), 'Your push: (minus 3, 4), length 5. Its part along the track is minus 3: the cart rolls backward.');"
+	},
+	{
+		"line": 4485,
+		"old": "\tassert.ok(spokenPreset.includes('Shadow of b along a: a dot b divided by the length of a = 5 divided by √10, about 1.5811.'), spokenPreset);",
+		"new": "\tassert.ok(spokenPreset.includes('Shadow of b along a: a dot b divided by the length of a equals 5 divided by the square root of 10, about 1.5811.'), spokenPreset);"
+	},
+	{
+		"line": 4488,
+		"old": "\tassert.equal(vd.spoken('Along the track: a · û = 3. θ'), 'Along the track: a dot u hat = 3. theta');",
+		"new": "\tassert.equal(vd.spoken('Along the track: a · û = 3. θ'), 'Along the track: a dot u hat equals 3. theta');"
+	},
+	{
+		"line": 4503,
+		"old": "\tassert.equal(vd.handleAnnouncement(zeroB, 'b'), 'a = (4, 1), b = (0, 0). a dot b = 0. The angle is undefined: b has no direction.');",
+		"new": "\tassert.equal(vd.handleAnnouncement(zeroB, 'b'), 'a equals (4, 1), b equals (0, 0). a dot b equals 0. The angle is undefined: b has no direction.');"
+	},
+	{
+		"line": 4506,
+		"old": "\tassert.equal(vd.handleAnnouncement(vst.reducer(alignDone, { type: 'preset', id: 'perpendicular' }), 'a'), 'a = (3, 1), b = (−1, 3). a dot b = 0. Exactly 90°: perpendicular.');",
+		"new": "\tassert.equal(vd.handleAnnouncement(vst.reducer(alignDone, { type: 'preset', id: 'perpendicular' }), 'a'), 'a equals (3, 1), b equals (minus 1, 3). a dot b equals 0. Exactly 90°: perpendicular.');"
+	},
+	{
+		"line": 4507,
+		"old": "\tassert.equal(vd.handleAnnouncement(vst.reducer(alignDone, moveTo('b', [4, 1])), 'b'), \"a = (4, 1), b = (4, 1). a dot b = 17. Exactly 0°: same direction. b can't go further east: its entries stay between −4 and 4. Both handles are at (4, 1).\");",
+		"new": "\tassert.equal(vd.handleAnnouncement(vst.reducer(alignDone, moveTo('b', [4, 1])), 'b'), \"a equals (4, 1), b equals (4, 1). a dot b equals 17. Exactly 0°: same direction. b can't go further east: its entries stay between minus 4 and 4. Both handles are at (4, 1).\");"
+	},
+	{
+		"line": 4711,
+		"old": "\tassert.equal(vd.announcementFor(reachMoved, { type: 'scalar', weight: 'c', value: 1.5 }), 'c = 1.5, d = 2. c a + d b = (5, 5.5). The flag is at (4, 5). c a + d b = (5, 5.5) is past the edge of the board, so the drawing stops at the edge.');",
+		"new": "\tassert.equal(vd.announcementFor(reachMoved, { type: 'scalar', weight: 'c', value: 1.5 }), 'c equals 1.5, d equals 2. c a plus d b equals (5, 5.5). The flag is at (4, 5). c a plus d b equals (5, 5.5) is past the edge of the board, so the drawing stops at the edge.');"
+	},
+	{
+		"line": 4712,
+		"old": "\tassert.equal(vd.announcementFor(reachAt(2, 2), { type: 'scalar', weight: 'd', value: 2 }), 'c = 2, d = 2. c a + d b = (6, 6). The flag is at (4, 5). c a + d b = (6, 6) is past the edge of the board, so the drawing stops at the edge.');",
+		"new": "\tassert.equal(vd.announcementFor(reachAt(2, 2), { type: 'scalar', weight: 'd', value: 2 }), 'c equals 2, d equals 2. c a plus d b equals (6, 6). The flag is at (4, 5). c a plus d b equals (6, 6) is past the edge of the board, so the drawing stops at the edge.');"
+	},
+	{
+		"line": 4714,
+		"old": "\tassert.equal(vd.handleAnnouncement(reachDone, 'a'), 'a = (2, 1), b = (1, 2). c a + d b = (4, 5). a and b point along different lines, so their span is the whole plane.');",
+		"new": "\tassert.equal(vd.handleAnnouncement(reachDone, 'a'), 'a equals (2, 1), b equals (1, 2). c a plus d b equals (4, 5). a and b point along different lines, so their span is the whole plane.');"
+	},
+	{
+		"line": 4715,
+		"old": "\tassert.equal(vd.handleAnnouncement(vst.reducer(reachOpen, { type: 'table', open: false }), 'a'), 'a = (2, 1), b = (1, 2). c a + d b = (3, 3).');",
+		"new": "\tassert.equal(vd.handleAnnouncement(vst.reducer(reachOpen, { type: 'table', open: false }), 'a'), 'a equals (2, 1), b equals (1, 2). c a plus d b equals (3, 3).');"
+	},
+	{
+		"line": 4786,
+		"old": "\t\t'c = 1, d = 0.5. c a + d b = (4, 2). The flag is at (4, 5). b = 2 × a, so a and b lie on one line through the origin, and every c a + d b stays on it. The span is that line. The flag is off that line, so no c and d reach it.',",
+		"new": "\t\t'c equals 1, d equals 0.5. c a plus d b equals (4, 2). The flag is at (4, 5). b equals 2 times a, so a and b lie on one line through the origin, and every c a plus d b stays on it. The span is that line. The flag is off that line, so no c and d reach it.',"
+	},
+	{
+		"line": 4805,
+		"old": "\tassert.equal(vd.tableFoldSentence(reachOpen), 'It has a row each for a, b, c a, d b and c a + d b, with x, y and length.');",
+		"new": "\tassert.equal(vd.tableFoldSentence(reachOpen), 'It has a row each for a, b, c a, d b and c a plus d b, with x, y and length.');"
+	},
+	{
+		"line": 5139,
+		"old": "\tassert.equal(vd.handleAnnouncement(vst.reducer(shapeDone, moveTo('b', [1, 2])), 'b'), 'a = (2, 1), b = (1, 2). a and b point along different lines, so their span is the whole plane.');",
+		"new": "\tassert.equal(vd.handleAnnouncement(vst.reducer(shapeDone, moveTo('b', [1, 2])), 'b'), 'a equals (2, 1), b equals (1, 2). a and b point along different lines, so their span is the whole plane.');"
+	},
+	{
+		"line": 5234,
+		"old": "\tassert.equal(vecBody(vst.reducer(revealVec('trips-add'), { type: 'stage', stage: 'arrows' })), 'It has a row each for a, b and a + b, with x, y and length.');",
+		"new": "\tassert.equal(vecBody(vst.reducer(revealVec('trips-add'), { type: 'stage', stage: 'arrows' })), 'It has a row each for a, b and a plus b, with x, y and length.');"
+	},
+	{
+		"line": 5538,
+		"old": "\tassert.equal(vd.spoken('‖v‖₁ = 4, ‖v‖₂ = √8, ‖v‖∞ = 2, ‖a‖'), 'The L1 norm of v = 4, the L2 norm of v = √8, the L-infinity norm of v = 2, the length of a');",
+		"new": "\tassert.equal(vd.spoken('‖v‖₁ = 4, ‖v‖₂ = √8, ‖v‖∞ = 2, ‖a‖'), 'The L1 norm of v equals 4, the L2 norm of v equals the square root of 8, the L-infinity norm of v equals 2, the length of a');"
+	},
+	{
+		"line": 5540,
+		"old": "\tassert.equal(vd.spoken('a = (1, 2), b = (3, 4). a · b = 11. ‖a‖ = √5.'), 'a = (1, 2), b = (3, 4). a dot b = 11. The length of a = √5.');",
+		"new": "\tassert.equal(vd.spoken('a = (1, 2), b = (3, 4). a · b = 11. ‖a‖ = √5.'), 'a equals (1, 2), b equals (3, 4). a dot b equals 11. The length of a equals the square root of 5.');"
+	},
+	{
+		"line": 8139,
+		"old": "\t\tspoken: 'Shadow of b along a: a dot b divided by the length of a = −1 divided by √17, about −0.24.',",
+		"new": "\t\tspoken: 'Shadow of b along a: a dot b divided by the length of a equals minus 1 divided by the square root of 17, about minus 0.24.',"
+	},
+	{
+		"line": 8142,
+		"old": "\tassert.equal(vecSay.spoken('‖v‖₁ = |−3| + |4| = 7. ‖v‖∞ = max(|−3|, |4|) = 4.'), 'The L1 norm of v = the size of −3 + the size of 4 = 7. The L-infinity norm of v = the larger of the size of −3, the size of 4 = 4.');",
+		"new": "\tassert.equal(vecSay.spoken('‖v‖₁ = |−3| + |4| = 7. ‖v‖∞ = max(|−3|, |4|) = 4.'), 'The L1 norm of v equals the size of minus 3 plus the size of 4 equals 7. The L-infinity norm of v equals the larger of the size of minus 3, the size of 4 equals 4.');"
+	}
+]

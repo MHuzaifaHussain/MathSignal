@@ -1321,7 +1321,7 @@ const SENTENCE_START_THE = /(^|\. )the (?=(?:L1 norm|L2 norm|L-infinity norm|len
  * The live region's wording of the board's symbols. Screen readers at their default punctuation level skip ‖ and ·,
  * which would turn "a · b ÷ ‖a‖" into "a b divided by a", so announcements say them as the notation registry does:
  * "a dot b", "the length of a", "u hat", "theta". ÷ and fractions such as "7/8" are said "divided by" and "7 over 8",
- * and "≈" is said "about".
+ * "≈" is said "about", and every other symbol ("=", "√", "×", "−") is said in words too.
  * The visible text keeps the symbols.
  */
 export function spoken(text: string): string {
@@ -1337,7 +1337,7 @@ export function spoken(text: string): string {
 		.replace(/û/g, 'u hat')
 		.replace(/θ/g, 'theta')
 		.replace(SENTENCE_START_THE, '$1The ');
-	return spokenNumbers(worded);
+	return spokenSymbols(spokenNumbers(worded));
 }
 
 /** A visible line with its symbols in words for screen readers, for SpokenText: readouts, the verdict, table headers. */
@@ -1371,9 +1371,9 @@ const NORMS_SENTENCES: readonly (readonly [RegExp, (match: string, ...groups: st
 	[/is a (\d) \+ (\d) = (\d) block walk/g, (_match, east, north, total) => `is a walk of ${east} plus ${north}, or ${total}, blocks`],
 ];
 
-/** spoken() for city-walk, whose every symbol is said in words. */
+/** spoken() for city-walk, with its garbled sentences reworded first. */
 export function normsSpoken(text: string): string {
-	return spokenSymbols(spoken(NORMS_SENTENCES.reduce((line, [sentence, words]) => line.replace(sentence, words), text)));
+	return spoken(NORMS_SENTENCES.reduce((line, [sentence, words]) => line.replace(sentence, words), text));
 }
 
 const isNorms = (state: VectorState) => setupOf(state).kind === 'norms';
