@@ -20051,4 +20051,50 @@ const logitPreCheckBans = [
 	}
 }
 
+// ---- FunctionCurve batch 3: published tables match the frozen server markup (decision 0034) ----
+// Every FunctionCurve family draws its table through CurveTables, so a change made for one family can alter a published
+// page. Each published board, rendered here, must give the table its page was built with, tag for tag. A closed Table view
+// is in the server markup, so all nine tables are covered, but only as each board opens: the rows after a preset, a
+// slider or Check, and the class a too-wide table gains or loses once measured, are in the hydrated markup alone,
+// which the capture scripts beside the fixtures compare in a browser.
+{
+	const PUBLISHED = [
+		['function-curve-islands-ssr.html', ['doubling-jar', 'exp-slope', 'chain-of-rulers', 'strips-to-area', 'area-so-far', 'stack-layers', 'activation-slopes']],
+		['derivatives-islands-ssr.html', ['ruler-to-tangent', 'corner']],
+	];
+	const frozen = PUBLISHED.flatMap(([file, setupIds]) => {
+		const islands = readText(`scripts/fixtures/${file}`).split('<astro-island').slice(1);
+		const boards = islands.map((html) => ({
+			setupId: html.match(/setup&quot;:\[0,&quot;([\w-]+)&quot;/)?.[1],
+			island: html.match(/name&quot;:&quot;(\w+)&quot;/)?.[1],
+			html,
+		}));
+		assert.deepEqual(boards.map(({ setupId }) => setupId), setupIds, `${file}: its boards, in page order`);
+		return boards;
+	});
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+		const html = {};
+		for (const { setupId, island } of ${JSON.stringify(frozen.map(({ setupId, island }) => ({ setupId, island })))}) {
+			const { default: Island } = await import('./src/components/react/' + island + '.tsx');
+			html[setupId] = renderToString(createElement(Island, { setup: setupId }));
+		}
+		process.stdout.write(JSON.stringify(html));
+	`);
+	// From the table's wrapper through every </div> right after the table, so a box added inside or around it shows.
+	const tableMarkup = (html, where) => {
+		const tables = html.match(/<div class="ms-fncurve-table-wrap">.*?<\/table>(?:<\/div>)+/gs) ?? [];
+		assert.equal(tables.length, 1, `${where}: one table in its wrapper`);
+		assert.equal(html.split('<table').length, 2, `${where}: no table outside the wrapper`);
+		return tables[0];
+	};
+	for (const { setupId, html } of frozen) {
+		const expected = tableMarkup(html, `${setupId}, frozen`);
+		const caption = expected.match(/<caption>(?:<span aria-hidden="true">)?([^<]+)/)?.[1];
+		assert.ok(caption, `${setupId}: the frozen table has a caption`);
+		assert.equal(tableMarkup(rendered[setupId], `${setupId}, rendered`), expected, `${setupId}: the table "${caption}" differs from the frozen server markup`);
+	}
+}
+
 console.log('Board check passed.');
