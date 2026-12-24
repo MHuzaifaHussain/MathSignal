@@ -20197,7 +20197,12 @@ function curveRuntimeImports(start) {
 	assert.equal(valueIn(ruleIn(forced, '.ms-dist-curve .ms-curve-dot.is-closed'), 'background-color'), 'CanvasText', 'filled stays filled');
 	const readDotForced = ruleIn(forced, '.ms-dist-curve .ms-curve-dot.is-closed.is-read');
 	assert.deepEqual([valueIn(readDotForced, 'border-color'), valueIn(readDotForced, 'background-color')], ['Highlight', 'Highlight'], 'the dot read is Highlight in forced colors, filled too');
-	assert.match(forced, /\.is-open,\s*\.ms-dist-curve \.ms-curve-dot\.is-look \{\s*background-color: Canvas;/, 'and open stays hollow');
+	assert.equal(valueIn(ruleIn(forced, '.ms-dist-curve .ms-curve-dot.is-open'), 'background-color'), 'Canvas', 'and open stays hollow');
+	// The dot reading a bar takes its color from the same rule as the dot read on the stairs, and from no other.
+	for (const text of [main, forced]) {
+		assert.match(text, /\.ms-dist-curve \.ms-curve-dot\.is-look,\s*\.ms-dist-curve \.ms-curve-dot\.is-closed\.is-read \{/, 'one rule colors the reading on the bars and on the stairs');
+		assert.equal(text.split('.ms-curve-dot.is-look').length - 1, 1, 'the dot on a bar has no other rule');
+	}
 	assert.equal(valueIn(readForced, 'outline'), 'max(0.0625rem, min(3px, var(--ms-curve-ring-room))) solid Highlight');
 
 	// ---- Labels: the count boards' tick plan, and gridline labels in their gutter ----

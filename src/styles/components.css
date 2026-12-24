@@ -1890,17 +1890,13 @@
 	background-color: var(--ms-board);
 }
 
-/* On a bar's top there is no dot to ring, so the reading brings its own. */
-.ms-dist-curve .ms-curve-dot.is-look {
-	border: none;
-	background-color: var(--ms-highlight);
-}
-
 .ms-dist-curve .ms-curve-dot.is-read {
 	outline: max(0.0625rem, min(0.125rem, var(--ms-curve-ring-room))) solid var(--ms-attention);
 }
 
-/* The stairs' dot being read is ochre itself: at 320 px with larger text its ring is too thin to find on its own. */
+/* The dot being read is ochre itself, on the stairs and on a bar's top, where the reading brings its own: at 320 px with
+ * larger text its ring is too thin to find alone. */
+.ms-dist-curve .ms-curve-dot.is-look,
 .ms-dist-curve .ms-curve-dot.is-closed.is-read {
 	border-color: var(--ms-attention);
 	background-color: var(--ms-attention);
@@ -3201,8 +3197,7 @@ td.ms-fncurve-wrap {
 		background-color: CanvasText;
 	}
 
-	.ms-dist-curve .ms-curve-dot.is-open,
-	.ms-dist-curve .ms-curve-dot.is-look {
+	.ms-dist-curve .ms-curve-dot.is-open {
 		background-color: Canvas;
 	}
 
@@ -3211,6 +3206,7 @@ td.ms-fncurve-wrap {
 		outline: max(0.0625rem, min(3px, var(--ms-curve-ring-room))) solid Highlight;
 	}
 
+	.ms-dist-curve .ms-curve-dot.is-look,
 	.ms-dist-curve .ms-curve-dot.is-closed.is-read {
 		border-color: Highlight;
 		background-color: Highlight;
