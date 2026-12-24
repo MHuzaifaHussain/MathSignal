@@ -19125,6 +19125,12 @@ function curveRuntimeImports(start) {
 	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, press(1)], [2400, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(4)} This is the largest chance on the list.`], 'quick presses to 0.95, then refused, still say its reading');
 	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(-1)], [2200, press(-1)], [2400, press(-1)]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(0)} This is the smallest chance on the list.`], 'and so do quick presses to 0.05');
 	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, press(1)], [5000, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, reads(4), 'This is the largest chance on the list.'], 'a reading already heard is not said again');
+	// Pressing on past the end: once the live region holds the refusal, the run is over, so nothing it said comes again.
+	const LARGEST = 'This is the largest chance on the list.';
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, press(1)], [2400, press(1)], [2600, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(4)} ${LARGEST}`, LARGEST], 'a second refused press says only the refusal');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, press(1)], [400, press(1)], [600, press(1)], [800, press(1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, LARGEST], 'and so in the first run, whose notice is said once');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, press(1)], [400, press(1)], [600, press(1)], [800, press(-1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, reads(3)], 'a press back from the end says its own reading, with no second notice');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, press(1)], [400, press(1)], [600, press(1)], [630, press(1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`], 'a press before the live region holds the refusal still brings the reading along');
 	assert.ok(board.includes('backRun.pressed(stateRef.current, ') && board.includes('backRun.startedIn()'), 'CurveBoard keeps the Read back run');
 }
 

@@ -19,8 +19,10 @@ export function createPressRun(): PressRun {
 	let live: { state: CurveState; lastPress: number } | null = null;
 	return {
 		pressed(state, now) {
+			// A refusal is said at once, so its run ends as soon as the live region holds it.
+			const gap = state.refusal ? REANNOUNCE_GAP_MS : PRESS_RUN_GAP_MS;
 			// Back on `Read at`, the next press puts the chance in use again, so it starts a run of its own.
-			const goesOn = live !== null && now - live.lastPress < PRESS_RUN_GAP_MS && state.reader === 'back';
+			const goesOn = live !== null && now - live.lastPress < gap && state.reader === 'back';
 			live = { state: live !== null && goesOn ? live.state : state, lastPress: now };
 		},
 		startedIn: () => live?.state ?? null,
