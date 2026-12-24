@@ -161,6 +161,7 @@ export const sandCopy: CurveCopy = {
 	readouts,
 	spread: null,
 	stretch: null,
+	counts: null,
 	verdict,
 	scope,
 	table,

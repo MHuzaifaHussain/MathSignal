@@ -1893,12 +1893,18 @@
 	outline: max(0.0625rem, min(0.125rem, var(--ms-curve-ring-room))) solid var(--ms-attention);
 }
 
-/* On a curve or a ramp no dot is near, so the reading is a ring of its own size, hollow so that the line shows through. */
+/* On a curve or a ramp no dot is near, so the mark has its own size: the reading is a ring, hollow so that the line shows
+ * through, and the tallest point a filled dot. */
+.ms-dist-curve .ms-curve-dot.is-tallest,
 .ms-dist-curve .ms-curve-dot.is-ring {
 	inline-size: 0.75rem;
 	block-size: 0.75rem;
 	border: 0.125rem solid var(--ms-attention);
 	outline: none;
+}
+
+.ms-dist-curve .ms-curve-dot.is-tallest {
+	background-color: var(--ms-highlight);
 }
 
 /* The bars have no height title, so their top gridline label needs the count boards' room above the plot. */
@@ -3193,11 +3199,16 @@ td.ms-fncurve-wrap {
 	}
 
 	/* The outline lies outside the box, so a smaller box keeps the ring 0.75rem across and clear of the axis numbers. */
+	.ms-dist-curve .ms-curve-dot.is-tallest,
 	.ms-dist-curve .ms-curve-dot.is-ring {
 		inline-size: 0.375rem;
 		block-size: 0.375rem;
 		border: none;
 		outline: 3px solid Highlight;
+	}
+
+	.ms-dist-curve .ms-curve-dot.is-tallest {
+		background-color: Canvas;
 	}
 	/* ---- end DistributionCurve forced colors ---- */
 }

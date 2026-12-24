@@ -8,7 +8,7 @@ import { stageAllowed as guidedStageAllowed } from '../guided/guided.ts';
 import { applyGateCheck, checkRefusal, isCovered } from '../distributionBoard/guessGate.ts';
 import type { CurveShape } from './curveShapes.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
-import { getCurveSetup, isStairsPreset, readStopsOf, scaleOf, stretchPositions, TRAY_ORDER, type CurveControlId, type CurvePreset, type CurveSetup, type CurveStage, type Scale, type StairsPreset } from './curveSetups.ts';
+import { beliefAfter, getCurveSetup, isStairsPreset, readStopsOf, scaleOf, stretchPositions, TRAY_ORDER, type CurveControlId, type CurvePreset, type CurveSetup, type CurveStage, type Scale, type StairsPreset } from './curveSetups.ts';
 
 export { MAX_PRESETS } from './curveSetups.ts';
 export type { CurveControlId, CurveStage };
@@ -27,7 +27,7 @@ export interface CurveState extends CheckProgress {
 	/** From and To, as stop positions; on an axis with a lump, To's last position is "beyond" the axis end. */
 	readonly from: number;
 	readonly to: number;
-	/** "Minutes already waited", "Heads seen" and "Tails seen", as slider positions. */
+	/** "Minutes already waited" as a slider position, and "Heads seen" and "Tails seen" as counts. */
 	readonly waited: number;
 	readonly heads: number;
 	readonly tails: number;
@@ -87,7 +87,8 @@ export function shapeOfPreset(preset: CurvePreset): CurveShape {
 	if (isStairsPreset(preset)) throw new Error(`DistributionCurve: preset "${preset.id}" is a count, which has no curve`);
 	return preset.shape;
 }
-export const shapeOf = (state: CurveState): CurveShape => shapeOfPreset(activePreset(state));
+/** The curve showing: the preset's, or on a setup that counts flips, the belief after the flips seen. */
+export const shapeOf = (state: CurveState): CurveShape => (curveSetupOf(state).flips === null ? shapeOfPreset(activePreset(state)) : beliefAfter(state.heads, state.tails));
 
 /** The preset as a count with its bars; a density has none. */
 export function asStairs(preset: CurvePreset): StairsPreset {
@@ -167,6 +168,8 @@ function drawsNow(state: CurveState, control: CurveControlId): boolean {
 		case 'guess':
 		case 'check':
 			return asksGuess(state);
+		case 'heads':
+		case 'tails':
 		case 'presets':
 			return !asksGuess(state);
 		case 'stage':
@@ -228,6 +231,14 @@ function moveWait(state: CurveState, index: number): CurveState {
 	if (!waits) throw new Error(`${owner(state)} has no ${CONTROL_NAMES.waited}`);
 	if (!waits[index]) throw new Error(`${owner(state)} has no ${CONTROL_NAMES.waited} stop ${index}`);
 	return chartCovered(state) ? state : withChanges(state, { waited: index });
+}
+
+/** "Heads seen" and "Tails seen" wait for Check: they would draw the curve the guess is about. */
+function moveFlips(state: CurveState, side: 'heads' | 'tails', count: number): CurveState {
+	const { flips } = curveSetupOf(state);
+	if (flips === null) throw new Error(`${owner(state)} has no ${CONTROL_NAMES[side]}`);
+	if (!Number.isInteger(count) || count < 0 || count > flips) throw new Error(`${owner(state)} has no ${CONTROL_NAMES[side]} stop ${count}`);
+	return asksGuess(state) ? state : withChanges(state, side === 'heads' ? { heads: count } : { tails: count });
 }
 
 /** "Show as". The reader goes back to `Read at`, because the bars have no Read back and a stale one must not return with the stairs. */
@@ -321,7 +332,6 @@ export function curveReducer(state: CurveState, action: CurveAction): CurveState
 			return withChanges(state, initialCurveState(state.setupId));
 		case 'heads':
 		case 'tails':
-			// No built setup draws these yet; a press can only come from a bug.
-			throw new Error(`${owner(state)} has no ${CONTROL_NAMES[action.type]}`);
+			return moveFlips(state, action.type, action.count);
 	}
 }

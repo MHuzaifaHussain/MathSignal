@@ -22,8 +22,8 @@ export interface CurveDot {
 	key: string;
 	x: number;
 	y: number;
-	/** A step's filled top or hollow bottom, the ochre dot reading a bar, or the hollow ochre ring reading a curve or ramp. */
-	kind: 'closed' | 'open' | 'look' | 'ring';
+	/** A step's filled top or hollow bottom, the ochre dot reading a bar, the hollow ochre ring reading a curve or ramp, or the ochre dot on a curve's tallest point. */
+	kind: 'closed' | 'open' | 'look' | 'ring' | 'tallest';
 	/** The mark at the reading, ochre: on the stairs, a ring on the dot read. */
 	read: boolean;
 }
@@ -177,17 +177,31 @@ function countDrawing(state: CurveState, axis: DiscreteAxis): Drawing {
 	return { ...drawing, ticks: tickPlan(axis.support), marks: {}, pitchColumns: columnsOf(axis.support) };
 }
 
+/** A curve or a ramp alone, with no mark on it. */
+const plainDrawing = (state: CurveState, axis: ContinuousAxis, curve: readonly PlotPoint[]): Drawing => ({
+	columns: [],
+	ticks: ticksOf(axis),
+	marks: marksOf(state, axis),
+	overlay: { ...NO_LINES, curve },
+	dots: [],
+	pitchColumns: null,
+});
+
+/** A curve with an ochre dot on its tallest point; a flat curve has none to mark. */
+function tallestDrawing(state: CurveState, axis: ContinuousAxis, curve: readonly PlotPoint[], top: number): Drawing {
+	const peak = shapeOf(state).peak();
+	const dots: CurveDot[] = peak ? [{ key: 'tallest', x: xPercent(axis, peak.at), y: drawnHeight(valueOf(peak.height), top), kind: 'tallest', read: false }] : [];
+	return { ...plainDrawing(state, axis, curve), dots };
+}
+
 /** A curve or a ramp with the reading on it: the guide and a ring, which has no neighbor to clear. */
 function readDrawing(state: CurveState, axis: ContinuousAxis, line: readonly PlotPoint[], heightAt: (x: Fraction) => number): Drawing {
 	const x = readingAt(state);
 	const height = heightAt(x);
 	return {
-		columns: [],
-		ticks: ticksOf(axis),
-		marks: marksOf(state, axis),
+		...plainDrawing(state, axis, line),
 		overlay: { ...NO_LINES, curve: line, guide: guideTo(axis, x, height) },
 		dots: [{ key: 'reading', x: xPercent(axis, x), y: height, kind: 'ring', read: true }],
-		pitchColumns: null,
 	};
 }
 
@@ -197,7 +211,8 @@ function curveDrawing(state: CurveState, axis: ContinuousAxis): Drawing {
 	const top = toNumber(scaleNow(state).yMax);
 	const view = viewOf(state, axis);
 	const curve = drawnPoints(view.left, axis, top);
-	// A curve has one ochre mark: its shaded stretch, or where the setup shades none, the reading.
+	// A curve has one ochre mark: the tallest point where flips move it, else its shaded stretch, else the reading.
+	if (curveSetupOf(state).flips !== null) return tallestDrawing(state, axis, curve, top);
 	if (!shadesStretch(state)) return readDrawing(state, axis, curve, (x) => drawnHeight(valueOf(shape.heightAt(x)), top));
 	return {
 		columns: lumpColumn(state, axis, view.lump, top),

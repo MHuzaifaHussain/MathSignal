@@ -4,7 +4,7 @@
 // scripts/check-boards.mjs checks it.
 import { addFractions, compareFractions, divideFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { positionText } from '../distributionBoard/chanceNumbers.ts';
+import { positionLine, positionText, ratioLine } from '../distributionBoard/chanceNumbers.ts';
 import { across } from '../distributionBoard/columnAxis.ts';
 import { AREAS, labelWidthPx, MIN_LABEL_GAP_PX, SCALED_CHROME_AREAS, validateAxis, type Lump, type SupportAxis } from '../distributionBoard/supportAxis.ts';
 
@@ -33,6 +33,12 @@ export interface ContinuousAxis {
 }
 
 export type CurveAxis = DiscreteAxis | ContinuousAxis;
+
+/** A value as its bare reduced fraction: "5/16" / "5 over 16", and a whole one as "1". */
+export const bareFraction = (value: Fraction): SpokenLine => (value.denominator === 1 ? positionLine(value) : ratioLine(value.numerator, value.denominator));
+
+/** Whether a tick's or gridline's label writes its own value, as a decimal or as a bare fraction. */
+export const labelsValue = (label: string, value: Fraction): boolean => label === positionText(value) || label === bareFraction(value).visible;
 
 /** The most stops a continuous axis has: the slider grid every curve page shares (quarters of 4 cm, 2.5 minutes of 40, sixteenths of 1). */
 export const MAX_STOPS = 17;
@@ -110,7 +116,7 @@ export function validateCurveAxis(axis: CurveAxis, setupId: string): void {
 	if (axis.lump && axis.lump.from !== toNumber(axis.to)) fail(`has its lump at ${axis.lump.from}; it must start right after the axis end, ${positionText(axis.to)}`);
 	for (const { at, label } of axis.ticks) {
 		if (!stops.some((stop) => compareFractions(stop, at) === 0)) fail(`has a tick at ${positionText(at)}, which is not a stop`);
-		if (label !== positionText(at)) fail(`has the tick at ${positionText(at)} labeled "${label}"`);
+		if (!labelsValue(label, at)) fail(`has the tick at ${positionText(at)} labeled "${label}"`);
 	}
 	for (const area of READER_AREAS) {
 		const boxes = labelBoxes(axis, area);

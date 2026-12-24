@@ -7,6 +7,7 @@ import { positionLine } from '../distributionBoard/chanceNumbers.ts';
 import { PICK_A_GUESS } from '../distributionBoard/guessGate.ts';
 import { EQUALS, line, spokenSentences } from '../distributionBoard/spokenParts.ts';
 import type { TableCell } from '../distributionBoard/tableCell.ts';
+import { betaFlipsCopy } from './betaCopy.ts';
 import { busMemoryCopy, busWaitCopy } from './busCopy.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
 import { STAGE_LABELS } from './curveSetups.ts';
@@ -22,8 +23,8 @@ export interface CurveTable {
 	rows: readonly (readonly TableCell[])[];
 }
 
-/** The tray's sliders over the axis' stops. */
-export type CurveSliderId = 'waited' | 'readAt' | 'from' | 'to';
+/** The tray's sliders: over the axis' stops, and the two counts of flips. */
+export type CurveSliderId = 'waited' | 'heads' | 'tails' | 'readAt' | 'from' | 'to';
 
 type Say<T> = (state: CurveState) => T;
 
@@ -41,13 +42,15 @@ export interface CurveCopy {
 	spread: Say<SpokenLine[]> | null;
 	/** The shaded stretch's line, which From, To and Minutes already waited say; null on a setup that shades none. */
 	stretch: Say<SpokenLine> | null;
+	/** The flips seen and the curve they make, which Heads seen and Tails seen say; null on a setup without them. */
+	counts: Say<SpokenLine> | null;
 	verdict: Say<SpokenLine>;
 	/** Under the verdict, off the preset the guess was about: which preset the verdict was for (0027 item 19). */
 	scope: Say<SpokenLine | null>;
 	table: Say<CurveTable>;
 	/** The Table view announcement after its fixed opening. */
 	tableBody: Say<SpokenLine>;
-	/** A slider's stop as it shows it: "10 minutes", "beyond 40 minutes", "−0.5 heads". */
+	/** A slider's stop as it shows it: "10 minutes", "beyond 40 minutes", "−0.5 heads", "1 tail". */
 	stopText: (state: CurveState, control: CurveSliderId, index: number) => SpokenLine;
 }
 
@@ -56,6 +59,7 @@ const COPY: Readonly<Partial<Record<CurveSetupId, CurveCopy>>> = {
 	'cdf-sand': sandCopy,
 	'bus-wait': busWaitCopy,
 	'bus-memory': busMemoryCopy,
+	'beta-flips': betaFlipsCopy,
 };
 
 function copyOf(state: CurveState): CurveCopy {
@@ -68,6 +72,8 @@ function copyOf(state: CurveState): CurveCopy {
 export const controlLabels = {
 	stage: 'Show as',
 	waited: 'Minutes already waited',
+	heads: 'Heads seen',
+	tails: 'Tails seen',
 	readAt: 'Read at',
 	readBack: 'Read back from a chance',
 	from: 'From',
@@ -120,11 +126,12 @@ export const refusalText = (refusal: CurveRefusal): string => REFUSALS[refusal];
 
 /**
  * A slider's value: shown "10 minutes", heard "From 10 minutes" (the name tells From from To), "10 minutes already
- * waited" or "reading at 2.5 heads".
+ * waited", "3 heads seen" or "reading at 2.5 heads".
  */
 export function valueText(state: CurveState, control: CurveSliderId, index: number): SpokenLine {
 	const shown = copyOf(state).stopText(state, control, index);
 	if (control === 'waited') return { visible: shown.visible, spoken: `${shown.spoken} already waited` };
+	if (control === 'heads' || control === 'tails') return { visible: shown.visible, spoken: `${shown.spoken} seen` };
 	if (control === 'readAt') return { visible: shown.visible, spoken: `reading at ${shown.spoken}` };
 	return { visible: shown.visible, spoken: `${controlLabels[control]} ${shown.spoken}` };
 }
@@ -150,6 +157,12 @@ function stretchLine(state: CurveState): SpokenLine {
 	const { stretch } = copyOf(state);
 	if (!stretch) throw new Error(`DistributionCurve: setup "${state.setupId}" has no shaded stretch to say`);
 	return stretch(state);
+}
+
+function countsLine(state: CurveState): SpokenLine {
+	const { counts } = copyOf(state);
+	if (!counts) throw new Error(`DistributionCurve: setup "${state.setupId}" has no flips to say`);
+	return counts(state);
 }
 
 /**
@@ -200,6 +213,6 @@ export function announcementFor(state: CurveState, action: CurveAction, next: Cu
 			return 'Board reset.';
 		case 'heads':
 		case 'tails':
-			throw new Error(`DistributionCurve: setup "${next.setupId}" says nothing for "${action.type}", a control it doesn't have`);
+			return countsLine(next).spoken;
 	}
 }

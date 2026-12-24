@@ -1,6 +1,6 @@
 // The DistributionCurve setups (decision 0035) and their validator, which runs at import over every state a setup can
 // reach and throws naming the setup, so a bad setup fails the build before any board renders. Only the setups built so
-// far are registered; each later setup adds its record and the controls it draws.
+// far are registered; each later setup adds its record.
 import { compareFractions, fraction, multiplyFractions, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { countChanceLine, positionText, ratioLine } from '../distributionBoard/chanceNumbers.ts';
@@ -9,8 +9,8 @@ import { SHAPES } from '../distributionBoard/densitySetups.ts';
 import type { Gridline } from '../distributionBoard/familySetups.ts';
 import { gateProblem, type CoverRule, type GuessGate } from '../distributionBoard/guessGate.ts';
 import { line } from '../distributionBoard/spokenParts.ts';
-import { stopsOf, validateCurveAxis, type ContinuousAxis, type CurveAxis, type DiscreteAxis } from './curveAxis.ts';
-import { exponentialShape, sandShape, valueOf, WAIT_AXIS_END, type CurveShape, type SandId } from './curveShapes.ts';
+import { bareFraction, labelsValue, stopsOf, validateCurveAxis, type ContinuousAxis, type CurveAxis, type DiscreteAxis } from './curveAxis.ts';
+import { BETA_EXACT_LIMIT, betaShape, exponentialShape, sandShape, valueOf, WAIT_AXIS_END, type CurveShape, type SandId } from './curveShapes.ts';
 import type { CurveSetupId } from './curveSetupIds.ts';
 import { PLOT_REM } from './runningTotal.ts';
 import { coinsModel, readingStops, type StairsModel } from './stairsModel.ts';
@@ -25,8 +25,6 @@ export const STAGE_LABELS: Readonly<Record<CurveStage, string>> = { bars: 'Bars'
 export type CurveControlId = 'stage' | 'waited' | 'heads' | 'tails' | 'guess' | 'check' | 'readAt' | 'readBack' | 'from' | 'to' | 'spread' | 'presets' | 'table';
 /** The tray, in one order (spec "The tray"): the question before the readings it unlocks, "Show as" first. */
 export const TRAY_ORDER: readonly CurveControlId[] = ['stage', 'waited', 'heads', 'tails', 'guess', 'check', 'readAt', 'readBack', 'from', 'to', 'spread', 'presets', 'table'];
-/** The controls CurveBoard draws so far; a setup offering another fails here rather than drawing nothing. */
-const DRAWN_CONTROLS: readonly CurveControlId[] = ['stage', 'waited', 'guess', 'check', 'readAt', 'readBack', 'from', 'to', 'spread', 'presets', 'table'];
 
 /** The covers a curve board draws; the count mode's `dial-from` and the sums mode's `marks` would leave its chart showing. */
 const CURVE_COVERS: readonly CoverRule['kind'][] = ['all', 'conditional', 'stage', 'controls'];
@@ -55,10 +53,10 @@ export type CurvePreset = ShapePreset | StairsPreset;
 export const isStairsPreset = (preset: CurvePreset): preset is StairsPreset => 'model' in preset;
 
 /**
- * What Check sets: From and To, as stop positions (To's last one is the lump, "beyond"); the wait, as its position; or
- * the answer stage and `Read at`'s position on it.
+ * What Check sets: From and To, as stop positions (To's last one is the lump, "beyond"); the wait, as its position; the
+ * answer stage and `Read at`'s position on it; or the flips seen.
  */
-export type CurveCheckEffect = Readonly<{ from: number; to: number }> | Readonly<{ waited: number }> | Readonly<{ stage: CurveStage; readAt: number }>;
+export type CurveCheckEffect = Readonly<{ from: number; to: number }> | Readonly<{ waited: number }> | Readonly<{ stage: CurveStage; readAt: number }> | Readonly<{ heads: number; tails: number }>;
 
 export interface CurveGate extends GuessGate {
 	onCheck: CurveCheckEffect;
@@ -90,6 +88,8 @@ export interface CurveSetup {
 	controls: readonly CurveControlId[];
 	/** The minutes "Minutes already waited" stops at, or null on a setup without it. */
 	waits: readonly Fraction[] | null;
+	/** The most "Heads seen", and the most "Tails seen", that add to the opening preset's curve; null on a setup without them. */
+	flips: number | null;
 	/** The chances "Read back from a chance" steps through and the one it opens on, or null on a setup without it. */
 	readBack: Readonly<{ chances: readonly Fraction[]; opening: number }> | null;
 	gate: CurveGate | null;
@@ -116,7 +116,7 @@ export interface Scale {
 
 const ONE = fraction(1, 1);
 /** A dotted gridline labeled as a fraction: "1/4", "1". */
-const fractionGridline = (value: Fraction): Gridline => ({ value, label: value.denominator === 1 ? positionText(value) : ratioLine(value.numerator, value.denominator).visible, solid: false });
+const fractionGridline = (value: Fraction): Gridline => ({ value, label: bareFraction(value).visible, solid: false });
 /** Every running total runs from 0 to 1. */
 const RUNNING_SCALE: Scale = {
 	yMax: ONE,
@@ -199,6 +199,29 @@ const WAIT_SCALE = { axis: WAIT_AXIS, yMax: WAIT_SCALE_TOP, gridlines: WAIT_GRID
 
 const MINUTES_WAITED = [0, 5, 10, 15, 20].map((minutes) => fraction(minutes, 1));
 
+// ---- beta-flips (B board 1) ----
+
+/** A coin's chance of heads, read at every sixteenth. Its heights are bare numbers. */
+const CHANCE_AXIS: ContinuousAxis = {
+	kind: 'continuous',
+	from: ZERO,
+	to: ONE,
+	step: fraction(1, 16),
+	lump: null,
+	variable: line('X'),
+	unit: { one: '', many: '' },
+	per: line(''),
+	noun: 'of the belief',
+	ticks: [0, 1, 2, 3, 4].map((quarter) => fraction(quarter, 4)).map((at) => ({ at, label: bareFraction(at).visible })),
+};
+/** The tallest a beta curve stands on either beta board: exactly 6, after 5 heads or 5 tails and none of the other. */
+const BETA_SCALE_TOP = 6;
+/** The flips of each side a reader can add: past 5 and 5 the heights would no longer be exact. */
+const MOST_FLIPS = 5;
+
+/** The belief about a coin's chance of heads after these flips, from a flat start. */
+export const beliefAfter = (heads: number, tails: number): CurveShape => betaShape(heads + 1, tails + 1);
+
 export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> = {
 	'cdf-stairs': {
 		id: 'cdf-stairs',
@@ -209,6 +232,7 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 		waitsForCheck: ['running'],
 		controls: ['stage', 'guess', 'check', 'readAt', 'readBack', 'presets', 'table'],
 		waits: null,
+		flips: null,
 		readBack: { chances: CHANCES_TO_READ, opening: 2 },
 		gate: {
 			question: line('Your guess for the running total at 2.5 heads'),
@@ -233,6 +257,7 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 		waitsForCheck: ['running'],
 		controls: ['stage', 'guess', 'check', 'readAt', 'presets', 'table'],
 		waits: null,
+		flips: null,
 		readBack: null,
 		gate: {
 			question: line('Your guess for where the running total climbs fastest'),
@@ -255,6 +280,7 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 		waitsForCheck: [],
 		controls: ['guess', 'check', 'from', 'to', 'spread', 'presets', 'table'],
 		waits: null,
+		flips: null,
 		readBack: null,
 		gate: {
 			question: line('Your guess for the most likely stretch'),
@@ -278,6 +304,7 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 		waitsForCheck: [],
 		controls: ['waited', 'guess', 'check', 'table'],
 		waits: MINUTES_WAITED,
+		flips: null,
 		readBack: null,
 		gate: {
 			question: line('Your guess: after 10 minutes with no bus, the chance of more than 10 more minutes is'),
@@ -294,6 +321,32 @@ export const CURVE_SETUPS: Readonly<Partial<Record<CurveSetupId, CurveSetup>>> =
 		// One wait to test, so no preset buttons.
 		presets: [busPreset(10)],
 		opening: { preset: 'every-10', stage: 'curve', readAt: 0, from: 0, to: 0, waited: 0 },
+	},
+	'beta-flips': {
+		id: 'beta-flips',
+		axis: CHANCE_AXIS,
+		yMax: fraction(BETA_SCALE_TOP, 1),
+		gridlines: Array.from({ length: BETA_SCALE_TOP }, (_, index) => fractionGridline(fraction(index + 1, 1))),
+		stages: ['curve'],
+		waitsForCheck: [],
+		controls: ['heads', 'tails', 'guess', 'check', 'table'],
+		waits: null,
+		flips: MOST_FLIPS,
+		readBack: null,
+		gate: {
+			question: line('Your guess for where the curve is tallest after 3 heads and 1 tail'),
+			options: [
+				{ id: 'half', label: line('At ', bareFraction(fraction(1, 2))) },
+				{ id: 'two-thirds', label: line('At ', bareFraction(fraction(2, 3))) },
+				{ id: 'three-quarters', label: line('At ', bareFraction(fraction(3, 4))) },
+			],
+			answer: 'three-quarters',
+			cover: { kind: 'controls' },
+			onCheck: { heads: 3, tails: 1 },
+		},
+		// The flat start the flips add to, so no preset buttons.
+		presets: [{ id: 'no-flips', label: line('No flips'), shape: beliefAfter(0, 0) }],
+		opening: { preset: 'no-flips', stage: 'curve', readAt: 0, from: 0, to: 0, waited: 0 },
 	},
 };
 
@@ -322,8 +375,6 @@ function curveGateProblem({ gate }: CurveSetup): string | null {
 }
 
 function controlsProblem({ controls }: CurveSetup): string | null {
-	const notDrawn = controls.find((control) => !DRAWN_CONTROLS.includes(control));
-	if (notDrawn) return `offers "${notDrawn}", which the board does not draw yet`;
 	const order = controls.map((control) => TRAY_ORDER.indexOf(control));
 	if (order.some((place, index) => index > 0 && place <= order[index - 1])) return 'lists its controls out of the tray order';
 	return null;
@@ -353,7 +404,7 @@ function gridlinesProblem(setup: CurveSetup): string | null {
 		const { yMax, gridlines } = scaleOf(setup, stage);
 		const high = gridlines.find((gridline) => compareFractions(gridline.value, yMax) > 0);
 		if (high) return `has the gridline ${high.label} above its scale`;
-		const mislabeled = gridlines.find(({ value, label }) => label !== positionText(value) && label !== ratioLine(value.numerator, value.denominator).visible);
+		const mislabeled = gridlines.find(({ value, label }) => !labelsValue(label, value));
 		if (mislabeled) return `has the gridline at ${positionText(mislabeled.value)} labeled "${mislabeled.label}"`;
 		const wide = gridlines.find(({ label }) => label.length > MAX_GRIDLINE_LABEL_LENGTH);
 		if (wide) return `has the gridline label "${wide.label}", longer than the ${MAX_GRIDLINE_LABEL_LENGTH} characters its gutter holds`;
@@ -485,10 +536,34 @@ function waitedDrawingProblem({ axis, waits, presets, yMax }: CurveSetup): strin
 	return null;
 }
 
+/** The counts the sliders reach keep every height exact and on the scale; Check lands on one of them, and not on the opening. */
+function flipsProblem({ flips, controls, gate, yMax }: CurveSetup): string | null {
+	const sliders = ['heads', 'tails'] as const;
+	const drawn = sliders.find((slider) => controls.includes(slider));
+	if (flips === null) return drawn ? `offers "${drawn}" with no flips to count` : null;
+	const missing = sliders.find((slider) => !controls.includes(slider));
+	if (missing) return `has flips to count but no "${missing}" slider`;
+	if (!Number.isInteger(flips) || flips < 1) return `counts to ${flips} flips each, which is no count to add`;
+	const most = BETA_EXACT_LIMIT / 2;
+	if (flips + 1 > most) return `counts to ${flips} flips each, past Beta(${most}, ${most}), the last with exact heights`;
+	const counts = Array.from({ length: flips + 1 }, (_, count) => count);
+	for (const heads of counts) {
+		for (const tails of counts) {
+			const peak = beliefAfter(heads, tails).peak();
+			if (peak && valueOf(peak.height) > toNumber(yMax)) return `draws the curve after ${heads} heads and ${tails} tails above its scale`;
+		}
+	}
+	if (!gate) return null;
+	if (!('heads' in gate.onCheck)) return 'has Check set something other than its flips';
+	const { heads, tails } = gate.onCheck;
+	if (![heads, tails].every((count) => within(count, flips + 1))) return `has Check set ${heads} heads and ${tails} tails, which its sliders can't reach`;
+	return heads === 0 && tails === 0 ? 'opens on the counts Check sets, so the opening gives them away' : null;
+}
+
 /** Throws, naming the setup and its first problem; returns the setup when every reachable state is sound. */
 export function validateCurveSetup(setup: CurveSetup): CurveSetup {
 	validateCurveAxis(setup.axis, setup.id);
-	const problem = controlsProblem(setup) ?? stagesProblem(setup) ?? presetsProblem(setup) ?? drawingProblem(setup) ?? gridlinesProblem(setup) ?? curveGateProblem(setup) ?? readAtProblem(setup) ?? readBackProblem(setup) ?? stretchProblem(setup) ?? waitsProblem(setup) ?? waitedDrawingProblem(setup);
+	const problem = controlsProblem(setup) ?? stagesProblem(setup) ?? presetsProblem(setup) ?? drawingProblem(setup) ?? gridlinesProblem(setup) ?? curveGateProblem(setup) ?? readAtProblem(setup) ?? readBackProblem(setup) ?? stretchProblem(setup) ?? waitsProblem(setup) ?? waitedDrawingProblem(setup) ?? flipsProblem(setup);
 	if (problem) throw new Error(`DistributionCurve: setup "${setup.id}" ${problem}.`);
 	return setup;
 }

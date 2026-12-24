@@ -52,9 +52,11 @@ import {
 import { createPressRun } from "./pressRun.ts";
 import { createSliderRun } from "./sliderRun.ts";
 
-const SLIDERS: readonly string[] = ["waited", "readAt", "from", "to"] satisfies CurveSliderId[];
+const SLIDERS: readonly string[] = ["waited", "heads", "tails", "readAt", "from", "to"] satisfies CurveSliderId[];
 const isSliderAction = (action: CurveAction): action is Extract<CurveAction, { type: CurveSliderId }> => SLIDERS.includes(action.type);
-const sliderAction = (_state: CurveState, key: CurveSliderId, value: number): CurveAction => ({ type: key, index: value });
+/** Heads seen and Tails seen move by count; every other slider by its stop's position. */
+const sliderAction = (_state: CurveState, key: CurveSliderId, value: number): CurveAction =>
+  key === "heads" || key === "tails" ? { type: key, count: value } : { type: key, index: value };
 const sliderHolds = (state: CurveState, key: CurveSliderId, value: number) => state[key] === value;
 
 /**
@@ -64,7 +66,7 @@ const sliderHolds = (state: CurveState, key: CurveSliderId, value: number) => st
  */
 export default function CurveBoard({ setup: setupId }: { setup: string }) {
   assertCurveSetupId(setupId);
-  const { axis, gate, presets, readBack, stages, waits } = getCurveSetup(setupId);
+  const { axis, flips, gate, presets, readBack, stages, waits } = getCurveSetup(setupId);
   // Where a slider's run began, so a From or To commit says whether it carried the other end.
   const [sliderRun] = useState(() => createSliderRun<CurveSliderId, CurveState>());
   // Where a run of Read back presses began, so its line says that the chance is now in use.
@@ -134,6 +136,8 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
         />
       )}
       {waits && draws("waited") && stopSlider("waited", waits.length)}
+      {flips !== null && draws("heads") && stopSlider("heads", flips + 1)}
+      {flips !== null && draws("tails") && stopSlider("tails", flips + 1)}
       {gate && draws("guess") && (
         <TrayChoice legend={gate.question} options={gate.options.map(({ id, label }) => ({ value: id, label }))} value={state.guess} onChange={(id) => send({ type: "guess", id })} />
       )}

@@ -4,10 +4,11 @@
 import { compareFractions, fraction, type Fraction } from '../boardMath.ts';
 import { joinWords } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
-import { amountLine, chanceClause, chanceTableCell, exactChance, positionLine, ratioLine, ROUNDED_TABLE_SENTENCE } from '../distributionBoard/chanceNumbers.ts';
+import { chanceClause, chanceTableCell, exactChance, positionLine, ROUNDED_TABLE_SENTENCE } from '../distributionBoard/chanceNumbers.ts';
 import { gateVerdictLead } from '../distributionBoard/guessGate.ts';
 import { chanceOf, EQUALS, line, withValue } from '../distributionBoard/spokenParts.ts';
 import type { SupportAxis } from '../distributionBoard/supportAxis.ts';
+import { bareFraction } from './curveAxis.ts';
 import type { CurveCopy, CurveSliderId, CurveTable } from './curveDescribe.ts';
 import { STAGE_LABELS, type CurvePreset } from './curveSetups.ts';
 import { activePreset, asksGuess, asStairs, chanceBack, checkedPreset, curveSetupOf, readingAt, readStops, type CurveState } from './curveState.ts';
@@ -55,8 +56,6 @@ const totalWithValue = (model: StairsModel, x: Fraction): SpokenLine => withValu
 /** "P(X = 2) = 3/8 = 0.375". */
 const barWithValue = (state: CurveState, bar: StairsBar): SpokenLine => withValue(chanceOf(supportOf(state).variable, '=', bar.value), chanceClause(exactChance(bar.chance)));
 
-/** A level inside a calculation, bare: "5/16", "0", "1" (0027 rule 5). */
-const level = (value: Fraction): SpokenLine => (value.denominator === 1 ? amountLine(value) : ratioLine(value.numerator, value.denominator));
 
 // ---- Status and labels ----
 
@@ -105,7 +104,7 @@ function stepLine(state: CurveState): SpokenLine {
 	if (!before) return line('No value lies at or below ', at, '.');
 	if (barAt(model, x)) {
 		const step = stepAt(model, before.value);
-		return line('Step at ', heads(state, x), ': the running total jumps by ', barWithValue(state, before), ', from ', level(step.before), ' to ', level(step.after), '.');
+		return line('Step at ', heads(state, x), ': the running total jumps by ', barWithValue(state, before), ', from ', bareFraction(step.before), ' to ', bareFraction(step.after), '.');
 	}
 	if (!barAt(model, whole(before.value + 1))) return line('Every value lies at or below ', at, '.');
 	return line('Flat since ', heads(state, whole(before.value)), `: no value lies between ${before.value} and `, at, '.');
@@ -122,9 +121,9 @@ function backLine(state: CurveState): SpokenLine {
 	const named = state.readBack === curveSetupOf(state).readBack?.opening ? line('the chance ', shown) : shown;
 	const reaches = line('u', EQUALS, shown, ': the running total first reaches ', named, ' at ', heads(state, whole(value)), ': ');
 	const { before, after } = stepAt(model, value);
-	const reached = line(totalName(whole(value)), EQUALS, level(after));
+	const reached = line(totalName(whole(value)), EQUALS, bareFraction(after));
 	if (value === model.bars[0].value) return line(reaches, reached, ' already reaches it.');
-	return line(reaches, totalName(whole(value - 1)), EQUALS, level(before), ' is below it, and ', reached, ' is not.');
+	return line(reaches, totalName(whole(value - 1)), EQUALS, bareFraction(before), ' is below it, and ', reached, ' is not.');
 }
 
 function readouts(state: CurveState): SpokenLine[] {
@@ -216,6 +215,7 @@ export const stairsCopy: CurveCopy = {
 	readouts,
 	spread: null,
 	stretch: null,
+	counts: null,
 	verdict,
 	scope,
 	table,
