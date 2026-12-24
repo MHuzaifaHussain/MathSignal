@@ -151,7 +151,8 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
           refused={{ fewer: chanceRefusal(-1), more: chanceRefusal(1) }}
           ids={chanceIds}
           onStep={(direction) => {
-            backRun.pressed(stateRef.current, performance.now());
+            const blocked = readBackBlocked(stateRef.current, direction);
+            backRun.pressed(stateRef.current, performance.now(), blocked !== null);
             send({ type: "readBack", direction });
           }}
         />

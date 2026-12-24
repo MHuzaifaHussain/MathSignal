@@ -9,21 +9,22 @@ import type { CurveState } from './curveState.ts';
 export const PRESS_RUN_GAP_MS = KEYBOARD_COMMIT_DELAY_MS + REANNOUNCE_GAP_MS;
 
 export interface PressRun {
-	/** A button was pressed in `state`, at `now` in milliseconds. */
-	pressed(state: CurveState, now: number): void;
+	/** A button was pressed in `state`, at `now` in milliseconds; `refused` when the press moves nothing, at an end of the list. */
+	pressed(state: CurveState, now: number, refused: boolean): void;
 	/** The state the live run began in, or null before any press. */
 	startedIn(): CurveState | null;
 }
 
 export function createPressRun(): PressRun {
-	let live: { state: CurveState; lastPress: number } | null = null;
+	// The run keeps its own refusal, because Table view clears the board's before the next press.
+	let live: { state: CurveState; lastPress: number; refused: boolean } | null = null;
 	return {
-		pressed(state, now) {
+		pressed(state, now, refused) {
 			// A refusal is said at once, so its run ends as soon as the live region holds it.
-			const gap = state.refusal ? REANNOUNCE_GAP_MS : PRESS_RUN_GAP_MS;
+			const gap = live?.refused ? REANNOUNCE_GAP_MS : PRESS_RUN_GAP_MS;
 			// Back on `Read at`, the next press puts the chance in use again, so it starts a run of its own.
 			const goesOn = live !== null && now - live.lastPress < gap && state.reader === 'back';
-			live = { state: live !== null && goesOn ? live.state : state, lastPress: now };
+			live = { state: live !== null && goesOn ? live.state : state, lastPress: now, refused };
 		},
 		startedIn: () => live?.state ?? null,
 	};

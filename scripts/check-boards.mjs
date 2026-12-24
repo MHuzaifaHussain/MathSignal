@@ -19121,7 +19121,7 @@ function curveRuntimeImports(start) {
 		for (const [ms, action] of steps) {
 			if (waiting && waiting.due <= ms) heard.push(waiting.said);
 			const pressed = action.type === 'readBack';
-			if (pressed) live.pressed(state, ms);
+			if (pressed) live.pressed(state, ms, st.readBackBlocked(state, action.direction) !== null);
 			state = st.curveReducer(state, action);
 			waiting = { said: say.announcementFor(pressed ? live.startedIn() : state, action, state), due: ms + st.announceDelay(state, action) + REANNOUNCE_GAP_MS };
 		}
@@ -19149,7 +19149,14 @@ function curveRuntimeImports(start) {
 	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, press(1)], [400, press(1)], [600, press(1)], [800, press(1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, LARGEST], 'and so in the first run, whose notice is said once');
 	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, press(1)], [400, press(1)], [600, press(1)], [800, press(-1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, reads(3)], 'a press back from the end says its own reading, with no second notice');
 	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, press(1)], [400, press(1)], [600, press(1)], [630, press(1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`], 'a press before the live region holds the refusal still brings the reading along');
-	assert.ok(board.includes('backRun.pressed(stateRef.current, ') && board.includes('backRun.startedIn()'), 'CurveBoard keeps the Read back run');
+	// Table view inside a run clears the board's refusal but not the run's: what was said stays said, and what was not is kept.
+	const table = (open) => ({ type: 'table', open });
+	const TABLE = say.announcementFor(last, table(true), { ...last, tableOpen: true });
+	assert.deepEqual(heardOver(last, [[0, press(1)], [200, press(1)], [400, table(true)], [600, press(1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, TABLE, LARGEST], 'after a refusal and Table view, a refused press says only the refusal');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, table(true)], [400, press(1)]]), [TABLE, `${NOTICE(0.75)}${reads(3)}`], 'after a press and Table view, the next press still says that the chance is in use');
+	assert.deepEqual(heardOver(last, [[0, press(1)], [200, press(1)], [400, table(true)], [600, press(-1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, TABLE, reads(3)], 'and a press back from the end says its own reading');
+	assert.match(board, /const blocked = readBackBlocked\(stateRef\.current, direction\);\s*backRun\.pressed\(stateRef\.current, performance\.now\(\), blocked !== null\);/, 'CurveBoard tells the run which presses are refused');
+	assert.ok(board.includes('backRun.startedIn()'), 'CurveBoard keeps the Read back run');
 }
 
 // ---- DistributionCurve (decision 0035): bus-memory ----
