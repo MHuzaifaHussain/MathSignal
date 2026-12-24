@@ -20655,6 +20655,23 @@ function curveRuntimeImports(start) {
 		assert.ok(Math.abs(height.value - ratio(heightOf(LONG, s, 16))) < 1e-12 && Math.abs(total.value - ratio(areaTo(LONG, s, 16))) < 1e-12 && Math.abs(total.value + rest.value - 1) < 1e-12, `Beta(31, 11) at ${s}/16`);
 	}
 	assert.ok(Math.abs(long.peak().height.value - 5.9189) < 5e-5);
+	// Every stretch: exact where the curve is, and on Beta(31, 11) a float above 0 and at most 1 that keeps its own leading
+	// digits even in the thin left tail, where subtracting two shares near 1 would leave 0 or less.
+	for (const flips of [[0, 0], [3, 1], LONG]) {
+		const shape = shapes.betaShape(flips[0] + 1, flips[1] + 1);
+		for (const a of SIXTEENTHS) {
+			for (const b of SIXTEENTHS.slice(a + 1)) {
+				const [[n, d], [m, e]] = [areaTo(flips, a, 16), areaTo(flips, b, 16)];
+				const wanted = reduce(m * d - n * e, d * e);
+				const share = shapes.shareBetween(shape, F(a, 16), F(b, 16));
+				if (flips !== LONG || b - a === 16) assert.deepEqual(share, asFraction(wanted), `Beta after ${flips}: the share of ${a}/16 to ${b}/16`);
+				else {
+					const exact = Number((wanted[0] * 10n ** 60n) / wanted[1]) / 1e60;
+					assert.ok(!share.exact && share.value > 0 && share.value <= 1 && Math.abs(share.value - exact) < 1e-12 && Math.abs(share.value / exact - 1) < 1e-9, `Beta(31, 11): the share of ${a}/16 to ${b}/16 is ${share.value}, exactly ${exact}`);
+				}
+			}
+		}
+	}
 	for (const [a, b] of [[0, 1], [1, 0], [1.5, 2], [-1, 3]]) assert.throws(() => shapes.betaShape(a, b), /curveShapes\.betaShape: .*whole numbers from 1 up/);
 	for (const x of [F(-1, 2), F(3, 2)]) assert.deepEqual(shapes.betaShape(2, 3).heightAt(x), { exact: true, value: F(0, 1) }, 'no height past the ends');
 

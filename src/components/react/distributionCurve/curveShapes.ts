@@ -23,6 +23,7 @@ export const WAIT_AXIS_END = fraction(40, 1);
 /** Points drawn per step of the axis, so the curve is smooth between the stops it passes through. */
 const DRAWN_PER_STEP = 10;
 
+const HALF = 0.5;
 const ZERO = fraction(0, 1);
 const ONE = fraction(1, 1);
 const exact = (value: Fraction): Exactness => ({ exact: true, value });
@@ -31,14 +32,19 @@ const float = (value: number): Exactness => ({ exact: false, value });
 /** An Exactness as a plain number, for drawing and for float arithmetic. */
 export const valueOf = (value: Exactness): number => (value.exact ? toNumber(value.value) : value.value);
 
-/** The share from a to b: S(a) − S(b), exact when both survivals are, and exactly 0 with no width. */
+/**
+ * The share from a to b: S(a) − S(b), exact when both survivals are, and exactly 0 with no width. In floats it is worked
+ * out from the smaller tails at each end, because two shares near 1 cancel to 0 or less where the curve is thin.
+ */
 export function shareBetween(shape: CurveShape, a: Fraction, b: Fraction): Exactness {
 	const order = compareFractions(a, b);
 	if (order > 0) throw new Error(`curveShapes.shareBetween: the stretch runs backward, from ${toNumber(a)} to ${toNumber(b)}`);
 	if (order === 0) return exact(ZERO);
 	const [left, right] = [shape.survival(a), shape.survival(b)];
 	if (left.exact && right.exact) return exact(subtractFractions(left.value, right.value));
-	return float(valueOf(left) - valueOf(right));
+	const [before, upToB] = [valueOf(shape.cdf(a)), valueOf(shape.cdf(b))];
+	if (upToB <= HALF) return float(upToB - before);
+	return float(valueOf(left) <= HALF ? valueOf(left) - valueOf(right) : 1 - before - valueOf(right));
 }
 
 /** Every drawn x along the axis, in Fractions, so each stop is hit exactly. */
