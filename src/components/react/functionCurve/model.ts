@@ -326,6 +326,9 @@ export function labelBox(view: View, at: readonly [number, number], attach: Atta
 	return textBox(scale, labelTextPoint(scale, at, attach, distance), attach, text);
 }
 
+/** Whether a label is narrow enough for a plane `planeSize` pixels wide, wherever it sits; fitLabel throws on one that isn't. */
+export const labelFitsAcross = (text: string, planeSize: number): boolean => labelWidth(text) <= planeSize - 2 * LABEL_EDGE_MARGIN;
+
 /**
  * Keeps a label inside the plane at this size: its anchor is moved inward until its box (labelBox) clears every edge
  * by LABEL_EDGE_MARGIN pixels, whichever side it hangs from. Throws when the label can't fit at all. Pure, so
