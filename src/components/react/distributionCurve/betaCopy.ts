@@ -196,12 +196,12 @@ function varianceLine(state: CurveState): SpokenLine {
 	return withValue({ visible: `${alpha} × ${beta}/(${sum}² × ${sum + 1})`, spoken: `${alpha} times ${beta}, over ${sum} squared times ${sum + 1}` }, namedAmountLine(variance));
 }
 
-/** Mean and spread, while they show. A running total is a ramp, which balances nowhere, so there the line names the curve of belief. */
+/** Mean and spread, while they show. A running total is a ramp, which balances nowhere, so there the line says that the curve does. */
 function spreadLines(state: CurveState): SpokenLine[] {
 	if (!state.spreadShown) return [];
 	const mean = shapeOf(state).mean();
-	const curve = state.stage === 'running' ? 'the curve of belief' : 'the curve';
-	return [line('Mean: ', MU, EQUALS, amountLine(exactOf(mean)), `: ${curve} balances there.`), line('Variance: ', varianceLine(state), '. Standard deviation: ', sigmaLine(varianceOf(state)), '.')];
+	const balances = state.stage === 'running' ? 'the curve balances there, not this running total.' : 'the curve balances there.';
+	return [line('Mean: ', MU, EQUALS, amountLine(exactOf(mean)), `: ${balances}`), line('Variance: ', varianceLine(state), '. Standard deviation: ', sigmaLine(varianceOf(state)), '.')];
 }
 
 /** The shaded stretch: its area, which is the chance that X lies in it, or no width and so no chance, whatever the height there. */

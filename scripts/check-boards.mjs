@@ -21151,8 +21151,9 @@ function curveRuntimeImports(start) {
 		'thirty-ten': ['Mean: μ = 31/42 ≈ 0.7381: the curve balances there.', 'Variance: 31 × 11/(42² × 43) ≈ 0.0045. Standard deviation: σ ≈ 0.0670.'],
 	};
 	assert.equal(heard(SPREAD['thirty-ten'][1]), 'Variance: 31 times 11, over 42 squared times 43, about 0.0045. Standard deviation: sigma about 0.0670.');
-	// On the running total the drawn line is a ramp, which balances nowhere, so the line names the other view's curve.
-	const spreadOf = (id, stage) => SPREAD[id].map((text) => pair(stage === 'running' ? text.replace('the curve balances', 'the curve of belief balances') : text));
+	// On the running total the drawn line is a ramp, which balances nowhere, so the line says which of the two does.
+	const spreadOf = (id, stage) => SPREAD[id].map((text) => pair(stage === 'running' ? text.replace('the curve balances there.', 'the curve balances there, not this running total.') : text));
+	assert.deepEqual(spreadOf('three-one', 'running')[0], ['Mean: μ = 2/3 ≈ 0.6667: the curve balances there, not this running total.', 'Mean: mu equals 2 over 3, about 0.6667: the curve balances there, not this running total.']);
 	const SIGMAS = { 'three-one': '0.1782', 'no-flips': '0.2887', 'thirty-ten': '0.0670' };
 	const ghostText = (before, now) => pair(`Before: σ ≈ ${SIGMAS[before]} (${LABELS[before]}). Now: σ ≈ ${SIGMAS[now]} (${LABELS[now]}).`);
 	assert.deepEqual(ghostText('three-one', 'thirty-ten'), ['Before: σ ≈ 0.1782 (3 heads 1 tail). Now: σ ≈ 0.0670 (30 heads 10 tails).', 'Before: sigma about 0.1782, 3 heads 1 tail. Now: sigma about 0.0670, 30 heads 10 tails.']);
