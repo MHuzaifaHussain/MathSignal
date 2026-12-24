@@ -36,6 +36,9 @@ const CLASS_TICKS: readonly Tick[] = [110, 120, 130, 140, 150, 160].map((value, 
 /** In cm: a grid line under every number. */
 const CLASS_GRID_STEP = 10;
 
+/** The reducer rounds to whole numbers, so a slider with another step would show values the line can't hold. */
+const LINE_STEP = 1;
+
 export const LINE_SETUPS: Readonly<Record<LineSetupId, LineSetup>> = {
 	'arm-span-loss': {
 		id: 'arm-span-loss',
@@ -56,13 +59,14 @@ export function readerLine({ handleHeights }: LineSetup, values: LineValues): Li
 }
 
 /**
- * Throws `LinearRegression setup "<id>": <why>` when the line opens where its sliders can't go, when both handles share
- * a height (no line runs through them), or when a data point is off the plane.
+ * Throws `LinearRegression setup "<id>": <why>` when the sliders don't move in steps of 1, when the line opens where they
+ * can't go, when both handles share a height (no line runs through them), or when a data point is off the plane.
  */
 export function validateLineSetup({ id, data, view, handleHeights, slider, opening }: LineSetup): void {
 	const fail = (why: string): never => {
 		throw new Error(`LinearRegression setup "${id}": ${why}`);
 	};
+	if (slider.step !== LINE_STEP) fail(`the slider step is ${slider.step}, but the line moves in steps of ${LINE_STEP}`);
 	for (const side of LINE_SIDES) {
 		if (opening[side] < slider.min || opening[side] > slider.max) fail(`the opening line's ${side} value, ${opening[side]}, is outside the slider range ${slider.min} to ${slider.max}`);
 	}

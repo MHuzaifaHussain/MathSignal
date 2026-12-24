@@ -20347,7 +20347,7 @@ async function regressionLineSweep() {
 	const run = (...actions) => actions.reduce(lineReducer, opening);
 	const move = (side, value) => ({ type: 'line', side, value });
 	const [CHECK, RESET, OPEN, CLOSE] = [{ type: 'check' }, { type: 'reset' }, { type: 'table', open: true }, { type: 'table', open: false }];
-	assert.deepEqual(opening, { setupId: 'arm-span-loss', left: 132, right: 132, moved: false, checked: false, failedChecks: 0, refused: false, tableOpen: false });
+	assert.partialDeepStrictEqual(opening, { setupId: 'arm-span-loss', left: 132, right: 132, moved: false, checked: false, failedChecks: 0, refused: false, tableOpen: false });
 
 	// The gate.
 	const refused = run(CHECK);
@@ -20487,7 +20487,7 @@ async function regressionLineSweep() {
 
 	for (const [text, spoken] of [
 		['arm span = height − 2 cm', 'arm span equals height minus 2 cm'],
-		['arm span = 0.25 × height + 102.5 cm', 'arm span equals 0.25 times height + 102.5 cm'],
+		['arm span = 0.25 × height + 102.5 cm', 'arm span equals 0.25 times height plus 102.5 cm'],
 		['arm span = −3 cm', 'arm span equals minus 3 cm'],
 		['−8', 'minus 8'],
 		['−8, 4, 1, 6, 3, −7, −9, 8 and 2 cm', 'minus 8, 4, 1, 6, 3, minus 7, minus 9, 8 and 2 cm'],
@@ -20554,6 +20554,49 @@ async function regressionLineSweep() {
 	);
 
 	assert.equal(LIVE_COLUMNS.min, 8, 'kept room is checked from 8 characters a line, as on a phone with large text');
+}
+
+// ---- Regression board (decision 0032): unequal views and what a move keeps ----
+// The class view has the same range both ways, so it can't show whether the plane's geometry mixes up x and y: this view
+// can. Then what the sliders and the reveal leave alone, in every state, and the one slider step the line can hold.
+{
+	const { clippedSegment, tickPercent, withinView } = await import('../src/components/react/linearRegression/scene.ts');
+	const { LINE_SETUPS, LINE_SIDES, validateLineSetup } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { allLineStates, lineReducer } = await import('../src/components/react/linearRegression/lineState.ts');
+
+	// x from 0 to 10, y from 30 to 70: no value is inside both ranges.
+	const view = { x: { min: 0, max: 10 }, y: { min: 30, max: 70 } };
+	for (const [point, inside] of [[[5, 50], true], [[0, 30], true], [[10, 70], true], [[5, 5], false], [[50, 50], false], [[50, 5], false], [[-1, 50], false], [[11, 50], false], [[5, 29], false], [[5, 71], false]]) {
+		assert.equal(withinView(point, view), inside, `(${point}) is ${inside ? 'inside' : 'outside'} the view`);
+	}
+	assert.deepEqual(clippedSegment([5, 50], 40, view, 'miss'), { from: [5, 50], to: [5, 40], color: 'miss' }, 'an end inside the y range is not cut');
+	assert.deepEqual(clippedSegment([5, 50], 90, view, 'miss').to, [5, 70], 'cut at the top of the y range');
+	assert.deepEqual(clippedSegment([5, 50], 5, view, 'miss').to, [5, 30], 'cut at the bottom of the y range');
+	assert.throws(() => clippedSegment([50, 5], 50, view, 'miss'), /the dot \(50, 5\) is outside the view/);
+	assert.deepEqual([tickPercent(5, view.x), tickPercent(40, view.y)], [50, 25]);
+
+	// A reader compares rows of the table while the line moves, so neither a move nor the reveal may fold it.
+	for (const state of allLineStates('arm-span-loss')) {
+		const where = JSON.stringify(state);
+		const checked = lineReducer(state, { type: 'check' });
+		assert.equal(checked.tableOpen, state.tableOpen, `the reveal leaves the table as it is: ${where}`);
+		assert.deepEqual([checked.left, checked.right], [state.left, state.right], `the reveal leaves the line where it is: ${where}`);
+		for (const side of LINE_SIDES) {
+			const other = side === 'left' ? 'right' : 'left';
+			const value = state[side] === 150 ? 120 : 150;
+			const moved = lineReducer(state, { type: 'line', side, value });
+			assert.equal(moved[side], value, `the ${side} handle moves: ${where}`);
+			assert.equal(moved[other], state[other], `the ${other} handle stays: ${where}`);
+			assert.equal(moved.tableOpen, state.tableOpen, `a move leaves the table as it is: ${where}`);
+			assert.equal(moved.checked, state.checked, `a move neither reveals nor hides the answer: ${where}`);
+		}
+	}
+
+	// The reducer rounds to whole numbers, so a slider with another step would show values the line can't hold.
+	const setup = LINE_SETUPS['arm-span-loss'];
+	for (const step of [0.5, 2, 0]) {
+		assert.throws(() => validateLineSetup({ ...setup, slider: { ...setup.slider, step } }), (error) => error.message === `LinearRegression setup "arm-span-loss": the slider step is ${step}, but the line moves in steps of 1`);
+	}
 }
 
 console.log('Board check passed.');
