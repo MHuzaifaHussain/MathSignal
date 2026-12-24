@@ -169,6 +169,15 @@ function readingAnnouncement(state: CurveState): string {
 	return spokenSentences(...(reading ? [reading(state)] : readoutLines(state)));
 }
 
+/** Whether Read back came into use, or moved to another chance, from `state` to `next`. */
+const readingBackChanged = (state: CurveState, next: CurveState): boolean => next.reader === 'back' && (state.reader === 'at' || state.readBack !== next.readBack);
+
+/** Table view's own line, led by the reading of a Read back run it would otherwise cut off. */
+function tableAnnouncement(state: CurveState, next: CurveState, open: boolean): string {
+	const table = tableFoldAnnouncement(open, tableFoldBody(next).spoken);
+	return readingBackChanged(state, next) ? `${readBackAnnouncement(state, next)} ${table}` : table;
+}
+
 /**
  * What a run of Read back presses says: the reading, led by a notice when `state`, where the run began, was still reading
  * at a value. A refusal cuts off the run's line, so it brings the reading along when the run changed it; on its own it
@@ -177,8 +186,7 @@ function readingAnnouncement(state: CurveState): string {
 function readBackAnnouncement(state: CurveState, next: CurveState): string {
 	const startsReading = state.reader === 'at' && next.reader === 'back';
 	const refusal = next.refusal ? refusalText(next.refusal) : null;
-	const readingChanged = startsReading || state.readBack !== next.readBack;
-	if (refusal && !readingChanged) return refusal;
+	if (refusal && !readingBackChanged(state, next)) return refusal;
 	const reading = spokenSentences(startsReading ? readingBackLine(next) : null, ...readoutLines(next));
 	return refusal ? `${reading} ${refusal}` : reading;
 }
@@ -186,7 +194,7 @@ function readBackAnnouncement(state: CurveState, next: CurveState): string {
 /**
  * What the live region says once `action` took `state` to `next`; null when something else says it. For a slider run,
  * `state` is the state when the run began, so a push made and undone inside one run isn't said; for Read back
- * presses, the state their run began in (pressRun.ts).
+ * presses, and for Table view when it cuts such a run short, the state that run began in (pressRun.ts).
  */
 export function announcementFor(state: CurveState, action: CurveAction, next: CurveState): string | null {
 	switch (action.type) {
@@ -212,7 +220,7 @@ export function announcementFor(state: CurveState, action: CurveAction, next: Cu
 			// A passed Check moves focus to the verdict, which is read there (decision 0019).
 			return next.refusal ? refusalText(next.refusal) : null;
 		case 'table':
-			return chartCovered(next) ? null : tableFoldAnnouncement(action.open, tableFoldBody(next).spoken);
+			return chartCovered(next) ? null : tableAnnouncement(state, next, action.open);
 		case 'reset':
 			return 'Board reset.';
 		case 'heads':

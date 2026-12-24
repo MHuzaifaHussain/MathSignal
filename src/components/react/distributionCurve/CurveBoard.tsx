@@ -73,6 +73,7 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
   const [backRun] = useState(createPressRun);
   const stateBefore = (action: CurveAction): CurveState | null => {
     if (isSliderAction(action)) return sliderRun.startOf(action.type);
+    if (action.type === "table") return backRun.interruptedLine();
     return action.type === "readBack" ? backRun.startedIn() : null;
   };
   const { state, stateRef, announcement, feedbackRef, send, moveSlider, commitSlider, pickPreset } = useGuidedBoard(
@@ -170,7 +171,13 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
         />
       )}
       {table && draws("table") && (
-        <TableFold open={state.tableOpen} onToggle={(open) => send({ type: "table", open })}>
+        <TableFold
+          open={state.tableOpen}
+          onToggle={(open) => {
+            backRun.interrupted(stateRef.current, performance.now());
+            send({ type: "table", open });
+          }}
+        >
           <ValueTable fit caption={table.caption} headers={table.headers} rows={table.rows} />
         </TableFold>
       )}

@@ -19122,8 +19122,10 @@ function curveRuntimeImports(start) {
 			if (waiting && waiting.due <= ms) heard.push(waiting.said);
 			const pressed = action.type === 'readBack';
 			if (pressed) live.pressed(state, ms, st.readBackBlocked(state, action.direction) !== null);
+			if (action.type === 'table') live.interrupted(state, ms);
+			const before = pressed ? live.startedIn() : action.type === 'table' ? live.interruptedLine() : null;
 			state = st.curveReducer(state, action);
-			waiting = { said: say.announcementFor(pressed ? live.startedIn() : state, action, state), due: ms + st.announceDelay(state, action) + REANNOUNCE_GAP_MS };
+			waiting = { said: say.announcementFor(before ?? state, action, state), due: ms + st.announceDelay(state, action) + REANNOUNCE_GAP_MS };
 		}
 		return [...heard, waiting.said];
 	};
@@ -19153,10 +19155,16 @@ function curveRuntimeImports(start) {
 	const table = (open) => ({ type: 'table', open });
 	const TABLE = say.announcementFor(last, table(true), { ...last, tableOpen: true });
 	assert.deepEqual(heardOver(last, [[0, press(1)], [200, press(1)], [400, table(true)], [600, press(1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, TABLE, LARGEST], 'after a refusal and Table view, a refused press says only the refusal');
-	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, table(true)], [400, press(1)]]), [TABLE, `${NOTICE(0.75)}${reads(3)}`], 'after a press and Table view, the next press still says that the chance is in use');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, table(true)]]), [`${NOTICE(0.5)}${reads(2)} ${TABLE}`], 'Table view brings along the reading that was waiting');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, table(true)], [400, press(1)]]), [`${NOTICE(0.5)}${reads(2)} ${TABLE}`, reads(3)], 'and once it is said, the next press says its own reading only');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, table(true)], [2400, press(1)], [2600, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(3)} ${TABLE}`, `${reads(4)} ${LARGEST}`], 'also once Read back is in use');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, table(true)], [2200, table(false)]]), [`${NOTICE(0.5)}${reads(2)}`, TABLE, say.announcementFor(stairs, table(false), stairs)], 'a reading already heard is not said with the table');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [100, { type: 'readAt', index: 3 }], [200, table(true)]]).at(-1), TABLE, 'nor one that Read at has replaced');
 	assert.deepEqual(heardOver(last, [[0, press(1)], [200, press(1)], [400, table(true)], [600, press(-1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, TABLE, reads(3)], 'and a press back from the end says its own reading');
 	assert.match(board, /const blocked = readBackBlocked\(stateRef\.current, direction\);\s*backRun\.pressed\(stateRef\.current, performance\.now\(\), blocked !== null\);/, 'CurveBoard tells the run which presses are refused');
 	assert.ok(board.includes('backRun.startedIn()'), 'CurveBoard keeps the Read back run');
+	assert.match(board, /backRun\.interrupted\(stateRef\.current, performance\.now\(\)\);\s*send\(\{ type: "table", open \}\);/, 'and tells it when Table view speaks');
+	assert.ok(board.includes('backRun.interruptedLine()'));
 }
 
 // ---- DistributionCurve (decision 0035): bus-memory ----
