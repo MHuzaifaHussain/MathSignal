@@ -20135,4 +20135,126 @@ const logitPreCheckBans = [
 	}
 }
 
+// ---- VectorBoard2D batch 4: the published boards are unchanged (decision 0029) ----
+// The seven VectorBoard2D setups were frozen before decision 0029 changes the board's rounded numbers and spoken words:
+// everything each shows, says and draws, over every state the pages teach and every state the blocks above build. With
+// no part of 0029 in force a record must equal its fixture; with a part, only the classes it brings may differ, each
+// text by exactly the predicted change (scripts/fixtures/vector-board-classes.mjs), so this block needs no edit then.
+{
+	const { execFile } = await import('node:child_process');
+	const { promisify } = await import('node:util');
+	const { VECTOR_SETUPS, compareFormatterOnly, expectedClasses } = await import('./fixtures/make-vector-board-published.mjs');
+	const { compareMarkup, compareText, noClasses } = await import('./fixtures/vector-board-classes.mjs');
+	const { STRIPPED_ATTRIBUTES } = await import('./fixtures/capture-vector-islands.mjs');
+	/** The records each fixture was written with: vectors, dot product, span, then city-walk. */
+	const VECTOR_RECORD_COUNTS = {
+		'trips-add': 28505,
+		'trips-scale': 1499,
+		'cart-push': 1519,
+		align: 20470,
+		'span-reach': 38665,
+		'span-shape': 45579,
+		'city-walk': 6215,
+	};
+	assert.deepEqual(VECTOR_SETUPS, Object.keys(VECTOR_RECORD_COUNTS), 'the seven setups, in page order');
+	assert.deepEqual(VECTOR_SETUPS, Object.keys((await import('../src/components/react/vectorBoard/setups.ts')).SETUPS), 'every setup the board has');
+
+	// Each setup in a process of its own: the script renders .tsx files, and a fixture is up to 90 MB once unpacked.
+	const compareInChild = async (setupId) => {
+		const { stdout } = await promisify(execFile)(process.execPath, ['scripts/fixtures/make-vector-board-published.mjs', '--check', '--setup', setupId]);
+		assert.ok(stdout.startsWith(`${setupId}: ${VECTOR_RECORD_COUNTS[setupId]} records match`), `${setupId}: ${stdout}`);
+	};
+	const VECTOR_COMPARES_AT_ONCE = 2;
+	const waiting = [...VECTOR_SETUPS];
+	const compareNext = async () => {
+		while (waiting.length > 0) await compareInChild(waiting.shift());
+	};
+	await Promise.all(Array.from({ length: VECTOR_COMPARES_AT_ONCE }, compareNext));
+
+	// Which classes each part of 0029 brings, and where.
+	assert.deepEqual(expectedClasses('trips-scale', []), { some: [], none: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] });
+	assert.deepEqual(expectedClasses('trips-scale', ['a']), { some: ['a', 'b', 'c', 'f'], none: ['d', 'e', 'g'] });
+	assert.deepEqual(expectedClasses('align', ['a', 'b']), { some: ['a', 'c', 'f'], none: ['b', 'd', 'e', 'g'] });
+	assert.deepEqual(expectedClasses('city-walk', ['a', 'b']), { some: ['a', 'c', 'd', 'e', 'f', 'g'], none: ['b'] });
+	assert.deepEqual(expectedClasses('span-reach', ['a', 'b', 'c']), { some: ['a', 'b', 'c', 'd', 'f'], none: ['e', 'g'] });
+	assert.throws(() => expectedClasses('align', ['b']), /can't be in force together/);
+
+	// The compare itself, class by class: the right change passes and is counted, each wrong one is refused.
+	const both = (text) => ({ visible: text, spoken: text });
+	const pair = (visible, spoken) => ({ visible, spoken });
+	const classesOf = (kind, setupId, parts, old, found, vector = null) => {
+		const counts = noClasses();
+		compareText({ kind, old, found, setupId, parts, vector, counts, where: 'sample' });
+		return Object.entries(counts).filter(([, count]) => count > 0).map(([name]) => name).join('');
+	};
+	const assertClass = (kind, setupId, parts, old, { right, brings, wrong, vector }) => {
+		assert.equal(classesOf(kind, setupId, parts, old, right, vector), brings, `${kind} "${right.visible}"`);
+		assert.throws(() => classesOf(kind, setupId, [], old, right, vector), /expected unchanged/, `"${right.visible}" with no part in force`);
+		for (const found of wrong) assert.throws(() => classesOf(kind, setupId, parts, old, found, vector), /found .* expected/, `${kind} accepts "${found.visible}" / "${found.spoken}"`);
+	};
+	const NUMBERS = ['a'];
+	const CITY = ['a', 'b'];
+	const ALL_PARTS = ['a', 'b', 'c'];
+	// (a) and (c): the same value at 4 places, said "about"; not a wrong digit, a rounded old text or the old number kept.
+	assertClass('line', 'trips-add', NUMBERS, both('Length of a + b: √41 ≈ 6.40.'), {
+		right: pair('Length of a + b: √41 ≈ 6.4031.', 'Length of a + b: √41, about 6.4031.'),
+		brings: 'ac',
+		wrong: [
+			pair('Length of a + b: √41 ≈ 6.4032.', 'Length of a + b: √41, about 6.4032.'),
+			pair('Length of a + b: √41 ≈ 6.4000.', 'Length of a + b: √41, about 6.4000.'),
+			both('Length of a + b: √41 ≈ 6.40.'),
+			both('Length of a + b: √41 ≈ 6.4031.'),
+			pair('The length of a + b: √41 ≈ 6.4031.', 'The length of a + b: √41, about 6.4031.'),
+		],
+	});
+	assert.equal(classesOf('line', 'trips-add', NUMBERS, both('√13 + √10 ≈ 6.77. 2 × √5 ≈ 4.47. −1 ÷ √17 ≈ −0.24.'), pair('√13 + √10 ≈ 6.7678. 2 × √5 ≈ 4.4721. −1 ÷ √17 ≈ −0.2425.', '√13 + √10, about 6.7678. 2 × √5, about 4.4721. −1 ÷ √17, about −0.2425.')), 'ac');
+	// Angles keep their 1 place.
+	assert.equal(classesOf('line', 'align', NUMBERS, both('Angle: about 94.4°.'), both('Angle: about 94.4°.')), '');
+	// (b): an exact half-step length loses its "≈"; (a) with (f) when it isn't exact.
+	assertClass('length', 'span-reach', NUMBERS, both('≈ 2.50'), { vector: [1.5, 2], right: both('2.5'), brings: 'b', wrong: [both('≈ 2.50'), both('2.50'), pair('≈ 2.5000', 'about 2.5000')] });
+	assertClass('length', 'trips-scale', NUMBERS, both('≈ 1.12'), { vector: [1, 0.5], right: pair('≈ 1.1180', 'about 1.1180'), brings: 'acf', wrong: [both('≈ 1.1180'), pair('≈ 1.1181', 'about 1.1181'), both('1.118')] });
+	// (d): symbols in words, on city-walk with part (b) and elsewhere with part (c).
+	assertClass('heard', 'city-walk', CITY, both('Showing the circle: every point with the L2 norm of v = 4.'), {
+		right: both('Showing the circle: every point whose L2 norm is 4.'),
+		brings: 'd',
+		wrong: [both('Showing the circle: every point with the L2 norm of v equals 4.'), both('Showing the circle: every point with the L2 norm of v = 4.')],
+	});
+	assertClass('heard', 'align', ALL_PARTS, both('a = (4, −1). c = −1.5.'), { right: both('a equals (4, minus 1). c equals minus 1.5.'), brings: 'd', wrong: [both('a equals (4, −1). c equals minus 1.5.')] });
+	assert.equal(classesOf('heard', 'align', CITY, both('a = (4, −1).'), both('a = (4, −1).')), '', 'part (b) leaves the published setups');
+	// (e): city-walk's L∞ option gets a spoken name, and no other option.
+	assertClass('option', 'city-walk', CITY, both('L∞'), { right: pair('L∞', 'L infinity'), brings: 'e', wrong: [both('L∞'), pair('L∞', 'L-infinity'), both('L infinity')] });
+	assert.throws(() => classesOf('option', 'city-walk', CITY, both('L1'), pair('L1', 'L 1')), /expected unchanged/);
+	// (f): a rounded Length cell gets a spoken half; an exact one stays plain.
+	assertClass('length', 'trips-add', ALL_PARTS, both('√13 ≈ 3.61'), { vector: [3, 2], right: pair('√13 ≈ 3.6056', 'the square root of 13, about 3.6056'), brings: 'acdf', wrong: [both('√13 ≈ 3.6056'), pair('√13 ≈ 3.6056', '√13, about 3.6056'), pair('√13 ≈ 3.6056', 'about 3.6056')] });
+	assert.throws(() => classesOf('length', 'trips-add', ALL_PARTS, both('5'), pair('5', 'exactly 5'), [3, 4]), /expected unchanged/);
+	// (g): an edge note with a minus sign gets a spoken half on city-walk only.
+	const EDGE_NOTE = "Your pin can't go further west: the board ends at −5.";
+	assertClass('note', 'city-walk', CITY, both(EDGE_NOTE), { right: pair(EDGE_NOTE, "Your pin can't go further west: the board ends at minus 5."), brings: 'g', wrong: [both(EDGE_NOTE), pair(EDGE_NOTE, "Your pin can't go further west: the board ends at 5.")] });
+	assert.throws(() => classesOf('note', 'align', ALL_PARTS, both('b ends at −4.'), pair('b ends at −4.', 'b ends at minus 4.')), /expected unchanged/);
+
+	// Markup: only texts, the board's name and the island's uid, a hash of them, may change; no other tag or attribute.
+	const boardMarkup = ({ uid, name, readout, cell, coordinate = '−2', rowClass = 'ms-vec-table', client = 'visible' }) =>
+		`<astro-island uid="${uid}" client="${client}"><figure class="ms-board" aria-label="${name}"><p class="ms-board-readout">${readout}</p><table class="${rowClass}"><thead><tr><th scope="col">x (east)</th><th scope="col">y (north)</th><th scope="col">Length</th></tr></thead><tbody><tr><td>${coordinate}</td><td>1</td><td>${cell}</td></tr></tbody></table></figure></astro-island>`;
+	const spokenPair = (visible, spoken) => `<span aria-hidden="true">${visible}</span><span class="sr-only">${spoken}</span>`;
+	const OLD_BOARD = { uid: 'Z1', name: 'c a + d b', readout: 'c = 1.', cell: '√5 ≈ 2.24' };
+	const NEW_BOARD = { uid: 'Z2', name: 'c a plus d b', readout: spokenPair('c = 1.', 'c equals 1.'), cell: spokenPair('√5 ≈ 2.2361', 'the square root of 5, about 2.2361') };
+	const markupClasses = (change = {}) => compareMarkup({ old: boardMarkup(OLD_BOARD), found: boardMarkup({ ...NEW_BOARD, ...change }), setupId: 'span-reach', parts: ALL_PARTS, where: 'sample' });
+	assert.deepEqual(markupClasses(), { a: 1, b: 0, c: 1, d: 3, e: 0, f: 1, g: 0 });
+	assert.throws(() => compareMarkup({ old: boardMarkup(OLD_BOARD), found: boardMarkup({ ...OLD_BOARD, uid: 'Z2' }), setupId: 'span-reach', parts: [], where: 'sample' }), /differs at character/);
+	for (const change of [{ name: 'c a + d b' }, { readout: 'c = 1.' }, { cell: '√5 ≈ 2.2361' }, { coordinate: spokenPair('−2', 'minus 2') }, { rowClass: 'ms-vec-table is-wide' }, { client: 'load' }]) {
+		assert.throws(() => markupClasses(change), /^Error: sample/, JSON.stringify(change));
+	}
+	// A record whose drawing or labels moved is refused by name, whatever part is in force.
+	const record = { key: JSON.stringify({ setupId: 'align' }), strings: { boardLabel: 'a' }, drawing: { spanLine: null }, placedLabels: { 270: [{ id: 'a', at: [1, 1] }] } };
+	assert.deepEqual(compareFormatterOnly(record, structuredClone(record), ALL_PARTS), noClasses());
+	assert.throws(() => compareFormatterOnly(record, { ...record, drawing: { spanLine: [[0, 0], [1, 1]] } }, ALL_PARTS), /drawing\.spanLine/);
+	assert.throws(() => compareFormatterOnly(record, { ...record, placedLabels: { 270: [{ id: 'a', at: [1, 2] }] } }, ALL_PARTS), /placedLabels/);
+
+	// The server markup fixture holds the seven boards, without the attributes that change from run to run.
+	const ssr = readText('scripts/fixtures/vector-islands-ssr.html');
+	assert.equal(ssr.match(/<astro-island\b/g)?.length, VECTOR_SETUPS.length, 'the server markup fixture holds seven islands');
+	assert.deepEqual([...ssr.matchAll(/&quot;setup&quot;:\[0,&quot;([\w-]+)&quot;\]/g)].map(([, setupId]) => setupId), VECTOR_SETUPS);
+	for (const attribute of STRIPPED_ATTRIBUTES) assert.ok(!ssr.includes(`${attribute}=`), `the server markup fixture has no ${attribute}`);
+}
+
 console.log('Board check passed.');
