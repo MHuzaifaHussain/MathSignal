@@ -19673,7 +19673,9 @@ function curveRuntimeImports(start) {
 	const LABEL_STAIRS = 'A running total of chance, drawn as stairs: each step is one bar, with a filled dot at the top of each step and an open dot at its bottom. Switch between Bars and Running total with Show as, read it at a point with Read at, or read back from a chance u, a number from 0 to 1, with Read back from a chance, and switch presets between ';
 	assert.ok(say.boardLabel(open).startsWith(LABEL_STAIRS) && say.boardLabel(open).endsWith(' Very small steps show only the filled dot.'), 'the label after Check, but for its list of presets');
 	const barsLabel = say.boardLabel(run(open, show('bars')));
-	assert.ok(barsLabel.startsWith('Four fair coins, drawn as bars, one for each number of heads. Switch between Bars and Running total with Show as,') && !/stairs|dot|Read back/.test(barsLabel), 'back on the bars, the label names no stairs');
+	const LABEL_BARS = (coins) => `${coins}, drawn as bars, one for each number of heads. Read a bar with Read at, switch between Bars and Running total with Show as, and switch presets between `;
+	assert.ok(barsLabel.startsWith(LABEL_BARS('Four fair coins')) && !/stairs|dot|Read back/.test(barsLabel), 'back on the bars, the label names no stairs, and its list of presets is left open');
+	assert.ok(say.boardLabel(run(open, show('bars'), pick('coins-10'))).startsWith(LABEL_BARS('Ten fair coins')));
 	assert.throws(() => say.coveredText(opening), /setup "cdf-stairs" never covers its chart/);
 
 	const barAt = (x, preset = 'coins-4') => readouts(run(open, pick(preset), show('bars'), at(x)));
@@ -20014,6 +20016,8 @@ function curveRuntimeImports(start) {
 		assert.deepEqual(scope && both(scope), state.preset === 'coins-10' ? SCOPE : null, `${where}: the scope line, only off the preset asked about`);
 		assert.deepEqual(say.statusLine(state).visible, `${COINS[state.preset].name} are flipped. X counts the heads.${answered ? '' : ASK}`);
 		keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), scope, cells(table), say.tableFoldBody(state));
+		// ReadPair takes plain text, so the page speaks this output from its visible form ("u = 0.5, not in use yet."): the
+		// gate's NVDA pass listens to it in browse mode, and this keeps the words any later spoken form would use.
 		if (st.controlsFor(state).includes('readBack')) keep(say.readBackOutput(state));
 	};
 	for (const x of stops(COINS['coins-4'])) for (const guess of GUESSES) for (const tableOpen of [false, true]) sweepState({ ...before(x, guess), tableOpen }, `cdf-stairs before Check, ${x}, guess ${guess}`);

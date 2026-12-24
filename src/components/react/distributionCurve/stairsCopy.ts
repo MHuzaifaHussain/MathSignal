@@ -71,9 +71,9 @@ function boardLabel(state: CurveState): string {
 	const bars = `${experimentOf(activePreset(state)).coins}, drawn as bars, one for each number of ${unit.many}.`;
 	if (asksGuess(state)) return `${bars} Read a bar with the Read at slider. Set Your guess for the running total at 2.5 heads, then press Check to see the running total.`;
 	const presets = joinWords(curveSetupOf(state).presets.map(({ label }) => label.spoken));
-	const switchStage = `Switch between ${STAGE_LABELS.bars} and ${STAGE_LABELS.running} with Show as, read it at a point with Read at,`;
-	if (state.stage === 'bars') return `${bars} ${switchStage} and switch presets between ${presets}.`;
-	return `A running total of chance, drawn as stairs: each step is one bar, with a filled dot at the top of each step and an open dot at its bottom. ${switchStage} or read back from a chance u, a number from 0 to 1, with Read back from a chance, and switch presets between ${presets}. ${SMALL_STEPS}`;
+	const stages = `between ${STAGE_LABELS.bars} and ${STAGE_LABELS.running} with Show as,`;
+	if (state.stage === 'bars') return `${bars} Read a bar with Read at, switch ${stages} and switch presets between ${presets}.`;
+	return `A running total of chance, drawn as stairs: each step is one bar, with a filled dot at the top of each step and an open dot at its bottom. Switch ${stages} read it at a point with Read at, or read back from a chance u, a number from 0 to 1, with Read back from a chance, and switch presets between ${presets}. ${SMALL_STEPS}`;
 }
 
 const titles = (state: CurveState) => ({
