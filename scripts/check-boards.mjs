@@ -18284,6 +18284,20 @@ COVERED_COUNT_STATES['stars-slices'] = (state) => !state.checked && state.dial >
 		assertStrictSpoken(C.amountCell(value).spoken, `amountCell(${formatFraction(value)})`);
 	}
 
+	// nearOne, for a share of a curve that isn't all of it: a float that rounds to 1 reads "above 0.9999", as a tiny one
+	// reads "under 0.0001". Only a writer that asks for it gets it, so everywhere else such a float still throws.
+	for (const value of [0.99995001, 0.9999690348687509, 1]) {
+		const share = C.floatChance(value);
+		assert.deepEqual(C.chanceLine(share, { nearOne: true }), { visible: 'above 0.9999', spoken: 'above 0.9999' });
+		assert.deepEqual(C.chanceClause(share, { nearOne: true }), { visible: 'is above 0.9999', spoken: 'is above 0.9999' });
+		assert.deepEqual(C.chanceTableCell(share, { nearOne: true }), { visible: 'above 0.9999', spoken: 'above 0.9999' });
+		for (const write of [C.chanceLine, C.chanceClause, C.chanceTableCell]) assert.throws(() => write(share), /rounds to 1/, `${value} without nearOne`);
+	}
+	for (const value of [C.floatChance(0.99994999), C.floatChance(0.2212), C.floatChance(3e-28), C.exactChance(fraction(1, 1)), C.exactChance(fraction(3, 16))]) {
+		for (const write of [C.chanceLine, C.chanceClause, C.chanceTableCell]) assert.deepEqual(write(value, { nearOne: true }), write(value), 'nearOne changes no other value');
+	}
+	assert.throws(() => C.chanceLine(C.floatChance(1.0001), { nearOne: true }), /a chance is at most 1/);
+
 	// CoverRule lists the two new kinds, each with its line in the doc comment.
 	const gateSource = readText('src/components/react/distributionBoard/guessGate.ts');
 	const union = gateSource.match(/export type CoverRule =([\s\S]*?);\r?\n/);
