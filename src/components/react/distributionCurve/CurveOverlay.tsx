@@ -13,7 +13,8 @@ const points = (list: readonly PlotPoint[]) => list.map((point) => `${point.x},$
  * length: inside the stretched SVG it would scale with the chart. It is drawn first, so its casing never covers the
  * curve it traces. The main SVG reuses the published density curve's classes and their forced-colors
  * rules. The SVG stretches to the area (preserveAspectRatio="none"), so it holds no text and no dot (a circle would turn
- * into an ellipse): dots are CurveMarks' HTML. Its own SVG rather than CurvePlot, because the later setups draw more
+ * into an ellipse): dots are CurveMarks' HTML. The guide is drawn before the ink it meets, so it never covers a tread it
+ * runs along or a step it runs up. Its own SVG rather than CurvePlot, because the later setups draw more
  * lines in it. aria-hidden, like the chart around it.
  */
 export default function CurveOverlay({ overlay }: { overlay: CurveOverlayData }) {
@@ -33,11 +34,11 @@ export default function CurveOverlay({ overlay }: { overlay: CurveOverlayData })
           <line className="ms-curve-edge" x1={shaded.to} y1="0" x2={shaded.to} y2="100" />
         </>
       )}
+      {guide && <line className="ms-curve-guide" x1={guide.x1} y1={100 - guide.y1} x2={guide.x2} y2={100 - guide.y2} />}
       {gone.length > 0 && <polyline className="ms-curve-gone" points={points(gone)} />}
       {curve.length > 0 && <polyline className="ms-curve-line" points={points(curve)} />}
       {stairs?.risers.map(({ x, from, to }) => <line key={x} className="ms-curve-riser" x1={x} y1={100 - from} x2={x} y2={100 - to} />)}
       {stairs?.treads.map(({ from, to, y }) => <line key={from} className="ms-curve-line" x1={from} y1={100 - y} x2={to} y2={100 - y} />)}
-      {guide && <line className="ms-curve-guide" x1={guide.x1} y1={100 - guide.y1} x2={guide.x2} y2={100 - guide.y2} />}
     </svg>
   );
   if (!startOutline) return lines;

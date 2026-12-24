@@ -19876,12 +19876,33 @@ function curveRuntimeImports(start) {
 		}
 		return drawing;
 	};
-	/** At every area: no reading mark covers a dot, but for the one it rings and the ones drawn over the guide's own end. */
+	// What the SVG draws first lies under the rest, so a guide that meets a tread or a riser leaves that ink whole.
+	const overlaySource = readText('src/components/react/distributionCurve/CurveOverlay.tsx');
+	const guideDrawnAt = overlaySource.indexOf('className="ms-curve-guide"');
+	const inkOverGuide = guideDrawnAt > 0 && ['className="ms-curve-gone"', 'className="ms-curve-line"', 'className="ms-curve-riser"'].every((ink) => overlaySource.indexOf(ink) > guideDrawnAt);
+	/** The running-total states whose guide meets ink, by the ink it meets. */
+	const guideMeets = new Map();
+	/** At every area: no reading mark covers ink or a dot, but for the dot it rings and the ones drawn over the guide's own end. */
 	const checkClearance = (state, drawing, where) => {
-		const { guide } = drawing.overlay;
+		const { guide, stairs } = drawing.overlay;
 		for (const [scale, area] of CASES) {
 			const { rem, dot, ring, forcedRing } = sizesAt(scale, area);
 			const place = ({ x, y }) => [(x / 100) * area, (y / 100) * plotRem * rem];
+			// Every line here is 0.125rem wide or less, so two of them touch when their centers are closer than that.
+			const box = (x1, y1, x2, y2) => [...place({ x: Math.min(x1, x2), y: Math.min(y1, y2) }), ...place({ x: Math.max(x1, x2), y: Math.max(y1, y2) })];
+			const reading = box(guide.x1, guide.y1, guide.x2, guide.y2);
+			const ink = [...stairs.treads.map((tread, index) => [`tread ${index}`, box(tread.from, tread.y, tread.to, tread.y)]), ...stairs.risers.map((riser, index) => [`riser ${index}`, box(riser.x, riser.from, riser.x, riser.to)])];
+			const touches = ([a1, b1, a2, b2], [c1, d1, c2, d2]) => a1 - c2 < 0.125 * rem && c1 - a2 < 0.125 * rem && b1 - d2 < 0.125 * rem && d1 - b2 < 0.125 * rem;
+			const met = ink.filter(([, line]) => touches(reading, line)).map(([name]) => name);
+			assert.ok(met.length === 0 || inkOverGuide, `${where}, scale ${scale}: the guide meets ${met.join(' and ')}, so it is drawn under them`);
+			const key = `${state.preset} ${state.reader} ${state.reader === 'back' ? CHANCES[state.readBack] : xOf(state.readAt)}`;
+			guideMeets.set(key, new Set([...(guideMeets.get(key) ?? []), ...met]));
+			// And enough of the guide shows beside the ink to see the reading.
+			const hidden = ink.filter(([name, line]) => met.includes(name) && (state.reader === 'back') === name.startsWith('tread') && touches(reading, line)).map(([, line]) => line);
+			const along = state.reader === 'back' ? 0 : 1;
+			const shows = hidden.reduce((left, line) => left - Math.max(0, Math.min(reading[along + 2], line[along + 2]) - Math.max(reading[along], line[along])), reading[along + 2] - reading[along]);
+			// On the shortest steps the ring says it instead: 10 coins at 0 heads has no guide to speak of.
+			assert.ok(shows >= 0.25 * rem || OCHRE_DOTS(drawing).length === 1, `${where}, scale ${scale}: ${shows} px of the guide show`);
 			const [ringed] = OCHRE_DOTS(drawing);
 			for (const other of drawing.dots.filter((candidate) => candidate !== ringed)) {
 				const [x, y] = place(other);
@@ -19889,6 +19910,7 @@ function curveRuntimeImports(start) {
 					const [rx, ry] = place(ringed);
 					assert.ok(Math.hypot(rx - x, ry - y) >= dot + Math.max(ring, forcedRing) + total.DOT_GAP_REM * rem - 1e-6, `${where}, scale ${scale}: the ring clears the ${other.kind} dot at ${other.key}`);
 				}
+				// A dot the guide ends at, or one a reading across passes, lies over it (CurveMarks is drawn after the lines).
 				if (state.reader === 'back' || x === place({ x: guide.x2, y: 0 })[0]) continue;
 				assert.ok(Math.abs((guide.x1 / 100) * area - x) >= dot / 2 + 0.0625 * rem - 1e-9, `${where}, scale ${scale}: the guide clears the dot at ${other.key}`);
 			}
@@ -19996,6 +20018,8 @@ function curveRuntimeImports(start) {
 		}
 	}
 	assert.equal(swept, (11 + 23) * 11 * 3, 'every preset, reading, stage, reader, chance and guess');
+	assert.ok(guideMeets.get('coins-10 back 0.95').has('tread 8'), 'the scan sees u = 0.95 run along the tread from 7 to 8 heads');
+	assert.ok(guideMeets.get('coins-4 at 4').has('riser 4') && guideMeets.get('coins-10 at 1').has('riser 1'), 'and a guide that runs up a step with only its filled dot');
 	assert.equal(say.announcementFor(opening, { type: 'check' }, refused), 'Pick a guess first.');
 	assert.equal(say.announcementFor(before(2, 'total'), { type: 'check' }, open), null, 'Check moves focus to the verdict');
 	assert.equal(say.announcementFor(opening, { type: 'table', open: true }, { ...opening, tableOpen: true }), tableFoldAnnouncement(true, say.tableFoldBody(opening).spoken));
@@ -20119,7 +20143,7 @@ function curveRuntimeImports(start) {
 	assert.ok(order.every((place, index) => place > (index === 0 ? -1 : order[index - 1])), `the tray's order: ${order.join(', ')}`);
 	const count = (html, text) => html.split(text).length - 1;
 	assert.deepEqual([count(atLines, 'class="ms-curve-line"'), count(atLines, 'class="ms-curve-riser"'), count(atLines, 'class="ms-curve-guide"')], [6, 5, 1]);
-	assert.ok(atLines.lastIndexOf('ms-curve-line') < atLines.indexOf('ms-curve-guide'), 'the guide is drawn over the ink');
+	for (const lines of [atLines, backLines]) assert.ok(lines.indexOf('ms-curve-guide') > 0 && lines.indexOf('ms-curve-guide') < Math.min(lines.indexOf('ms-curve-line'), lines.indexOf('ms-curve-riser')), 'the guide is drawn under the ink');
 	assert.deepEqual([count(atMarks, 'is-closed'), count(atMarks, 'is-open'), count(atMarks, 'is-read')], [5, 3, 1]);
 	assert.ok(atMarks.startsWith('<div class="ms-curve-marks" style="--ms-curve-columns:11" aria-hidden="true">'), 'the marks know how many columns share the width');
 	assert.deepEqual([count(backLines, 'class="ms-curve-guide"'), count(backMarks, 'is-read')], [1, 0]);
