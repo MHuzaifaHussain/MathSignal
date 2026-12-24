@@ -238,12 +238,12 @@ function sureVerdict(state: CurveState): SpokenLine {
 	const { gate } = curveSetupOf(state);
 	const answer = gate?.options.find(({ id }) => id === gate.answer);
 	if (!gate || !answer || state.guess === null) throw new Error(`betaCopy: setup "${state.setupId}" has no guess to answer`);
-	const area = line('From 0 to ', bareFraction(HALF), ' the area is ', belowHalf(checkedPreset(state)));
+	const area = line(' 0 to ', bareFraction(HALF), ' the area is ', belowHalf(checkedPreset(state)));
 	const aboutAnswer = line(area, `, ${answer.label.visible.replace(/^A/, 'a')}.`);
 	const why: Readonly<Record<string, SpokenLine>> = {
-		'one-in-5': line(area, ': four flips lean the curve right, but leave a real chance that the coin favors tails.'),
-		'one-in-50': line('1 in 50 needs many more flips. ', aboutAnswer),
-		'one-in-2': line('four flips already say a lot. ', aboutAnswer),
+		'one-in-5': line('From', area, ': four flips lean the curve right, but leave a real chance that the coin favors tails.'),
+		'one-in-50': line('1 in 50 needs many more flips. From', aboutAnswer),
+		'one-in-2': line('1 in 2 is the chance before any flips. Three heads and one tail tip it toward heads: from', aboutAnswer),
 	};
 	const reason = why[state.guess];
 	if (!reason) throw new Error(`betaCopy: setup "${state.setupId}" doesn't say why "${state.guess}" is what it is`);

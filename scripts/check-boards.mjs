@@ -21109,7 +21109,7 @@ function curveRuntimeImports(start) {
 	const VERDICTS = {
 		'one-in-5': pair('Yes, about 1 in 5. From 0 to 1/2 the area is 3/16 = 0.1875: four flips lean the curve right, but leave a real chance that the coin favors tails.'),
 		'one-in-50': pair('Not quite: 1 in 50 needs many more flips. From 0 to 1/2 the area is 3/16 = 0.1875, about 1 in 5.'),
-		'one-in-2': pair('Not quite: four flips already say a lot. From 0 to 1/2 the area is 3/16 = 0.1875, about 1 in 5.'),
+		'one-in-2': pair('Not quite: 1 in 2 is the chance before any flips. Three heads and one tail tip it toward heads: from 0 to 1/2 the area is 3/16 = 0.1875, about 1 in 5.'),
 	};
 	const SCOPES = {
 		'three-one': null,
