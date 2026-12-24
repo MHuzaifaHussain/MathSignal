@@ -10,9 +10,17 @@ import type { SpokenLine } from '../guided/spokenLine.ts';
  * - `all`: the whole chart (first-six, two-dice-sum);
  * - `dial-from`: the chart from this dial position on (stars-slices, from 6 slices);
  * - `conditional`: only the conditional heights, the shifted outline and their strings (geometric-memory);
- * - `marks`: only μ, σ and their strings (dice-pairings).
+ * - `marks`: only μ, σ and their strings (dice-pairings);
+ * - `stage`: only the answer stage, the readouts it unlocks and their strings (0035's cdf-stairs, cdf-sand);
+ * - `controls`: nothing drawn; only the controls that would answer the question, and their strings (0035's beta-flips).
  */
-export type CoverRule = { kind: 'all' } | { kind: 'dial-from'; index: number } | { kind: 'conditional' } | { kind: 'marks' };
+export type CoverRule =
+	| { kind: 'all' }
+	| { kind: 'dial-from'; index: number }
+	| { kind: 'conditional' }
+	| { kind: 'marks' }
+	| { kind: 'stage' }
+	| { kind: 'controls' };
 
 /** The values Check sets on named controls (dial, read, tries missed, preset, spread); the mode's reducer applies them. */
 export type GateCheckEffect = Readonly<Record<string, number | string | boolean>>;

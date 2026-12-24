@@ -25,6 +25,8 @@ export interface ChanceOptions {
 	/** The caller has written the value's expression or its name, so a large denominator may print as "≈ d.dddd". */
 	named?: boolean;
 	places?: number;
+	/** The value may be a float so near 1 that it rounds to 1, as most of a curve's area can: it reads "above 0.9999" (decision 0035). */
+	nearOne?: boolean;
 }
 
 const SUPERSCRIPT_DIGITS = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
@@ -36,6 +38,12 @@ function assertPlaces(places: number, caller: string): void {
 /** "under 0.0001" at 4 places, "under 0.01" at 2: the smallest printable value, from the places. */
 function underText(places: number): string {
 	return `under ${roundedDecimalText(fraction(1, 10 ** places), places)}`;
+}
+
+/** "above 0.9999" at 4 places, the twin of "under 0.0001": for a float that would round to 1. */
+function aboveText(places: number): string {
+	const scale = 10 ** places;
+	return `above ${roundedDecimalText(fraction(scale - 1, scale), places)}`;
 }
 
 /** "under 0.0001": what a nonzero value below half the last place reads (rule 4). */
@@ -115,10 +123,12 @@ function floatChanceDigits(value: number, places: number): string {
 	return digits;
 }
 
+const roundsToOne = (value: number, places: number): boolean => Number(floatDigits(value, places)) === 1;
+
 function assertAtMostOne(value: ChanceValue, places: number, caller: string): void {
 	const above = value.kind === 'exact' ? value.value.numerator > value.value.denominator : value.value > 1;
 	if (above) throw new Error(`chanceNumbers.${caller}: a chance is at most 1, got ${describeValue(value)}`);
-	if (value.kind === 'float' && Number(floatDigits(value.value, places)) === 1) {
+	if (value.kind === 'float' && roundsToOne(value.value, places)) {
 		throw new Error(`chanceNumbers: ${value.value} rounds to 1`);
 	}
 }
@@ -128,7 +138,7 @@ const describeValue = (value: ChanceValue): string => (value.kind === 'exact' ? 
 /** The parts of a chance: the exact fraction (or null) and the relation and digits that follow it. */
 interface ChanceParts {
 	fraction: string | null;
-	relation: '=' | '≈' | 'under' | null;
+	relation: '=' | '≈' | 'under' | 'above' | null;
 	digits: string;
 }
 
@@ -139,6 +149,9 @@ interface ChanceParts {
 function chanceParts(value: ChanceValue, options: ChanceOptions, caller: string): ChanceParts {
 	const places = options.places ?? CHANCE_PLACES;
 	assertPlaces(places, caller);
+	if (options.nearOne && value.kind === 'float' && value.value <= 1 && roundsToOne(value.value, places)) {
+		return { fraction: null, relation: 'above', digits: aboveText(places) };
+	}
 	assertAtMostOne(value, places, caller);
 	if (value.kind === 'float') {
 		if (isUnder(value, places)) return { fraction: null, relation: 'under', digits: underText(places) };
@@ -159,6 +172,9 @@ function chanceParts(value: ChanceValue, options: ChanceOptions, caller: string)
 	return { fraction: null, relation: '≈', digits: roundedDecimalText(exact, places) };
 }
 
+/** Words that lead their digits themselves: "under 0.0001", "above 0.9999". */
+const isBound = (relation: ChanceParts['relation']): boolean => relation === 'under' || relation === 'above';
+
 /** The visible text after a shown fraction: " = 0.3125", " ≈ 0.1667" or ", under 0.01". */
 function afterFraction(parts: ChanceParts): string {
 	if (parts.relation === 'under') return `, ${parts.digits}`;
@@ -172,7 +188,7 @@ function afterFraction(parts: ChanceParts): string {
 export function chanceLine(value: ChanceValue, options: ChanceOptions = {}): SpokenLine {
 	const parts = chanceParts(value, options, 'chanceLine');
 	if (parts.fraction !== null) return numberLine(`${parts.fraction}${afterFraction(parts)}`);
-	if (parts.relation === null || parts.relation === 'under') return numberLine(parts.digits);
+	if (parts.relation === null || isBound(parts.relation)) return numberLine(parts.digits);
 	return numberLine(`${parts.relation} ${parts.digits}`);
 }
 
@@ -185,7 +201,7 @@ export function chanceClause(value: ChanceValue, options: ChanceOptions = {}): S
 	const parts = chanceParts(value, { ...options, named: true }, 'chanceClause');
 	if (parts.fraction !== null) return numberLine(`= ${parts.fraction}${afterFraction(parts)}`);
 	if (parts.relation === null) return numberLine(`= ${parts.digits}`);
-	if (parts.relation === 'under') return numberLine(`is ${parts.digits}`);
+	if (isBound(parts.relation)) return numberLine(`is ${parts.digits}`);
 	return numberLine(`${parts.relation} ${parts.digits}`);
 }
 
@@ -194,9 +210,9 @@ export function chanceClause(value: ChanceValue, options: ChanceOptions = {}): S
  * value prints "≈ d.dddd", held to its number by a no-break space; a tiny value "under 0.0001", whose space is a named
  * break point. The row and column name the value, so a large denominator needs no `named`.
  */
-export function chanceTableCell(value: ChanceValue, options: { places?: number } = {}): SpokenLine {
+export function chanceTableCell(value: ChanceValue, options: Omit<ChanceOptions, 'named'> = {}): SpokenLine {
 	const parts = chanceParts(value, { ...options, named: true }, 'chanceTableCell');
-	if (parts.relation === null || parts.relation === 'under') return numberLine(parts.digits);
+	if (parts.relation === null || isBound(parts.relation)) return numberLine(parts.digits);
 	if (parts.relation === '=') return numberLine(parts.digits);
 	return { visible: `≈${NO_BREAK_SPACE}${parts.digits}`, spoken: `about ${parts.digits}` };
 }
@@ -242,6 +258,45 @@ function amountText(value: Fraction, caller: string): string {
 /** An amount or parameter (μ, σ², λ, n, r, totals): "5.5", "0.005", "35/6 ≈ 5.8333" (rule 5). */
 export function amountLine(value: Fraction): SpokenLine {
 	return numberLine(amountText(value, 'amountLine'));
+}
+
+/** The value checked and reduced, refusing a negative one: a height, variance or table amount is never below 0. */
+function nonNegativeAmount(value: Fraction, caller: string): Fraction {
+	const exact = reduced(value, caller);
+	if (exact.numerator < 0) throw new Error(`chanceNumbers.${caller}: ${formatFraction(exact)} is negative`);
+	return exact;
+}
+
+/** An exact amount's 4-place digits, rounded from the fraction itself, so no float guard is needed: "2.5500". */
+const roundedAmountDigits = (exact: Fraction): string => groupedDecimal(roundedDecimalText(exact, CHANCE_PLACES));
+
+/** True when a nonzero amount would round to 0, so it reads "under 0.0001" instead of "≈ 0.0000" (rule 4). */
+const isUnderAmount = (exact: Fraction): boolean => isUnder({ kind: 'exact', value: exact }, CHANCE_PLACES);
+
+/**
+ * An amount after its name or expression (decision 0035): past a reduced denominator of 10,000, "≈ 2.5500" / "about
+ * 2.5500" ("Tallest at 2/7: ≈ 2.5500"), or "under 0.0001" when tiny; otherwise amountLine's own form ("1.25",
+ * "135/64 ≈ 2.1094"). amountLine still refuses a large denominator, because with no name before it the reader would
+ * get digits with nothing saying what they are. Throws on a negative value, as amountCell does: a height or variance is
+ * never below 0.
+ */
+export function namedAmountLine(value: Fraction): SpokenLine {
+	const exact = nonNegativeAmount(value, 'namedAmountLine');
+	if (exact.denominator <= MAX_SHOWN_DENOMINATOR) return numberLine(amountText(exact, 'namedAmountLine'));
+	return numberLine(isUnderAmount(exact) ? UNDER_TEXT : `≈ ${roundedAmountDigits(exact)}`);
+}
+
+/**
+ * A table cell for an amount that may be above 1, such as a beta height (decision 0035): a terminating value prints its
+ * decimal ("1.25", "6"), any other "≈ 2.1094" with the "≈" held to its digits by a no-break space, as chanceTableCell
+ * does, and a tiny value "under 0.0001". The row and column name the value, so a large denominator needs no name.
+ */
+export function amountCell(value: Fraction): SpokenLine {
+	const exact = nonNegativeAmount(value, 'amountCell');
+	if (terminatesWithin(exact, CHANCE_PLACES)) return numberLine(amountText(exact, 'amountCell'));
+	if (isUnderAmount(exact)) return numberLine(UNDER_TEXT);
+	const digits = roundedAmountDigits(exact);
+	return { visible: `≈${NO_BREAK_SPACE}${digits}`, spoken: `about ${digits}` };
 }
 
 /** A ratio as the calculation writes it, never reduced: "5/6", "3/3600" / "3 over 3600". */

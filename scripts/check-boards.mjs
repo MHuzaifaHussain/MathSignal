@@ -20257,4 +20257,3822 @@ const logitPreCheckBans = [
 	for (const attribute of STRIPPED_ATTRIBUTES) assert.ok(!ssr.includes(`${attribute}=`), `the server markup fixture has no ${attribute}`);
 }
 
+// ---- DistributionCurve (decision 0035): the two hooks ----
+// Spec "Changed files" and Number formatting rules 2 and 3a: guessGate.ts' CoverRule gains the stage and controls
+// covers, and chanceNumbers.ts gains namedAmountLine and amountCell for amounts whose reduced denominator is over
+// 10,000. Both are additive: amountLine still refuses such a value without a name, and isCovered treats the new kinds as
+// every kind but dial-from.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const G = await import('../src/components/react/distributionBoard/guessGate.ts');
+	const NBSP = '\u00a0';
+	// Beta(3, 6)'s tallest height, at 2/7: (2/7)² (5/7)⁵ × 168 = 300000/117649 reduced, a denominator of 7⁶.
+	const BETA_3_6_TALLEST = fraction(300000, 117649);
+	// Beta(31, 11)'s variance, 31 × 11/(42² × 43).
+	const BETA_31_11_VARIANCE = fraction(341, 75852);
+
+	// namedAmountLine: "≈ d.dddd" after a name or expression past a denominator of 10,000, else amountLine's own form.
+	assert.deepEqual(C.namedAmountLine(BETA_3_6_TALLEST), { visible: '≈ 2.5500', spoken: 'about 2.5500' });
+	assert.deepEqual(C.namedAmountLine(BETA_31_11_VARIANCE), { visible: '≈ 0.0045', spoken: 'about 0.0045' });
+	for (const [n, d] of [[5, 4], [135, 64], [6, 1], [0, 1], [35, 6], [1, 10000], [7200, 1]]) {
+		assert.deepEqual(C.namedAmountLine(fraction(n, d)), C.amountLine(fraction(n, d)), `namedAmountLine(${n}/${d}) is amountLine's form`);
+	}
+	assert.equal(C.namedAmountLine(fraction(5, 4)).visible, '1.25');
+	assert.equal(C.namedAmountLine(fraction(135, 64)).visible, '135/64 ≈ 2.1094');
+	assert.equal(C.namedAmountLine(fraction(1, 30000)).visible, 'under 0.0001', 'a tiny named amount never prints "≈ 0.0000"');
+	assert.equal(C.namedAmountLine(fraction(12345678, 10007)).visible, '≈ 1,233.7042', 'a large named amount groups its thousands');
+
+	// amountLine keeps refusing a large denominator with no name.
+	assert.throws(() => C.amountLine(BETA_31_11_VARIANCE), /341\/75852 has a denominator over 10,000/);
+	assert.throws(() => C.amountLine(BETA_3_6_TALLEST), /300000\/117649 has a denominator over 10,000/);
+
+	// amountCell: a terminating amount prints its decimal, any other "≈" held to its digits by a no-break space.
+	assert.deepEqual(C.amountCell(fraction(5, 4)), { visible: '1.25', spoken: '1.25' });
+	assert.deepEqual(C.amountCell(fraction(135, 64)), { visible: `≈${NBSP}2.1094`, spoken: 'about 2.1094' });
+	assert.deepEqual(C.amountCell(fraction(6, 1)), { visible: '6', spoken: '6' });
+	assert.deepEqual(C.amountCell(fraction(0, 1)), { visible: '0', spoken: '0' });
+	assert.deepEqual(C.amountCell(BETA_3_6_TALLEST), { visible: `≈${NBSP}2.5500`, spoken: 'about 2.5500' });
+	assert.deepEqual(C.amountCell(fraction(7200, 1)), { visible: '7,200', spoken: '7,200' });
+	assert.deepEqual(C.amountCell(fraction(1, 30000)), { visible: 'under 0.0001', spoken: 'under 0.0001' });
+	// A beta height above 1 is an amount, which chanceTableCell refuses as more than a chance.
+	assert.throws(() => C.chanceTableCell(C.exactChance(fraction(135, 64))), /a chance is at most 1/);
+
+	// Both refuse what isn't an amount of at least 0, naming themselves.
+	assert.throws(() => C.namedAmountLine(fraction(-1, 30000)), /chanceNumbers\.namedAmountLine: -1\/30000 is negative/);
+	assert.throws(() => C.amountCell(fraction(-5, 4)), /chanceNumbers\.amountCell: -5\/4 is negative/);
+	assert.throws(() => C.amountCell({ numerator: 2 ** 60, denominator: 3 }), /chanceNumbers\.amountCell/);
+
+	// Every spoken form is words only.
+	for (const value of [BETA_3_6_TALLEST, BETA_31_11_VARIANCE, fraction(135, 64), fraction(5, 4), fraction(1, 30000)]) {
+		assertStrictSpoken(C.namedAmountLine(value).spoken, `namedAmountLine(${formatFraction(value)})`);
+		assertStrictSpoken(C.amountCell(value).spoken, `amountCell(${formatFraction(value)})`);
+	}
+
+	// nearOne, for a share of a curve that isn't all of it: a float that rounds to 1 reads "above 0.9999", as a tiny one
+	// reads "under 0.0001". Only a writer that asks for it gets it, so everywhere else such a float still throws.
+	for (const value of [0.99995001, 0.9999690348687509, 1]) {
+		const share = C.floatChance(value);
+		assert.deepEqual(C.chanceLine(share, { nearOne: true }), { visible: 'above 0.9999', spoken: 'above 0.9999' });
+		assert.deepEqual(C.chanceClause(share, { nearOne: true }), { visible: 'is above 0.9999', spoken: 'is above 0.9999' });
+		assert.deepEqual(C.chanceTableCell(share, { nearOne: true }), { visible: 'above 0.9999', spoken: 'above 0.9999' });
+		for (const write of [C.chanceLine, C.chanceClause, C.chanceTableCell]) assert.throws(() => write(share), /rounds to 1/, `${value} without nearOne`);
+	}
+	for (const value of [C.floatChance(0.99994999), C.floatChance(0.2212), C.floatChance(3e-28), C.exactChance(fraction(1, 1)), C.exactChance(fraction(3, 16))]) {
+		for (const write of [C.chanceLine, C.chanceClause, C.chanceTableCell]) assert.deepEqual(write(value, { nearOne: true }), write(value), 'nearOne changes no other value');
+	}
+	assert.throws(() => C.chanceLine(C.floatChance(1.0001), { nearOne: true }), /a chance is at most 1/);
+
+	// CoverRule lists the two new kinds, each with its line in the doc comment.
+	const gateSource = readText('src/components/react/distributionBoard/guessGate.ts');
+	const union = gateSource.match(/export type CoverRule =([\s\S]*?);\r?\n/);
+	assert.ok(union, 'guessGate.ts declares CoverRule');
+	for (const kind of ['stage', 'controls']) {
+		assert.ok(union[1].includes(`{ kind: '${kind}' }`), `CoverRule lists { kind: '${kind}' }`);
+		assert.ok(new RegExp(`\\* - \`${kind}\`: `).test(gateSource), `CoverRule's comment explains '${kind}'`);
+	}
+	// isCovered reads both as "not yet checked", as for all, conditional and marks.
+	const options = [{ id: 'a', label: { visible: 'A', spoken: 'A' } }, { id: 'b', label: { visible: 'B', spoken: 'B' } }];
+	for (const kind of ['stage', 'controls']) {
+		const gate = { question: { visible: 'Q?', spoken: 'Q?' }, options, answer: 'a', cover: { kind }, onCheck: {} };
+		assert.equal(G.isCovered(gate, { guess: null, checked: false, tries: 0 }), true, `a ${kind} cover holds before Check`);
+		assert.equal(G.isCovered(gate, { guess: 'b', checked: true, tries: 1 }), false, `a ${kind} cover opens after Check`);
+		assert.equal(G.gateProblem(gate), null);
+		assert.equal(G.opensOnCheckRead({ ...gate, onCheck: { read: 3 } }, 3), false, `a ${kind} cover is not a whole-chart cover`);
+	}
+}
+
+// ---- DistributionCurve (decision 0035): island and registry ----
+// Spec "Architecture" and Tests "Registry and wiring" (D:613-618), "Reducers and files" and the CSS lines of "Drawing"
+// (D:668-669): DistributionCurve is a second island with its own ids, folder and registry, so every frozen
+// DistributionBoard assert keeps its meaning. The top-level names below are shared by every later DistributionCurve block.
+/** Every spoken line a DistributionCurve setup's full sweep reaches, as { setupId, line }; every setup block pushes here. */
+const curveSpokenLines = [];
+/** What the gate's NVDA pass must hear (spec Accessibility); each entry is found inside some collected spoken line. */
+const curveNvdaLines = [];
+const CURVE_FOLDER = 'src/components/react/distributionCurve';
+const { existsSync: curveFileExists } = await import('node:fs');
+const { posix: curvePath } = await import('node:path');
+/** Scans a setup's spoken lines and keeps them, tagged: words only, never "minus minus" and never a raw "=". */
+function curveCollect(setupId, lines) {
+	for (const line of new Set(lines)) {
+		assertStrictSpoken(line, setupId);
+		assert.ok(!/minus minus/.test(line), `${setupId}: a spoken line says "minus minus": "${line}"`);
+		assert.ok(!line.includes('='), `${setupId}: a spoken line holds a raw "=": "${line}"`);
+		curveSpokenLines.push({ setupId, line });
+	}
+}
+/**
+ * A curve table's layout (0027 item 7, D:454): column headers of at most 14 characters, cells that break only at 0027's
+ * named points or before a row's "(shaded)" or "(gone)" mark, and every unbreakable run of a row header at most 14 characters.
+ */
+function curveAssertTable(table, where) {
+	const NAMED_BREAKS = [/ (?=or\u00a0more$)/gu, /(?<=^(?:under|above)) /gu, /(?<=^can't) /gu, /(?<=\),) /gu, / (?==\u00a0)/gu, / (?=\((?:shaded|gone)\)$)/gu];
+	const visible = (cell) => (typeof cell === 'string' ? cell : cell.visible);
+	const runs = (cell) => NAMED_BREAKS.reduce((text, point) => text.replace(point, '\n'), visible(cell)).split('\n');
+	for (const cell of table.rows.flat()) assert.ok(runs(cell).every((run) => !run.includes(' ')), `${where}: the table cell "${visible(cell)}" may break only at a named point`);
+	for (const head of table.headers) assert.ok(visible(head).length <= 14, `${where}: the header "${visible(head)}" is at most 14 characters`);
+	for (const row of table.rows) assert.ok(runs(row[0]).every((run) => run.length <= 14), `${where}: the row header "${visible(row[0])}" keeps each line to 14 characters`);
+	for (const head of table.headers) assert.ok(!/ [=≈()|]|[=≈()|] /u.test(visible(head)), `${where}: the header "${visible(head)}" may break only between words`);
+}
+/** A visible string with "Beta(4, 2)" in the spec's own spelling, once it is sure that no Beta name can break after its comma. */
+function curveBetaText(visible) {
+	assert.ok(!/Beta\(\d+, /.test(visible), `"${visible}" may break after the comma of a Beta name`);
+	return visible.replace(/(Beta\(\d+,)\u00a0/g, '$1 ');
+}
+/** The relative files a module loads at run time, transitively (type-only imports are erased and skipped). */
+function curveRuntimeImports(start) {
+	const seen = new Set();
+	const visit = (file) => {
+		if (seen.has(file)) return;
+		seen.add(file);
+		const source = readText(file);
+		for (const [, typeOnly, from] of source.matchAll(/^(?:import|export)\s+(type\s+)?[^;]*?\sfrom\s+["'](\.{1,2}\/[^"']+)["']/gm)) {
+			if (typeOnly) continue;
+			const joined = curvePath.normalize(curvePath.join(curvePath.dirname(file), from));
+			const resolved = [joined, `${joined}.ts`, `${joined}.tsx`].find((candidate) => /\.tsx?$/.test(candidate) && curveFileExists(candidate));
+			assert.ok(resolved, `${file}: the import "${from}" resolves to a file`);
+			visit(resolved);
+		}
+	};
+	visit(start);
+	return seen;
+}
+{
+	const { readdirSync } = await import('node:fs');
+	const ids = await import('../src/components/react/distributionCurve/curveSetupIds.ts');
+	const setups = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const curveState = await import('../src/components/react/distributionCurve/curveState.ts');
+	const board = await import('../src/components/react/distributionBoard/boardSetups.ts');
+	const shared = await import('../src/components/react/distributionBoard/sharedState.ts');
+	const { COUNT_SETUPS } = await import('../src/components/react/distributionBoard/countSetups.ts');
+	const { SUM_SETUPS } = await import('../src/components/react/distributionBoard/sumSetups.ts');
+
+	// The ids: six, none of them DistributionBoard's, and each refused there by its "unknown setup" message.
+	const SIX = ['cdf-stairs', 'cdf-sand', 'bus-wait', 'bus-memory', 'beta-flips', 'beta-sure'];
+	assert.deepEqual([...ids.CURVE_SETUP_IDS], SIX);
+	for (const id of SIX) {
+		assert.ok(!board.allBoardSetupIds().includes(id), `${id} is not a DistributionBoard setup`);
+		assert.throws(() => board.boardModeOf(id), new RegExp(`DistributionBoard: unknown setup "${id}"`), `DistributionBoard refuses ${id}`);
+		assert.equal(ids.isCurveSetupId(id), true);
+		ids.assertCurveSetupId(id);
+	}
+	const UNKNOWN = (id) => `DistributionCurve: unknown setup "${id}". Known setups: cdf-stairs, cdf-sand, bus-wait, bus-memory, beta-flips, beta-sure.`;
+	for (const id of ['stars-slices', 'nope']) {
+		assert.equal(ids.isCurveSetupId(id), false);
+		assert.throws(() => ids.assertCurveSetupId(id), { message: UNKNOWN(id) });
+	}
+	assert.deepEqual(Object.keys(setups.CURVE_SETUPS), SIX, 'every id has its setup');
+	assert.equal(setups.getCurveSetup('bus-wait'), setups.getCurveSetup('bus-wait'), 'a setup is the same object every time');
+	assert.equal(curveState.MAX_PRESETS, shared.MAX_PRESETS, 'the copied preset cap is the shared one');
+
+	// The count and sums registries are pinned (cb:16290, cb:15567), so neither can receive the two new cover kinds, and
+	// countSetups.ts is frozen; this holds the line instead of an edit there.
+	for (const setup of [...Object.values(COUNT_SETUPS), ...Object.values(SUM_SETUPS)]) {
+		if (setup.gate) assert.ok(!['stage', 'controls'].includes(setup.gate.cover.kind), `${setup.id}: a stage or controls cover belongs to DistributionCurve`);
+	}
+
+	// The island imports only React and the board, so cb:17168's GuessCheck scan keeps its list.
+	const island = readText('src/components/react/DistributionCurve.tsx');
+	const islandImports = [...island.matchAll(/^import\b[^;]*?from\s+["']([^"']+)["']/gm)].map(([, from]) => from);
+	assert.ok(islandImports.every((from) => from === 'react' || from === './distributionCurve/CurveBoard.tsx'), `DistributionCurve.tsx imports only React and the board, found ${islandImports.join(', ')}`);
+	assert.ok(islandImports.includes('./distributionCurve/CurveBoard.tsx'));
+	assert.match(island, /<CurveBoard setup=\{setup\} \/>/, 'the island renders the board and nothing else');
+
+	// The board: the guard first, wiring through the shared hook, the tray from controlsFor, and a ValueTable as its fold.
+	const curveBoard = readText(`${CURVE_FOLDER}/CurveBoard.tsx`);
+	assert.match(curveBoard, /export default function CurveBoard\([^)]*\) \{\s*assertCurveSetupId\(/, 'CurveBoard: the registry guard is the first statement');
+	assert.ok(curveBoard.includes('useGuidedBoard(') && curveBoard.includes('controlsFor('), 'CurveBoard draws what controlsFor offers, wired through the shared hook');
+	const folded = [...curveBoard.matchAll(/<TableFold\b(?:=>|[^>])*>([\s\S]*?)<\/TableFold>/g)].map(([, inner]) => inner.trim());
+	assert.ok(folded.length === 1 && folded[0].startsWith('<ValueTable fit '), 'CurveBoard folds only a ValueTable, with its fit box');
+	assert.ok(curveBoard.includes('className="ms-dist ms-dist-curve"'), 'CurveBoard puts the island class on its .ms-dist wrapper');
+	assert.match(curveBoard, /<ColumnChart\b[\s\S]*?overlay=\{\s*<>\s*\{[^}]*<CurveOverlay\b[\s\S]*?<CurveMarks\b/, 'the chart is ColumnChart, with CurveOverlay and CurveMarks in its overlay slot');
+
+	// No file of the new folder reaches the outcome registry, even through another module (it would join the chunk).
+	const curveFiles = readdirSync(CURVE_FOLDER).filter((name) => /\.tsx?$/.test(name));
+	const reached = new Set([`src/components/react/DistributionCurve.tsx`, ...curveFiles.map((name) => `${CURVE_FOLDER}/${name}`)].flatMap((file) => [...curveRuntimeImports(file)]));
+	for (const kept of ['sharedState.ts', 'boardSetups.ts', 'setups.ts', 'OutcomeBoard.tsx']) {
+		assert.ok(![...reached].includes(`src/components/react/distributionBoard/${kept}`), `no DistributionCurve file loads distributionBoard/${kept}`);
+	}
+	// The walk follows imports: it finds the shared formatter the copy uses, and through countSetups.ts it would reach
+	// the registry.
+	assert.ok(reached.has('src/components/react/distributionBoard/chanceNumbers.ts'), 'the import walk reaches chanceNumbers.ts');
+	assert.ok(curveRuntimeImports('src/components/react/distributionBoard/countSetups.ts').has('src/components/react/distributionBoard/boardSetups.ts'), 'the import walk follows a chain');
+
+	// distributionBoard/ gains no file (cb:16766's list, copied: that block's names are inside its braces).
+	const BASE_DISTRIBUTION_FILES = ['BarChart.tsx', 'ColumnChart.tsx', 'CurvePlot.tsx', 'DensityBoard.tsx', 'DistributionTable.tsx', 'FamilyBoard.tsx', 'OutcomeBoard.tsx', 'ReadPair.tsx', 'ValueSteppers.tsx', 'ValueTable.tsx', 'boardSetups.ts', 'chartTypes.ts', 'columnAxis.ts', 'density.ts', 'densityChart.ts', 'densityDescribe.ts', 'densitySetups.ts', 'densityState.ts', 'describe.ts', 'families.ts', 'familyChart.ts', 'familyDescribe.ts', 'familySetups.ts', 'familyState.ts', 'model.ts', 'numberFormat.ts', 'setupIds.ts', 'setups.ts', 'sources.ts', 'state.ts'];
+	const WEEK3_DISTRIBUTION_FILES = ['ClampedMarkRow.tsx', 'CountBoard.tsx', 'OutlinePath.tsx', 'PairGrid.tsx', 'SpreadSwitch.tsx', 'SumBoard.tsx', 'chanceNumbers.ts', 'chartClasses.ts', 'countChart.ts', 'countCopy.ts', 'countDescribe.ts', 'countFamilies.ts', 'countSetups.ts', 'countState.ts', 'geometricCopy.ts', 'guessGate.ts', 'hatsDescribe.ts', 'labelWidths.ts', 'missedView.ts', 'outlinePath.ts', 'pairings.ts', 'poissonCopy.ts', 'sharedState.ts', 'slicesCopy.ts', 'spokenParts.ts', 'sumChart.ts', 'sumDescribe.ts', 'sumSetups.ts', 'sumState.ts', 'supportAxis.ts', 'tableCell.ts'];
+	assert.deepEqual(readdirSync('src/components/react/distributionBoard').sort(), [...BASE_DISTRIBUTION_FILES, ...WEEK3_DISTRIBUTION_FILES].sort(), 'distributionBoard/ gains no file or folder');
+
+	// The week-3 file rules on every new file: no μ or σ color, no KaTeX, no em dash, no British form, no banned word, no
+	// number formatted outside chanceNumbers.ts, no call passing its own places.
+	for (const name of curveFiles) assertWeek3FileRules(`distributionCurve/${name}`, readText(`${CURVE_FOLDER}/${name}`));
+	// As in distributionBoard/: a no-break space is written through NO_BREAK_SPACE, so no clean-up mistakes it for a space.
+	for (const name of curveFiles) assert.ok(!/\u00a0|\\u00a0/i.test(readText(`${CURVE_FOLDER}/${name}`)), `${name} writes a no-break space through NO_BREAK_SPACE only`);
+	assertWeek3FileRules('DistributionCurve.tsx', island);
+
+	// CSS (D:668-669): each 0035 marker once, after the 0027 pairs; px only for hairlines and forced-colors 3px outlines;
+	// every selector in both pairs starts with the island's root class.
+	const css = readText('src/styles/components.css');
+	const CURVE_MARKERS = [
+		['/* ---- DistributionCurve (decision 0035) ---- */', '/* ---- end DistributionCurve ---- */'],
+		['/* ---- DistributionCurve forced colors (decision 0035) ---- */', '/* ---- end DistributionCurve forced colors ---- */'],
+	];
+	for (const marker of CURVE_MARKERS.flat()) assert.equal(css.split(marker).length - 1, 1, `components.css holds "${marker}" once`);
+	assert.ok(css.indexOf(CURVE_MARKERS[0][0]) > css.indexOf('/* ---- end DistributionBoard week 3 ---- */'), 'the 0035 pair follows the 0027 pair');
+	const forcedOpen = css.indexOf(CURVE_MARKERS[1][0]);
+	assert.ok(forcedOpen > css.indexOf('/* ---- end DistributionBoard week 3 forced colors ---- */'), 'the 0035 forced-colors pair follows the 0027 one');
+	assert.ok(css.lastIndexOf('@media (forced-colors: active) {') < forcedOpen, 'the 0035 forced-colors pair sits in the last forced-colors block');
+	const between = ([open, close]) => css.slice(css.indexOf(open) + open.length, css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
+	const pxIn = (text) => [...text.matchAll(/[^;{}]*\b\d*\.?\d+px\b[^;{}]*/g)].map(([declaration]) => declaration.trim());
+	for (const declaration of pxIn(between(CURVE_MARKERS[0]))) assert.match(declaration, /^border(-[a-z-]+)?: 1px (solid|dotted|dashed) /, `0035 CSS: "${declaration}" uses px for more than a hairline`);
+	for (const declaration of pxIn(between(CURVE_MARKERS[1]))) assert.match(declaration, /^outline: (?:3px|max\(0\.0625rem, min\(3px, var\(--ms-curve-ring-room\)\)\)) (solid|dotted) Highlight$|^border(-[a-z-]+)?: 1px (solid|dotted|dashed) /, `0035 forced colors: "${declaration}" uses px`);
+	/** Every selector of a stylesheet piece, stepping into @media and @container blocks. */
+	const selectorsOf = (text) => {
+		const found = [];
+		let rest = text;
+		while (rest.trim()) {
+			const open = rest.indexOf('{');
+			if (open < 0) break;
+			const prelude = rest.slice(0, open).trim();
+			let depth = 1;
+			let index = open + 1;
+			for (; depth > 0 && index < rest.length; index++) depth += rest[index] === '{' ? 1 : rest[index] === '}' ? -1 : 0;
+			const body = rest.slice(open + 1, index - 1);
+			if (prelude.startsWith('@media') || prelude.startsWith('@container')) found.push(...selectorsOf(body));
+			else found.push(...prelude.split(',').map((selector) => selector.trim()));
+			rest = rest.slice(index);
+		}
+		return found;
+	};
+	const curveSelectors = CURVE_MARKERS.flatMap((pair) => selectorsOf(between(pair)));
+	assert.ok(curveSelectors.length > 0, 'the 0035 pairs hold rules');
+	for (const selector of curveSelectors) assert.match(selector, /^\.ms-dist-curve\b/, `0035 CSS: the selector "${selector}" starts with .ms-dist-curve`);
+	assert.deepEqual(selectorsOf('@media print { .a, .b { x: 1; } } .c { y: 2; } @container ms-cols (max-width: 1rem) { .d { z: 3; } }'), ['.a', '.b', '.c', '.d'], 'the selector reader steps into @media and @container');
+	// The curve boards redraw at once (spec Accessibility, "Reduced motion").
+	assert.match(between(CURVE_MARKERS[0]), /\.ms-dist-curve \.ms-cols-column \{\s*transition: none;\s*\}/, 'the curve columns never animate');
+}
+
+// ---- DistributionCurve (decision 0035): bus-wait ----
+// Spec "Setup bus-wait" (D:292-317), its rows in "Verdict scope lines", "Control names", "Number formatting" and "Table
+// view", the exponential model (D:627) and the Track D checklist: every pinned string, the full sweep into
+// curveSpokenLines, exactness, commit before reveal, ochre, scale, labels, the reducer contract and the server render.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const { tableFoldAnnouncement } = await import('../src/components/react/guided/tableFold.ts');
+	const shapes = await import('../src/components/react/distributionCurve/curveShapes.ts');
+	const axes = await import('../src/components/react/distributionCurve/curveAxis.ts');
+	const setups = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const { curveChart } = await import('../src/components/react/distributionCurve/curveChart.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+	const { NOTATION } = await import('../src/data/notation.mjs');
+	const ID = 'bus-wait';
+	const NBSP = '\u00a0';
+	const F = fraction;
+	const setup = setups.getCurveSetup(ID);
+	const run = (state, ...actions) => actions.reduce(st.curveReducer, state);
+	const opening = st.initialCurveState(ID);
+	const checked = (guess = 'zero') => run(opening, { type: 'guess', id: guess }, { type: 'check' });
+	const RATES = { 'every-10': F(1, 10), 'every-5': F(1, 5), 'every-20': F(1, 20) };
+	const PRESETS = ['every-10', 'every-5', 'every-20'];
+	const BEYOND = 17;
+
+	// ---- The exponential model (D:627): closed forms only ----
+	for (const [preset, rate] of Object.entries(RATES)) {
+		const shape = shapes.exponentialShape(rate);
+		const lambda = toNumber(rate);
+		const survival = (t) => Math.exp(-lambda * t);
+		assert.deepEqual(shape.survival(F(0, 1)), { exact: true, value: F(1, 1) }, `${preset}: S(0) is exactly 1`);
+		assert.deepEqual(shape.heightAt(F(0, 1)), { exact: true, value: rate }, `${preset}: the height at 0 is λ, exact`);
+		assert.deepEqual(shape.peak(), { at: F(0, 1), height: { exact: true, value: rate } }, `${preset}: tallest at 0`);
+		assert.deepEqual(shape.mean(), { exact: true, value: F(rate.denominator, rate.numerator) }, `${preset}: μ = 1/λ exact`);
+		assert.deepEqual(shape.variance(), { exact: true, value: multiplyFractions(F(rate.denominator, rate.numerator), F(rate.denominator, rate.numerator)) }, `${preset}: σ² = 1/λ² exact`);
+		assert.equal(squareRoot(shape.variance().value).exact, true, `${preset}: σ = 1/λ exact`);
+		assert.deepEqual(shape.cdf(F(0, 1)), { exact: true, value: F(0, 1) });
+		assert.deepEqual(shape.support, [F(0, 1), shapes.WAIT_AXIS_END]);
+		for (const stop of axes.stopsOf(setup.axis).slice(1)) assert.ok(Math.abs(shape.cdf(stop).value + shape.survival(stop).value - 1) < 1e-15, `${preset}: F and S add to 1 at ${toNumber(stop)}`);
+		assert.deepEqual(shapes.WAIT_AXIS_END, F(40, 1));
+		// Every 2.5-minute share is S(a) − S(b), checked against an independent form, S(a)·(1 − e^(−2.5λ)).
+		let total = 0;
+		for (let index = 0; index < 16; index++) {
+			const [a, b] = [F(5 * index, 2), F(5 * (index + 1), 2)];
+			const share = shapes.shareBetween(shape, a, b);
+			assert.equal(share.exact, false, `${preset}: a stretch's share is a float`);
+			assert.ok(Math.abs(share.value - survival(toNumber(a)) * -Math.expm1(-2.5 * lambda)) < 1e-15, `${preset}: the share of ${toNumber(a)} to ${toNumber(b)} is S(a) − S(b)`);
+			assert.equal(shape.heightAt(b).exact, false, `${preset}: the height past 0 is a float`);
+			assert.ok(Math.abs(shape.heightAt(b).value - lambda * survival(toNumber(b))) < 1e-15);
+			total += share.value;
+		}
+		const tail = shape.tail();
+		assert.equal(tail.exact, false);
+		assert.ok(Math.abs(tail.value - survival(40)) < 1e-15, `${preset}: the tail is S(40)`);
+		assert.ok(Math.abs(total + tail.value - 1) < 1e-12, `${preset}: the shares and the tail add to 1`);
+		assert.deepEqual(shapes.shareBetween(shape, F(0, 1), F(0, 1)), { exact: true, value: F(0, 1) }, 'no width, no share');
+		const median = shapes.exponentialMedian(rate);
+		assert.ok(Math.abs(median - Math.LN2 / lambda) < 1e-12 && Math.abs(survival(median) - 0.5) < 1e-15, `${preset}: the median is log 2/λ`);
+		const drawn = shape.drawPoints(setup.axis);
+		for (const stop of axes.stopsOf(setup.axis)) assert.ok(drawn.some(([x]) => x === toNumber(stop)), `${preset}: the curve is drawn through ${toNumber(stop)} minutes`);
+		assert.ok(drawn.every(([, y], index) => index === 0 || y <= drawn[index - 1][1]), `${preset}: the drawn curve never rises`);
+	}
+	assert.throws(() => shapes.shareBetween(shapes.exponentialShape(F(1, 10)), F(5, 1), F(5, 2)), /backward/);
+
+	// ---- A discrete axis is the count boards' own: half-step stops, and each value at its column's center (D:92-93) ----
+	for (const [support, stops] of [
+		[{ first: 0, last: 10, lump: null, unit: { one: 'head', many: 'heads' }, variable: 'X' }, [-0.5, 10.5, 23]],
+		[{ first: 1, last: 15, lump: { from: 16, relation: '≥', short: '16+', words: '16 or more' }, unit: { one: 'roll', many: 'rolls' }, variable: 'T' }, [0.5, 15.5, 31]],
+	]) {
+		const discrete = { kind: 'discrete', support };
+		const found = axes.stopsOf(discrete).map(toNumber);
+		assert.deepEqual([found[0], found.at(-1), found.length], stops, `${support.first} to ${support.last}: every half step, never inside the lump`);
+		for (let value = support.first; value <= support.last; value++) assert.ok(Math.abs(axes.xPercent(discrete, F(value, 1)) - S.columnCenter(support, value)) < 1e-12, `${value} sits at its column's center`);
+		axes.validateCurveAxis(discrete, ID);
+		assert.throws(() => axes.validateCurveAxis({ kind: 'discrete', support: { ...support, last: support.first - 1 } }, ID), /bus-wait/, 'a discrete axis passes the count boards\' own check');
+	}
+
+	// ---- The setup: axis, stops, scale, controls (D:157-162, D:619) ----
+	assert.equal(axes.MAX_STOPS, 17);
+	assert.equal(setup.axis.kind, 'continuous');
+	assert.deepEqual(axes.stopsOf(setup.axis).map(toNumber), Array.from({ length: 17 }, (_, index) => index * 2.5));
+	assert.deepEqual(setup.axis.lump, { from: 40, relation: '>', short: '>40', words: 'more than 40' });
+	assert.deepEqual(setup.axis.ticks.map((tick) => tick.label), ['0', '10', '20', '30'], 'no "40" tick: ">40" ends the axis');
+	assert.equal(axes.xPercent(setup.axis, F(0, 1)), 0);
+	assert.ok(Math.abs(axes.xPercent(setup.axis, F(85, 2)) - 100) < 1e-12, 'the lump slot ends the column area at 42.5 minutes');
+	assert.ok(Math.abs(axes.xPercent(setup.axis, F(40, 1)) - 4000 / 42.5) < 1e-12);
+	assert.deepEqual(setup.presets.map((preset) => [preset.id, preset.label.visible]), [['every-10', 'Every 10 minutes'], ['every-5', 'Every 5 minutes'], ['every-20', 'Every 20 minutes']]);
+	assert.deepEqual(setup.stages, ['curve'], 'no Running total stage on bus-wait (E10)');
+	assert.deepEqual(st.controlsFor(opening), ['guess', 'check'], 'opening controls');
+	assert.deepEqual(st.controlsFor(checked()), ['from', 'to', 'spread', 'presets', 'table'], 'controls after Check');
+	assert.equal(st.stageAllowed(opening, 'curve'), true);
+	for (const stage of ['bars', 'running']) assert.equal(st.stageAllowed(checked(), stage), false, `bus-wait has no ${stage} stage`);
+	assert.equal(st.chartCovered(opening), true);
+	assert.equal(st.chartCovered(checked()), false);
+
+	// ---- The reducer contract (Global Constraints, D:674) ----
+	for (const action of [{ type: 'from', index: 4 }, { type: 'to', index: 4 }, { type: 'spread', on: true }, { type: 'preset', id: 'every-5' }, { type: 'table', open: true }]) {
+		assert.equal(st.curveReducer(opening, action), opening, `covered: "${action.type}" waits for Check`);
+	}
+	const refused = run(opening, { type: 'check' });
+	assert.deepEqual(refused, { ...opening, refusal: 'no-guess' }, 'a refused Check changes nothing but the refusal');
+	assert.notEqual(run(refused, { type: 'check' }), refused, 'each refused press is a new state, so each is said');
+	assert.equal(run(refused, { type: 'guess', id: 'five' }).refusal, null, 'a pick clears the stale refusal');
+	const picked = run(opening, { type: 'guess', id: 'five' });
+	assert.equal(run(picked, { type: 'guess', id: 'five' }), picked, 'the same pick twice is a no-op');
+	for (const guess of ['zero', 'five', 'ten']) {
+		const before = run(opening, { type: 'guess', id: guess });
+		const after = run(before, { type: 'check' });
+		assert.deepEqual(after, { ...before, checked: true, failedChecks: guess === 'zero' ? 0 : 1, from: 0, to: 1 }, `Check on "${guess}" moves only From and To, to 0 and 2.5 minutes`);
+		assert.equal(run(after, { type: 'check' }), after, 'Check after Check is a no-op');
+		assert.equal(run(after, { type: 'guess', id: 'ten' }), after, 'the guess is locked after Check');
+	}
+	const open = checked();
+	assert.equal(run(open, { type: 'from', index: 0 }), open, 'a slider at its value is a no-op');
+	assert.equal(run(open, { type: 'preset', id: 'every-10' }), open, 'the preset showing is a no-op');
+	assert.equal(run(open, { type: 'spread', on: false }), open);
+	assert.equal(run(open, { type: 'table', open: false }), open);
+	const busy = run(open, { type: 'spread', on: true }, { type: 'preset', id: 'every-5' }, { type: 'to', index: BEYOND }, { type: 'from', index: 6 }, { type: 'table', open: true });
+	assert.deepEqual(run(busy, { type: 'reset' }), opening, 'Reset restores the opening, table folded');
+	assert.equal(run(opening, { type: 'reset' }), opening, 'Reset on the opening is a no-op');
+	// The push rule (0018 item 9) over From's 17 stops and To's 18 positions: moving one past the other carries it.
+	for (let from = 0; from <= 16; from++) {
+		for (let to = from; to <= BEYOND; to++) {
+			const start = { ...open, from, to };
+			for (let index = 0; index <= 16; index++) assert.deepEqual([run(start, { type: 'from', index }).from, run(start, { type: 'from', index }).to], [index, Math.max(to, index)], `From ${index} from ${from}..${to}`);
+			for (let index = 0; index <= BEYOND; index++) assert.deepEqual([run(start, { type: 'to', index }).from, run(start, { type: 'to', index }).to], [Math.min(from, index), index], `To ${index} from ${from}..${to}`);
+		}
+	}
+	assert.equal(run({ ...open, from: 10, to: BEYOND }, { type: 'to', index: 3 }).from, 3, 'To pulled down from "beyond 40" past From carries From');
+	for (const action of [{ type: 'from', index: 17 }, { type: 'to', index: 18 }, { type: 'from', index: -1 }, { type: 'to', index: 2.5 }]) assert.throws(() => run(open, action), /DistributionCurve: setup "bus-wait" has no (From|To) stop/);
+	for (const action of [{ type: 'stage', stage: 'running' }, { type: 'readAt', index: 1 }, { type: 'readBack', direction: 1 }, { type: 'waited', index: 1 }, { type: 'heads', count: 1 }, { type: 'tails', count: 1 }]) {
+		assert.throws(() => run(open, action), /DistributionCurve: setup "bus-wait" has no /, `bus-wait has no "${action.type}" control`);
+	}
+	assert.throws(() => run(opening, { type: 'guess', id: 'nope' }), /has no guess "nope"/);
+	assert.throws(() => run(open, { type: 'preset', id: 'nope' }), /has no preset "nope"/);
+	assert.equal(run(open, { type: 'spread', on: true }, { type: 'preset', id: 'every-5' }).ghost.preset, 'every-10', 'a preset change with the spread on leaves a ghost');
+	assert.equal(run(open, { type: 'preset', id: 'every-5' }).ghost, null, 'no ghost with the spread off');
+	assert.equal(run(open, { type: 'spread', on: true }, { type: 'preset', id: 'every-5' }, { type: 'spread', on: false }).ghost, null, 'turning the spread off drops the ghost');
+
+	// ---- Pinned strings (D:295-316, D:402-403, D:417, D:461) ----
+	const STATUS = {
+		'every-10': ['Buses come at random, every 10 minutes on average: a rate of λ = 1/10 per minute. T = minutes from the last bus to the next.', 'Buses come at random, every 10 minutes on average: a rate of lambda equals 1 over 10 per minute. T equals minutes from the last bus to the next.'],
+		'every-5': ['Buses come at random, every 5 minutes on average: a rate of λ = 1/5 per minute. T = minutes from the last bus to the next.', 'Buses come at random, every 5 minutes on average: a rate of lambda equals 1 over 5 per minute. T equals minutes from the last bus to the next.'],
+		'every-20': ['Buses come at random, every 20 minutes on average: a rate of λ = 1/20 per minute. T = minutes from the last bus to the next.', 'Buses come at random, every 20 minutes on average: a rate of lambda equals 1 over 20 per minute. T equals minutes from the last bus to the next.'],
+	};
+	const ASK = ' Pick the most likely stretch, then press Check.';
+	assert.deepEqual(say.statusLine(opening), { visible: STATUS['every-10'][0] + ASK, spoken: STATUS['every-10'][1] + ASK });
+	for (const preset of PRESETS) assert.deepEqual(say.statusLine(run(open, { type: 'preset', id: preset })), { visible: STATUS[preset][0], spoken: STATUS[preset][1] });
+	assert.equal(say.boardLabel(opening), 'Waits for a bus that comes at random, every 10 minutes on average. Set Your guess for the most likely stretch, then press Check; the curve appears after.');
+	// Spoken only, so "more-than-40" is said "more than 40": the strict scan reads "-40" as a minus (Ruling, report).
+	assert.equal(say.boardLabel(open), 'Waits for a bus that comes at random, drawn as a falling curve from 0 to 40 minutes, with the more than 40 column hatched. Shade a stretch with From and To: its area is the chance. Show the mean and spread, and switch presets to change how often the bus comes.');
+	assert.equal(say.coveredText(opening), 'The curve appears once you lock in your guess.');
+	assert.deepEqual(setup.gate.question, { visible: 'Your guess for the most likely stretch', spoken: 'Your guess for the most likely stretch' });
+	assert.deepEqual(setup.gate.options.map((option) => [option.id, option.label.visible, option.label.spoken]), [
+		['zero', '0 to 2.5 minutes', '0 to 2.5 minutes'],
+		['five', '5 to 7.5 minutes', '5 to 7.5 minutes'],
+		['ten', '10 to 12.5 minutes, around the average', '10 to 12.5 minutes, around the average'],
+	]);
+	assert.equal(setup.gate.answer, 'zero');
+	const FACTS = ['0 to 2.5 minutes holds ≈ 0.2212, 5 to 7.5 minutes ≈ 0.1342, and 10 to 12.5 minutes ≈ 0.0814.', '0 to 2.5 minutes holds about 0.2212, 5 to 7.5 minutes about 0.1342, and 10 to 12.5 minutes about 0.0814.'];
+	const VERDICTS = {
+		zero: 'Yes, 0 to 2.5 minutes. The curve is tallest at 0, so short waits are the most likely: ',
+		five: 'Not quite: the curve falls from the start, so each later stretch holds less. ',
+		ten: 'Not quite: 10 minutes is the average wait, but the curve is tallest at 0, not at the average. ',
+	};
+	for (const [guess, lead] of Object.entries(VERDICTS)) {
+		assert.deepEqual(say.feedbackLine(checked(guess)), { visible: lead + FACTS[0], spoken: lead + FACTS[1] }, `the verdict on "${guess}"`);
+		// The verdict answers the question on the preset Check set, so another preset leaves its numbers alone.
+		assert.deepEqual(say.feedbackLine(run(checked(guess), { type: 'preset', id: 'every-20' })), say.feedbackLine(checked(guess)), `the verdict on "${guess}" stays on Every 10 minutes' numbers`);
+	}
+	assert.equal(Object.values(VERDICTS).filter((lead) => lead.startsWith('Yes')).length, 1);
+	assert.equal(say.feedbackLine(opening), null);
+	assert.equal(say.scopeLine(open), null, 'no scope line on the checked preset');
+	assert.deepEqual(say.scopeLine(run(open, { type: 'preset', id: 'every-5' })), {
+		visible: 'That verdict is for buses every 10 minutes, as on Every 10 minutes. Every 5 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds ≈ 0.3935.',
+		spoken: 'That verdict is for buses every 10 minutes, as on Every 10 minutes. Every 5 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds about 0.3935.',
+	});
+	assert.deepEqual(say.scopeLine(run(open, { type: 'preset', id: 'every-20' })), {
+		visible: 'That verdict is for buses every 10 minutes, as on Every 10 minutes. Every 20 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds ≈ 0.1175.',
+		spoken: 'That verdict is for buses every 10 minutes, as on Every 10 minutes. Every 20 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds about 0.1175.',
+	});
+	const visibleReadouts = (state) => say.readoutLines(state).map((line) => line.visible);
+	assert.deepEqual(visibleReadouts(open), [
+		'Tallest at 0 minutes: 0.1 per minute.',
+		'From 0 to 2.5 minutes: the shaded area is ≈ 0.2212, so P(0 ≤ T ≤ 2.5) ≈ 0.2212.',
+		'The area under the curve is 1: 0 to 40 minutes holds ≈ 0.9817, and more than 40 minutes ≈ 0.0183.',
+	]);
+	const SPREAD = {
+		'every-10': ['Mean: μ = 1/λ = 10 minutes: the curve balances there.', 'Variance: 1/λ² = 100 minutes². Standard deviation: σ = 1/λ = 10 minutes.', 'Median: log 2/λ ≈ 6.9315 minutes: half the waits are shorter.'],
+		'every-5': ['Mean: μ = 1/λ = 5 minutes: the curve balances there.', 'Variance: 1/λ² = 25 minutes². Standard deviation: σ = 1/λ = 5 minutes.', 'Median: log 2/λ ≈ 3.4657 minutes: half the waits are shorter.'],
+		'every-20': ['Mean: μ = 1/λ = 20 minutes: the curve balances there.', 'Variance: 1/λ² = 400 minutes². Standard deviation: σ = 1/λ = 20 minutes.', 'Median: log 2/λ ≈ 13.8629 minutes: half the waits are shorter.'],
+	};
+	const TALLEST = { 'every-10': 'Tallest at 0 minutes: 0.1 per minute.', 'every-5': 'Tallest at 0 minutes: 0.2 per minute.', 'every-20': 'Tallest at 0 minutes: 0.05 per minute.' };
+	const TOTAL = {
+		'every-10': 'The area under the curve is 1: 0 to 40 minutes holds ≈ 0.9817, and more than 40 minutes ≈ 0.0183.',
+		'every-5': 'The area under the curve is 1: 0 to 40 minutes holds ≈ 0.9997, and more than 40 minutes ≈ 0.0003.',
+		'every-20': 'The area under the curve is 1: 0 to 40 minutes holds ≈ 0.8647, and more than 40 minutes ≈ 0.1353.',
+	};
+	const FIRST_STRETCH = {
+		'every-10': 'From 0 to 2.5 minutes: the shaded area is ≈ 0.2212, so P(0 ≤ T ≤ 2.5) ≈ 0.2212.',
+		'every-5': 'From 0 to 2.5 minutes: the shaded area is ≈ 0.3935, so P(0 ≤ T ≤ 2.5) ≈ 0.3935.',
+		'every-20': 'From 0 to 2.5 minutes: the shaded area is ≈ 0.1175, so P(0 ≤ T ≤ 2.5) ≈ 0.1175.',
+	};
+	for (const preset of PRESETS) {
+		const shown = run(open, { type: 'preset', id: preset }, { type: 'spread', on: true });
+		assert.deepEqual(visibleReadouts(shown), [...SPREAD[preset], TALLEST[preset], FIRST_STRETCH[preset], TOTAL[preset]], `${preset}: the readouts in 0027 item 19's order`);
+	}
+	const spoken = (state) => say.readoutLines(state).map((line) => line.spoken);
+	const spreadOn = run(open, { type: 'spread', on: true });
+	assert.deepEqual(spoken(spreadOn).slice(0, 3), [
+		'Mean: mu equals 1 over lambda equals 10 minutes: the curve balances there.',
+		'Variance: 1 over lambda squared equals 100 minutes squared. Standard deviation: sigma equals 1 over lambda equals 10 minutes.',
+		'Median: log of 2, divided by lambda, about 6.9315 minutes: half the waits are shorter.',
+	]);
+	const ghosted = run(spreadOn, { type: 'preset', id: 'every-5' });
+	assert.deepEqual(say.readoutLines(ghosted)[3], { visible: 'Before: σ = 10 (Every 10 minutes). Now: σ = 5 (Every 5 minutes).', spoken: 'Before: sigma equals 10, Every 10 minutes. Now: sigma equals 5, Every 5 minutes.' });
+	const stretch = (from, to) => say.readoutLines({ ...open, from, to }).find((line) => line.visible.startsWith('From '));
+	assert.deepEqual(stretch(0, 4), { visible: 'From 0 to 10 minutes: the shaded area is ≈ 0.6321, so P(0 ≤ T ≤ 10) ≈ 0.6321.', spoken: 'From 0 to 10 minutes: the shaded area is about 0.6321, so the chance that T is from 0 to 10, about 0.6321.' });
+	assert.deepEqual(stretch(0, 1).spoken, 'From 0 to 2.5 minutes: the shaded area is about 0.2212, so the chance that T is from 0 to 2.5, about 0.2212.');
+	assert.deepEqual(stretch(4, BEYOND), { visible: 'From 10 minutes on: the shaded area and the more-than-40 column hold ≈ 0.3679, so P(T > 10) ≈ 0.3679.', spoken: 'From 10 minutes on: the shaded area and the more than 40 column hold about 0.3679, so the chance that T is more than 10, about 0.3679.' });
+	assert.deepEqual(stretch(0, BEYOND), { visible: 'From 0 minutes on: the whole curve and the more-than-40 column hold 1, so P(T > 0) = 1.', spoken: 'From 0 minutes on: the whole curve and the more than 40 column hold 1, so the chance that T is more than 0 equals 1.' });
+	// From 40 on, the shaded area has no width, so the line names the column alone.
+	assert.deepEqual(stretch(16, BEYOND), { visible: 'From 40 minutes on: the more-than-40 column holds ≈ 0.0183, so P(T > 40) ≈ 0.0183.', spoken: 'From 40 minutes on: the more than 40 column holds about 0.0183, so the chance that T is more than 40, about 0.0183.' });
+	assert.deepEqual(stretch(4, 4), { visible: 'From 10 to 10 minutes: no width, so no area. P(T = 10) = 0, although the curve is ≈ 0.0368 per minute tall there.', spoken: 'From 10 to 10 minutes: no width, so no area. The chance that T is 10 equals 0, although the curve is about 0.0368 per minute tall there.' });
+	assert.equal(stretch(0, 0).visible, 'From 0 to 0 minutes: no width, so no area. P(T = 0) = 0, although the curve is 0.1 per minute tall there.', 'at 0 the height is λ, exact');
+	assert.equal(say.readoutLines({ ...open, preset: 'every-5', from: 4, to: 4 }).find((line) => line.visible.startsWith('From ')).visible, 'From 10 to 10 minutes: no width, so no area. P(T = 10) = 0, although the curve is ≈ 0.0271 per minute tall there.');
+	assert.equal(say.readoutLines({ ...open, preset: 'every-20', from: 4, to: 4 }).find((line) => line.visible.startsWith('From ')).visible, 'From 10 to 10 minutes: no width, so no area. P(T = 10) = 0, although the curve is ≈ 0.0303 per minute tall there.');
+	// The float amounts through sizeLine(floatChance(x)) (Number formatting 3a).
+	const ten = F(10, 1);
+	for (const [rate, median, height] of [[F(1, 10), '≈ 6.9315', '≈ 0.0368'], [F(1, 5), '≈ 3.4657', '≈ 0.0271'], [F(1, 20), '≈ 13.8629', '≈ 0.0303']]) {
+		assert.equal(C.sizeLine(C.floatChance(shapes.exponentialMedian(rate))).visible, median);
+		assert.equal(C.sizeLine(C.floatChance(shapes.exponentialShape(rate).heightAt(ten).value)).visible, height);
+	}
+	assert.deepEqual(say.controlLabels, { stage: 'Show as', waited: 'Minutes already waited', heads: 'Heads seen', tails: 'Tails seen', readAt: 'Read at', readBack: 'Read back from a chance', from: 'From', to: 'To', spread: 'Show the mean and spread', presets: 'Presets', check: 'Check' });
+	assert.deepEqual(say.valueText(open, 'from', 4), { visible: '10 minutes', spoken: 'From 10 minutes' });
+	assert.deepEqual(say.valueText(open, 'from', 0), { visible: '0 minutes', spoken: 'From 0 minutes' });
+	assert.deepEqual(say.valueText(open, 'from', 1), { visible: '2.5 minutes', spoken: 'From 2.5 minutes' });
+	assert.deepEqual(say.valueText(open, 'to', BEYOND), { visible: 'beyond 40 minutes', spoken: 'To beyond 40 minutes' });
+	assert.deepEqual(say.valueText(open, 'to', 16), { visible: '40 minutes', spoken: 'To 40 minutes' });
+	for (const control of ['from', 'to']) {
+		for (let index = 0; index <= (control === 'to' ? BEYOND : 16); index++) assert.ok(say.valueText(open, control, index).spoken.startsWith(say.controlLabels[control]), `${control}'s value text starts with its name`);
+	}
+	assert.equal(say.alreadyShowingLine(open, 'every-10'), 'Every 10 minutes is already showing.');
+	// The table: Minutes | Share, 16 stretches and the more-than-40 row, shaded rows marked.
+	const table = say.tableOf(open);
+	assert.deepEqual(table.caption, { visible: 'Waits for a bus every 10 minutes, in 2.5-minute stretches', spoken: 'Waits for a bus every 10 minutes, in 2.5-minute stretches' });
+	assert.deepEqual(table.headers, ['Minutes', 'Share']);
+	assert.equal(table.rows.length, 17);
+	assert.deepEqual(table.rows[0], [{ visible: `0${NBSP}to${NBSP}2.5 (shaded)`, spoken: '0 to 2.5, shaded' }, { visible: `≈${NBSP}0.2212`, spoken: 'about 0.2212' }]);
+	assert.deepEqual(table.rows[1][0], { visible: `2.5${NBSP}to${NBSP}5`, spoken: '2.5 to 5' });
+	assert.deepEqual(table.rows[15][0], { visible: `37.5${NBSP}to${NBSP}40`, spoken: '37.5 to 40' });
+	assert.deepEqual(table.rows[16], [{ visible: `more${NBSP}than${NBSP}40`, spoken: 'more than 40' }, { visible: `≈${NBSP}0.0183`, spoken: 'about 0.0183' }]);
+	assert.deepEqual(say.tableOf({ ...open, from: 14, to: BEYOND }).rows.map((row) => row[0].spoken.endsWith(', shaded')), [...Array(14).fill(false), true, true, true], 'beyond 40, the more-than-40 row is shaded too');
+	assert.ok(say.tableOf({ ...open, from: 4, to: 4 }).rows.every((row) => !row[0].spoken.endsWith(', shaded')), 'no row is shaded at no width');
+	assert.deepEqual(say.tableFoldBody(open), {
+		visible: 'It lists the share of the waits in each 2.5-minute stretch and past 40 minutes; together they add up to 1. Values with ≈ are rounded to 4 decimal places.',
+		spoken: 'It lists the share of the waits in each 2.5-minute stretch and past 40 minutes; together they add up to 1. Values said with about are rounded to 4 decimal places.',
+	});
+	assert.equal(say.tableFoldBody(open).visible.endsWith(C.ROUNDED_TABLE_SENTENCE.visible), true);
+	assert.equal(say.tableOf(run(open, { type: 'preset', id: 'every-20' })).caption.visible, 'Waits for a bus every 20 minutes, in 2.5-minute stretches');
+	// Announcements.
+	assert.equal(say.announcementFor(opening, { type: 'check' }, refused), 'Pick a guess first.');
+	// useGuidedBoard empties the live region on an action with nothing to say only for a board that passes a delay, so
+	// without one "Pick a guess first." would stay there after a pick and a passed Check.
+	for (const action of [{ type: 'check' }, { type: 'guess', id: 'zero' }, { type: 'preset', id: 'every-5' }]) assert.equal(st.announceDelay(open, action), 0, `"${action.type}" is said, or cleared, at once`);
+	assert.match(readText('src/components/react/distributionCurve/CurveBoard.tsx'), /useGuidedBoard\(\s*\{[^}]*\bannounceDelay,/, 'CurveBoard passes the delay to the shared hook');
+	assert.equal(say.announcementFor(opening, { type: 'guess', id: 'zero' }, run(opening, { type: 'guess', id: 'zero' })), null, 'the radio says its own state');
+	assert.equal(say.announcementFor(run(opening, { type: 'guess', id: 'zero' }), { type: 'check' }, open), null, 'Check moves focus to the verdict, which is read there');
+	assert.equal(say.announcementFor(open, { type: 'table', open: true }, run(open, { type: 'table', open: true })), tableFoldAnnouncement(true, say.tableFoldBody(open).spoken));
+	assert.equal(say.announcementFor(busy, { type: 'reset' }, opening), 'Board reset.');
+	assert.equal(say.announcementFor(open, { type: 'spread', on: true }, spreadOn), spoken(spreadOn).slice(0, 3).join(' '));
+	assert.equal(say.announcementFor(spreadOn, { type: 'spread', on: false }, open), 'Mean and spread hidden.');
+	const fiveMinutes = run(open, { type: 'preset', id: 'every-5' });
+	assert.equal(say.announcementFor(open, { type: 'preset', id: 'every-5' }, fiveMinutes), [say.statusLine(fiveMinutes).spoken, ...spoken(fiveMinutes)].join(' '), 'a preset says the status, then the lines');
+	assert.equal(say.announcementFor(open, { type: 'to', index: 4 }, run(open, { type: 'to', index: 4 })), stretch(0, 4).spoken);
+	const pushed = run({ ...open, from: 2, to: 3 }, { type: 'from', index: 5 });
+	assert.equal(say.announcementFor({ ...open, from: 2, to: 3 }, { type: 'from', index: 5 }, pushed), `To moved along to 12.5 minutes. ${stretch(5, 5).spoken}`, 'a push says the other end moved (the density board\'s words)');
+	const pulled = run({ ...open, from: 6, to: BEYOND }, { type: 'to', index: 3 });
+	assert.equal(say.announcementFor({ ...open, from: 6, to: BEYOND }, { type: 'to', index: 3 }, pulled), `From moved back to 7.5 minutes. ${stretch(3, 3).spoken}`);
+	for (const action of [{ type: 'from', index: 3 }, { type: 'spread', on: true }, { type: 'preset', id: 'every-5' }, { type: 'table', open: true }]) assert.equal(say.announcementFor(opening, action, opening), null, `covered: "${action.type}" says nothing`);
+
+	// ---- The chart (D:132, D:163, D:663) ----
+	const covered = curveChart(opening);
+	assert.deepEqual([covered.columns, covered.ticks, covered.gridlines, covered.marks, covered.overlay, covered.dots], [[], [], [], {}, null, []], 'nothing of the chart while covered');
+	const chart = curveChart(open);
+	assert.equal(chart.unit, 'Minutes from the last bus; the hatched column is the share of waits past 40 minutes');
+	assert.equal(chart.heightUnit, 'Height (per minute)');
+	assert.deepEqual(chart.gridlines.map((line) => [line.label, line.y, line.solid]), [['0.1', 50, false], ['0.2', 100, false]]);
+	assert.deepEqual(chart.ticks.map((tick) => tick.label), ['0', '10', '20', '30', '>40']);
+	assert.ok(chart.ticks.at(-1).end && chart.ticks.at(-1).keep, '">40" is end-aligned and never thinned');
+	assert.ok(!chart.ticks.some((tick) => tick.label === '40'), 'no "40" tick');
+	assert.deepEqual(chart.dots, [], 'bus-wait draws no dot');
+	const slotWidth = 100 * 2.5 / 42.5;
+	for (const preset of PRESETS) {
+		const shape = shapes.exponentialShape(RATES[preset]);
+		const lump = curveChart(run(open, { type: 'preset', id: preset })).columns;
+		assert.equal(lump.length, 1, `${preset}: the only column is the more-than-40 one`);
+		assert.ok(lump[0].lump && lump[0].nonzero && !lump[0].look, `${preset}: hatched, drawn, not ochre while To stops at 40`);
+		assert.ok(Math.abs(lump[0].left - 4000 / 42.5) < 1e-9 && Math.abs(lump[0].width - slotWidth) < 1e-9, `${preset}: one slot wide, right after 40`);
+		assert.ok(Math.abs((lump[0].height / 100) * toNumber(setup.yMax) * 2.5 - shape.tail().value) < 1e-12, `${preset}: the lump's area is its share`);
+	}
+	assert.equal(curveChart({ ...open, from: 4, to: BEYOND }).columns[0].look, true, 'beyond 40, the lump is ochre with the shaded stretch');
+	const atTen = curveChart({ ...open, from: 4, to: 4 });
+	assert.equal(atTen.overlay.shaded.from, atTen.overlay.shaded.to, 'From = To keeps one ochre line, the two edges on one spot');
+	assert.ok(Math.abs(atTen.overlay.shaded.from - axes.xPercent(setup.axis, ten)) < 1e-9);
+	const beyondChart = curveChart({ ...open, from: 4, to: BEYOND });
+	assert.ok(Math.abs(beyondChart.overlay.shaded.to - axes.xPercent(setup.axis, F(40, 1))) < 1e-9, 'beyond 40, the shaded curve ends at 40 and the lump carries on');
+	const curvePoints = chart.overlay.curve;
+	for (const stop of axes.stopsOf(setup.axis)) {
+		const x = axes.xPercent(setup.axis, stop);
+		const point = curvePoints.find((candidate) => Math.abs(candidate.x - x) < 1e-9);
+		assert.ok(point && Math.abs(point.y - (toNumber(stop) === 0 ? 0.1 : 0.1 * Math.exp(-toNumber(stop) / 10)) / 0.2 * 100) < 1e-9, `the curve passes ${toNumber(stop)} minutes at its height`);
+	}
+	const shaded = chart.overlay.shaded;
+	assert.deepEqual([shaded.outline[0].y, shaded.outline.at(-1).y], [0, 0], 'the shaded stretch closes on the baseline');
+	assert.ok(shaded.outline.slice(1, -1).every((point) => curvePoints.some((candidate) => candidate.x === point.x && candidate.y === point.y)), 'the shaded stretch follows the drawn curve');
+	assert.deepEqual(chart.marks, {}, 'no μ or σ with the switch off');
+	const marked = curveChart(ghosted).marks;
+	assert.deepEqual([marked.mu.label, marked.sigma.label, marked.ghost.label, marked.placement], ['μ = 5', 'σ = 5', 'Before: σ = 10', 'clamped']);
+	assert.ok(Math.abs(marked.sigma.from) < 1e-9 && Math.abs(marked.sigma.to - axes.xPercent(setup.axis, ten)) < 1e-9, 'σ runs from 0 to 10 minutes on Every 5 minutes');
+
+	// ---- The full sweep: every reachable state, before and after Check ----
+	const lines = [];
+	const keep = (...found) => {
+		for (const line of found.flat()) if (line) lines.push(typeof line === 'string' ? line : line.spoken);
+	};
+	const cells = (found) => (found ? [found.caption, ...found.headers, ...found.rows.flat()] : []);
+	const widest = S.labelWidthPx('Before: σ ≈ 1.58', 'mark');
+	const yMax = toNumber(setup.yMax);
+	/** Ochre groups: the shaded stretch, with the lump column when To is beyond 40. */
+	const ochreGroups = (drawing) => (drawing.overlay?.shaded ? 1 : 0) + drawing.columns.filter((column) => column.look && !drawing.overlay?.shaded).length;
+	// Every readout after Check, rebuilt here from e^(−λt) and written out, so no template is checked only where it is pinned.
+	const MEANS = { 'every-10': 10, 'every-5': 5, 'every-20': 20 };
+	const PEAKS = { 'every-10': '0.1', 'every-5': '0.2', 'every-20': '0.05' };
+	const spokenLine = (text) => text.replace('μ', 'mu').replaceAll('σ', 'sigma').replace('log 2/λ ≈', 'log of 2, divided by lambda, about').replaceAll('1/λ²', '1 over lambda squared').replaceAll('1/λ', '1 over lambda').replaceAll('minutes²', 'minutes squared').replaceAll('more-than-40', 'more than 40').replaceAll('≈', 'about').replaceAll(' = ', ' equals ');
+	const expectedStretch = ({ preset, from, to }) => {
+		const mean = MEANS[preset];
+		const [a, b] = [from * 2.5, to * 2.5];
+		const survives = (t) => Math.exp(-t / mean);
+		if (to === BEYOND && from === 0) return ['From 0 minutes on: the whole curve and the more-than-40 column hold 1, so P(T > 0) = 1.', 'From 0 minutes on: the whole curve and the more than 40 column hold 1, so the chance that T is more than 0 equals 1.'];
+		if (to === BEYOND) {
+			const share = survives(a).toFixed(4);
+			if (from === 16) return [`From 40 minutes on: the more-than-40 column holds ≈ ${share}, so P(T > 40) ≈ ${share}.`, `From 40 minutes on: the more than 40 column holds about ${share}, so the chance that T is more than 40, about ${share}.`];
+			return [`From ${a} minutes on: the shaded area and the more-than-40 column hold ≈ ${share}, so P(T > ${a}) ≈ ${share}.`, `From ${a} minutes on: the shaded area and the more than 40 column hold about ${share}, so the chance that T is more than ${a}, about ${share}.`];
+		}
+		if (from === to) {
+			const tall = from === 0 ? PEAKS[preset] : `≈ ${(survives(a) / mean).toFixed(4)}`;
+			return [`From ${a} to ${a} minutes: no width, so no area. P(T = ${a}) = 0, although the curve is ${tall} per minute tall there.`, `From ${a} to ${a} minutes: no width, so no area. The chance that T is ${a} equals 0, although the curve is ${tall.replace('≈', 'about')} per minute tall there.`];
+		}
+		const share = (survives(a) - survives(b)).toFixed(4);
+		return [`From ${a} to ${b} minutes: the shaded area is ≈ ${share}, so P(${a} ≤ T ≤ ${b}) ≈ ${share}.`, `From ${a} to ${b} minutes: the shaded area is about ${share}, so the chance that T is from ${a} to ${b}, about ${share}.`];
+	};
+	const expectedReadouts = (state) => {
+		const both = (text) => ({ visible: text, spoken: spokenLine(text) });
+		const [visible, heard] = expectedStretch(state);
+		const [before, now] = [state.ghost && MEANS[state.ghost.preset], MEANS[state.preset]];
+		const ghost = state.ghost ? [{ visible: `Before: σ = ${before} (Every ${before} minutes). Now: σ = ${now} (Every ${now} minutes).`, spoken: `Before: sigma equals ${before}, Every ${before} minutes. Now: sigma equals ${now}, Every ${now} minutes.` }] : [];
+		return [...(state.spreadShown ? SPREAD[state.preset].map(both) : []), ...ghost, both(TALLEST[state.preset]), { visible, spoken: heard }, both(TOTAL[state.preset])];
+	};
+	const expectedTable = ({ preset, from, to }) => {
+		const survives = (index) => Math.exp((-index * 2.5) / MEANS[preset]);
+		return Array.from({ length: 17 }, (_, index) => {
+			const last = index === 16;
+			const name = last ? 'more than 40' : `${index * 2.5} to ${(index + 1) * 2.5}`;
+			const shaded = index >= from && (to === BEYOND || index < to);
+			return [`${name}${shaded ? ', shaded' : ''}`, `about ${(last ? survives(16) : survives(index) - survives(index + 1)).toFixed(4)}`];
+		});
+	};
+	const sweepState = (state, where) => {
+		const drawing = curveChart(state);
+		keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), say.scopeLine(state), cells(say.tableOf(state)), say.tableFoldBody(state));
+		assert.equal(ochreGroups(drawing), st.chartCovered(state) ? 0 : 1, `${where}: one ochre group, none while covered`);
+		// ochreGroups counts the stretch and the lump as one, so the lump's own color is checked by itself.
+		for (const column of drawing.columns) assert.equal(column.look, state.to === BEYOND, `${where}: the more-than-40 column is ochre only with a stretch beyond 40`);
+		for (const column of drawing.columns) assert.ok(column.height >= 0 && column.height <= 100, `${where}: on the scale`);
+		for (const point of drawing.overlay?.curve ?? []) assert.ok(point.y >= 0 && point.y <= 100 + 1e-9, `${where}: the curve stays under the scale`);
+		const { marks } = drawing;
+		const valueEdge = axes.xPercent(setup.axis, shapes.WAIT_AXIS_END);
+		if (marks.sigma) assert.ok(marks.sigma.from >= -1e-9 && marks.sigma.to <= valueEdge + 1e-9, `${where}: μ ± σ stays inside 0 to 40 minutes`);
+		if (marks.ghost) assert.ok(marks.ghost.to <= valueEdge + 1e-9, `${where}: the ghost stays off the lump`);
+		const labels = [marks.mu && { middle: marks.mu.x, label: marks.mu.label }, ...[marks.sigma, marks.ghost].map((span) => span && { middle: (span.from + span.to) / 2, label: span.label })].filter(Boolean);
+		for (const { middle, label } of labels) {
+			const width = S.labelWidthPx(label, 'mark');
+			assert.ok(width <= widest, `${where}: "${label}" is no wider than the widest published mark label`);
+			for (const area of labelAreas(S)) {
+				const left = (S.markLabelBox(middle, width, area).leftPercent / 100) * area;
+				assert.ok(left >= -1e-9 && left + width <= area + 1e-9, `${where}: "${label}" stays in its row at ${area} px`);
+			}
+		}
+		const found = say.tableOf(state);
+		if (found) curveAssertTable(found, where);
+		if (state.checked) {
+			assert.deepEqual(say.readoutLines(state), expectedReadouts(state), `${where}: every readout`);
+			assert.deepEqual(found.rows.map((row) => row.map((cell) => cell.spoken)), expectedTable(state), `${where}: every table row`);
+			assert.deepEqual([drawing.gridlines, drawing.ticks], [chart.gridlines, chart.ticks], `${where}: the scale never moves`);
+		}
+		return drawing;
+	};
+	for (const guess of [null, 'zero', 'five', 'ten']) {
+		for (const tableOpen of [false, true]) {
+			const state = guess ? { ...run(opening, { type: 'guess', id: guess }), tableOpen } : { ...opening, tableOpen };
+			sweepState(state, `before Check, guess ${guess}`);
+		}
+	}
+	keep(say.statusLine(refused), say.announcementFor(opening, { type: 'check' }, refused));
+	for (const guess of ['zero', 'five', 'ten']) keep(say.feedbackLine(checked(guess)), say.scopeLine(run(checked(guess), { type: 'preset', id: 'every-5' })));
+	let swept = 0;
+	for (const preset of PRESETS) {
+		const spreadStates = [{ spreadShown: false, ghost: null }, { spreadShown: true, ghost: null }, ...PRESETS.filter((other) => other !== preset).map((other) => ({ spreadShown: true, ghost: { variance: shapes.exponentialShape(RATES[other]).variance().value, preset: other } }))];
+		for (const spread of spreadStates) {
+			for (let from = 0; from <= 16; from++) {
+				for (let to = from; to <= BEYOND; to++) {
+					for (const tableOpen of [false, true]) {
+						const state = { ...open, preset, from, to, tableOpen, ...spread };
+						sweepState(state, `${preset} ${from}..${to} spread ${spread.spreadShown} ghost ${spread.ghost?.preset}`);
+						swept++;
+					}
+				}
+			}
+		}
+		const at = run(open, { type: 'preset', id: preset });
+		keep(say.announcementFor(open, { type: 'preset', id: preset }, at), say.alreadyShowingLine(at, preset));
+		keep(say.announcementFor(at, { type: 'spread', on: true }, run(at, { type: 'spread', on: true })), say.announcementFor(run(at, { type: 'spread', on: true }), { type: 'spread', on: false }, at));
+		for (let from = 0; from <= 16; from++) {
+			for (let to = from; to <= BEYOND; to++) {
+				const start = { ...at, from, to };
+				for (const index of [0, 8, 16]) keep(say.announcementFor(start, { type: 'from', index }, run(start, { type: 'from', index })));
+				for (const index of [0, 8, BEYOND]) keep(say.announcementFor(start, { type: 'to', index }, run(start, { type: 'to', index })));
+			}
+		}
+		keep(say.announcementFor(at, { type: 'table', open: true }, run(at, { type: 'table', open: true })), say.announcementFor(run(at, { type: 'table', open: true }), { type: 'table', open: false }, at));
+	}
+	// The sweep's states are ones presses reach: a ghost built by hand equals the one a preset change leaves.
+	for (const before of PRESETS) {
+		for (const now of PRESETS.filter((other) => other !== before)) {
+			const pressed = run(open, { type: 'preset', id: before }, { type: 'spread', on: true }, { type: 'to', index: BEYOND }, { type: 'preset', id: now });
+			assert.deepEqual(pressed, { ...open, preset: now, to: BEYOND, spreadShown: true, ghost: { variance: shapes.exponentialShape(RATES[before]).variance().value, preset: before } }, `${before} to ${now}: a preset keeps From, To and the switch`);
+		}
+	}
+	assert.equal(swept, 3 * 4 * 170 * 2, 'every preset, spread and ghost, From and To pair and table state');
+	keep(say.announcementFor(busy, { type: 'reset' }, opening), setup.gate.question, setup.gate.options.map((option) => option.label), Object.values(say.controlLabels), say.coveredText(opening));
+	for (let index = 0; index <= BEYOND; index++) keep(index <= 16 && say.valueText(open, 'from', index), say.valueText(open, 'to', index));
+	keep(setup.presets.map((preset) => preset.label), say.tableFoldBody(open));
+	curveCollect(ID, lines);
+	// The NVDA pass listens for these (spec Accessibility); the sweep reached each.
+	curveNvdaLines.push('lambda equals 1 over 10 per minute', 'log of 2, divided by lambda, about 6.9315 minutes', 'the chance that T is from 0 to 10, about 0.6321', '100 minutes squared', 'Table shown under the switch.');
+	const busLines = curveSpokenLines.filter(({ setupId }) => setupId === ID).map(({ line }) => line);
+	for (const heard of curveNvdaLines) assert.ok(busLines.some((line) => line.includes(heard)), `the sweep says "${heard}"`);
+	assert.ok(!busLines.some((line) => line.includes('almost equal')), 'never "almost equal to"');
+
+	// ---- Commit before reveal (D:317): covered, so no chart, tick, readout or table, and no chance digits ----
+	for (const guess of [null, 'zero', 'five', 'ten']) {
+		const state = guess ? run(opening, { type: 'guess', id: guess }) : opening;
+		assert.deepEqual(st.controlsFor(state), ['guess', 'check'], `before Check (${guess}): only the guess and Check`);
+		assert.deepEqual(say.readoutLines(state), []);
+		assert.equal(say.tableOf(state), null);
+		assert.equal(say.feedbackLine(state), null);
+		assert.equal(say.scopeLine(state), null);
+		const strings = [say.statusLine(state), say.boardLabel(state), say.coveredText(state), say.announcementFor(opening, { type: 'check' }, refused)].flatMap((line) => (typeof line === 'string' ? [line] : [line.visible, line.spoken]));
+		for (const text of strings) assert.ok(!/\d\.\d{4}|≈|about \d/.test(text), `before Check (${guess}): no chance digits in "${text}"`);
+	}
+	assert.ok(!/\d\.\d{4}/.test(say.statusLine(opening).visible + say.boardLabel(opening) + say.coveredText(opening)), 'no chance before Check outside the options');
+
+	// ---- Labels: the axis labels clear each other at every area (D:173-181) ----
+	for (const area of labelAreas(S)) {
+		const boxes = chart.ticks.map((tick) => {
+			const width = S.labelWidthPx(tick.label, 'tick');
+			const left = tick.end ? area - width : (tick.x / 100) * area - width / 2;
+			return { label: tick.label, left, right: left + width };
+		}).sort((a, b) => a.left - b.left);
+		for (let index = 1; index < boxes.length; index++) assert.ok(boxes[index].left - boxes[index - 1].right >= S.MIN_LABEL_GAP_PX, `"${boxes[index - 1].label}" and "${boxes[index].label}" clear each other at ${area} px`);
+	}
+
+	// The gridline labels fit their gutter and stand apart, and the height title's own margin holds the top one.
+	const curveCss = readText('src/styles/components.css');
+	const remOf = (pattern, what) => {
+		const found = curveCss.match(pattern);
+		assert.ok(found, `components.css states ${what}`);
+		return Number(found[1]);
+	};
+	const gutterRem = remOf(/--ms-cols-gutter: ([\d.]+)rem;/, 'the gutter');
+	const plotRem = remOf(/\.ms-cols-plot \{[^}]*block-size: ([\d.]+)rem;/, 'the plot height');
+	const titleRoomRem = remOf(/\.ms-cols-height-unit \{\s*margin: 0 0 ([\d.]+)rem;/, "the height title's margin");
+	const LABEL_TOP_REM = 0.6875 + 0.0625;
+	for (const line of chart.gridlines) assert.ok(S.labelWidthPx(line.label, 'tick') <= gutterRem * 16, `the gridline label "${line.label}" fits the gutter`);
+	const heights = chart.gridlines.map((line) => (line.y / 100) * plotRem);
+	assert.ok(heights.every((height, index) => height - (index === 0 ? 0 : heights[index - 1]) >= LABEL_TOP_REM + 0.125), 'the gridline labels clear the baseline and each other');
+	assert.ok(titleRoomRem >= LABEL_TOP_REM + 0.125, 'the top gridline label clears the height title');
+
+	// ---- Notation (B9): event-rate is λ, the symbol the board writes ----
+	const eventRate = NOTATION.find((entry) => entry.key === 'event-rate');
+	assert.equal(eventRate.tex, '\\lambda');
+	assert.ok(say.statusLine(open).visible.includes('λ = 1/10'), 'the board writes λ for the event rate');
+
+	// ---- Validation (D:629): each rule throws, naming the setup ----
+	const bus = setups.CURVE_SETUPS['bus-wait'];
+	assert.equal(setups.validateCurveSetup(bus), bus);
+	const fails = (changed, pattern, what) => assert.throws(() => setups.validateCurveSetup({ ...bus, ...changed }), (error) => error.message.startsWith('DistributionCurve: setup "bus-wait" ') && pattern.test(error.message), what);
+	fails({ yMax: F(1, 10) }, /above its scale/, 'a height over the scale');
+	fails({ presets: [...bus.presets.slice(0, 2), { id: 'every-30', label: { visible: 'Every 30 minutes', spoken: 'Every 30 minutes' }, shape: shapes.exponentialShape(F(1, 30)) }] }, /μ ± σ/, 'μ ± σ outside the axis');
+	const extra = [8, 12].map((mean) => ({ id: `every-${mean}`, label: { visible: `Every ${mean} minutes`, spoken: `Every ${mean} minutes` }, shape: shapes.exponentialShape(F(1, mean)) }));
+	fails({ presets: [...bus.presets, ...extra] }, /more than 4/, 'more than 4 presets');
+	fails({ presets: [...bus.presets, bus.presets[0]] }, /two presets/, 'a preset twice');
+	fails({ opening: { ...bus.opening, preset: 'nope' } }, /opens on preset "nope"/, 'an opening preset off the list');
+	fails({ gate: { ...bus.gate, cover: { kind: 'stage' } } }, /opens on the stretch Check sets/, 'an opening reading equal to Check\'s while it shows');
+	for (const cover of [{ kind: 'marks' }, { kind: 'dial-from', index: 1 }]) fails({ gate: { ...bus.gate, cover } }, new RegExp(`has a "${cover.kind}" cover`), `a ${cover.kind} cover, which no curve board draws`);
+	fails({ axis: { ...bus.axis, step: F(2, 1) } }, /21 stops, more than 17/, 'more than 17 stops');
+	fails({ axis: { ...bus.axis, lump: { ...bus.axis.lump, from: 45 } } }, /lump/, 'a lump not right after the axis end');
+	fails({ axis: { ...bus.axis, ticks: [...bus.axis.ticks, { at: F(1, 1), label: '1' }] } }, /tick at 1/, 'a tick off its stop');
+	fails({ axis: { ...bus.axis, ticks: [{ at: F(10, 1), label: '15' }] } }, /labeled "15"/, 'a tick label that is not its value');
+	fails({ gate: { ...bus.gate, answer: 'nope' } }, /answer "nope"/, 'an answer that is not an option');
+	fails({ gate: { ...bus.gate, onCheck: { from: 0, to: 18 } } }, /Check set To/, 'Check setting a stop To can\'t reach');
+	fails({ controls: ['heads', 'guess', 'check'] }, /heads/, 'a control the board does not draw yet');
+	fails({ controls: ['check', 'guess', 'from', 'to'] }, /tray order/, 'controls out of the tray\'s order');
+	fails({ axis: { ...bus.axis, to: F(75, 2), lump: { ...bus.axis.lump, from: 37.5 }, ticks: bus.axis.ticks.slice(0, 3) } }, /ends at 37\.5/, 'a shape whose tail starts somewhere else');
+	assert.throws(() => axes.validateCurveAxis({ ...bus.axis, ticks: [{ at: F(25, 1), label: '25' }, ...bus.axis.ticks] }, ID), /DistributionCurve: setup "bus-wait" has the axis labels "20" and "25" closer than 2 px/, 'labels that touch');
+
+	// ---- Server render (D:677): covered, the markup holds the status line and no chart, tick, readout or table ----
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: DistributionCurve } = await import('./src/components/react/DistributionCurve.tsx');
+		process.stdout.write(JSON.stringify(renderToStaticMarkup(createElement(DistributionCurve, { setup: '${ID}' }))));
+	`);
+	const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&#x27;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+	assertIdsResolve(rendered, ID);
+	assert.ok(rendered.includes('class="ms-dist ms-dist-curve"'), 'the island root class');
+	assert.ok(rendered.includes(escaped(STATUS['every-10'][0])), 'the status line is drawn');
+	assert.ok(rendered.includes(`class="ms-dist-covered"><p>${escaped(say.coveredText(opening))}</p>`), 'the covered panel stands in the chart\'s place');
+	for (const token of ['class="ms-cols', 'ms-cols-tick', 'ms-board-readout', 'ms-dist-table', 'ms-dist-verdict', 'ms-board-presets', 'role="slider"']) assert.ok(!rendered.includes(token), `covered: no ${token}`);
+	assert.match(rendered, /<button type="button" class="ms-board-button ms-board-button-primary" aria-disabled="true" aria-describedby="([^"]+)">Check<\/button><p id="\1" class="ms-board-refusal">Pick a guess first\.<\/p>/, 'Check points at its reason');
+	for (const option of setup.gate.options) assert.ok(rendered.includes(escaped(option.label.visible)), `the option "${option.label.visible}"`);
+
+	// The drawing components, which the covered opening never renders: the curve, one shaded stretch with its two edges,
+	// and a dot placed by its percents (bus-wait has none; the later setups draw through the same component).
+	const drawnParts = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: CurveOverlay } = await import('./src/components/react/distributionCurve/CurveOverlay.tsx');
+		const { default: CurveMarks } = await import('./src/components/react/distributionCurve/CurveMarks.tsx');
+		const overlay = ${JSON.stringify(atTen.overlay)};
+		const parts = [createElement(CurveOverlay, { overlay }), createElement(CurveMarks, { dots: [], pitchColumns: null }), createElement(CurveMarks, { dots: [{ key: 'a', x: 25, y: 50, kind: 'open', read: false }], pitchColumns: null })];
+		process.stdout.write(JSON.stringify(parts.map((part) => renderToStaticMarkup(part))));
+	`);
+	const [lines10, noDots, oneDot] = drawnParts;
+	assert.equal(lines10.split('class="ms-curve-line"').length - 1, 1, 'one curve');
+	const edges = [...lines10.matchAll(/class="ms-curve-edge" x1="([^"]+)" y1="0" x2="([^"]+)"/g)].map(([, x1, x2]) => [Number(x1), Number(x2)]);
+	assert.deepEqual(edges, Array(2).fill([atTen.overlay.shaded.from, atTen.overlay.shaded.from]), 'at From = To both edges stand on one spot');
+	assert.ok(lines10.includes('aria-hidden="true"') && !/<(circle|text)\b/.test(lines10), 'the overlay holds no dot and no text');
+	assert.equal(noDots, '', 'no dots, no layer');
+	assert.match(oneDot, /^<div class="ms-curve-marks" aria-hidden="true"><span class="ms-curve-dot is-open" style="--x:25%;--y:50%"><\/span><\/div>$/);
+}
+
+// ---- DistributionCurve (decision 0035): slider runs ----
+// A From or To commit says whether the run carried the other end, compared with the state when that run began. A
+// keyboard commit lands 600 ms after the last key, so a run belongs to one slider: moving the other one starts a new
+// run, a late commit from the slider left behind ends nothing, and any other control ends the run.
+{
+	const { createSliderRun } = await import('../src/components/react/distributionCurve/sliderRun.ts');
+	const { createSliderGuard } = await import('../src/components/react/guided/sliderGuard.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+
+	const run = createSliderRun();
+	assert.equal(run.startOf('from'), null, 'no run yet');
+	run.moved('from', 'a');
+	run.moved('from', 'b');
+	assert.equal(run.startOf('from'), 'a', 'a run keeps the state it began on');
+	assert.equal(run.startOf('to'), null, "a run is one slider's");
+	run.moved('to', 'c');
+	assert.deepEqual([run.startOf('to'), run.startOf('from')], ['c', null], 'the other slider starts its own run and ends the first');
+	run.ended('from');
+	assert.equal(run.startOf('to'), 'c', 'a late commit from the slider left behind ends nothing');
+	run.moved('from', 'd');
+	assert.equal(run.startOf('from'), 'd', 'back on the first slider, a new run begins');
+	run.ended('from');
+	assert.equal(run.startOf('from'), null, 'its own commit ends it');
+	run.moved('to', 'e');
+	run.interrupt();
+	assert.equal(run.startOf('to'), null, 'another control ends it');
+
+	/** What CurveBoard says over a script of moves and commits, wired as useGuidedBoard wires a slider. */
+	const saidOver = (start, steps) => {
+		const guard = createSliderGuard();
+		const live = createSliderRun();
+		let state = start;
+		const said = [];
+		for (const [step, key, index] of steps) {
+			if (step === 'move') {
+				live.moved(key, state);
+				guard.moved(key);
+				state = st.curveReducer(state, { type: key, index });
+				continue;
+			}
+			if (guard.take(key, state[key] === index)) said.push(say.announcementFor(live.startOf(key) ?? state, { type: key, index }, state));
+			live.ended(key);
+		}
+		return said;
+	};
+	const open = [{ type: 'guess', id: 'zero' }, { type: 'check' }].reduce(st.curveReducer, st.initialCurveState('bus-wait'));
+	const at = (from, to) => ({ ...open, from, to });
+	const stretch = (from, to) => say.announcementFor(at(from, to), { type: 'to', index: to }, at(from, to));
+	assert.ok(!/moved/.test(stretch(1, 1)));
+	// From up carries To along; then To down carries From back, while From's own commit lands in between.
+	assert.deepEqual(saidOver(at(2, 2), [['move', 'from', 3], ['move', 'to', 2], ['move', 'to', 1], ['commit', 'from', 3], ['commit', 'to', 1]]), [`From moved back to 2.5 minutes. ${stretch(1, 1)}`], "From's late commit keeps To's run");
+	// The reader moves From up, then To down to it: nothing was carried.
+	assert.deepEqual(saidOver(at(2, 4), [['move', 'from', 3], ['move', 'to', 3], ['commit', 'to', 3], ['commit', 'from', 3]]), [stretch(3, 3)], "To's commit doesn't blame From's own move on it");
+	// From, To, then From again: To's own move is not "moved along".
+	assert.deepEqual(saidOver(at(2, 4), [['move', 'from', 3], ['move', 'to', 6], ['move', 'from', 4], ['commit', 'to', 6], ['commit', 'from', 4]]), [stretch(4, 6)], "From's second run starts after To's move");
+	// One long run still says its push, and not one made and undone inside it.
+	assert.deepEqual(saidOver(at(2, 3), [['move', 'from', 4], ['move', 'from', 5], ['commit', 'from', 5]]), [`To moved along to 12.5 minutes. ${stretch(5, 5)}`]);
+
+	const board = readText('src/components/react/distributionCurve/CurveBoard.tsx');
+	for (const call of ['sliderRun.moved(key, stateRef.current)', 'sliderRun.ended(key)', 'sliderRun.interrupt', 'sliderRun.startOf(']) assert.ok(board.includes(call), `CurveBoard calls ${call}`);
+
+	// Read back presses are said once, after the last (announceDelay), so the line is about the run: it keeps the state the
+	// run began in, and quick presses still say that the chance is now in use.
+	const { createPressRun, PRESS_RUN_GAP_MS } = await import('../src/components/react/distributionCurve/pressRun.ts');
+	const { KEYBOARD_COMMIT_DELAY_MS } = await import('../src/components/react/boardTiming.ts');
+	const { REANNOUNCE_GAP_MS } = await import('../src/components/react/guided/announcer.ts');
+	assert.equal(PRESS_RUN_GAP_MS, KEYBOARD_COMMIT_DELAY_MS + REANNOUNCE_GAP_MS, 'a run lasts until its line is in the live region');
+	const stairs = [{ type: 'guess', id: 'total' }, { type: 'check' }].reduce(st.curveReducer, st.initialCurveState('cdf-stairs'));
+	const press = (direction) => ({ type: 'readBack', direction });
+	/** What is heard over [ms, action] presses, wired as useGuidedBoard wires them: a line still waiting gives way to the next. */
+	const heardOver = (start, steps) => {
+		const live = createPressRun();
+		let state = start;
+		let waiting = null;
+		const heard = [];
+		for (const [ms, action] of steps) {
+			if (waiting && waiting.due <= ms) heard.push(waiting.said);
+			const pressed = action.type === 'readBack';
+			if (pressed) live.pressed(state, ms, st.readBackBlocked(state, action.direction) !== null);
+			if (action.type === 'table' || action.type === 'preset') live.interrupted(state, ms);
+			if (action.type === 'preset' && st.curveReducer(state, action) === state) {
+				// useGuidedBoard's pickPreset: a press that changes nothing runs no effect, so its line is said here, at once.
+				waiting = { said: say.alreadyShowingAnnouncement(live.interruptedLine(), state, action.id), due: ms + REANNOUNCE_GAP_MS };
+				continue;
+			}
+			const before = pressed ? live.startedIn() : action.type === 'table' ? live.interruptedLine() : null;
+			state = st.curveReducer(state, action);
+			waiting = { said: say.announcementFor(before ?? state, action, state), due: ms + st.announceDelay(state, action) + REANNOUNCE_GAP_MS };
+		}
+		return [...heard, waiting.said];
+	};
+	assert.equal(createPressRun().startedIn(), null, 'no run yet');
+	const reads = (index) => say.readoutLines({ ...stairs, reader: 'back', readBack: index }).map((line) => line.spoken).join(' ');
+	const NOTICE = (u) => `Reading back from the chance u equals ${u}. `;
+	assert.deepEqual(heardOver(stairs, [[0, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`]);
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [150, press(1)]]), [`${NOTICE(0.75)}${reads(3)}`], 'two quick presses still say the chance is in use');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [500, press(1)], [1000, press(-1)]]), [`${NOTICE(0.5)}${reads(2)}`], 'and so does a longer run');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, reads(3)], 'once said, a later press says its reading only');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, { type: 'readAt', index: 3 }], [2300, press(1)]]).at(-1), `${NOTICE(0.75)}${reads(3)}`, 'Read at in between puts the chance out of use, so the next press says it again');
+	// The refusal is said at once and drops the line still waiting, so it brings that line along.
+	const last = { ...stairs, readBack: 4 };
+	assert.deepEqual(heardOver(last, [[0, press(1)], [150, press(1)]]), [`${NOTICE(0.95)}${reads(4)} This is the largest chance on the list.`], 'a quick second press refused at the end still says the reading');
+	assert.deepEqual(heardOver(last, [[0, press(1)], [2000, press(1)]]).at(-1), 'This is the largest chance on the list.');
+	// Once in use too: quick presses that reach an end and are then refused say the reading they stopped on.
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, press(1)], [2400, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(4)} This is the largest chance on the list.`], 'quick presses to 0.95, then refused, still say its reading');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(-1)], [2200, press(-1)], [2400, press(-1)]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(0)} This is the smallest chance on the list.`], 'and so do quick presses to 0.05');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, press(1)], [5000, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, reads(4), 'This is the largest chance on the list.'], 'a reading already heard is not said again');
+	// Pressing on past the end: once the live region holds the refusal, the run is over, so nothing it said comes again.
+	const LARGEST = 'This is the largest chance on the list.';
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, press(1)], [2400, press(1)], [2600, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(4)} ${LARGEST}`, LARGEST], 'a second refused press says only the refusal');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, press(1)], [400, press(1)], [600, press(1)], [800, press(1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, LARGEST], 'and so in the first run, whose notice is said once');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, press(1)], [400, press(1)], [600, press(1)], [800, press(-1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, reads(3)], 'a press back from the end says its own reading, with no second notice');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, press(1)], [400, press(1)], [600, press(1)], [630, press(1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`], 'a press before the live region holds the refusal still brings the reading along');
+	// Table view inside a run clears the board's refusal but not the run's: what was said stays said, and what was not is kept.
+	const table = (open) => ({ type: 'table', open });
+	const TABLE = say.announcementFor(last, table(true), { ...last, tableOpen: true });
+	assert.deepEqual(heardOver(last, [[0, press(1)], [200, press(1)], [400, table(true)], [600, press(1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, TABLE, LARGEST], 'after a refusal and Table view, a refused press says only the refusal');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, table(true)]]), [`${NOTICE(0.5)}${reads(2)} ${TABLE}`], 'Table view brings along the reading that was waiting');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, table(true)], [400, press(1)]]), [`${NOTICE(0.5)}${reads(2)} ${TABLE}`, reads(3)], 'and once it is said, the next press says its own reading only');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, table(true)], [2400, press(1)], [2600, press(1)]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(3)} ${TABLE}`, `${reads(4)} ${LARGEST}`], 'also once Read back is in use');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, table(true)], [2200, table(false)]]), [`${NOTICE(0.5)}${reads(2)}`, TABLE, say.announcementFor(stairs, table(false), stairs)], 'a reading already heard is not said with the table');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [100, { type: 'readAt', index: 3 }], [200, table(true)]]).at(-1), TABLE, 'nor one that Read at has replaced');
+	assert.deepEqual(heardOver(last, [[0, press(1)], [200, press(1)], [400, table(true)], [600, press(-1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, TABLE, reads(3)], 'and a press back from the end says its own reading');
+	// So does pressing the preset already showing.
+	const again = { type: 'preset', id: stairs.preset };
+	const SHOWING = say.alreadyShowingLine(stairs, stairs.preset);
+	assert.equal(SHOWING, '4 coins is already showing.');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, again]]), [`${NOTICE(0.5)}${reads(2)} ${SHOWING}`], 'the preset showing brings along the reading that was waiting');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, again], [400, press(1)]]), [`${NOTICE(0.5)}${reads(2)} ${SHOWING}`, reads(3)], 'and once it is said, the next press says its own reading only');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, again], [400, again]]), [`${NOTICE(0.5)}${reads(2)} ${SHOWING}`, SHOWING], 'and a second press on the preset says only its own line');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, press(1)], [2200, again]]), [`${NOTICE(0.5)}${reads(2)}`, `${reads(3)} ${SHOWING}`], 'also once Read back is in use');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [2000, again]]), [`${NOTICE(0.5)}${reads(2)}`, SHOWING], 'a reading already heard is not said again');
+	assert.deepEqual(heardOver(last, [[0, press(1)], [200, press(1)], [400, again], [600, press(1)]]), [`${NOTICE(0.95)}${reads(4)} ${LARGEST}`, SHOWING, LARGEST], 'nor a refusal already heard');
+	assert.deepEqual(heardOver(last, [[0, press(1)], [200, press(1)], [230, again]]), [`${NOTICE(0.95)}${reads(4)} ${SHOWING}`], 'a refusal cut off gives way, as with Table view, but its reading is kept');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [100, { type: 'readAt', index: 3 }], [200, again]]).at(-1), SHOWING, 'nor one that Read at has replaced');
+	assert.deepEqual(heardOver(stairs, [[0, press(1)], [200, { type: 'preset', id: 'coins-10' }]]).at(-1), say.announcementFor(stairs, { type: 'preset', id: 'coins-10' }, st.curveReducer(stairs, { type: 'preset', id: 'coins-10' })), 'another preset says its own reading, not the one it replaced');
+	assert.match(board, /backRun\.interrupted\(stateRef\.current, performance\.now\(\)\);\s*pickPreset\(\{ type: "preset", id \}, alreadyShowingAnnouncement\(backRun\.interruptedLine\(\), stateRef\.current, id\)\);/, 'CurveBoard tells the run when a preset speaks');
+	assert.match(board, /const blocked = readBackBlocked\(stateRef\.current, direction\);\s*backRun\.pressed\(stateRef\.current, performance\.now\(\), blocked !== null\);/, 'CurveBoard tells the run which presses are refused');
+	assert.ok(board.includes('backRun.startedIn()'), 'CurveBoard keeps the Read back run');
+	assert.match(board, /backRun\.interrupted\(stateRef\.current, performance\.now\(\)\);\s*send\(\{ type: "table", open \}\);/, 'and tells it when Table view speaks');
+	assert.ok(board.includes('backRun.interruptedLine()'));
+}
+
+// ---- DistributionCurve (decision 0035): bus-memory ----
+// Spec "Setup bus-memory" (D:319-349), the waited view (D:110-116, D:662), the bus-memory table rows and the Track D
+// checklist: every pinned string, the full sweep into curveSpokenLines, commit before reveal in strings and drawing,
+// ochre, scale, the reducer contract, line styles in forced colors and the server render.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const shapes = await import('../src/components/react/distributionCurve/curveShapes.ts');
+	const axes = await import('../src/components/react/distributionCurve/curveAxis.ts');
+	const setups = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const { waitedView, shareGiven, survivalGiven } = await import('../src/components/react/distributionCurve/waitedView.ts');
+	const { curveChart } = await import('../src/components/react/distributionCurve/curveChart.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+	const ID = 'bus-memory';
+	const NBSP = '\u00a0';
+	const F = fraction;
+	const setup = setups.getCurveSetup(ID);
+	const { axis } = setup;
+	const run = (state, ...actions) => actions.reduce(st.curveReducer, state);
+	const opening = st.initialCurveState(ID);
+	const WAITS = [0, 5, 10, 15, 20];
+	const GUESSES = [null, 'higher', 'same', 'lower'];
+	const wait = (minutes) => ({ type: 'waited', index: WAITS.indexOf(minutes) });
+	const before = (r, guess = null) => run(opening, wait(r), ...(guess ? [{ type: 'guess', id: guess }] : []));
+	const after = (r, guess = 'same') => run(opening, { type: 'guess', id: guess }, { type: 'check' }, wait(r));
+	// The board's numbers, rebuilt here from e^(−t/10).
+	const survives = (t) => Math.exp(-t / 10);
+	const height = (t) => 0.1 * survives(t);
+	const four = (value) => value.toFixed(4);
+
+	// ---- The waited view (D:110-116, D:627, D:662) ----
+	const shape = shapes.exponentialShape(F(1, 10));
+	const FIRST_SHARE = -Math.expm1(-0.25);
+	const LUMP_SLOT = [40, 42.5];
+	for (const r of WAITS) {
+		const R = F(r, 1);
+		const covered = waitedView(shape, axis, R, false);
+		assert.equal(covered.startOutline, null, `r = ${r}: no outline before reveal`);
+		assert.deepEqual([covered.left[0][0], covered.left.at(-1)[0]], [r, 40], `r = ${r}: the curve left runs from r to 40`);
+		for (const [t, y] of covered.left) assert.ok(Math.abs(y - height(t)) < 1e-15, `r = ${r}: before reveal the height at ${t} is the starting curve's`);
+		assert.equal(covered.lump, shape.tail().value, `r = ${r}: before reveal the lump is the start's`);
+		const shown = waitedView(shape, axis, R, true);
+		for (const [t, y] of shown.left) assert.ok(Math.abs(y - height(t - r)) < 1e-12, `r = ${r}: after reveal the height at ${t} is the start's, ${r} minutes earlier`);
+		assert.ok(Math.abs(shown.lump - survives(40 - r)) < 1e-12, `r = ${r}: after reveal the lump is S(40)/S(r)`);
+		for (const view of [covered, shown]) {
+			assert.equal(view.gone.length > 0, r > 0, `r = ${r}: a gone part only once minutes have passed`);
+			for (const [t, y] of view.gone) assert.ok(t >= 0 && t <= r && Math.abs(y - height(t)) < 1e-15, `r = ${r}: the gone part keeps its starting heights`);
+			if (r > 0) assert.deepEqual([view.gone[0][0], view.gone.at(-1)[0]], [0, r], `r = ${r}: the gone part covers 0 to r`);
+		}
+		if (r === 0) {
+			assert.deepEqual(shown, covered, 'with no time waited nothing changes');
+		} else {
+			// The outline is the start moved r right: its curve over [r, 40], then the lump slot at the moved share's height.
+			const curvePart = shown.startOutline.slice(0, shown.left.length);
+			assert.deepEqual(curvePart.map(([t]) => t), shown.left.map(([t]) => t), `r = ${r}: the outline covers [r, 40]`);
+			curvePart.forEach(([t, y], index) => assert.ok(Math.abs(y - height(t - r)) < 1e-15 && Math.abs(y - shown.left[index][1]) < 1e-12, `r = ${r}: the outline traces the curve at ${t}`));
+			const slot = shown.startOutline.slice(shown.left.length);
+			assert.deepEqual(slot.map(([t]) => t), [LUMP_SLOT[0], LUMP_SLOT[1], LUMP_SLOT[1]], `r = ${r}: then the lump slot, and down to the baseline`);
+			assert.ok(slot.slice(0, 2).every(([, y]) => Math.abs(y * 2.5 - survives(40 - r)) < 1e-12) && slot[2][1] === 0, `r = ${r}: the slot's area is the moved share past 40`);
+		}
+		// Memorylessness (D:627): the next 2.5 minutes hold 1 − e^(−0.25), and 10 more minutes e^(−1), at every r.
+		assert.ok(Math.abs(shareGiven(shape, R, R, F(2 * r + 5, 2)) - FIRST_SHARE) < 1e-15, `r = ${r}: the share of the next 2.5 minutes is 1 − e^(−0.25)`);
+		assert.ok(Math.abs(survivalGiven(shape, R, F(r + 10, 1)) - Math.exp(-1)) < 1e-15, `r = ${r}: P(T > r + 10 | T > r) = e^(−1)`);
+	}
+	assert.throws(() => waitedView(shape, axis, F(41, 1), true), /waitedView: 41 minutes waited/);
+	assert.throws(() => waitedView(shape, axis, F(1, 1), true), /waitedView: 1 minutes waited/, 'a wait that is not a stop');
+	assert.throws(() => survivalGiven(shape, F(10, 1), F(5, 1)), /waitedView/, 'a time already gone has no chance given the wait');
+
+	// ---- The setup and its controls (D:321, D:416-424, D:619) ----
+	assert.deepEqual(setup.gate.cover, { kind: 'conditional' });
+	assert.deepEqual(setup.waits.map(toNumber), WAITS);
+	assert.deepEqual([axis, setup.yMax, setup.gridlines], [setups.getCurveSetup('bus-wait').axis, setups.getCurveSetup('bus-wait').yMax, setups.getCurveSetup('bus-wait').gridlines], "bus-wait's axis and scale");
+	assert.deepEqual([opening.waited, opening.guess, opening.checked, opening.tableOpen], [0, null, false, false]);
+	for (const r of WAITS) {
+		for (const guess of GUESSES) assert.deepEqual(st.controlsFor(before(r, guess)), ['waited', 'guess', 'check', 'table'], 'the controls before Check');
+		assert.deepEqual(st.controlsFor(after(r)), ['waited', 'table'], 'the controls after Check');
+	}
+	assert.equal(st.chartCovered(opening), false, 'the chart is drawn from the start');
+	assert.deepEqual(setup.gate.question, { visible: 'Your guess: after 10 minutes with no bus, the chance of more than 10 more minutes is', spoken: 'Your guess: after 10 minutes with no bus, the chance of more than 10 more minutes is' });
+	assert.deepEqual(setup.gate.options.map(({ id, label }) => [id, label.visible, label.spoken]), [
+		['higher', 'Higher than at the start: a bus is due', 'Higher than at the start: a bus is due'],
+		['same', 'The same as at the start', 'The same as at the start'],
+		['lower', 'Lower than at the start', 'Lower than at the start'],
+	]);
+	assert.equal(setup.gate.answer, 'same');
+
+	// ---- The reducer contract ----
+	assert.equal(run(opening, wait(0)), opening, 'the wait showing is a no-op');
+	const refused = run(opening, { type: 'check' });
+	assert.deepEqual(refused, { ...opening, refusal: 'no-guess' }, 'a refused Check changes nothing but the refusal');
+	assert.deepEqual(run(refused, wait(5)), { ...opening, waited: 1 }, 'a new wait clears the stale refusal');
+	assert.equal(run(refused, { type: 'guess', id: 'same' }).refusal, null);
+	for (const guess of ['higher', 'same', 'lower']) {
+		for (const r of WAITS) {
+			const start = { ...before(r, guess), tableOpen: true };
+			assert.deepEqual(run(start, { type: 'check' }), { ...start, checked: true, failedChecks: guess === 'same' ? 0 : 1, waited: 2 }, `Check on "${guess}" at ${r} minutes moves only the wait, to 10`);
+		}
+	}
+	const open = after(10);
+	assert.equal(run(open, { type: 'check' }), open);
+	assert.equal(run(open, { type: 'guess', id: 'lower' }), open, 'the guess is locked after Check');
+	assert.deepEqual(run(open, wait(20), { type: 'table', open: true }, { type: 'reset' }), opening, 'Reset restores the opening, table folded');
+	assert.equal(run(opening, { type: 'reset' }), opening);
+	for (const index of [-1, 5, 1.5]) assert.throws(() => run(opening, { type: 'waited', index }), /DistributionCurve: setup "bus-memory" has no Minutes already waited stop/);
+	for (const action of [{ type: 'from', index: 1 }, { type: 'to', index: 1 }, { type: 'spread', on: true }, { type: 'stage', stage: 'running' }, { type: 'readAt', index: 1 }, { type: 'readBack', direction: 1 }, { type: 'heads', count: 1 }, { type: 'tails', count: 1 }]) {
+		assert.throws(() => run(open, action), /DistributionCurve: setup "bus-memory" has no /, `bus-memory has no "${action.type}" control`);
+	}
+
+	// ---- Pinned strings ----
+	const START_CHANCE = ['At the start, P(T > 10) ≈ 0.3679.', 'At the start, the chance that T is more than 10, about 0.3679.'];
+	const SINCE = (r) => (r === 0 ? 'Buses come at random, every 10 minutes on average. A bus just left. ' : `Buses come at random, every 10 minutes on average. A bus left ${r} minutes ago, and none has come since. `);
+	const LOCK_IN = ' Lock in your guess to see the chances given the wait.';
+	const STILL = ' The curve still shows the chances from the start.';
+	const statusOf = (r, checked) => START_CHANCE.map((chance) => SINCE(r) + chance + (checked ? '' : (r > 0 ? STILL : '') + LOCK_IN));
+	assert.equal(statusOf(10, true)[0], 'Buses come at random, every 10 minutes on average. A bus left 10 minutes ago, and none has come since. At the start, P(T > 10) ≈ 0.3679.');
+	const LABEL_BEFORE = 'Waits for a bus every 10 minutes on average. Set Minutes already waited to turn the minutes gone into a dotted line; the rest of the curve keeps its chances from the start. Set Your guess, then press Check to see the chances given the wait.';
+	// At 0 minutes nothing is gone and no outline is drawn, so the label after Check names neither.
+	const LABEL_UNWAITED = 'Waits for a bus every 10 minutes on average. No time waited yet: this is the starting curve. Set Minutes already waited to see the chances given the wait.';
+	const LABEL_AFTER = 'Waits for a bus every 10 minutes on average, given the minutes already waited. The minutes gone are a dotted line; the curve after them shows the chances given the wait, with the starting curve, moved along, as a dashed outline.';
+	const TAIL = [
+		'Given no bus in the first 10 minutes: P(T > 20 | T > 10) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start: the wait doesn\'t remember the minutes gone.',
+		'Given no bus in the first 10 minutes: the chance that T is more than 20, given T is more than 10, equals e to the minus 1, about 0.3679, the same as the chance that T is more than 10 from the start: the wait doesn\'t remember the minutes gone.',
+	];
+	const VERDICTS = {
+		same: 'Yes, the same as at the start. ',
+		higher: 'Not quite: no bus is ever due. ',
+		lower: 'Not quite: the curve is low at 10 minutes only because most waits end before then. ',
+	};
+	for (const [guess, lead] of Object.entries(VERDICTS)) {
+		for (const r of WAITS) assert.deepEqual(say.feedbackLine(after(r, guess)), { visible: lead + TAIL[0], spoken: lead + TAIL[1] }, `the verdict on "${guess}" stands at ${r} minutes`);
+	}
+	const visible = (state) => say.readoutLines(state).map((line) => line.visible);
+	const spoken = (state) => say.readoutLines(state).map((line) => line.spoken);
+	assert.deepEqual(visible(before(0)), ['From 0 to 2.5 minutes, counted from the start: ≈ 0.2212.']);
+	assert.deepEqual(visible(before(10)), ["Before 10 minutes: can't happen now, because no bus came.", 'From 10 to 12.5 minutes, counted from the start: ≈ 0.0814.']);
+	assert.deepEqual([5, 15, 20].map((r) => visible(before(r))[1]), ['From 5 to 7.5 minutes, counted from the start: ≈ 0.1342.', 'From 15 to 17.5 minutes, counted from the start: ≈ 0.0494.', 'From 20 to 22.5 minutes, counted from the start: ≈ 0.0299.']);
+	assert.deepEqual(visible(after(10)), [
+		"Before 10 minutes: can't happen now, because no bus came.",
+		'From 10 to 12.5 minutes, given 10 minutes waited: ≈ 0.2212, the same as 0 to 2.5 minutes from the start.',
+		'More than 40 minutes, given 10 waited: e^(−3) ≈ 0.0498.',
+		'Expected wait from now: 10 more minutes, the same as at the start.',
+		'More than 10 more minutes, given 10 waited: P(T > 20 | T > 10) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start.',
+	]);
+	assert.deepEqual(spoken(after(10)), [
+		"Before 10 minutes: can't happen now, because no bus came.",
+		'From 10 to 12.5 minutes, given 10 minutes waited: about 0.2212, the same as 0 to 2.5 minutes from the start.',
+		'More than 40 minutes, given 10 waited: e to the minus 3, about 0.0498.',
+		'Expected wait from now: 10 more minutes, the same as at the start.',
+		'More than 10 more minutes, given 10 waited: the chance that T is more than 20, given T is more than 10, equals e to the minus 1, about 0.3679, the same as the chance that T is more than 10 from the start.',
+	]);
+	assert.deepEqual([5, 15, 20].map((r) => visible(after(r))[2]), ['More than 40 minutes, given 5 waited: e^(−3.5) ≈ 0.0302.', 'More than 40 minutes, given 15 waited: e^(−2.5) ≈ 0.0821.', 'More than 40 minutes, given 20 waited: e^(−2) ≈ 0.1353.']);
+	assert.equal(visible(after(5))[4], 'More than 10 more minutes, given 5 waited: P(T > 15 | T > 5) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start.');
+	assert.deepEqual(say.readoutLines(after(0)), [
+		{ visible: 'No time waited yet: this is the starting curve.', spoken: 'No time waited yet: this is the starting curve.' },
+		{ visible: 'From 0 to 2.5 minutes: ≈ 0.2212.', spoken: 'From 0 to 2.5 minutes: about 0.2212.' },
+		{ visible: 'Expected wait: 10 minutes.', spoken: 'Expected wait: 10 minutes.' },
+		{ visible: 'More than 10 minutes: P(T > 10) = e^(−1) ≈ 0.3679.', spoken: 'More than 10 minutes: the chance that T is more than 10 equals e to the minus 1, about 0.3679.' },
+	]);
+	assert.equal(say.controlLabels.waited, 'Minutes already waited');
+	WAITS.forEach((r, index) => assert.deepEqual(say.valueText(opening, 'waited', index), { visible: `${r} minutes`, spoken: `${r} minutes already waited` }));
+	const titles = say.chartTitles(opening);
+	assert.deepEqual(titles, { unit: 'Minutes from the last bus; the hatched column is the share of waits past 40 minutes', heightUnit: 'Height (per minute)' });
+	const TITLE_GIVEN = 'Minutes from the last bus; the hatched column is the share past 40 minutes, given the wait';
+
+	// The table: the starting shares before Check, and the two matching columns after it.
+	const early = say.tableOf(before(10));
+	assert.equal(early.caption.visible, 'Waits for a bus every 10 minutes, from the start');
+	assert.deepEqual(early.headers, ['Minutes', 'From the start']);
+	assert.deepEqual(early.rows[0], [{ visible: `0${NBSP}to${NBSP}2.5 (gone)`, spoken: '0 to 2.5, gone' }, { visible: `≈${NBSP}0.2212`, spoken: 'about 0.2212' }]);
+	const BODY_BEFORE = 'It lists the share of the waits in each 2.5-minute stretch and past 40 minutes, counted from the start; together they add up to 1. Values with ≈ are rounded to 4 decimal places.';
+	assert.equal(say.tableFoldBody(before(10)).visible, BODY_BEFORE);
+	const late = say.tableOf(after(10));
+	assert.equal(late.caption.visible, 'Waits after 10 minutes with no bus, beside the start moved 10 minutes');
+	assert.deepEqual(late.headers, ['Minutes', 'Given the wait', 'Start, shifted']);
+	assert.deepEqual(late.rows[0], [{ visible: `0${NBSP}to${NBSP}2.5`, spoken: '0 to 2.5' }, { visible: "can't happen", spoken: "can't happen" }, { visible: '0', spoken: '0' }]);
+	assert.deepEqual(late.rows[4].map((cell) => cell.visible), [`10${NBSP}to${NBSP}12.5 (shaded)`, `≈${NBSP}0.2212`, `≈${NBSP}0.2212`]);
+	assert.deepEqual(late.rows[16].map((cell) => cell.visible), [`more${NBSP}than${NBSP}40`, `≈${NBSP}0.0498`, `≈${NBSP}0.0498`]);
+	assert.equal(say.tableFoldBody(after(10)).visible, 'It lists each 2.5-minute stretch and past 40 minutes, given 10 minutes waited, beside the shares from the start moved 10 minutes later; the two columns match row for row. Values with ≈ are rounded to 4 decimal places.');
+	assert.deepEqual([say.tableOf(after(0)), say.tableFoldBody(after(0))], [say.tableOf(before(0)), say.tableFoldBody(before(0))], 'with no time waited the table is the start again');
+
+	// ---- The chart ----
+	const slotX = (minutes) => (minutes / 42.5) * 100;
+	const atHeight = (perMinute) => (perMinute / 0.2) * 100;
+	const near = (found, wanted, what) => assert.ok(Math.abs(found - wanted) < 1e-9, `${what}: ${found} is ${wanted}`);
+	const checkDrawing = (state, r, revealed, where) => {
+		const drawing = curveChart(state);
+		assert.deepEqual([drawing.marks, drawing.dots], [{}, []], `${where}: no μ, no σ and no dot, so no pink and no blue`);
+		const { curve, gone, startOutline, shaded } = drawing.overlay;
+		const heightNow = (t) => (revealed ? height(t - r) : height(t));
+		near(curve[0].x, slotX(r), `${where}: the curve starts at r`);
+		for (const { x, y } of curve) near(y, atHeight(heightNow((x / 100) * 42.5)), `${where}: the curve's height at ${x} percent`);
+		assert.equal(gone.length > 0, r > 0, `${where}: the gone part`);
+		for (const { x, y } of gone) near(y, atHeight(height((x / 100) * 42.5)), `${where}: the gone part's height at ${x} percent`);
+		assert.equal(startOutline !== null, revealed && r > 0, `${where}: the outline only after Check with minutes waited`);
+		if (startOutline) near(startOutline.at(-1).x, 100, `${where}: the outline ends with the lump slot`);
+		// One ochre group: the first 2.5 minutes after the wait. The hatched column never joins it here.
+		near(shaded.from, slotX(r), `${where}: the shaded stretch starts at r`);
+		near(shaded.to, slotX(r + 2.5), `${where}: and ends 2.5 minutes on`);
+		for (const point of shaded.outline.slice(1, -1)) assert.ok(curve.some(({ x, y }) => x === point.x && y === point.y), `${where}: the shading follows the curve now drawn`);
+		assert.ok(shaded.outline.length > 3, `${where}: the shaded stretch has an area`);
+		assert.equal(drawing.columns.length, 1);
+		const [lump] = drawing.columns;
+		assert.deepEqual([lump.look, lump.lump, lump.nonzero], [false, true, true], `${where}: the lump is hatched ink`);
+		near((lump.height / 100) * 0.2 * 2.5, revealed ? survives(40 - r) : survives(40), `${where}: the lump's share`);
+		for (const y of [...curve, ...gone, ...(startOutline ?? [])].map((point) => point.y)) assert.ok(y >= 0 && y <= 100, `${where}: on the scale`);
+		assert.ok(lump.height <= 100, `${where}: the lump is on the scale`);
+		// Node and a browser may round e^x differently in the last digit, so an unrounded height would not match the
+		// server's markup when this board, drawn from the start, hydrates.
+		for (const y of [...curve, ...gone, ...(startOutline ?? []), ...shaded.outline].map((point) => point.y).concat(lump.height)) assert.equal(y, Math.round(y * 1e10) / 1e10, `${where}: drawn heights are rounded past every engine's last digit`);
+		assert.deepEqual([drawing.ticks, drawing.gridlines], [curveChart(opening).ticks, curveChart(opening).gridlines], `${where}: the scale never moves`);
+		return drawing;
+	};
+
+	// ---- The full sweep, with every readout and table row rebuilt ----
+	const lines = [];
+	const keep = (...found) => {
+		for (const line of found.flat()) if (line) lines.push(typeof line === 'string' ? line : line.spoken);
+	};
+	const cells = (table) => [table.caption, ...table.headers, ...table.rows.flat()];
+	const expectedReadouts = (r, revealed) => {
+		const stretch = `From ${r} to ${r + 2.5} minutes`;
+		const gone = `Before ${r} minutes: can't happen now, because no bus came.`;
+		if (!revealed) return [...(r > 0 ? [gone] : []), `${stretch}, counted from the start: ≈ ${four(survives(r) - survives(r + 2.5))}.`];
+		if (r === 0) return ['No time waited yet: this is the starting curve.', 'From 0 to 2.5 minutes: ≈ 0.2212.', 'Expected wait: 10 minutes.', 'More than 10 minutes: P(T > 10) = e^(−1) ≈ 0.3679.'];
+		return [
+			gone,
+			`${stretch}, given ${r} minutes waited: ≈ 0.2212, the same as 0 to 2.5 minutes from the start.`,
+			`More than 40 minutes, given ${r} waited: e^(−${(40 - r) / 10}) ≈ ${four(survives(40 - r))}.`,
+			'Expected wait from now: 10 more minutes, the same as at the start.',
+			`More than 10 more minutes, given ${r} waited: P(T > ${r + 10} | T > ${r}) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start.`,
+		];
+	};
+	const expectedRows = (r, revealed) =>
+		Array.from({ length: 17 }, (_, index) => {
+			const [a, b] = [index * 2.5, (index + 1) * 2.5];
+			const last = index === 16;
+			const isGone = b <= r;
+			const conditional = revealed && r > 0;
+			const mark = isGone ? (conditional ? '' : ', gone') : a === r ? ', shaded' : '';
+			const name = (last ? 'more than 40' : `${a} to ${b}`) + mark;
+			const share = (from) => `about ${four(last ? survives(40 - from) : survives(a - from) - survives(b - from))}`;
+			if (!conditional) return [name, share(0)];
+			return isGone ? [name, "can't happen", '0'] : [name, share(r), share(r)];
+		});
+	for (const revealed of [false, true]) {
+		for (const r of WAITS) {
+			for (const guess of revealed ? GUESSES.slice(1) : GUESSES) {
+				for (const tableOpen of [false, true]) {
+					const state = { ...(revealed ? after(r, guess) : before(r, guess)), tableOpen };
+					const where = `bus-memory ${revealed ? 'after' : 'before'} Check, r = ${r}, guess ${guess}`;
+					checkDrawing(state, r, revealed, where);
+					assert.deepEqual([say.statusLine(state).visible, say.statusLine(state).spoken], statusOf(r, revealed), `${where}: the status`);
+					assert.equal(say.boardLabel(state), !revealed ? LABEL_BEFORE : r === 0 ? LABEL_UNWAITED : LABEL_AFTER, `${where}: the board label`);
+					assert.deepEqual(visible(state), expectedReadouts(r, revealed), `${where}: every readout`);
+					assert.deepEqual(say.chartTitles(state), revealed && r > 0 ? { ...titles, unit: TITLE_GIVEN } : titles, `${where}: the axis title names the share the hatched column holds`);
+					const table = say.tableOf(state);
+					curveAssertTable(table, where);
+					assert.deepEqual(table.rows.map((row) => row.map((cell) => cell.spoken)), expectedRows(r, revealed), `${where}: every table row`);
+					assert.ok(say.tableFoldBody(state).visible.endsWith(C.ROUNDED_TABLE_SENTENCE.visible), `${where}: the rounding sentence`);
+					assert.equal(say.scopeLine(state), null, `${where}: no scope line (D:405)`);
+					assert.equal(say.feedbackLine(state) === null, !revealed);
+					keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), cells(table), say.tableFoldBody(state));
+					// A wait says the status and the stretch line; the table switch says its own.
+					for (const to of WAITS) {
+						const next = run(state, wait(to));
+						const said = say.announcementFor(state, wait(to), next);
+						const stretchLine = say.readoutLines(next).find((line) => line.visible.startsWith('From '));
+						assert.equal(said, `${say.statusLine(next).spoken} ${stretchLine.spoken}`, `${where}: moving to ${to} minutes says the status and the stretch line`);
+						keep(said);
+					}
+					for (const tableNow of [true, false]) keep(say.announcementFor(state, { type: 'table', open: tableNow }, run(state, { type: 'table', open: tableNow })));
+				}
+			}
+		}
+	}
+	assert.equal(say.announcementFor(opening, { type: 'check' }, refused), 'Pick a guess first.');
+	assert.equal(say.announcementFor(before(0, 'same'), { type: 'check' }, open), null, 'Check moves focus to the verdict');
+	assert.equal(say.announcementFor(opening, { type: 'guess', id: 'same' }, before(0, 'same')), null);
+	for (const on of [true, false]) assert.throws(() => say.announcementFor(open, { type: 'spread', on }, open), /DistributionCurve: setup "bus-memory" has no mean and spread to say/, 'a spread switch with no copy fails loudly');
+	keep('Pick a guess first.', say.announcementFor(open, { type: 'reset' }, opening), setup.gate.question, setup.gate.options.map(({ label }) => label), say.controlLabels.waited, say.controlLabels.check);
+	WAITS.forEach((_, index) => keep(say.valueText(opening, 'waited', index)));
+	curveCollect(ID, lines);
+	const memoryNvda = ['the chance that T is more than 20, given T is more than 10, equals e to the minus 1, about 0.3679', 'Minutes already waited', '10 minutes already waited'];
+	curveNvdaLines.push(...memoryNvda);
+	for (const heard of memoryNvda) assert.ok(lines.some((line) => line.includes(heard)), `the sweep says "${heard}"`);
+
+	// ---- Commit before reveal (D:346-349, D:650): 5 waits × 4 guesses × table open and closed ----
+	const EXEMPT = ['Lock in your guess to see the chances given the wait.', 'press Check to see the chances given the wait.'];
+	const LEAKS = [/given/i, /same/i, /remember/i, /expected/i, /more minutes/i, /e\^\(/, /e to the/, /\|/, /can't happen$/i];
+	const leaksIn = (text) => LEAKS.filter((leak) => leak.test(EXEMPT.reduce((rest, allowed) => rest.replace(allowed, ''), text)));
+	assert.ok([...visible(after(10)).slice(1), ...spoken(after(10)).slice(1)].every((text) => leaksIn(text).length > 0), 'the scan catches each answer line');
+	let scanned = 0;
+	for (const r of WAITS) {
+		for (const guess of GUESSES) {
+			for (const tableOpen of [false, true]) {
+				const state = { ...before(r, guess), tableOpen };
+				const where = `before Check, r = ${r}, guess ${guess}`;
+				const table = say.tableOf(state);
+				const halves = (line) => (typeof line === 'string' ? [line] : [line.visible, line.spoken]);
+				const outside = [
+					say.statusLine(state), say.boardLabel(state), ...say.readoutLines(state), table.caption, ...table.headers, ...table.rows.map((row) => row[0]), say.tableFoldBody(state),
+					...WAITS.map((_, index) => say.valueText(state, 'waited', index)), ...Object.values(titles),
+					...WAITS.map((to) => say.announcementFor(state, wait(to), run(state, wait(to)))),
+					say.announcementFor(state, { type: 'table', open: true }, { ...state, tableOpen: true }),
+				].flatMap(halves);
+				const shares = table.rows.map((row) => row[1]).flatMap(halves);
+				for (const text of [...outside, ...shares]) assert.deepEqual(leaksIn(text), [], `${where}: "${text}" gives nothing away`);
+				// 0.2212 is the answer's number once minutes have passed. The one place it stands is the first stretch's own
+				// starting share, in the table's "From the start" column, marked gone; an announced move to 0 minutes is r = 0.
+				if (r > 0) {
+					const current = [say.statusLine(state), say.boardLabel(state), ...say.readoutLines(state), table.caption, say.tableFoldBody(state), say.announcementFor(opening, wait(r), state)].flatMap(halves);
+					for (const text of current) assert.ok(!text.includes('0.2212'), `${where}: no 0.2212 in "${text}"`);
+					assert.deepEqual(table.rows.flatMap((row, index) => (row[1].visible.includes('0.2212') ? [index] : [])), [0], `${where}: 0.2212 only as the first stretch's starting share`);
+				}
+				// The drawing keeps the start's heights: nothing of it depends on the answer.
+				const drawing = curveChart(state);
+				const start = curveChart(opening);
+				assert.equal(drawing.overlay.startOutline, null, `${where}: no outline`);
+				assert.deepEqual([...drawing.overlay.gone.slice(0, -1), ...drawing.overlay.curve], start.overlay.curve, `${where}: the gone part and the curve together are the starting curve`);
+				assert.deepEqual(drawing.columns, start.columns, `${where}: the lump keeps its starting share`);
+				assert.equal(say.feedbackLine(state), null);
+				scanned++;
+			}
+		}
+	}
+	assert.equal(scanned, 5 * 4 * 2);
+
+	// ---- Line styles (D:506-507, Color) ----
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	const pair = (open, close) => css.slice(css.indexOf(open), css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
+	const ruleIn = (text, selector) => {
+		const at = text.indexOf(`${selector} {`);
+		assert.ok(at >= 0, `components.css has "${selector}"`);
+		return text.slice(at, text.indexOf('}', at));
+	};
+	const main = pair('/* ---- DistributionCurve (decision 0035) ---- */', '/* ---- end DistributionCurve ---- */');
+	const forced = pair('/* ---- DistributionCurve forced colors (decision 0035) ---- */', '/* ---- end DistributionCurve forced colors ---- */');
+	const dashOf = (rule) => rule.match(/stroke-dasharray: ([^;]+);/)?.[1];
+	const goneRule = ruleIn(main, '.ms-dist-curve .ms-curve-gone');
+	assert.equal(dashOf(goneRule), '0.0625rem 0.25rem', 'the minutes gone are round dots');
+	assert.ok(goneRule.includes('stroke-linecap: round;') && goneRule.includes('stroke: var(--ms-board-ink);') && goneRule.includes('vector-effect: non-scaling-stroke;'));
+	const goneForced = ruleIn(forced, '.ms-dist-curve .ms-curve-gone');
+	assert.ok(goneForced.includes('stroke: CanvasText;') && dashOf(goneForced) === undefined, 'in forced colors the dots keep their pattern, in CanvasText');
+	const outlineDash = ruleIn(css, '\n.ms-cols-outline-dash');
+	assert.equal(dashOf(outlineDash), '0.375rem 0.25rem', 'the starting outline is dashed');
+	const outlineForced = ruleIn(css, '\n\t.ms-cols-outline-dash');
+	assert.ok(outlineForced.includes('stroke: CanvasText;') && dashOf(outlineForced) === undefined, 'in forced colors the dashes keep their pattern, in CanvasText');
+	assert.notEqual(dashOf(goneRule), dashOf(outlineDash), 'dots and dashes stay apart by pattern alone');
+	// The raise is the published outline's own constant, on the class the board reuses.
+	const outlineBox = ruleIn(css, '\n.ms-cols-outline');
+	assert.equal(outlineBox.match(/--ms-cols-outline-raise: ([^;]+);/)?.[1], '0.125rem');
+	assert.ok(outlineBox.includes('transform: translateY(calc(-1 * var(--ms-cols-outline-raise)));'));
+	assert.ok(!/--ms-cols-outline-raise|ms-cols-outline/.test(main + forced), 'this island does not change the published outline');
+
+	// ---- Validation, on synthetic setups ----
+	assert.equal(setups.validateCurveSetup(setup), setup);
+	const fails = (changed, pattern, what) => assert.throws(() => setups.validateCurveSetup({ ...setup, ...changed }), (error) => error.message.startsWith('DistributionCurve: setup "bus-memory" ') && pattern.test(error.message), what);
+	fails({ waits: null }, /no minutes to have waited/, 'a wait slider with no stops');
+	fails({ waits: [F(0, 1), F(3, 1), F(10, 1)] }, /3 minutes waited, which is not a stop/);
+	fails({ waits: [F(0, 1), F(10, 1), F(5, 1)] }, /out of order/);
+	fails({ waits: [F(0, 1), F(5, 1), F(40, 1)] }, /40 minutes waited/, 'a wait with no stretch after it');
+	fails({ opening: { ...setup.opening, waited: 5 } }, /opens on wait 5/);
+	fails({ opening: { ...setup.opening, waited: 2 } }, /opens on the wait Check sets/);
+	fails({ gate: { ...setup.gate, onCheck: { waited: 5 } } }, /Check set wait 5/);
+	fails({ gate: { ...setup.gate, onCheck: { from: 0, to: 1 } } }, /Check set/, 'Check moving a control the setup lacks');
+	fails({ controls: ['guess', 'check', 'table'] }, /waits but no Minutes already waited/);
+	// At the start's scale top the starting curve fits exactly; the lump after 35 minutes, e^(−0.5)/2.5 a minute, does not.
+	fails({ waits: [F(0, 1), F(35, 1), F(75, 2)] , gate: { ...setup.gate, onCheck: { waited: 1 } } }, /after 35 minutes waited above its scale/);
+	assert.throws(() => setups.validateCurveSetup({ ...setups.getCurveSetup('bus-wait'), gate: { ...setups.getCurveSetup('bus-wait').gate, onCheck: { waited: 1 } } }), /setup "bus-wait" has Check set/);
+
+	// ---- Server render: the opening, then the drawing after Check ----
+	const drawnAfter = curveChart(open).overlay;
+	const drawnStart = curveChart(opening).overlay;
+	const { island, revealed, unwaited } = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: DistributionCurve } = await import('./src/components/react/DistributionCurve.tsx');
+		const { default: CurveOverlay } = await import('./src/components/react/distributionCurve/CurveOverlay.tsx');
+		const markup = (node) => renderToStaticMarkup(node);
+		process.stdout.write(JSON.stringify({
+			island: markup(createElement(DistributionCurve, { setup: '${ID}' })),
+			revealed: markup(createElement(CurveOverlay, { overlay: ${JSON.stringify(drawnAfter)} })),
+			unwaited: markup(createElement(CurveOverlay, { overlay: ${JSON.stringify(drawnStart)} })),
+		}));
+	`);
+	const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&#x27;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+	assertIdsResolve(island, ID);
+	assert.ok(island.includes(escaped(statusOf(0, false)[0])), 'the status line is drawn');
+	assert.ok(island.includes('class="ms-cols') && !island.includes('ms-dist-covered'), 'the chart is drawn from the start');
+	const order = ['Minutes already waited', escaped(setup.gate.question.visible), '>Check<', 'Table view'].map((text) => island.lastIndexOf(text));
+	assert.ok(order.every((at, index) => at > (index === 0 ? -1 : order[index - 1])), `the tray's order: ${order.join(', ')}`);
+	assert.match(island, /type="range"[^>]*aria-valuetext="0 minutes already waited"|aria-valuetext="0 minutes already waited"[^>]*type="range"/, 'the wait is a slider a keyboard moves');
+	const classes = (html, name) => html.split(`class="${name}"`).length - 1;
+	assert.deepEqual(['ms-curve-gone', 'ms-curve-line', 'ms-cols-outline', 'ms-cols-outline-casing', 'ms-cols-outline-dash'].map((name) => classes(revealed, name)), [1, 1, 1, 1, 1], 'after Check: the dotted part, the curve and the outline');
+	assert.deepEqual(['ms-curve-gone', 'ms-curve-line', 'ms-cols-outline'].map((name) => classes(unwaited, name)), [0, 1, 0], 'at 0 minutes: the curve alone');
+	assert.ok(!/--ms-(mu|sigma)|ms-mu|ms-sigma/.test(island + revealed), 'no pink and no blue');
+}
+
+// ---- DistributionCurve (decision 0035): cdf-stairs ----
+// Spec "Setup cdf-stairs" (D:228-272) for 4 and 10 coins, the stairs' geometry and marks (D:530-536, with the rem floors),
+// its scope line, control names, table rows and the Track D checklist. The strings that list the presets (the board label
+// after Check, the preset row and count) are left to the block that settles them.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const { binomial } = await import('../src/components/react/distributionBoard/families.ts');
+	const { KEYBOARD_COMMIT_DELAY_MS } = await import('../src/components/react/boardTiming.ts');
+	const { tableFoldAnnouncement } = await import('../src/components/react/guided/tableFold.ts');
+	const axes = await import('../src/components/react/distributionCurve/curveAxis.ts');
+	const shapes = await import('../src/components/react/distributionCurve/curveShapes.ts');
+	const model = await import('../src/components/react/distributionCurve/stairsModel.ts');
+	const total = await import('../src/components/react/distributionCurve/runningTotal.ts');
+	const setups = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const { curveChart } = await import('../src/components/react/distributionCurve/curveChart.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+	const { NOTATION } = await import('../src/data/notation.mjs');
+	const ID = 'cdf-stairs';
+	const NBSP = '\u00a0';
+	const F = fraction;
+	const setup = setups.getCurveSetup(ID);
+	const { axis } = setup;
+	const run = (state, ...actions) => actions.reduce(st.curveReducer, state);
+	const opening = st.initialCurveState(ID);
+	const GUESSES = [null, 'bar', 'total', 'between'];
+	const CHANCES = [0.05, 0.25, 0.5, 0.75, 0.95];
+	// Each preset's bars and running totals, as counts of equally likely flips.
+	const COINS = {
+		'coins-4': { n: 4, ways: [1, 4, 6, 4, 1], of: 16, name: 'Four fair coins', label: '4 coins', opensAt: 2.5 },
+		'coins-10': { n: 10, ways: [1, 10, 45, 120, 210, 252, 210, 120, 45, 10, 1], of: 1024, name: 'Ten fair coins', label: '10 coins', opensAt: 4 },
+	};
+	const TEN_TOTALS = [[1, 1024], [11, 1024], [7, 128], [11, 64], [193, 512], [319, 512], [53, 64], [121, 128], [1013, 1024], [1023, 1024], [1, 1]];
+	const PRESETS = Object.keys(COINS);
+	const waysTo = ({ ways }, x) => ways.filter((_, k) => k <= x).reduce((sum, way) => sum + way, 0);
+	const at = (x) => ({ type: 'readAt', index: 2 * x + 1 });
+	const xOf = (index) => (index - 1) / 2;
+	const stops = ({ n }) => Array.from({ length: 2 * n + 3 }, (_, index) => xOf(index));
+	const before = (x = 2, guess = null) => run(opening, at(x), ...(guess ? [{ type: 'guess', id: guess }] : []));
+	const checked = (guess = 'total') => run(opening, { type: 'guess', id: guess }, { type: 'check' });
+	const open = checked();
+	const smaller = { type: 'readBack', direction: -1 };
+	const larger = { type: 'readBack', direction: 1 };
+	const show = (stage) => ({ type: 'stage', stage });
+	const pick = (id) => ({ type: 'preset', id });
+
+	// ---- The models (D:623-625) ----
+	for (const [id, coins] of Object.entries(COINS)) {
+		const found = model.coinsModel(coins.n);
+		assert.deepEqual(found.bars.map(({ value, chance }) => [value, chance]), binomial(coins.n, 10).bars.map(({ value, probability }) => [value, probability]), `${id}: the bars are the binomial's, exactly`);
+		assert.deepEqual(found.bars.map(({ chance }) => chance), coins.ways.map((way) => F(way, coins.of)));
+		for (const x of stops(coins)) assert.deepEqual(model.runningTotalAt(found, F(2 * x, 2)), F(waysTo(coins, x), coins.of), `${id}: F(${x})`);
+		assert.deepEqual(model.readingStops(found).map(toNumber), stops(coins));
+		for (let k = 0; k <= coins.n; k++) assert.deepEqual(model.stepAt(found, k), { jump: F(coins.ways[k], coins.of), before: F(waysTo(coins, k - 1), coins.of), after: F(waysTo(coins, k), coins.of) }, `${id}: the step at ${k}`);
+		for (const [index, u] of [F(1, 20), F(1, 4), F(1, 2), F(3, 4), F(19, 20)].entries()) {
+			const value = model.firstReach(found, u);
+			assert.ok(compareFractions(model.runningTotalAt(found, F(value - 1, 1)), u) < 0 && compareFractions(u, model.runningTotalAt(found, F(value, 1))) <= 0, `${id}: F below ${value} < u ≤ F(${value})`);
+			for (const { total: level } of found.bars) assert.notEqual(compareFractions(level, u), 0, `${id}: no chance to read back is a stair height`);
+			assert.equal(value, { 'coins-4': [0, 1, 2, 3, 4], 'coins-10': [2, 4, 5, 6, 8] }[id][index]);
+		}
+	}
+	assert.deepEqual(model.coinsModel(4).bars.map((bar) => bar.total), [F(1, 16), F(5, 16), F(11, 16), F(15, 16), F(1, 1)]);
+	assert.deepEqual(model.coinsModel(10).bars.map((bar) => bar.total), TEN_TOTALS.map(([a, b]) => F(a, b)));
+	assert.deepEqual(subtractFractions(model.runningTotalAt(model.coinsModel(10), F(6, 1)), model.runningTotalAt(model.coinsModel(10), F(3, 1))), F(21, 32), 'F(6) − F(3) = 21/32');
+	assert.throws(() => model.stepAt(model.coinsModel(4), 5), /no bar stands at 5/);
+	for (const u of [F(0, 1), F(1, 1), F(-1, 2)]) assert.throws(() => model.firstReach(model.coinsModel(4), u), /between 0 and 1/);
+	assert.equal(model.firstReach({ bars: model.coinsModel(4).bars.slice(0, 3) }, F(3, 4)), 'lump', 'a running total that stops short of u lands past the last bar');
+
+	// ---- The setup, its scales and its controls ----
+	assert.deepEqual(axis, { kind: 'discrete', support: { first: 0, last: 10, lump: null, variable: { visible: 'X', spoken: 'X' }, unit: { one: 'head', many: 'heads' } } });
+	assert.deepEqual(setup.gate.cover, { kind: 'stage' });
+	assert.equal(setup.gate.answer, 'total');
+	assert.deepEqual(setup.gate.question, { visible: 'Your guess for the running total at 2.5 heads', spoken: 'Your guess for the running total at 2.5 heads' });
+	assert.deepEqual(setup.gate.options.map(({ label }) => [label.visible, label.spoken]), [
+		['6/16 = 3/8', '6 over 16 equals 3 over 8'],
+		['11/16', '11 over 16'],
+		['Between 11/16 and 15/16', 'Between 11 over 16 and 15 over 16'],
+	]);
+	assert.deepEqual([opening.preset, opening.stage, toNumber(st.readingAt(opening)), opening.reader, toNumber(st.chanceBack(opening)), opening.guess, opening.tableOpen], ['coins-4', 'bars', 2, 'at', 0.5, null, false]);
+	assert.deepEqual(st.controlsFor(opening), ['guess', 'check', 'readAt', 'table'], 'no Show as, no Read back and no preset before Check');
+	assert.deepEqual(st.controlsFor(open), ['stage', 'readAt', 'readBack', 'presets', 'table'], 'the controls in Running total');
+	assert.deepEqual(st.controlsFor(run(open, show('bars'))), ['stage', 'readAt', 'presets', 'table'], 'no Read back over the bars');
+	assert.deepEqual([st.stageAllowed(opening, 'running'), st.stageAllowed(open, 'running'), st.stageAllowed(open, 'curve')], [false, true, false]);
+	assert.equal(st.chartCovered(opening), false, 'the bars are drawn from the start');
+	for (const [id, coins] of Object.entries(COINS)) assert.deepEqual(st.readStops({ ...open, preset: id }).map(toNumber), stops(coins), `${id}: Read at runs from −0.5 to ${coins.n + 0.5}`);
+
+	// ---- The reducer contract ----
+	assert.equal(run(opening, show('running')), opening, 'Running total waits for Check');
+	assert.equal(run(opening, larger), opening, 'Read back waits for Check');
+	assert.equal(run(opening, pick('coins-10')), opening, 'a preset waits for Check');
+	assert.equal(run(opening, at(2)), opening, 'the reading showing is a no-op');
+	const refused = run(opening, { type: 'check' });
+	assert.deepEqual(refused, { ...opening, refusal: 'no-guess' });
+	assert.equal(run(refused, at(1)).refusal, null, 'a new reading clears the stale refusal');
+	for (const guess of GUESSES.slice(1)) {
+		for (const x of stops(COINS['coins-4'])) {
+			const start = { ...before(x, guess), tableOpen: true };
+			const after = run(start, { type: 'check' });
+			assert.deepEqual(after, { ...start, checked: true, failedChecks: guess === 'total' ? 0 : 1, stage: 'running', readAt: 6 }, `Check on "${guess}" at ${x} moves only the stage and Read at`);
+			assert.deepEqual([toNumber(st.readingAt(after)), after.reader], [2.5, 'at']);
+		}
+	}
+	assert.equal(run(open, show('running')), open, 'the stage showing is a no-op');
+	assert.equal(run(open, pick('coins-4')), open, 'the preset showing is a no-op');
+	assert.equal(run(open, { type: 'check' }), open);
+	assert.equal(run(open, { type: 'guess', id: 'bar' }), open, 'the guess is locked after Check');
+	const back = run(open, larger);
+	assert.deepEqual(back, { ...open, reader: 'back' }, 'the first press reads back at the chance shown');
+	assert.deepEqual(run(open, smaller), back, 'whichever button it is');
+	assert.deepEqual([run(back, larger).readBack, run(back, smaller).readBack], [3, 1], 'later presses move the chance');
+	for (const [index, direction, refusal] of [[0, -1, 'first-chance'], [4, 1, 'last-chance']]) {
+		const end = { ...back, readBack: index };
+		const press = { type: 'readBack', direction };
+		assert.deepEqual(run({ ...end, reader: 'at' }, press), end, `at ${CHANCES[index]} the first press reads back, never refused`);
+		assert.deepEqual(run(end, press), { ...end, refusal }, 'then the end refuses');
+		assert.notEqual(run(run(end, press), press), run(end, press), 'each refused press is a new state, so each is said');
+		assert.equal(run(end, press, { ...press, direction: -direction }).refusal, null);
+		assert.deepEqual([st.readBackBlocked(end, direction), st.readBackBlocked({ ...end, reader: 'at' }, direction), st.readBackBlocked(end, -direction)], [refusal, null, null]);
+	}
+	assert.deepEqual(run(back, at(1)), { ...open, readAt: 3 }, 'moving Read at puts it back in use');
+	assert.deepEqual(run(back, larger, show('bars')), { ...open, stage: 'bars', readBack: 3 }, 'the bars put Read at back in use');
+	assert.equal(run(back, show('bars'), show('running')).reader, 'at', 'so the stairs never return to a stale reading');
+	assert.deepEqual(run(back, larger, pick('coins-10')), { ...open, preset: 'coins-10', readAt: 9 }, '10 coins opens on 4 heads and u = 0.5');
+	assert.deepEqual(run(open, show('bars'), pick('coins-10'), at(10), pick('coins-4')), { ...open, stage: 'bars' }, 'a preset keeps the stage; 4 coins opens on 2.5 heads');
+	assert.deepEqual(run(back, pick('coins-10'), { type: 'table', open: true }, { type: 'reset' }), opening, 'Reset restores the opening, table folded');
+	assert.equal(run(opening, { type: 'reset' }), opening);
+	for (const index of [-1, 11, 1.5]) assert.throws(() => run(open, { type: 'readAt', index }), /DistributionCurve: setup "cdf-stairs" has no Read at stop/);
+	assert.throws(() => run(open, show('curve')), /DistributionCurve: setup "cdf-stairs" has no stage "curve"/);
+	for (const action of [{ type: 'from', index: 1 }, { type: 'to', index: 1 }, { type: 'waited', index: 1 }, { type: 'spread', on: true }, { type: 'heads', count: 1 }, { type: 'tails', count: 1 }]) {
+		assert.throws(() => run(open, action), /DistributionCurve: setup "cdf-stairs" has no /, `cdf-stairs has no "${action.type}" control`);
+	}
+	// A run of presses is said once; a refusal, and everything else, at once.
+	assert.equal(st.announceDelay(back, larger), KEYBOARD_COMMIT_DELAY_MS);
+	assert.equal(st.announceDelay({ ...back, refusal: 'last-chance' }, larger), 0);
+	for (const action of [show('bars'), pick('coins-10'), { type: 'check' }, { type: 'reset' }]) assert.equal(st.announceDelay(open, action), 0);
+
+	// ---- Pinned strings ----
+	const both = (line) => [line.visible, line.spoken];
+	const readouts = (state) => say.readoutLines(state).map(both);
+	const visible = (state) => say.readoutLines(state).map((line) => line.visible);
+	const ASK = ' Pick your guess for the running total at 2.5 heads, then press Check.';
+	assert.deepEqual(both(say.statusLine(opening)), Array(2).fill(`Four fair coins are flipped. X counts the heads.${ASK}`));
+	assert.deepEqual(both(say.statusLine(open)), Array(2).fill('Four fair coins are flipped. X counts the heads.'));
+	assert.deepEqual(both(say.statusLine(run(open, pick('coins-10')))), Array(2).fill('Ten fair coins are flipped. X counts the heads.'));
+	const LABEL_BEFORE = 'Four fair coins, drawn as bars, one for each number of heads. Read a bar with the Read at slider. Set Your guess for the running total at 2.5 heads, then press Check to see the running total.';
+	assert.equal(say.boardLabel(opening), LABEL_BEFORE);
+	const LABEL_STAIRS = 'A running total of chance, drawn as stairs: each step is one bar, with a filled dot at the top of each step and an open dot at its bottom. Switch between Bars and Running total with Show as, read it at a point with Read at, or read back from a chance u, a number from 0 to 1, with Read back from a chance, and switch presets between ';
+	assert.ok(say.boardLabel(open).startsWith(LABEL_STAIRS) && say.boardLabel(open).endsWith(' Very small steps show only the filled dot.'), 'the label after Check, but for its list of presets');
+	const barsLabel = say.boardLabel(run(open, show('bars')));
+	const LABEL_BARS = (coins) => `${coins}, drawn as bars, one for each number of heads. Read a bar with Read at, switch between Bars and Running total with Show as, and switch presets between `;
+	assert.ok(barsLabel.startsWith(LABEL_BARS('Four fair coins')) && !/stairs|dot|Read back/.test(barsLabel), 'back on the bars, the label names no stairs, and its list of presets is left open');
+	assert.ok(say.boardLabel(run(open, show('bars'), pick('coins-10'))).startsWith(LABEL_BARS('Ten fair coins')));
+	assert.throws(() => say.coveredText(opening), /setup "cdf-stairs" never covers its chart/);
+
+	const barAt = (x, preset = 'coins-4') => readouts(run(open, pick(preset), show('bars'), at(x)));
+	assert.deepEqual(barAt(2), [['2 heads: P(X = 2) = 3/8 = 0.375.', '2 heads: the chance that X is 2 equals 3 over 8 equals 0.375.']]);
+	assert.deepEqual(readouts(opening), barAt(2), 'the bars read alike before and after Check');
+	assert.equal(barAt(0)[0][0], '0 heads: P(X = 0) = 1/16 = 0.0625.');
+	assert.equal(barAt(1)[0][0], '1 head: P(X = 1) = 1/4 = 0.25.');
+	assert.deepEqual(barAt(5, 'coins-10'), [['5 heads: P(X = 5) = 63/256 ≈ 0.2461.', '5 heads: the chance that X is 5 equals 63 over 256, about 0.2461.']]);
+	assert.deepEqual(barAt(2.5), [Array(2).fill('2.5 heads: between the bars for 2 and 3 heads.')]);
+	assert.deepEqual(barAt(-0.5), [['−0.5 heads: left of every bar.', 'minus 0.5 heads: left of every bar.']]);
+	assert.equal(barAt(4.5)[0][0], '4.5 heads: right of every bar.');
+	assert.equal(barAt(10.5, 'coins-10')[0][0], '10.5 heads: right of every bar.');
+
+	const totalAt = (x, preset = 'coins-4') => readouts(run(open, pick(preset), at(x)));
+	assert.deepEqual(readouts(open), [
+		['At most 2.5 heads: F(2.5) = 11/16 = 0.6875.', 'At most 2.5 heads: F of 2.5 equals 11 over 16 equals 0.6875.'],
+		Array(2).fill('Flat since 2 heads: no value lies between 2 and 2.5.'),
+	]);
+	assert.deepEqual(totalAt(2), [
+		['At most 2 heads: F(2) = 11/16 = 0.6875.', 'At most 2 heads: F of 2 equals 11 over 16 equals 0.6875.'],
+		['Step at 2 heads: the running total jumps by P(X = 2) = 3/8 = 0.375, from 5/16 to 11/16.', 'Step at 2 heads: the running total jumps by the chance that X is 2 equals 3 over 8 equals 0.375, from 5 over 16 to 11 over 16.'],
+	]);
+	assert.deepEqual(totalAt(-0.5), [['At most −0.5 heads: F(−0.5) = 0.', 'At most minus 0.5 heads: F of minus 0.5 equals 0.'], ['No value lies at or below −0.5.', 'No value lies at or below minus 0.5.']]);
+	assert.deepEqual(totalAt(4.5).map(([shown]) => shown), ['At most 4.5 heads: F(4.5) = 1.', 'Every value lies at or below 4.5.']);
+	assert.equal(totalAt(10.5, 'coins-10')[1][0], 'Every value lies at or below 10.5.');
+	assert.equal(totalAt(0)[1][0], 'Step at 0 heads: the running total jumps by P(X = 0) = 1/16 = 0.0625, from 0 to 1/16.');
+	assert.equal(totalAt(4)[1][0], 'Step at 4 heads: the running total jumps by P(X = 4) = 1/16 = 0.0625, from 15/16 to 1.', 'at exactly n the step line shows');
+	assert.equal(totalAt(4, 'coins-10')[0][0], 'At most 4 heads: F(4) = 193/512 ≈ 0.3770.');
+	assert.equal(totalAt(5, 'coins-10')[0][0], 'At most 5 heads: F(5) = 319/512 ≈ 0.6230.');
+
+	const backAt = (index, preset = 'coins-4') => readouts({ ...run(open, pick(preset)), reader: 'back', readBack: index });
+	assert.deepEqual(readouts(back), [[
+		'u = 0.5: the running total first reaches the chance 0.5 at 2 heads: F(1) = 5/16 is below it, and F(2) = 11/16 is not.',
+		'u equals 0.5: the running total first reaches the chance 0.5 at 2 heads: F of 1 equals 5 over 16 is below it, and F of 2 equals 11 over 16 is not.',
+	]]);
+	assert.deepEqual(backAt(0), [['u = 0.05: the running total first reaches 0.05 at 0 heads: F(0) = 1/16 already reaches it.', 'u equals 0.05: the running total first reaches 0.05 at 0 heads: F of 0 equals 1 over 16 already reaches it.']]);
+	assert.equal(backAt(1, 'coins-10')[0][0], 'u = 0.25: the running total first reaches 0.25 at 4 heads: F(3) = 11/64 is below it, and F(4) = 193/512 is not.');
+	assert.deepEqual(both(say.readBackOutput(open)), ['u = 0.5, not in use yet.', 'u equals 0.5, not in use yet.']);
+	assert.deepEqual(both(say.readBackOutput(back)), ['u = 0.5.', 'u equals 0.5.']);
+	assert.deepEqual(both(say.readingBackLine(back)), ['Reading back from the chance u = 0.5.', 'Reading back from the chance u equals 0.5.']);
+	assert.deepEqual(say.chanceButtons, { smaller: 'Smaller chance', larger: 'Larger chance' });
+	assert.deepEqual(['no-guess', 'first-chance', 'last-chance'].map(say.refusalText), ['Pick a guess first.', 'This is the smallest chance on the list.', 'This is the largest chance on the list.']);
+
+	const VERDICTS = {
+		total: ['Yes, 11/16. No value lies between 2 and 2.5, so the running total stays where 2 heads left it: F(2.5) = F(2) = 11/16 = 0.6875.', 'Yes, 11 over 16. No value lies between 2 and 2.5, so the running total stays where 2 heads left it: F of 2.5 equals F of 2 equals 11 over 16 equals 0.6875.'],
+		bar: ['Not quite: 6/16 = 3/8 is the bar for 2 heads alone; the running total adds the bars for 0 and 1 heads too: F(2.5) = 11/16 = 0.6875.', 'Not quite: 6 over 16 equals 3 over 8 is the bar for 2 heads alone; the running total adds the bars for 0 and 1 heads too: F of 2.5 equals 11 over 16 equals 0.6875.'],
+		between: ['Not quite: the running total climbs only at a value X can take, and no value lies between 2 and 2.5: F(2.5) = F(2) = 11/16 = 0.6875.', 'Not quite: the running total climbs only at a value X can take, and no value lies between 2 and 2.5: F of 2.5 equals F of 2 equals 11 over 16 equals 0.6875.'],
+	};
+	const SCOPE = ['That verdict is for four coins. On 10 coins no value lies between 2 and 2.5 either: F(2.5) = F(2) = 7/128 ≈ 0.0547.', 'That verdict is for four coins. On 10 coins no value lies between 2 and 2.5 either: F of 2.5 equals F of 2 equals 7 over 128, about 0.0547.'];
+
+	assert.deepEqual(say.STAGE_LABELS, { bars: 'Bars', curve: 'Curve', running: 'Running total' });
+	for (const [x, shown, heard] of [[2.5, '2.5 heads', 'reading at 2.5 heads'], [1, '1 head', 'reading at 1 head'], [-0.5, '−0.5 heads', 'reading at minus 0.5 heads']]) assert.deepEqual(both(say.valueText(open, 'readAt', 2 * x + 1)), [shown, heard]);
+	assert.throws(() => say.valueText(open, 'from', 1), /has no from stop/);
+	assert.deepEqual(say.chartTitles(opening), { unit: 'Number of heads' }, 'the bars have no height title');
+	assert.deepEqual(say.chartTitles(open), { unit: 'Number of heads', heightUnit: 'Running total' });
+
+	const early = say.tableOf(opening);
+	assert.equal(early.caption.visible, 'Four fair coins: the chance of each number of heads');
+	assert.deepEqual([early.headers, say.tableFoldBody(opening).visible], [['Heads', 'Chance'], 'It lists 0 to 4 heads and their chances; together they add up to 1.']);
+	const late = say.tableOf(open);
+	assert.deepEqual(both(late.caption), ['Four fair coins: each chance and the running total F(k)', 'Four fair coins: each chance and the running total F of k']);
+	assert.deepEqual(late.headers, ['Heads', 'Chance', 'Running total']);
+	const BODY = (n, f) => `It lists 0 to ${n} heads, their chances and the running total ${f}, which includes k itself; the last running total is 1.`;
+	assert.deepEqual(both(say.tableFoldBody(open)), [BODY(4, 'F(k)'), BODY(4, 'F of k')], 'every value of the 4-coin table is exact');
+	assert.deepEqual(both(say.tableFoldBody(run(open, pick('coins-10')))), [`${BODY(10, 'F(k)')} ${C.ROUNDED_TABLE_SENTENCE.visible}`, `${BODY(10, 'F of k')} ${C.ROUNDED_TABLE_SENTENCE.spoken}`]);
+	assert.equal(say.tableOf(run(open, pick('coins-10'))).caption.visible, 'Ten fair coins: each chance and the running total F(k)');
+
+	// ---- The dots' sizes, from the CSS itself (D:536 with the rem floors, B4, B18) ----
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+	const pairText = (from, to) => css.slice(css.indexOf(from), css.indexOf(to)).replace(/\/\*[\s\S]*?\*\//g, '');
+	const main = pairText('/* ---- DistributionCurve (decision 0035) ---- */', '/* ---- end DistributionCurve ---- */');
+	const forced = pairText('/* ---- DistributionCurve forced colors (decision 0035) ---- */', '/* ---- end DistributionCurve forced colors ---- */');
+	const ruleIn = (text, selector) => {
+		const found = text.indexOf(`${selector} {`);
+		assert.ok(found >= 0, `components.css has "${selector}"`);
+		return text.slice(found, text.indexOf('}', found));
+	};
+	const valueIn = (rule, property) => {
+		const found = rule.match(new RegExp(`(?:^|[\\s;{])${property}: ([^;]+);`));
+		assert.ok(found, `the rule states ${property}`);
+		return found[1];
+	};
+	const dotRule = ruleIn(main, '.ms-dist-curve .ms-curve-dot');
+	const readRule = ruleIn(main, '.ms-dist-curve .ms-curve-dot.is-read');
+	const readForced = ruleIn(forced, '.ms-dist-curve .ms-curve-dot.is-read');
+	const gutter = valueIn(ruleIn(bare, '\n.ms-cols'), '--ms-cols-gutter');
+	/** A length of the dot's rules in px, for a column area this wide at this text size. */
+	const pxOf = (text, areaPx, scale, columns) => {
+		const rem = 16 * scale;
+		const known = { '--ms-cols-gutter': gutter, '--ms-curve-columns': String(columns), '--ms-curve-pitch': valueIn(dotRule, '--ms-curve-pitch'), '--ms-curve-dot-size': valueIn(dotRule, '--ms-curve-dot-size'), '--ms-curve-ring-room': valueIn(dotRule, '--ms-curve-ring-room') };
+		let sum = text;
+		while (sum.includes('var(')) sum = sum.replace(/var\((--[a-z-]+)\)/g, (_, name) => `(${known[name]})`);
+		const container = areaPx + Number.parseFloat(gutter) * rem;
+		const js = sum.replace(/([\d.]+)cqi/g, (_, share) => `(${share} * ${container} / 100)`).replace(/([\d.]+)rem/g, (_, count) => `(${count} * ${rem})`).replace(/([\d.]+)px/g, '$1').replace(/\bcalc\(/g, '(').replace(/\b(min|max)\(/g, 'Math.$1(');
+		assert.match(js, /^[\d\s.()*+\-/,Mathminx]+$/, `"${text}" is plain arithmetic`);
+		return new Function(`return ${js};`)();
+	};
+	const outlineOf = (rule) => valueIn(rule, 'outline').replace(/ solid .*$/, '');
+	const plotBox = ruleIn(bare, '\n.ms-cols-plot');
+	const plotRem = Number.parseFloat(valueIn(plotBox, 'block-size')) - Number.parseFloat(valueIn(plotBox, 'border-block-end'));
+	assert.equal(total.PLOT_REM, plotRem, "the plot's height inside its baseline rule");
+	/** Real areas in px: the three viewports at each text size, and 320 px with the chrome scaled (px-equivalents times the scale). */
+	const CASES = [...S.AREAS.flatMap((area) => [1, 1.25, 1.5].map((scale) => [scale, area])), [1.25, S.SCALED_CHROME_AREAS[0] * 1.25], [1.5, S.SCALED_CHROME_AREAS[1] * 1.5]];
+	const COLUMNS = S.columnsOf(axis.support);
+	assert.equal(COLUMNS, 11);
+	const sizesAt = (scale, area, columns = COLUMNS) => {
+		const rem = 16 * scale;
+		const px = (text) => pxOf(text, area, scale, columns);
+		return { rem, pitch: px(valueIn(dotRule, '--ms-curve-pitch')), dot: px(valueIn(dotRule, 'inline-size')), border: px(valueIn(dotRule, 'border').replace(/ solid .*$/, '')), ring: px(outlineOf(readRule)), forcedRing: px(outlineOf(readForced)), gap: total.DOT_GAP_REM * rem };
+	};
+	assert.equal(valueIn(dotRule, 'inline-size'), valueIn(dotRule, 'block-size'), 'a dot is round');
+	assert.equal(valueIn(dotRule, 'border-radius'), '50%');
+	const full = sizesAt(1, S.AREAS[2]);
+	assert.deepEqual([full.dot, full.ring], [total.DOT_REM * 16, total.RING_REM * 16], 'with room to spare, the dot and ring the geometry plans for');
+	const CLOSED_ONLY = { 'coins-4': [0, 4], 'coins-10': [0, 1, 2, 8, 9, 10] };
+	// The 16 columns of a 15-roll axis are the narrowest pitch any stairs will have, so the budget is checked there too.
+	for (const columns of [COLUMNS, 16]) {
+		for (const [scale, area] of CASES) {
+			const { rem, pitch, dot, border, ring, forcedRing, gap } = sizesAt(scale, area, columns);
+			const where = `${columns} columns, scale ${scale}, ${area.toFixed(1)} px`;
+			assert.ok(Math.abs(pitch - area / columns) < 1e-9, `${where}: the pitch leaves the gutter out`);
+			assert.ok(dot >= 0.25 * rem - 1e-9 && dot <= total.DOT_REM * rem + 1e-9, `${where}: a dot of ${dot} px`);
+			assert.ok(dot - 2 * border >= dot / 2 - 1e-9, `${where}: an open dot keeps its hole`);
+			for (const width of [ring, forcedRing]) {
+				assert.ok(width >= rem / 16 - 1e-9, `${where}: a ring that shows`);
+				assert.ok(dot + 2 * width + gap <= pitch + 1e-9, `${where}: dot, ring and gap fit one column`);
+			}
+			assert.ok(ring <= total.RING_REM * rem + 1e-9);
+		}
+	}
+	for (const [scale, area] of CASES) {
+		const { rem, dot, ring, gap } = sizesAt(scale, area);
+		for (const [id, coins] of Object.entries(COINS)) {
+			const short = coins.ways.flatMap((way, k) => ((way / coins.of) * plotRem * rem < dot + 2 * ring + gap ? [k] : []));
+			assert.deepEqual(short, CLOSED_ONLY[id], `${id}, scale ${scale}, ${area.toFixed(1)} px: the steps too short for an open dot`);
+		}
+	}
+
+	// ---- The stairs (D:530-536, D:660, D:666) ----
+	const near = (found, wanted, what) => assert.ok(Math.abs(found - wanted) < 1e-8, `${what}: ${found} is ${wanted}`);
+	const center = (k) => ((k + 0.5) / 11) * 100;
+	for (const [id, coins] of Object.entries(COINS)) {
+		const drawn = total.stairs(model.coinsModel(coins.n), axis);
+		const F100 = (k) => (waysTo(coins, k) / coins.of) * 100;
+		assert.equal(drawn.treads.length, coins.n + 2);
+		drawn.treads.forEach((tread, index) => {
+			near(tread.y, F100(index - 1), `${id}: tread ${index} stands at its running total`);
+			near(tread.from, index === 0 ? 0 : center(index - 1), `${id}: tread ${index} starts at a column's center, or the plot's left edge at 0`);
+			near(tread.to, index === coins.n + 1 ? 100 : center(index), `${id}: tread ${index} ends at the next, or the plot's right edge at 1`);
+		});
+		assert.deepEqual([drawn.treads[0].y, drawn.treads.at(-1).y], [0, 100], `${id}: the stairs run from 0 to 1`);
+		assert.equal(drawn.risers.length, coins.n + 1);
+		drawn.risers.forEach((riser, k) => {
+			near(riser.x, S.columnCenter(axis.support, k), `${id}: the step at ${k} stands where its bar does`);
+			near(riser.from, F100(k - 1), `${id}: the step at ${k} starts at F(k⁻)`);
+			near(riser.to, F100(k), `${id}: and ends at F(k)`);
+		});
+		// Dots and lines are one set of numbers, not two that agree.
+		for (const dot of drawn.dots) {
+			const riser = drawn.risers[dot.value];
+			assert.deepEqual([dot.x, dot.y], [riser.x, dot.kind === 'closed' ? riser.to : riser.from], `${id}: the ${dot.kind} dot at ${dot.value} is an end of its riser`);
+		}
+		assert.deepEqual(drawn.dots.filter(({ kind }) => kind === 'closed').map(({ value }) => value), coins.ways.map((_, k) => k), `${id}: every step has its filled dot`);
+		const opened = drawn.dots.filter(({ kind }) => kind === 'open').map(({ value }) => value);
+		assert.deepEqual(coins.ways.map((_, k) => k).filter((k) => !opened.includes(k)), CLOSED_ONLY[id], `${id}: the steps with only the filled dot`);
+	}
+
+	// The ramp, for the densities: from 0, never falling, through F at every stop.
+	const waits = setups.getCurveSetup('bus-wait').axis;
+	const waitShape = shapes.exponentialShape(F(1, 10));
+	const ramp = total.ramp(waitShape, waits);
+	assert.deepEqual(ramp[0], { x: 0, y: 0 });
+	assert.ok(ramp.every((point, index) => index === 0 || (point.y >= ramp[index - 1].y && point.x > ramp[index - 1].x)), 'the ramp never falls');
+	for (const stop of axes.stopsOf(waits)) {
+		const point = ramp.find(({ x }) => Math.abs(x - axes.xPercent(waits, stop)) < 1e-9);
+		assert.ok(point && Math.abs(point.y - 100 * (1 - Math.exp(-toNumber(stop) / 10))) < 1e-8, `the ramp passes F(${toNumber(stop)})`);
+	}
+
+	// ---- What each state draws, and one ochre group in it ----
+	const OCHRE_DOTS = (drawing) => drawing.dots.filter((dot) => dot.read);
+	const barsScale = [['0.25', 50, false], ['0.5', 100, false]];
+	const runningScale = [['1/4', 25, false], ['1/2', 50, false], ['3/4', 75, false], ['1', 100, false]];
+	const checkDrawing = (state, where) => {
+		const coins = COINS[state.preset];
+		const drawing = curveChart(state);
+		const x = xOf(state.readAt);
+		const running = state.stage === 'running';
+		const { guide, stairs } = drawing.overlay;
+		assert.deepEqual([drawing.marks, drawing.overlay.curve, drawing.overlay.gone, drawing.overlay.shaded, drawing.overlay.startOutline], [{}, [], [], null, null], `${where}: no μ, σ, curve or stretch`);
+		assert.deepEqual([drawing.touching, drawing.pitchColumns, drawing.columnsClass], [false, 11, undefined]);
+		assert.deepEqual(drawing.ticks, S.tickPlan(axis.support), `${where}: the count boards' ticks`);
+		assert.deepEqual(drawing.gridlines.map((line) => [line.label, line.y, line.solid]), running ? runningScale : barsScale, `${where}: the stage's own scale`);
+		assert.ok(drawing.columns.every((column) => !column.look), `${where}: every bar is ink`);
+		const read = OCHRE_DOTS(drawing);
+		assert.ok(guide !== null || read.length === 1, `${where}: one reading, a guide, a dot or both`);
+		for (const y of [...drawing.dots.map((dot) => dot.y), ...(guide ? [guide.y1, guide.y2] : [])]) assert.equal(y, Math.round(y * 1e10) / 1e10, `${where}: drawn heights are rounded past every engine's last digit`);
+		if (!running) {
+			assert.equal(stairs, null, `${where}: no stairs over the bars`);
+			assert.deepEqual(drawing.columns.map((column) => column.nonzero), Array.from({ length: 11 }, (_, k) => k <= coins.n), `${where}: a bar for each value, none past ${coins.n}`);
+			drawing.columns.forEach((column, k) => near(column.height, ((coins.ways[k] ?? 0) / coins.of) * 200, `${where}: the bar at ${k}`));
+			const height = ((coins.ways[x] ?? 0) / coins.of) * 200;
+			assert.equal(drawing.dots.length, 1);
+			assert.deepEqual([read[0].kind, read.length], ['look', 1]);
+			near(read[0].x, center(x), `${where}: the dot stands at the reading`);
+			near(read[0].y, height, `${where}: on the bar's top, or the baseline`);
+			assert.equal(guide === null, height === 0);
+			if (guide) assert.deepEqual([guide.x1, guide.y1, guide.x2, guide.y2], [read[0].x, 0, read[0].x, read[0].y], `${where}: the guide rises to the dot`);
+			return drawing;
+		}
+		assert.deepEqual(drawing.columns, [], `${where}: the stairs replace the bars`);
+		const drawn = total.stairs(model.coinsModel(coins.n), axis);
+		assert.deepEqual(stairs, { treads: drawn.treads, risers: drawn.risers }, `${where}: the lines`);
+		assert.deepEqual(drawing.dots.map((dot) => [dot.kind, dot.x, dot.y]), drawn.dots.map((dot) => [dot.kind, dot.x, dot.y]), `${where}: and the dots from the same numbers`);
+		const F100 = (at) => (waysTo(coins, at) / coins.of) * 100;
+		if (state.reader === 'back') {
+			const u = CHANCES[state.readBack];
+			const value = coins.ways.findIndex((_, k) => F100(k) >= u * 100);
+			assert.equal(read.length, 0, `${where}: no ring while reading back`);
+			assert.deepEqual([guide.x1, guide.x2], [0, drawn.risers[value].x], `${where}: across from the left edge to the step that reaches u`);
+			near(guide.y1, u * 100, `${where}: at the height u`);
+			assert.equal(guide.y1, guide.y2);
+			assert.ok(drawn.risers[value].from < guide.y1 && guide.y1 < drawn.risers[value].to, `${where}: it meets that step between its levels`);
+			for (const riser of drawn.risers.slice(0, value)) assert.ok(riser.to < guide.y1, `${where}: and crosses no earlier step`);
+			return drawing;
+		}
+		near(guide.x1, center(x), `${where}: the guide stands at the reading`);
+		assert.equal(guide.x1, guide.x2);
+		if (Number.isInteger(x)) {
+			assert.deepEqual(read.map((dot) => [dot.kind, dot.x, dot.y]), [['closed', drawn.risers[x].x, drawn.risers[x].to]], `${where}: the ochre and its ring are on the filled dot read`);
+			assert.equal(read[0].x, guide.x1, `${where}: the dot, its ring and the guide are one ochre reading`);
+			// It stops at the open dot, so the step stays ink; a step too short for one is run up to its filled dot.
+			assert.deepEqual([guide.y1, guide.y2], [0, CLOSED_ONLY[state.preset].includes(x) ? drawn.risers[x].to : drawn.risers[x].from], `${where}: the guide stops at the step's lowest dot`);
+		} else {
+			assert.equal(read.length, 0, `${where}: a ring only where a dot is read`);
+			near(guide.y2, F100(x), `${where}: the guide meets the tread`);
+			assert.ok(guide.y1 <= 0 && guide.y2 - guide.y1 >= 5 - 1e-9, `${where}: and is long enough to see, even where the total is 0`);
+		}
+		return drawing;
+	};
+	// What the SVG draws first lies under the rest, so a guide that meets a tread or a riser leaves that ink whole.
+	const overlaySource = readText('src/components/react/distributionCurve/CurveOverlay.tsx');
+	const guideDrawnAt = overlaySource.indexOf('className="ms-curve-guide"');
+	const inkOverGuide = guideDrawnAt > 0 && ['className="ms-curve-gone"', 'className="ms-curve-line"', 'className="ms-curve-riser"'].every((ink) => overlaySource.indexOf(ink) > guideDrawnAt);
+	/** The running-total states whose guide meets ink, by the ink it meets. */
+	const guideMeets = new Map();
+	/** At every area: no reading mark covers ink or a dot, but for the dot it rings and the ones drawn over the guide's own end. */
+	const checkClearance = (state, drawing, where) => {
+		const { guide, stairs } = drawing.overlay;
+		for (const [scale, area] of CASES) {
+			const { rem, dot, ring, forcedRing } = sizesAt(scale, area);
+			const place = ({ x, y }) => [(x / 100) * area, (y / 100) * plotRem * rem];
+			// Every line here is 0.125rem wide or less, so two of them touch when their centers are closer than that.
+			const box = (x1, y1, x2, y2) => [...place({ x: Math.min(x1, x2), y: Math.min(y1, y2) }), ...place({ x: Math.max(x1, x2), y: Math.max(y1, y2) })];
+			const reading = box(guide.x1, guide.y1, guide.x2, guide.y2);
+			const ink = [...stairs.treads.map((tread, index) => [`tread ${index}`, box(tread.from, tread.y, tread.to, tread.y)]), ...stairs.risers.map((riser, index) => [`riser ${index}`, box(riser.x, riser.from, riser.x, riser.to)])];
+			const touches = ([a1, b1, a2, b2], [c1, d1, c2, d2]) => a1 - c2 < 0.125 * rem && c1 - a2 < 0.125 * rem && b1 - d2 < 0.125 * rem && d1 - b2 < 0.125 * rem;
+			const met = ink.filter(([, line]) => touches(reading, line)).map(([name]) => name);
+			assert.ok(met.length === 0 || inkOverGuide, `${where}, scale ${scale}: the guide meets ${met.join(' and ')}, so it is drawn under them`);
+			const key = `${state.preset} ${state.reader} ${state.reader === 'back' ? CHANCES[state.readBack] : xOf(state.readAt)}`;
+			guideMeets.set(key, new Set([...(guideMeets.get(key) ?? []), ...met]));
+			// And enough of the guide shows beside the ink to see the reading.
+			const hidden = ink.filter(([name, line]) => met.includes(name) && (state.reader === 'back') === name.startsWith('tread') && touches(reading, line)).map(([, line]) => line);
+			const along = state.reader === 'back' ? 0 : 1;
+			const shows = hidden.reduce((left, line) => left - Math.max(0, Math.min(reading[along + 2], line[along + 2]) - Math.max(reading[along], line[along])), reading[along + 2] - reading[along]);
+			// On the shortest steps the ring says it instead: 10 coins at 0 heads has no guide to speak of.
+			assert.ok(shows >= 0.25 * rem || OCHRE_DOTS(drawing).length === 1, `${where}, scale ${scale}: ${shows} px of the guide show`);
+			const [ringed] = OCHRE_DOTS(drawing);
+			for (const other of drawing.dots.filter((candidate) => candidate !== ringed)) {
+				const [x, y] = place(other);
+				if (ringed) {
+					const [rx, ry] = place(ringed);
+					assert.ok(Math.hypot(rx - x, ry - y) >= dot + Math.max(ring, forcedRing) + total.DOT_GAP_REM * rem - 1e-6, `${where}, scale ${scale}: the ring clears the ${other.kind} dot at ${other.key}`);
+				}
+				// A dot the guide ends at, or one a reading across passes, lies over it (CurveMarks is drawn after the lines).
+				if (state.reader === 'back' || x === place({ x: guide.x2, y: 0 })[0]) continue;
+				assert.ok(Math.abs((guide.x1 / 100) * area - x) >= dot / 2 + 0.0625 * rem - 1e-9, `${where}, scale ${scale}: the guide clears the dot at ${other.key}`);
+			}
+		}
+	};
+	// A reading across may pass a dot whose level is close to u (u = 0.95 over F(7) = 121/128); the dots sit over the lines.
+	assert.match(readText('src/components/react/distributionCurve/CurveBoard.tsx'), /<CurveOverlay\b[^>]*\/>\}\s*<CurveMarks\b/, 'the dots are drawn over the guide');
+
+	// ---- The full sweep, with every readout and table row rebuilt ----
+	const lines = [];
+	const keep = (...found) => {
+		for (const line of found.flat()) if (line) lines.push(typeof line === 'string' ? line : line.spoken);
+	};
+	const cells = (table) => [table.caption, ...table.headers, ...table.rows.flat()];
+	const four = (value) => value.toFixed(4);
+	const reduce = (a, b) => (b === 0 ? a : reduce(b, a % b));
+	/** "3/8", and "3/8 = 0.375" or "105/512 ≈ 0.2051" with its decimal. */
+	const bareOf = (ways, of) => (ways === 0 ? '0' : ways === of ? '1' : `${ways / reduce(ways, of)}/${of / reduce(ways, of)}`);
+	const exactIn4 = (value) => Number(four(value)) === value;
+	const valueOf = (ways, of) => (ways === 0 || ways === of ? bareOf(ways, of) : `${bareOf(ways, of)} ${exactIn4(ways / of) ? `= ${ways / of}` : `≈ ${four(ways / of)}`}`);
+	const shown = (x) => String(x).replace('-', '−');
+	const headsAt = (x) => `${shown(x)} ${x === 1 ? 'head' : 'heads'}`;
+	const expectedReadouts = (state) => {
+		const { n, ways, of } = COINS[state.preset];
+		const x = xOf(state.readAt);
+		const level = (k) => waysTo({ ways }, k);
+		const isValue = Number.isInteger(x);
+		const below = Math.floor(x);
+		const bar = isValue ? `P(X = ${x}) = ${valueOf(ways[x], of)}` : '';
+		if (state.stage === 'bars') {
+			if (isValue) return [`${headsAt(x)}: ${bar}.`];
+			return [`${headsAt(x)}: ${x < 0 ? 'left of every bar' : x > n ? 'right of every bar' : `between the bars for ${below} and ${below + 1} heads`}.`];
+		}
+		if (state.reader === 'back') {
+			const u = CHANCES[state.readBack];
+			const value = ways.findIndex((_, k) => level(k) / of >= u);
+			const lead = `u = ${u}: the running total first reaches ${u === 0.5 ? 'the chance ' : ''}${u} at ${headsAt(value)}: `;
+			return [value === 0 ? `${lead}F(0) = ${bareOf(level(0), of)} already reaches it.` : `${lead}F(${value - 1}) = ${bareOf(level(value - 1), of)} is below it, and F(${value}) = ${bareOf(level(value), of)} is not.`];
+		}
+		const second = isValue
+			? `Step at ${headsAt(x)}: the running total jumps by ${bar}, from ${bareOf(level(x - 1), of)} to ${bareOf(level(x), of)}.`
+			: x < 0 ? `No value lies at or below ${shown(x)}.` : x > n ? `Every value lies at or below ${x}.` : `Flat since ${headsAt(below)}: no value lies between ${below} and ${x}.`;
+		return [`At most ${headsAt(x)}: F(${shown(x)}) = ${valueOf(level(x), of)}.`, second];
+	};
+	const heardFrom = (text) => text.replace(/P\(X = (\d+)\)/g, 'the chance that X is $1').replace(/F\(([^)]+)\)/g, 'F of $1').replaceAll('−', 'minus ').replaceAll(' ≈ ', ', about ').replaceAll(' = ', ' equals ').replace(/(\d)\/(\d)/g, '$1 over $2');
+	const expectedRows = (state, answered) => {
+		const { ways, of } = COINS[state.preset];
+		const cell = (count) => (exactIn4(count / of) ? String(count / of) : `about ${four(count / of)}`);
+		return ways.map((way, k) => [String(k), cell(way), ...(answered ? [cell(waysTo({ ways }, k))] : [])]);
+	};
+	const sweepState = (state, where) => {
+		const drawing = checkDrawing(state, where);
+		if (state.stage === 'running') checkClearance(state, drawing, where);
+		const answered = state.checked;
+		assert.deepEqual(visible(state), expectedReadouts(state), `${where}: every readout`);
+		assert.deepEqual(say.readoutLines(state).map((line) => line.spoken), expectedReadouts(state).map(heardFrom), `${where}: every readout, spoken`);
+		const table = say.tableOf(state);
+		curveAssertTable(table, where);
+		assert.deepEqual(table.rows.map((row) => row.map((cell) => (typeof cell === 'string' ? cell : cell.spoken))), expectedRows(state, answered), `${where}: every table row`);
+		assert.equal(say.tableFoldBody(state).visible.endsWith(C.ROUNDED_TABLE_SENTENCE.visible), cells(table).some((cell) => (cell.visible ?? cell).includes('≈')), `${where}: the rounding sentence goes with a rounded cell`);
+		assert.equal(say.feedbackLine(state) === null, !answered);
+		if (answered) assert.deepEqual(both(say.feedbackLine(state)), VERDICTS[state.guess], `${where}: the verdict stands`);
+		const scope = say.scopeLine(state);
+		assert.deepEqual(scope && both(scope), state.preset === 'coins-10' ? SCOPE : null, `${where}: the scope line, only off the preset asked about`);
+		assert.deepEqual(say.statusLine(state).visible, `${COINS[state.preset].name} are flipped. X counts the heads.${answered ? '' : ASK}`);
+		keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), scope, cells(table), say.tableFoldBody(state));
+		// ReadPair takes plain text, so the page speaks this output from its visible form ("u = 0.5, not in use yet."): the
+		// gate's NVDA pass listens to it in browse mode, and this keeps the words any later spoken form would use.
+		if (st.controlsFor(state).includes('readBack')) keep(say.readBackOutput(state));
+	};
+	for (const x of stops(COINS['coins-4'])) for (const guess of GUESSES) for (const tableOpen of [false, true]) sweepState({ ...before(x, guess), tableOpen }, `cdf-stairs before Check, ${x}, guess ${guess}`);
+	let swept = 0;
+	for (const preset of PRESETS) {
+		const base = run(open, pick(preset));
+		for (const x of stops(COINS[preset])) {
+			for (const [stage, reader, readBack] of [['bars', 'at', 2], ...CHANCES.flatMap((_, index) => ['at', 'back'].map((which) => ['running', which, index]))]) {
+				for (const guess of GUESSES.slice(1)) {
+					const state = { ...base, guess, failedChecks: guess === 'total' ? 0 : 1, stage, reader, readBack, readAt: 2 * x + 1 };
+					const where = `cdf-stairs ${preset}, ${stage}, ${reader}, ${x}, u ${CHANCES[readBack]}`;
+					sweepState(state, where);
+					swept++;
+					if (guess !== 'total') continue;
+					const heard = (next) => say.readoutLines(next).map((line) => line.spoken).join(' ');
+					const said = (action) => {
+						const next = run(state, action);
+						const text = say.announcementFor(state, action, next);
+						keep(text);
+						return [next, text];
+					};
+					for (const to of ['bars', 'running'].filter((other) => other !== stage)) {
+						const [next, text] = said(show(to));
+						assert.equal(text, `${say.STAGE_LABELS[to]}. ${heard(next)}`, `${where}: a stage switch says its name, then the lines`);
+					}
+					const [moved, movedText] = said(at(1));
+					assert.equal(movedText, heard(moved), `${where}: a reading says its lines`);
+					const [other, otherText] = said(pick(preset === 'coins-4' ? 'coins-10' : 'coins-4'));
+					assert.equal(otherText, `${say.statusLine(other).spoken} ${heard(other)}`, `${where}: a preset says the status, then the lines`);
+					if (stage !== 'running') continue;
+					for (const press of [smaller, larger]) {
+						const [next, text] = said(press);
+						const u = CHANCES[next.readBack];
+						const expected = next.refusal ? say.refusalText(next.refusal) : `${reader === 'at' ? `Reading back from the chance u equals ${u}. ` : ''}${heard(next)}`;
+						assert.equal(text, expected, `${where}: a Read back press`);
+					}
+				}
+			}
+		}
+	}
+	assert.equal(swept, (11 + 23) * 11 * 3, 'every preset, reading, stage, reader, chance and guess');
+	assert.ok(guideMeets.get('coins-10 back 0.95').has('tread 8'), 'the scan sees u = 0.95 run along the tread from 7 to 8 heads');
+	assert.ok(guideMeets.get('coins-4 at 4').has('riser 4') && guideMeets.get('coins-10 at 1').has('riser 1'), 'and a guide that runs up a step with only its filled dot');
+	assert.equal(say.announcementFor(opening, { type: 'check' }, refused), 'Pick a guess first.');
+	assert.equal(say.announcementFor(before(2, 'total'), { type: 'check' }, open), null, 'Check moves focus to the verdict');
+	assert.equal(say.announcementFor(opening, { type: 'table', open: true }, { ...opening, tableOpen: true }), tableFoldAnnouncement(true, say.tableFoldBody(opening).spoken));
+	keep('Pick a guess first.', setup.gate.question, setup.gate.options.map(({ label }) => label), Object.values(say.controlLabels), Object.values(say.STAGE_LABELS), Object.values(say.chanceButtons), setup.presets.map(({ label }) => label));
+	keep(say.announcementFor(open, { type: 'reset' }, opening), say.alreadyShowingLine(open, 'coins-4'), say.announcementFor(opening, { type: 'table', open: true }, { ...opening, tableOpen: true }));
+	for (const preset of PRESETS) stops(COINS[preset]).forEach((_, index) => keep(say.valueText({ ...open, preset }, 'readAt', index)));
+	curveCollect(ID, lines);
+	const stairsNvda = ['F of 2.5 equals 11 over 16 equals 0.6875', 'the running total jumps by the chance that X is 2', 'u equals 0.5', 'reading at minus 0.5 heads', 'Reading back from the chance u equals 0.5.'];
+	curveNvdaLines.push(...stairsNvda);
+	for (const heard of stairsNvda) assert.ok(lines.some((line) => line.includes(heard)), `the sweep says "${heard}"`);
+
+	// ---- Commit before reveal (D:267-272, D:648): 11 readings × 4 guesses × table open and closed ----
+	const EXEMPT = [ASK.trim(), LABEL_BEFORE];
+	const LEAKS = [/F\(/, /F of/, /At most/, /Step at/, /Flat/, /jumps/, /running total/i, /11\/16|11 over 16/, /0\.6875/, /5\/16|5 over 16/, /0\.3125/, /0\.9375/, /Read back|Show as|10 coins/];
+	const leaksIn = (text) => LEAKS.filter((leak) => leak.test(EXEMPT.reduce((rest, allowed) => rest.replace(allowed, ''), text)));
+	for (const [text] of [...totalAt(2), ...totalAt(2.5), ...readouts(back)]) assert.ok(leaksIn(text).length > 0, `the scan catches "${text}"`);
+	let scanned = 0;
+	for (const x of stops(COINS['coins-4'])) {
+		for (const guess of GUESSES) {
+			for (const tableOpen of [false, true]) {
+				const state = { ...before(x, guess), tableOpen };
+				const where = `before Check, ${x}, guess ${guess}`;
+				const table = say.tableOf(state);
+				const strings = [
+					say.statusLine(state), say.boardLabel(state), ...say.readoutLines(state), ...cells(table), say.tableFoldBody(state), ...Object.values(say.chartTitles(state)),
+					...stops(COINS['coins-4']).flatMap((to, index) => [say.valueText(state, 'readAt', index), say.announcementFor(state, at(to), run(state, at(to)))]),
+					say.announcementFor(state, { type: 'table', open: !tableOpen }, run(state, { type: 'table', open: !tableOpen })), say.announcementFor(opening, { type: 'check' }, refused),
+				].flatMap((line) => (typeof line === 'string' ? [line] : both(line)));
+				for (const text of strings) assert.deepEqual(leaksIn(text), [], `${where}: "${text}" gives nothing away`);
+				assert.equal(table.headers.length, 2, `${where}: no running-total column`);
+				const drawing = curveChart(state);
+				assert.equal(drawing.overlay.stairs, null, `${where}: no tread and no riser`);
+				assert.deepEqual(drawing.dots.map((dot) => dot.kind), ['look'], `${where}: the only dot is the one reading a bar`);
+				assert.deepEqual([say.feedbackLine(state), say.scopeLine(state)], [null, null]);
+				assert.deepEqual(st.controlsFor(state), ['guess', 'check', 'readAt', 'table']);
+				scanned++;
+			}
+		}
+	}
+	assert.equal(scanned, 11 * 4 * 2);
+
+	// ---- Notation (B9): the board writes F for the cdf key, and never the left limit or the inverse ----
+	assert.ok(NOTATION.find((entry) => entry.key === 'cdf').tex.startsWith('F') && visible(open)[0].includes('F(2.5)'));
+	for (const key of ['left-limit', 'quantile-function']) assert.ok(NOTATION.some((entry) => entry.key === key), `${key} is registered for the page`);
+	for (const line of lines) assert.ok(!/⁻|from the left|inverse/i.test(line), `"${line}" writes no left limit and no inverse`);
+	for (const preset of PRESETS) for (const x of stops(COINS[preset])) for (const text of visible(run(open, pick(preset), at(x)))) assert.ok(!/⁻/.test(text));
+
+	// ---- CSS (D:496-512, D:667, D:530-536) ----
+	assert.match(ruleIn(main, '.ms-dist-curve .ms-curve-marks'), /overflow: visible;/, 'a dot at a corner is not clipped');
+	assert.match(ruleIn(main, '.ms-dist-curve .ms-curve-riser'), /stroke-dasharray: 0\.125rem 0\.125rem;/, 'a step is dotted');
+	assert.ok(ruleIn(main, '.ms-dist-curve .ms-curve-riser').includes('stroke: var(--ms-board-ink);'));
+	const guideRule = ruleIn(main, '.ms-dist-curve .ms-curve-guide');
+	assert.deepEqual([valueIn(guideRule, 'stroke'), valueIn(guideRule, 'stroke-width')], ['var(--ms-attention)', '0.125rem']);
+	assert.equal(valueIn(ruleIn(main, '.ms-dist-curve .ms-curve-dot.is-closed'), 'background-color'), 'var(--ms-board-ink)');
+	assert.equal(valueIn(ruleIn(main, '.ms-dist-curve .ms-curve-dot.is-open'), 'background-color'), 'var(--ms-board)');
+	assert.match(valueIn(readRule, 'outline'), / solid var\(--ms-attention\)$/);
+	// The dot read is ochre too, because at 320 px with larger text its ring is only 1px wide. Only a filled dot takes the color.
+	const readDotRule = ruleIn(main, '.ms-dist-curve .ms-curve-dot.is-closed.is-read');
+	assert.deepEqual([valueIn(readDotRule, 'border-color'), valueIn(readDotRule, 'background-color')], ['var(--ms-attention)', 'var(--ms-attention)'], 'the dot read is ochre all through, inside its ring');
+	for (const text of [main, forced]) {
+		assert.ok(!/(?:background|border)/.test(ruleIn(text, '.ms-dist-curve .ms-curve-dot.is-read')), 'the ring alone colors no dot');
+		assert.ok(!/\.is-open\.is-read|\.is-read\.is-open/.test(text), 'and a hollow dot is never colored');
+	}
+	const { palette: curvePalette } = await import('../src/design/palette.mjs');
+	const { contrastRatio: curveContrast } = await import('./lib/color.mjs');
+	for (const [theme, colors] of Object.entries(curvePalette)) assert.ok(curveContrast(colors.attention, colors.board) >= 3, `${theme}: the ochre dot is ${curveContrast(colors.attention, colors.board).toFixed(2)}:1 on the board`);
+	assert.equal(valueIn(ruleIn(main, '.ms-dist-curve .ms-cols:not(:has(> .ms-cols-height-unit))'), 'padding-block-start'), '0.875rem', "the bars' top gridline label has the count boards' room");
+	assert.equal(valueIn(ruleIn(forced, '.ms-dist-curve .ms-curve-riser'), 'stroke'), 'CanvasText');
+	assert.equal(valueIn(ruleIn(forced, '.ms-dist-curve .ms-curve-guide'), 'stroke'), 'Highlight');
+	assert.equal(valueIn(ruleIn(forced, '.ms-dist-curve .ms-curve-dot'), 'border-color'), 'CanvasText');
+	assert.equal(valueIn(ruleIn(forced, '.ms-dist-curve .ms-curve-dot.is-closed'), 'background-color'), 'CanvasText', 'filled stays filled');
+	const readDotForced = ruleIn(forced, '.ms-dist-curve .ms-curve-dot.is-closed.is-read');
+	assert.deepEqual([valueIn(readDotForced, 'border-color'), valueIn(readDotForced, 'background-color')], ['Highlight', 'Highlight'], 'the dot read is Highlight in forced colors, filled too');
+	assert.equal(valueIn(ruleIn(forced, '.ms-dist-curve .ms-curve-dot.is-open'), 'background-color'), 'Canvas', 'and open stays hollow');
+	// The dot reading a bar takes its color from the same rule as the dot read on the stairs, and from no other.
+	for (const text of [main, forced]) {
+		assert.match(text, /\.ms-dist-curve \.ms-curve-dot\.is-look,\s*\.ms-dist-curve \.ms-curve-dot\.is-closed\.is-read \{/, 'one rule colors the reading on the bars and on the stairs');
+		assert.equal(text.split('.ms-curve-dot.is-look').length - 1, 1, 'the dot on a bar has no other rule');
+	}
+	assert.equal(valueIn(readForced, 'outline'), 'max(0.0625rem, min(3px, var(--ms-curve-ring-room))) solid Highlight');
+
+	// ---- Labels: the count boards' tick plan, and gridline labels in their gutter ----
+	for (const area of labelAreas(S)) {
+		const boxes = S.tickBoxes(axis.support, area);
+		for (let index = 1; index < boxes.length; index++) assert.ok(boxes[index].left - boxes[index - 1].right >= S.MIN_LABEL_GAP_PX, `"${boxes[index - 1].label}" and "${boxes[index].label}" clear each other at ${area} px`);
+	}
+
+	// ---- Validation, on synthetic setups, with the two rules the reading and the gridlines add ----
+	assert.equal(setups.validateCurveSetup(setup), setup);
+	const failsOn = (base) => (changed, pattern, what) => assert.throws(() => setups.validateCurveSetup({ ...base, ...changed }), (error) => error.message.startsWith(`DistributionCurve: setup "${base.id}" `) && pattern.test(error.message), what);
+	const fails = failsOn(setup);
+	fails({ opening: { ...setup.opening, readAt: 6 } }, /opens on the reading Check sets/, 'an opening that shows the answer\'s reading');
+	fails({ gate: { ...setup.gate, cover: { kind: 'all' } }, opening: { ...setup.opening, readAt: 6 } }, /opens on the reading Check sets/, 'under an all cover too');
+	fails({ opening: { ...setup.opening, readAt: 11 } }, /opens on reading 11/);
+	fails({ gate: { ...setup.gate, onCheck: { stage: 'running', readAt: 11 } } }, /Check set reading 11/);
+	fails({ gate: { ...setup.gate, onCheck: { stage: 'curve', readAt: 6 } } }, /Check set the stage "curve"/);
+	fails({ presets: [setup.presets[0], { ...setup.presets[1], readAt: 23 }] }, /"coins-10" open on reading 23/);
+	fails({ yMax: F(1, 4), gridlines: [] }, /draws "coins-4" above its scale/);
+	fails({ axis: { ...axis, support: { ...axis.support, last: 9 } } }, /"coins-10", whose values run past its axis/);
+	fails({ presets: [{ ...setup.presets[0], model: { bars: setup.presets[0].model.bars.slice(0, 4) } }] }, /does not end at 1/);
+	fails({ presets: [...setup.presets, setups.getCurveSetup('bus-wait').presets[0]] }, /a curve on an axis of whole values/);
+	fails({ readBack: null }, /no chances to read/);
+	fails({ controls: ['guess', 'check', 'readAt', 'table'] }, /no Read back from a chance/);
+	fails({ readBack: { chances: setup.readBack.chances, opening: 5 } }, /opens Read back on chance 5/);
+	fails({ readBack: { chances: [F(1, 2), F(1, 4)], opening: 0 } }, /out of order/);
+	fails({ readBack: { chances: [F(1, 2), F(1, 1)], opening: 0 } }, /reads back from 1, which is not between 0 and 1/);
+	fails({ readBack: { chances: [F(5, 16)], opening: 0 } }, /reads back from 0\.3125, which is a level of its stairs/);
+	const gridline = (value, label) => ({ value, label, solid: false });
+	fails({ gridlines: [gridline(F(1, 4), '0.3')] }, /gridline at 0\.25 labeled "0\.3"/, 'a gridline label that is not its value');
+	fails({ gridlines: [gridline(F(1, 4), '1/4')] , yMax: F(1, 5) }, /above its scale/);
+	fails({ gridlines: [gridline(F(1, 4), '0.25'), gridline(F(13, 50), '0.26')] }, /"0\.25" and "0\.26" too close together/);
+	fails({ gridlines: [gridline(F(1, 1024), '1/1024')] }, /"1\/1024", longer than the 4 characters/);
+	failsOn(setups.getCurveSetup('bus-wait'))({ presets: [setup.presets[0]], opening: { ...setups.getCurveSetup('bus-wait').opening, preset: 'coins-4' } }, /bars on a continuous axis/);
+	const labelRule = ruleIn(bare, '\n.ms-cols-grid-label');
+	assert.ok(valueIn(labelRule, 'font').includes('0.6875rem') && valueIn(labelRule, 'bottom') === '0.0625rem', 'the room the validator keeps for a gridline label is the CSS\'s');
+
+	// ---- Server render: the opening, then the drawing after Check ----
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: DistributionCurve } = await import('./src/components/react/DistributionCurve.tsx');
+		const { default: CurveOverlay } = await import('./src/components/react/distributionCurve/CurveOverlay.tsx');
+		const { default: CurveMarks } = await import('./src/components/react/distributionCurve/CurveMarks.tsx');
+		const charts = ${JSON.stringify([curveChart(run(open, at(2))), curveChart(back)])};
+		process.stdout.write(JSON.stringify({
+			island: renderToStaticMarkup(createElement(DistributionCurve, { setup: '${ID}' })),
+			drawn: charts.map(({ overlay, dots, pitchColumns }) => [renderToStaticMarkup(createElement(CurveOverlay, { overlay })), renderToStaticMarkup(createElement(CurveMarks, { dots, pitchColumns }))]),
+		}));
+	`);
+	const { island, drawn: [[atLines, atMarks], [backLines, backMarks]] } = rendered;
+	assertIdsResolve(island, ID);
+	assert.ok(island.includes(say.statusLine(opening).visible), 'the status line is drawn');
+	assert.ok(island.includes('class="ms-cols"') && !island.includes('ms-dist-covered'), 'the bars are drawn from the start, apart from each other');
+	assert.ok(!/ms-curve-riser|is-closed|is-open|Read back|Show as|10 coins|ms-cols-height-unit/.test(island), 'no stairs, and no control that would answer');
+	assert.match(island, /type="range"[^>]*aria-valuetext="reading at 2 heads"|aria-valuetext="reading at 2 heads"[^>]*type="range"/, 'Read at is a slider a keyboard moves');
+	for (const { label } of setup.gate.options) assert.ok(island.includes(`<span aria-hidden="true">${label.visible}</span><span class="sr-only">${label.spoken}</span>`), `the option "${label.visible}" is named "${label.spoken}"`);
+	const order = [setup.gate.question.visible, '>Check<', 'Read at', 'Table view'].map((text) => island.lastIndexOf(text));
+	assert.ok(order.every((place, index) => place > (index === 0 ? -1 : order[index - 1])), `the tray's order: ${order.join(', ')}`);
+	const count = (html, text) => html.split(text).length - 1;
+	assert.deepEqual([count(atLines, 'class="ms-curve-line"'), count(atLines, 'class="ms-curve-riser"'), count(atLines, 'class="ms-curve-guide"')], [6, 5, 1]);
+	for (const lines of [atLines, backLines]) assert.ok(lines.indexOf('ms-curve-guide') > 0 && lines.indexOf('ms-curve-guide') < Math.min(lines.indexOf('ms-curve-line'), lines.indexOf('ms-curve-riser')), 'the guide is drawn under the ink');
+	assert.deepEqual([count(atMarks, 'is-closed'), count(atMarks, 'is-open'), count(atMarks, 'is-read')], [5, 3, 1]);
+	assert.ok(atMarks.startsWith('<div class="ms-curve-marks" style="--ms-curve-columns:11" aria-hidden="true">'), 'the marks know how many columns share the width');
+	assert.deepEqual([count(backLines, 'class="ms-curve-guide"'), count(backMarks, 'is-read')], [1, 0]);
+	assert.ok(!/--ms-(mu|sigma)|ms-mu|ms-sigma/.test(island + atLines + atMarks), 'no pink and no blue');
+}
+
+// ---- DistributionCurve (decision 0035): cdf-sand ----
+// Spec "Setup cdf-sand" (D:274-290), its scope lines, control names, table row and titles, the ramp (D:661), the reading
+// ring on a curve (D:532) and the Track D checklist. The question is where the running total climbs fastest, so before
+// Check only the pile and its height are there to read.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const density = await import('../src/components/react/distributionBoard/density.ts');
+	const { SHAPES } = await import('../src/components/react/distributionBoard/densitySetups.ts');
+	const { DENSITY_LABELS } = await import('../src/components/react/distributionBoard/densityDescribe.ts');
+	const { tableFoldAnnouncement } = await import('../src/components/react/guided/tableFold.ts');
+	const axes = await import('../src/components/react/distributionCurve/curveAxis.ts');
+	const shapes = await import('../src/components/react/distributionCurve/curveShapes.ts');
+	const total = await import('../src/components/react/distributionCurve/runningTotal.ts');
+	const setups = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const { curveChart } = await import('../src/components/react/distributionCurve/curveChart.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+	const ID = 'cdf-sand';
+	const F = fraction;
+	const setup = setups.getCurveSetup(ID);
+	const { axis } = setup;
+	const run = (state, ...actions) => actions.reduce(st.curveReducer, state);
+	const opening = st.initialCurveState(ID);
+	const GUESSES = [null, 'zero', 'one', 'four'];
+	const STOPS = Array.from({ length: 17 }, (_, index) => index);
+	const at = (cm) => ({ type: 'readAt', index: 4 * cm });
+	const show = (stage) => ({ type: 'stage', stage });
+	const pick = (id) => ({ type: 'preset', id });
+	const checked = (guess = 'one') => run(opening, { type: 'guess', id: guess }, { type: 'check' });
+	const open = checked();
+	// Each pile's height and running total at quarter q, worked out here from its own formula, as [numerator, denominator].
+	const PILES = {
+		even: { label: 'Even sand', name: 'Even sand', poured: 'spread evenly', height: () => [1, 4], total: (q) => [q, 16] },
+		heap: { label: 'Sand heap', name: 'The Sand heap', poured: 'poured', height: (q) => [Math.min(q, 16 - q), 16], total: (q) => (q <= 8 ? [q * q, 128] : [128 - (16 - q) ** 2, 128]) },
+		// The page's own list of running totals, over 192.
+		lopsided: { label: 'Lopsided heap', name: 'The Lopsided heap', poured: 'poured', height: (q) => (q <= 4 ? [q, 8] : [16 - q, 24]), total: (q) => [[0, 3, 12, 27, 48, 71, 92, 111, 128, 143, 156, 167, 176, 183, 188, 191, 192][q], 192] },
+	};
+	const PRESETS = Object.keys(PILES);
+
+	// ---- The shapes, exact and read-only (D:96, D:626) ----
+	for (const [id, pile] of Object.entries(PILES)) {
+		const shape = shapes.sandShape(id);
+		for (const q of STOPS) {
+			const x = F(q, 4);
+			assert.deepEqual(shape.cdf(x), { exact: true, value: F(...pile.total(q)) }, `${id}: F(${q / 4})`);
+			assert.deepEqual(shape.cdf(x).value, density.cdf(SHAPES[id].shape, x), `${id}: the published board's own running total`);
+			assert.deepEqual(shape.heightAt(x), { exact: true, value: F(...pile.height(q)) }, `${id}: the height at ${q / 4}`);
+			assert.deepEqual(shape.survival(x), { exact: true, value: subtractFractions(F(1, 1), F(...pile.total(q))) }, `${id}: S = 1 − F at ${q / 4}`);
+		}
+		assert.deepEqual(shape.support, [F(0, 1), F(4, 1)]);
+		assert.deepEqual([shape.mean(), shape.variance(), shape.tail()], [{ exact: true, value: density.meanOf(SHAPES[id].shape) }, { exact: true, value: density.varianceOf(SHAPES[id].shape) }, null]);
+		const drawn = shape.drawPoints(axis);
+		for (const q of STOPS) assert.ok(drawn.some(([x, y]) => x === q / 4 && y === toNumber(F(...pile.height(q)))), `${id}: the curve is drawn through ${q / 4} cm`);
+		assert.deepEqual([drawn[0], drawn.at(-1)], [[0, 0], [4, 0]], `${id}: the outline starts and ends on the baseline, a block's sides included`);
+	}
+	assert.deepEqual(PRESETS.map((id) => shapes.sandShape(id).peak()), [null, { at: F(2, 1), height: { exact: true, value: F(1, 2) } }, { at: F(1, 1), height: { exact: true, value: F(1, 2) } }], 'the flat pile has no tallest point');
+
+	// ---- The setup, its scales and its controls (D:161, D:619) ----
+	assert.deepEqual([axis.kind, axis.lump, axis.unit, axis.per.visible, axis.noun, axis.variable.visible], ['continuous', null, { one: 'cm', many: 'cm' }, 'per cm', 'of the sand', 'X']);
+	assert.deepEqual(axes.stopsOf(axis), STOPS.map((q) => F(q, 4)));
+	assert.deepEqual(axis.ticks.map(({ at: x, label }) => [toNumber(x), label]), [0, 1, 2, 3, 4].map((cm) => [cm, String(cm)]));
+	assert.deepEqual([setup.stages, setup.waitsForCheck, setup.waits, setup.readBack, setup.gate.cover, setup.gate.answer], [['curve', 'running'], ['running'], null, null, { kind: 'stage' }, 'one']);
+	assert.deepEqual(setup.presets.map(({ id, label }) => [id, label.visible, label.spoken]), PRESETS.map((id) => [id, PILES[id].label, PILES[id].label]));
+	assert.deepEqual([opening.preset, opening.stage, toNumber(st.readingAt(opening)), opening.guess, opening.tableOpen], ['lopsided', 'curve', 2, null, false]);
+	assert.deepEqual(st.controlsFor(opening), ['guess', 'check', 'readAt', 'table'], 'no Show as and no preset before Check');
+	for (const stage of ['curve', 'running']) assert.deepEqual(st.controlsFor(run(open, show(stage))), ['stage', 'readAt', 'presets', 'table'], `the controls in ${stage}, with no Read back`);
+	assert.deepEqual(['curve', 'running', 'bars'].map((stage) => [st.stageAllowed(opening, stage), st.stageAllowed(open, stage)]), [[true, true], [false, true], [false, false]]);
+	assert.equal(st.chartCovered(opening), false, 'the pile is drawn from the start');
+
+	// ---- The reducer contract ----
+	for (const action of [show('running'), pick('heap'), at(2), { type: 'table', open: false }, { type: 'reset' }]) assert.equal(run(opening, action), opening, `"${action.type}" waits for Check or changes nothing`);
+	const refused = run(opening, { type: 'check' });
+	assert.deepEqual(refused, { ...opening, refusal: 'no-guess' });
+	assert.equal(run(refused, at(1)).refusal, null, 'a new reading clears the stale refusal');
+	assert.equal(run(refused, { type: 'guess', id: 'four' }).refusal, null);
+	for (const guess of GUESSES.slice(1)) {
+		for (const readAt of STOPS) {
+			const start = { ...opening, readAt, guess, tableOpen: true };
+			const after = run(start, { type: 'check' });
+			assert.deepEqual(after, { ...start, checked: true, failedChecks: guess === 'one' ? 0 : 1, stage: 'running', readAt: 4 }, `Check on "${guess}" moves only the stage and Read at`);
+			assert.equal(toNumber(st.readingAt(after)), 1);
+		}
+	}
+	for (const action of [show('running'), pick('lopsided'), at(1), { type: 'check' }, { type: 'guess', id: 'zero' }]) assert.equal(run(open, action), open, `"${action.type}" is a no-op`);
+	for (const stage of ['curve', 'running']) assert.deepEqual(run(open, show(stage), at(3.25), pick('even')), { ...open, stage, readAt: 13, preset: 'even' }, 'a preset keeps the stage and Read at');
+	assert.deepEqual(run(open, pick('heap'), at(0), { type: 'table', open: true }, { type: 'reset' }), opening, 'Reset restores the opening, table folded');
+	for (const index of [-1, 17, 0.5]) assert.throws(() => run(open, { type: 'readAt', index }), /DistributionCurve: setup "cdf-sand" has no Read at stop/);
+	for (const action of [show('bars'), { type: 'readBack', direction: 1 }, { type: 'from', index: 1 }, { type: 'to', index: 1 }, { type: 'waited', index: 1 }, { type: 'spread', on: true }, { type: 'heads', count: 1 }, { type: 'tails', count: 1 }]) {
+		assert.throws(() => run(open, action), /DistributionCurve: setup "cdf-sand" has no /, `cdf-sand has no "${action.type}" control`);
+	}
+
+	// ---- Pinned strings ----
+	const both = (line) => [line.visible, line.spoken];
+	const same = (text) => [text, text];
+	const readouts = (state) => say.readoutLines(state).map(both);
+	const ASK = ' Pick where the running total climbs fastest, then press Check.';
+	const STATUS = (id, equals) => `${PILES[id].name}: one bag of sand ${PILES[id].poured} along a 4 cm ruler. X ${equals} where one grain, picked at random, lies.`;
+	assert.equal(STATUS('lopsided', '='), 'The Lopsided heap: one bag of sand poured along a 4 cm ruler. X = where one grain, picked at random, lies.');
+	assert.equal(STATUS('even', '='), 'Even sand: one bag of sand spread evenly along a 4 cm ruler. X = where one grain, picked at random, lies.');
+	const LABEL_BEFORE = 'Sand poured along a 4 cm ruler, drawn as a curve. Read the height of the pile with the Read at slider. Set Your guess for where the running total climbs fastest, then press Check to see the running total.';
+	const LABEL_AFTER = 'Sand poured along a 4 cm ruler, drawn as a curve or as its running total, a smooth ramp from 0 to 1. Switch between Curve and Running total with Show as, read both with Read at, and switch presets between Even sand, Sand heap and Lopsided heap.';
+	assert.deepEqual(both(setup.gate.question), same('Your guess for where the running total climbs fastest'));
+	assert.deepEqual(setup.gate.options.map(({ id, label }) => [id, ...both(label)]), [['zero', ...same('Near 0 cm')], ['one', ...same('Near 1 cm')], ['four', ...same('Near 4 cm')]]);
+	assert.throws(() => say.coveredText(opening), /setup "cdf-sand" never covers its chart/);
+
+	const heightAt = (cm, preset = 'lopsided') => readouts(run(open, pick(preset), show('curve'), at(cm)));
+	assert.deepEqual(heightAt(1.5), [['Height of the pile at 1.5 cm: 5/12 ≈ 0.4167 per cm.', 'Height of the pile at 1.5 cm: 5 over 12, about 0.4167 per cm.']]);
+	assert.deepEqual(heightAt(1), [same('Height of the pile at 1 cm: 0.5 per cm.')]);
+	assert.deepEqual(heightAt(0), [same('Height of the pile at 0 cm: 0 per cm.')]);
+	for (const q of STOPS) assert.deepEqual(heightAt(q / 4, 'even'), [same(`Height of the pile at ${q / 4} cm: 0.25 per cm.`)], 'Even sand stands at 0.25 per cm, both ends included');
+	const totalAt = (cm, preset = 'lopsided') => readouts(run(open, pick(preset), at(cm)));
+	assert.deepEqual(totalAt(1.5), [
+		['Running total at 1.5 cm: F(1.5) = 23/48 ≈ 0.4792 of the sand.', 'Running total at 1.5 cm: F of 1.5 equals 23 over 48, about 0.4792 of the sand.'],
+		['At 1.5 cm the running total climbs at 5/12 ≈ 0.4167 per cm, the height of the pile there.', 'At 1.5 cm the running total climbs at 5 over 12, about 0.4167 per cm, the height of the pile there.'],
+	]);
+	assert.equal(totalAt(1.75)[0][0], 'Running total at 1.75 cm: F(1.75) = 37/64 ≈ 0.5781 of the sand.');
+	assert.deepEqual(readouts(open), [['Running total at 1 cm: F(1) = 1/4 = 0.25 of the sand.', 'Running total at 1 cm: F of 1 equals 1 over 4 equals 0.25 of the sand.'], same('At 1 cm the running total climbs at 0.5 per cm, the height of the pile there.')], 'what Check shows');
+	const FLAT = (cm) => same(`At ${cm} cm the running total is flat: the pile has no height there.`);
+	const STARTS = same('At 0 cm the running total starts to climb, at 0.25 per cm, the height of the pile just right of 0.');
+	const STOPS_THERE = same('At 4 cm the running total stops climbing: the pile ends there, after 0.25 per cm just left of 4.');
+	assert.deepEqual([totalAt(0)[1], totalAt(4)[1], totalAt(0, 'heap')[1], totalAt(4, 'heap')[1]], [FLAT(0), FLAT(4), FLAT(0), FLAT(4)]);
+	assert.deepEqual([totalAt(0, 'even')[1], totalAt(4, 'even')[1]], [STARTS, STOPS_THERE]);
+	// "0 of the sand" and "1 of the sand" are no sentences, so the two ends take the sand board's own words.
+	assert.deepEqual([totalAt(0)[0], totalAt(4)[0]], [['Running total at 0 cm: F(0) = 0, none of the sand.', 'Running total at 0 cm: F of 0 equals 0, none of the sand.'], ['Running total at 4 cm: F(4) = 1, all the sand.', 'Running total at 4 cm: F of 4 equals 1, all the sand.']]);
+
+	const VERDICTS = {
+		one: same('Yes, near 1 cm. The running total climbs at the height of the pile, and the pile is tallest at 1 cm: there it climbs at 0.5 per cm.'),
+		zero: same('Not quite: near 0 cm the pile is almost empty, so the running total barely moves. It climbs fastest at 1 cm, at 0.5 per cm, the height of the pile there.'),
+		four: same('Not quite: near 4 cm the running total is almost 1, but it gets there slowly, because the pile is almost empty. It climbs fastest at 1 cm, at 0.5 per cm, the height of the pile there.'),
+	};
+	const SCOPES = {
+		even: same('That verdict is for the Lopsided heap. On Even sand the pile is flat, so the running total climbs at 0.25 per cm everywhere: a straight ramp.'),
+		heap: same('That verdict is for the Lopsided heap. On Sand heap the pile is tallest at 2 cm, so the running total climbs fastest there, at 0.5 per cm.'),
+		lopsided: null,
+	};
+	for (const [cm, text] of [[1.5, '1.5 cm'], [0, '0 cm'], [1, '1 cm'], [3.75, '3.75 cm']]) assert.deepEqual(both(say.valueText(open, 'readAt', 4 * cm)), [text, `reading at ${text}`]);
+	assert.throws(() => say.valueText(open, 'from', 1), /has no from stop/);
+	assert.deepEqual([say.chartTitles(opening), say.chartTitles(open)], [{ unit: 'Position on the ruler (cm)', heightUnit: 'Height (per cm)' }, { unit: 'Position on the ruler (cm)', heightUnit: 'Running total' }]);
+	assert.deepEqual([DENSITY_LABELS.axis, DENSITY_LABELS.heightAxis], Object.values(say.chartTitles(opening)), 'the sand board titles its axes alike');
+	const CAPTION = (id) => `${PILES[id].name}: the height of the pile at each quarter centimeter`;
+	assert.equal(say.tableOf(opening).caption.visible, 'The Lopsided heap: the height of the pile at each quarter centimeter');
+	const BODY = 'It lists the height of the pile, in sand per cm, at every quarter centimeter from 0 to 4 cm';
+	assert.deepEqual(both(say.tableFoldBody(open)), [`${BODY}, and the running total F(x), the share of the sand left of x. Values with ≈ are rounded to 4 decimal places.`, `${BODY}, and the running total F of x, the share of the sand left of x. Values said with about are rounded to 4 decimal places.`]);
+	assert.equal(say.tableFoldBody(opening).visible, `${BODY}. Values with ≈ are rounded to 4 decimal places.`);
+
+	// ---- What each state draws: one pile or one ramp, and one ochre reading on it (D:523, D:532) ----
+	const near = (found, wanted, what) => assert.ok(Math.abs(found - wanted) < 1e-8, `${what}: ${found} is ${wanted}`);
+	const xAt = (q) => (q / 16) * 100;
+	const checkDrawing = (state, where) => {
+		const pile = PILES[state.preset];
+		const drawing = curveChart(state);
+		const running = state.stage === 'running';
+		const { curve, guide, ...rest } = drawing.overlay;
+		assert.deepEqual(rest, { stairs: null, gone: [], startOutline: null, shaded: null }, `${where}: no stairs, stretch or outline`);
+		assert.deepEqual([drawing.columns, drawing.marks, drawing.pitchColumns, drawing.touching, drawing.columnsClass], [[], {}, null, true, undefined], `${where}: no column, μ or σ`);
+		assert.deepEqual(drawing.ticks.map(({ label, x }) => [label, x]), [0, 1, 2, 3, 4].map((cm) => [String(cm), cm * 25]));
+		assert.deepEqual(drawing.gridlines.map((line) => [line.label, line.y, line.solid]), running ? [['1/4', 25, false], ['1/2', 50, false], ['3/4', 75, false], ['1', 100, false]] : [['1/4', 50, false], ['1/2', 100, false]], `${where}: the stage's own scale`);
+		const heightOf = (q) => 100 * (running ? pile.total(q)[0] / pile.total(q)[1] : (2 * pile.height(q)[0]) / pile.height(q)[1]);
+		for (const q of STOPS) assert.ok(curve.some(({ x, y }) => Math.abs(x - xAt(q)) < 1e-9 && Math.abs(y - heightOf(q)) < 1e-8), `${where}: the line passes its exact value at ${q / 4} cm`);
+		assert.ok(curve.every(({ y }) => y >= 0 && y <= 100 && y === Math.round(y * 1e10) / 1e10), `${where}: on the scale, and rounded past every engine's last digit`);
+		if (running) {
+			assert.deepEqual([curve[0], curve.at(-1)], [{ x: 0, y: 0 }, { x: 100, y: 100 }], `${where}: the ramp runs from 0 to 1`);
+			assert.ok(curve.every((point, index) => index === 0 || (point.y >= curve[index - 1].y && point.x > curve[index - 1].x)), `${where}: and never falls`);
+		}
+		assert.deepEqual(drawing.dots.map(({ kind, read }) => [kind, read]), [['ring', true]], `${where}: one ring`);
+		const [ring] = drawing.dots;
+		assert.equal(ring.x, xAt(state.readAt));
+		near(ring.y, heightOf(state.readAt), `${where}: the ring is on the line`);
+		assert.ok(curve.some(({ x, y }) => x === ring.x && y === ring.y), `${where}: at a point the line is drawn through`);
+		assert.deepEqual(guide, ring.y === 0 ? null : { x1: ring.x, y1: 0, x2: ring.x, y2: ring.y }, `${where}: the guide rises to the ring`);
+	};
+	for (const id of ['bus-wait', 'bus-memory']) {
+		const waits = curveChart(run(st.initialCurveState(id), { type: 'guess', id: setups.getCurveSetup(id).gate.answer }, { type: 'check' }));
+		assert.ok(waits.overlay.shaded && !waits.overlay.guide && waits.dots.length === 0, `${id} shades a stretch and draws no reading`);
+	}
+
+	// ---- The full sweep, with every readout, title and table row rebuilt ----
+	const lines = [];
+	const keep = (...found) => {
+		for (const line of found.flat()) if (line) lines.push(typeof line === 'string' ? line : line.spoken);
+	};
+	const cells = (table) => [table.caption, ...table.headers, ...table.rows.flat()];
+	const reduce = (a, b) => (b === 0 ? a : reduce(b, a % b));
+	const bareOf = ([a, b]) => (a % b === 0 ? String(a / b) : `${a / reduce(a, b)}/${b / reduce(a, b)}`);
+	const exactIn4 = ([a, b]) => Number.isInteger((a * 10_000) / b);
+	const amountOf = (value) => (exactIn4(value) ? String(value[0] / value[1]) : `${bareOf(value)} ≈ ${(value[0] / value[1]).toFixed(4)}`);
+	const shareOf = (value) => (value[0] % value[1] === 0 ? bareOf(value) : `${bareOf(value)} ${exactIn4(value) ? '=' : '≈'} ${exactIn4(value) ? value[0] / value[1] : (value[0] / value[1]).toFixed(4)}`);
+	const heardFrom = (text) => text.replace(/F\(([^)]+)\)/g, 'F of $1').replaceAll(' ≈ ', ', about ').replaceAll(' = ', ' equals ').replace(/(\d)\/(\d)/g, '$1 over $2');
+	const expectedReadouts = ({ preset, stage, readAt: q }) => {
+		const pile = PILES[preset];
+		const height = pile.height(q);
+		const cm = q / 4;
+		if (stage === 'curve') return [`Height of the pile at ${cm} cm: ${amountOf(height)} per cm.`];
+		const share = q === 0 ? '0, none of the sand' : q === 16 ? '1, all the sand' : `${shareOf(pile.total(q))} of the sand`;
+		const climb = height[0] === 0 ? FLAT(cm)[0] : preset === 'even' && q === 0 ? STARTS[0] : preset === 'even' && q === 16 ? STOPS_THERE[0] : `At ${cm} cm the running total climbs at ${amountOf(height)} per cm, the height of the pile there.`;
+		return [`Running total at ${cm} cm: F(${cm}) = ${share}.`, climb];
+	};
+	const cellOf = (value) => (exactIn4(value) ? String(value[0] / value[1]) : `about ${(value[0] / value[1]).toFixed(4)}`);
+	const sweepState = (state, where) => {
+		checkDrawing(state, where);
+		const { preset, stage } = state;
+		const running = stage === 'running';
+		assert.deepEqual(readouts(state), expectedReadouts(state).map((text) => [text, heardFrom(text)]), `${where}: every readout`);
+		const table = say.tableOf(state);
+		curveAssertTable(table, where);
+		assert.equal(table.caption.visible, CAPTION(preset));
+		assert.deepEqual(table.headers, ['Position', 'Height', ...(running ? ['Running total'] : [])], `${where}: the running total has its column in its own view only`);
+		assert.deepEqual(table.rows.map((row) => row.map((cell) => (typeof cell === 'string' ? cell : cell.spoken))), STOPS.map((q) => [String(q / 4), cellOf(PILES[preset].height(q)), ...(running ? [cellOf(PILES[preset].total(q))] : [])]), `${where}: every table row`);
+		const body = say.tableFoldBody(state);
+		assert.equal(body.visible.endsWith(C.ROUNDED_TABLE_SENTENCE.visible), cells(table).some((cell) => (cell.visible ?? cell).includes('≈')), `${where}: the rounding sentence goes with a rounded cell`);
+		assert.ok(body.visible.startsWith(`${BODY}${running ? ', and the running total F(x), the share of the sand left of x.' : '.'}`));
+		assert.deepEqual(both(say.statusLine(state)), ['=', 'equals'].map((equals) => `${STATUS(preset, equals)}${state.checked ? '' : ASK}`));
+		assert.equal(say.boardLabel(state), state.checked ? LABEL_AFTER : LABEL_BEFORE);
+		const [verdict, scope] = [say.feedbackLine(state), say.scopeLine(state)];
+		assert.deepEqual([verdict && both(verdict), scope && both(scope)], state.checked ? [VERDICTS[state.guess], SCOPES[preset]] : [null, null], `${where}: the verdict stands, with a scope line only off its preset`);
+		keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), verdict, scope, cells(table), body);
+	};
+	for (const readAt of STOPS) for (const guess of GUESSES) for (const tableOpen of [false, true]) sweepState({ ...opening, readAt, guess, tableOpen }, `cdf-sand before Check, stop ${readAt}, guess ${guess}`);
+	const heard = (state) => say.readoutLines(state).map((line) => line.spoken).join(' ');
+	const climbs = [];
+	for (const preset of PRESETS) {
+		for (const stage of ['curve', 'running']) {
+			for (const readAt of STOPS) {
+				const where = `cdf-sand ${preset}, ${stage}, stop ${readAt}`;
+				for (const guess of GUESSES.slice(1)) sweepState({ ...open, guess, failedChecks: guess === 'one' ? 0 : 1, preset, stage, readAt }, where);
+				const state = { ...open, preset, stage, readAt };
+				const said = (action) => {
+					const next = run(state, action);
+					const text = say.announcementFor(state, action, next);
+					keep(text);
+					return [next, text];
+				};
+				const [other, otherText] = said(show(stage === 'curve' ? 'running' : 'curve'));
+				assert.equal(otherText, `${stage === 'curve' ? 'Running total' : 'Curve'}. ${heard(other)}`, `${where}: a stage switch says its name, then the lines`);
+				const [moved, movedText] = said({ type: 'readAt', index: 16 - readAt });
+				assert.equal(movedText, heard(moved), `${where}: a reading says its lines`);
+				for (const id of PRESETS.filter((candidate) => candidate !== preset)) {
+					const [next, text] = said(pick(id));
+					assert.equal(text, `${say.statusLine(next).spoken} ${heard(next)}`, `${where}: a preset says the status, then the lines`);
+				}
+				if (stage === 'running' && /starts to climb|stops climbing/.test(heard(state))) climbs.push([preset, readAt]);
+			}
+		}
+	}
+	assert.deepEqual(climbs, [['even', 0], ['even', 16]], 'the one-sided lines are Even sand\'s two ends only');
+	assert.equal(say.announcementFor(opening, { type: 'check' }, refused), 'Pick a guess first.');
+	assert.equal(say.announcementFor({ ...opening, guess: 'one' }, { type: 'check' }, open), null, 'Check moves focus to the verdict');
+	const unfold = say.announcementFor(opening, { type: 'table', open: true }, { ...opening, tableOpen: true });
+	assert.equal(unfold, tableFoldAnnouncement(true, say.tableFoldBody(opening).spoken));
+	keep(unfold, 'Pick a guess first.', setup.gate.question, setup.gate.options.map(({ label }) => label), setup.presets.map(({ label }) => label), Object.values(say.controlLabels), Object.values(say.STAGE_LABELS), say.announcementFor(open, { type: 'reset' }, opening), PRESETS.map((id) => say.alreadyShowingLine(open, id)), STOPS.map((index) => say.valueText(open, 'readAt', index)));
+	curveCollect(ID, lines);
+	const sandNvda = ['F of 1.5 equals 23 over 48, about 0.4792 of the sand', 'reading at 1.5 cm', 'X equals where one grain', 'the running total starts to climb, at 0.25 per cm'];
+	curveNvdaLines.push(...sandNvda);
+	for (const heardLine of sandNvda) assert.ok(lines.some((line) => line.includes(heardLine)), `the sweep says "${heardLine}"`);
+	for (const line of lines) assert.ok(!/⁻|from the left|inverse/i.test(line), `"${line}" writes no left limit and no inverse`);
+
+	// ---- Commit before reveal (D:290, D:649): 17 readings × 4 guesses × table open and closed ----
+	const EXEMPT = [ASK.trim(), LABEL_BEFORE];
+	const LEAKS = [/F\(|F of/, /running total/i, /climb/i, /fastest/, /of the sand|the share/, /tallest|peak|highest|steep/i, /presets|Show as|Even sand|Sand heap/];
+	const leaksIn = (text) => LEAKS.filter((leak) => leak.test(EXEMPT.reduce((rest, allowed) => rest.replace(allowed, ''), text)));
+	for (const [text] of [...totalAt(1), ...totalAt(0), VERDICTS.one, SCOPES.heap]) assert.ok(leaksIn(text).length > 0, `the scan catches "${text}"`);
+	let scanned = 0;
+	for (const readAt of STOPS) {
+		for (const guess of GUESSES) {
+			for (const tableOpen of [false, true]) {
+				const state = { ...opening, readAt, guess, tableOpen };
+				const where = `before Check, stop ${readAt}, guess ${guess}`;
+				const table = say.tableOf(state);
+				const toggled = { type: 'table', open: !tableOpen };
+				const strings = [
+					say.statusLine(state), say.boardLabel(state), ...say.readoutLines(state), ...cells(table), say.tableFoldBody(state), ...Object.values(say.chartTitles(state)),
+					...STOPS.flatMap((index) => [say.valueText(state, 'readAt', index), say.announcementFor(state, { type: 'readAt', index }, run(state, { type: 'readAt', index }))]),
+					say.announcementFor(state, toggled, run(state, toggled)), say.announcementFor(opening, { type: 'check' }, refused),
+				].flatMap((line) => (typeof line === 'string' ? [line] : both(line)));
+				for (const text of strings) assert.deepEqual(leaksIn(text), [], `${where}: "${text}" gives nothing away`);
+				const { overlay, dots } = curveChart(state);
+				const pile = PILES.lopsided;
+				// The line drawn is the pile, and the one mark on it stands where the slider does, never at the answer.
+				assert.ok(overlay.curve.every(({ x, y }) => Math.abs(y - 200 * (x <= 25 ? x / 50 : (100 - x) / 150)) < 1e-8), `${where}: the pile is drawn, and no ramp`);
+				assert.deepEqual(dots.map(({ x, y }) => [x, Math.round(y * 1e6) / 1e6]), [[xAt(readAt), Math.round((2e8 * pile.height(readAt)[0]) / pile.height(readAt)[1]) / 1e6]], `${where}: the only mark is the reading`);
+				assert.deepEqual([say.feedbackLine(state), say.scopeLine(state)], [null, null]);
+				assert.deepEqual(st.controlsFor(state), ['guess', 'check', 'readAt', 'table']);
+				scanned++;
+			}
+		}
+	}
+	assert.equal(scanned, 17 * 4 * 2);
+
+	// ---- Labels (D:175-183): ticks and gridline labels clear each other at every area ----
+	for (const area of labelAreas(S)) {
+		const boxes = axis.ticks.map(({ at: x, label }) => [(axes.xPercent(axis, x) / 100) * area, S.labelWidthPx(label, 'tick') / 2]);
+		boxes.slice(1).forEach(([x, half], index) => assert.ok(x - half - (boxes[index][0] + boxes[index][1]) >= S.MIN_LABEL_GAP_PX, `ticks ${index} and ${index + 1} clear each other at ${area} px`));
+	}
+
+	// ---- CSS: the ring on a curve, 0.75rem across, with its own size because no column caps it (D:532, D:507) ----
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	const pairText = (from, to) => css.slice(css.indexOf(from), css.indexOf(to)).replace(/\/\*[\s\S]*?\*\//g, '');
+	const main = pairText('/* ---- DistributionCurve (decision 0035) ---- */', '/* ---- end DistributionCurve ---- */');
+	const forced = pairText('/* ---- DistributionCurve forced colors (decision 0035) ---- */', '/* ---- end DistributionCurve forced colors ---- */');
+	const RING = '.ms-dist-curve .ms-curve-dot.is-ring';
+	const declarations = (text, selector) => {
+		const found = text.indexOf(`${selector} {`);
+		assert.ok(found > text.indexOf('.ms-curve-dot.is-read {'), `"${selector}" follows the stairs' ring, so it wins over it`);
+		return text.slice(text.indexOf('{', found) + 1, text.indexOf('}', found)).split(';').map((declaration) => declaration.trim()).filter(Boolean);
+	};
+	assert.deepEqual(declarations(main, RING), ['inline-size: 0.75rem', 'block-size: 0.75rem', 'border: 0.125rem solid var(--ms-attention)', 'outline: none'], 'a hollow ochre ring, so the line shows through it');
+	assert.deepEqual(declarations(forced, RING), ['inline-size: 0.375rem', 'block-size: 0.375rem', 'border: none', 'outline: 3px solid Highlight'], 'in forced colors, the published Highlight ring with no fill, as wide across');
+
+	// ---- Validation, on synthetic setups ----
+	assert.equal(setups.validateCurveSetup(setup), setup);
+	const fails = (changed, pattern, what) => assert.throws(() => setups.validateCurveSetup({ ...setup, ...changed }), (error) => error.message.startsWith('DistributionCurve: setup "cdf-sand" ') && pattern.test(error.message), what);
+	fails({ opening: { ...setup.opening, readAt: 4 } }, /opens on the reading Check sets/, 'an opening at the answer');
+	fails({ opening: { ...setup.opening, readAt: 17 } }, /opens on reading 17/);
+	fails({ gate: { ...setup.gate, onCheck: { stage: 'running', readAt: 17 } } }, /Check set reading 17/);
+	fails({ yMax: F(1, 4), gridlines: [] }, /draws "heap" above its scale/);
+	fails({ axis: { ...axis, step: F(1, 5) } }, /has 21 stops, more than 17/);
+	fails({ axis: { ...axis, ticks: [{ at: F(1, 3), label: '1/3' }] } }, /tick at 1\/3, which is not a stop/);
+	fails({ axis: { ...axis, to: F(3, 1), ticks: axis.ticks.slice(0, 4) } }, /"even", whose running total does not go from 0 to 1/);
+	assert.equal(setups.validateCurveSetup({ ...setup, stages: ['curve'], waitsForCheck: [], gate: null, controls: ['readAt', 'table'] }).stages.length, 1, 'a setup without the running total may draw part of a shape');
+
+	// ---- Server render: the opening, then the ramp after Check ----
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: DistributionCurve } = await import('./src/components/react/DistributionCurve.tsx');
+		const { default: CurveOverlay } = await import('./src/components/react/distributionCurve/CurveOverlay.tsx');
+		const { default: CurveMarks } = await import('./src/components/react/distributionCurve/CurveMarks.tsx');
+		const { overlay, dots, pitchColumns } = ${JSON.stringify(curveChart(open))};
+		process.stdout.write(JSON.stringify({
+			island: renderToStaticMarkup(createElement(DistributionCurve, { setup: '${ID}' })),
+			ramp: renderToStaticMarkup(createElement(CurveOverlay, { overlay })),
+			marks: renderToStaticMarkup(createElement(CurveMarks, { dots, pitchColumns })),
+		}));
+	`);
+	const { island, ramp, marks } = rendered;
+	assertIdsResolve(island, ID);
+	assert.ok(island.includes(say.statusLine(opening).visible), 'the status line is drawn');
+	const count = (html, text) => html.split(text).length - 1;
+	for (const html of [island, ramp]) assert.deepEqual([count(html, 'class="ms-curve-line"'), count(html, 'class="ms-curve-guide"'), count(html, 'ms-curve-shade'), count(html, 'ms-curve-edge')], [1, 1, 0, 0], 'one line, one guide, no stretch');
+	assert.ok(ramp.indexOf('ms-curve-guide') < ramp.indexOf('ms-curve-line'), 'the guide lies under the ramp');
+	assert.equal(marks, '<div class="ms-curve-marks" aria-hidden="true"><span class="ms-curve-dot is-ring is-read" style="--x:25%;--y:25%"></span></div>');
+	assert.ok(!/Show as|Presets|Even sand|ms-dist-covered|--ms-(mu|sigma)|ms-mu|ms-sigma/.test(island), 'no control that would answer, no cover, no pink and no blue');
+	assert.match(island, /type="range"[^>]*aria-valuetext="reading at 2 cm"|aria-valuetext="reading at 2 cm"[^>]*type="range"/, 'Read at is a slider a keyboard moves');
+	const order = [setup.gate.question.visible, '>Check<', 'Read at', 'Table view'].map((text) => island.lastIndexOf(text));
+	assert.ok(order.every((place, index) => place > (index === 0 ? -1 : order[index - 1])), `the tray's order: ${order.join(', ')}`);
+}
+
+// ---- DistributionCurve (decision 0035): beta-flips ----
+// Spec "Setup beta-flips" (D:351-370), betaShape (D:98-101), its control names, table row, titles and tallest-point dot
+// (D:535), and the Track D checklist. The question is where the curve is tallest after 3 heads and 1 tail, so the two
+// sliders that would draw it wait for Check. Heights are free to show; areas and running totals belong to beta-sure.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const { NOTATION } = await import('../src/data/notation.mjs');
+	const { tableFoldAnnouncement } = await import('../src/components/react/guided/tableFold.ts');
+	const axes = await import('../src/components/react/distributionCurve/curveAxis.ts');
+	const shapes = await import('../src/components/react/distributionCurve/curveShapes.ts');
+	const setups = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const { curveChart } = await import('../src/components/react/distributionCurve/curveChart.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+	const ID = 'beta-flips';
+	const F = fraction;
+	const SIXTEENTHS = Array.from({ length: 17 }, (_, index) => index);
+	const COUNTS = [0, 1, 2, 3, 4, 5];
+	const FLIPS = COUNTS.flatMap((heads) => COUNTS.map((tails) => [heads, tails]));
+	const flat = ([heads, tails]) => heads === 0 && tails === 0;
+
+	// ---- The board's heights, worked out here by expanding the polynomial in BigInt, as reduced [numerator, denominator] ----
+	const reduce = (n, d) => {
+		let [a, b] = [n, d];
+		while (b) [a, b] = [b, a % b];
+		return a < 0n ? [-n / a, -d / a] : [n / a, d / a];
+	};
+	const factorial = (n) => (n < 2 ? 1n : BigInt(n) * factorial(n - 1));
+	const choose = (n, k) => factorial(n) / (factorial(k) * factorial(n - k));
+	/** The coefficients of x^(heads + j) in c·x^heads·(1 − x)^tails, with c the whole number that makes the area 1. */
+	const terms = ([heads, tails]) => {
+		const c = factorial(heads + tails + 1) / (factorial(heads) * factorial(tails));
+		return Array.from({ length: tails + 1 }, (_, j) => ({ power: heads + j, by: c * choose(tails, j) * (j % 2 ? -1n : 1n) }));
+	};
+	const heightOf = (flips, p, q) => {
+		const top = flips[0] + flips[1];
+		return reduce(terms(flips).reduce((sum, { power, by }) => sum + by * BigInt(p) ** BigInt(power) * BigInt(q) ** BigInt(top - power), 0n), BigInt(q) ** BigInt(top));
+	};
+	/** The area up to p/q, by integrating the same expansion. */
+	const areaTo = (flips, p, q) => terms(flips).map(({ power, by }) => [by * BigInt(p) ** BigInt(power + 1), BigInt(power + 1) * BigInt(q) ** BigInt(power + 1)]).reduce(([n, d], [m, e]) => reduce(n * e + m * d, d * e), [0n, 1n]);
+	const asFraction = ([n, d]) => ({ exact: true, value: { numerator: Number(n), denominator: Number(d) } });
+	const modeOf = ([heads, tails]) => reduce(BigInt(heads), BigInt(heads + tails)).map(Number);
+
+	// ---- betaShape (D:98-101, D:628) ----
+	assert.equal(shapes.BETA_EXACT_LIMIT, 12);
+	const largest = { height: 0n, total: 0n };
+	for (const flips of FLIPS) {
+		const where = `Beta(${flips[0] + 1}, ${flips[1] + 1})`;
+		const shape = shapes.betaShape(flips[0] + 1, flips[1] + 1);
+		const see = (value, kind) => {
+			for (const part of value) {
+				assert.ok(part <= BigInt(Number.MAX_SAFE_INTEGER), `${where}: ${part} is a safe whole number`);
+				if (part > largest[kind]) largest[kind] = part;
+			}
+			return asFraction(value);
+		};
+		assert.deepEqual(areaTo(flips, 1, 1), [1n, 1n], `${where}: the area under the polynomial is 1`);
+		for (const s of SIXTEENTHS) {
+			assert.deepEqual(shape.heightAt(F(s, 16)), see(heightOf(flips, s, 16), 'height'), `${where}: the exact height at ${s}/16`);
+			assert.deepEqual(shape.cdf(F(s, 16)), see(areaTo(flips, s, 16), 'total'), `${where}: the running total at ${s}/16`);
+			const [n, d] = areaTo(flips, s, 16);
+			assert.deepEqual(shape.survival(F(s, 16)), asFraction([d - n, d]), `${where}: S = 1 − F at ${s}/16`);
+		}
+		assert.deepEqual([shape.cdf(F(0, 1)), shape.cdf(F(1, 1))], [{ exact: true, value: F(0, 1) }, { exact: true, value: F(1, 1) }]);
+		assert.deepEqual([shape.support, shape.tail()], [[F(0, 1), F(1, 1)], null]);
+		const [alpha, beta] = flips.map((count) => count + 1);
+		assert.deepEqual([shape.mean(), shape.variance()], [{ exact: true, value: F(alpha, alpha + beta) }, { exact: true, value: F(alpha * beta, (alpha + beta) ** 2 * (alpha + beta + 1)) }]);
+		assert.deepEqual(shape.peak(), flat(flips) ? null : { at: F(...modeOf(flips)), height: see(heightOf(flips, ...modeOf(flips)), 'height') }, `${where}: tallest at the share of heads seen`);
+		if (!flat(flips)) for (const s of SIXTEENTHS) assert.ok(toNumber(shape.heightAt(F(s, 16)).value) <= toNumber(shape.peak().height.value), `${where}: nothing stands taller than its tallest point`);
+	}
+	assert.deepEqual(largest, { height: 687_758_524_299n, total: 2n ** 42n }, 'the largest numerator or denominator of any height and any running total, both far below 2⁵³');
+	for (const flips of [[5, 0], [0, 5]]) assert.deepEqual(shapes.betaShape(flips[0] + 1, flips[1] + 1).peak().height, { exact: true, value: F(6, 1) }, 'the two tallest curves reach exactly 6, the top of the scale');
+	// Past the limit the values are floats, except at the ends, where the running total is exactly 0 and 1.
+	const long = shapes.betaShape(31, 11);
+	const LONG = [30, 10];
+	assert.deepEqual([long.cdf(F(0, 1)), long.cdf(F(1, 1)), long.survival(F(0, 1)), long.survival(F(1, 1)), long.heightAt(F(0, 1))], [0, 1, 1, 0, 0].map((value) => ({ exact: true, value: F(value, 1) })));
+	assert.deepEqual([long.mean(), long.variance(), long.peak().at], [{ exact: true, value: F(31, 42) }, { exact: true, value: F(341, 75852) }, F(3, 4)]);
+	const ratio = ([n, d]) => Number((n * 10n ** 18n) / d) / 1e18;
+	for (const s of SIXTEENTHS.slice(1, 16)) {
+		const [height, total, rest] = [long.heightAt(F(s, 16)), long.cdf(F(s, 16)), long.survival(F(s, 16))];
+		assert.deepEqual([height.exact, total.exact, rest.exact], [false, false, false]);
+		assert.ok(Math.abs(height.value - ratio(heightOf(LONG, s, 16))) < 1e-12 && Math.abs(total.value - ratio(areaTo(LONG, s, 16))) < 1e-12 && Math.abs(total.value + rest.value - 1) < 1e-12, `Beta(31, 11) at ${s}/16`);
+	}
+	assert.ok(Math.abs(long.peak().height.value - 5.9189) < 5e-5);
+	// Every stretch: exact where the curve is, and on Beta(31, 11) a float above 0 and at most 1 that keeps its own leading
+	// digits even in the thin left tail, where subtracting two shares near 1 would leave 0 or less.
+	for (const flips of [[0, 0], [3, 1], LONG]) {
+		const shape = shapes.betaShape(flips[0] + 1, flips[1] + 1);
+		for (const a of SIXTEENTHS) {
+			for (const b of SIXTEENTHS.slice(a + 1)) {
+				const [[n, d], [m, e]] = [areaTo(flips, a, 16), areaTo(flips, b, 16)];
+				const wanted = reduce(m * d - n * e, d * e);
+				const share = shapes.shareBetween(shape, F(a, 16), F(b, 16));
+				if (flips !== LONG || b - a === 16) assert.deepEqual(share, asFraction(wanted), `Beta after ${flips}: the share of ${a}/16 to ${b}/16`);
+				else {
+					const exact = Number((wanted[0] * 10n ** 60n) / wanted[1]) / 1e60;
+					assert.ok(!share.exact && share.value > 0 && share.value <= 1 && Math.abs(share.value - exact) < 1e-12 && Math.abs(share.value / exact - 1) < 1e-9, `Beta(31, 11): the share of ${a}/16 to ${b}/16 is ${share.value}, exactly ${exact}`);
+				}
+			}
+		}
+	}
+	for (const [a, b] of [[0, 1], [1, 0], [1.5, 2], [-1, 3]]) assert.throws(() => shapes.betaShape(a, b), /curveShapes\.betaShape: .*whole numbers from 1 up/);
+	for (const x of [F(-1, 2), F(3, 2)]) assert.deepEqual(shapes.betaShape(2, 3).heightAt(x), { exact: true, value: F(0, 1) }, 'no height past the ends');
+
+	// ---- The setup, its scale and its controls (D:164, D:619) ----
+	const setup = setups.getCurveSetup(ID);
+	const { axis } = setup;
+	const run = (state, ...actions) => actions.reduce(st.curveReducer, state);
+	const opening = st.initialCurveState(ID);
+	const GUESSES = [null, 'half', 'two-thirds', 'three-quarters'];
+	const RIGHT = 'three-quarters';
+	const heads = (count) => ({ type: 'heads', count });
+	const tails = (count) => ({ type: 'tails', count });
+	const checked = (guess = RIGHT) => run(opening, { type: 'guess', id: guess }, { type: 'check' });
+	const open = checked();
+	const after = ([h, t], guess) => run(checked(guess), heads(h), tails(t));
+	assert.deepEqual([axis.kind, axis.lump, axis.per.visible, axis.noun, axis.variable.visible, toNumber(axis.from), toNumber(axis.to)], ['continuous', null, '', 'of the belief', 'X', 0, 1]);
+	assert.deepEqual(axes.stopsOf(axis), SIXTEENTHS.map((s) => F(s, 16)));
+	assert.deepEqual(axis.ticks.map(({ at, label }) => [toNumber(at), label]), [[0, '0'], [0.25, '1/4'], [0.5, '1/2'], [0.75, '3/4'], [1, '1']]);
+	assert.deepEqual(setup.gridlines.map(({ value, label, solid }) => [toNumber(value), label, solid]), [1, 2, 3, 4, 5, 6].map((height) => [height, String(height), false]));
+	assert.deepEqual([setup.yMax, setup.stages, setup.waitsForCheck, setup.waits, setup.readBack, setup.flips, setup.gate.cover, setup.gate.answer, setup.gate.onCheck], [F(6, 1), ['curve'], [], null, null, 5, { kind: 'controls' }, RIGHT, { heads: 3, tails: 1 }]);
+	assert.deepEqual([opening.heads, opening.tails, opening.stage, opening.guess, opening.tableOpen], [0, 0, 'curve', null, false]);
+	for (const guess of GUESSES) assert.deepEqual(st.controlsFor({ ...opening, guess }), ['guess', 'check', 'table'], 'no Heads seen and no Tails seen before Check');
+	assert.deepEqual(st.controlsFor(open), ['heads', 'tails', 'table']);
+	assert.equal(st.chartCovered(opening), false, 'the flat curve is drawn from the start');
+	for (const id of ['cdf-stairs', 'cdf-sand', 'bus-wait', 'bus-memory']) assert.equal(setups.getCurveSetup(id).flips, null, `${id} counts no flips`);
+
+	// ---- The reducer contract ----
+	for (const action of [heads(3), tails(1), heads(0), { type: 'table', open: false }, { type: 'reset' }]) assert.equal(run(opening, action), opening, `"${action.type}" waits for Check or changes nothing`);
+	const refused = run(opening, { type: 'check' });
+	assert.deepEqual(refused, { ...opening, refusal: 'no-guess' });
+	assert.equal(run(refused, heads(3)), refused, 'a count that waits for Check leaves the refusal alone');
+	assert.equal(run(refused, { type: 'guess', id: 'half' }).refusal, null, 'a pick clears the stale refusal');
+	for (const guess of GUESSES.slice(1)) {
+		const start = { ...opening, guess, tableOpen: true };
+		assert.deepEqual(run(start, { type: 'check' }), { ...start, checked: true, failedChecks: guess === RIGHT ? 0 : 1, heads: 3, tails: 1 }, `Check on "${guess}" moves only the two counts`);
+	}
+	for (const action of [heads(3), tails(1), { type: 'check' }, { type: 'guess', id: 'half' }]) assert.equal(run(open, action), open, `"${action.type}" is a no-op`);
+	for (const [h, t] of FLIPS) assert.deepEqual(after([h, t]), { ...open, heads: h, tails: t }, 'each slider moves its own count');
+	assert.deepEqual(run(open, heads(5), tails(0), { type: 'table', open: true }, { type: 'reset' }), opening, 'Reset restores the opening, table folded');
+	for (const count of [-1, 6, 0.5]) {
+		assert.throws(() => run(open, heads(count)), /DistributionCurve: setup "beta-flips" has no Heads seen stop/);
+		assert.throws(() => run(open, tails(count)), /DistributionCurve: setup "beta-flips" has no Tails seen stop/);
+	}
+	for (const action of [{ type: 'stage', stage: 'curve' }, { type: 'readAt', index: 1 }, { type: 'readBack', direction: 1 }, { type: 'from', index: 1 }, { type: 'to', index: 1 }, { type: 'waited', index: 1 }, { type: 'spread', on: true }]) {
+		assert.throws(() => run(open, action), /DistributionCurve: setup "beta-flips" has no /, `beta-flips has no "${action.type}" control`);
+	}
+
+	// ---- Pinned strings ----
+	const both = (line) => [curveBetaText(line.visible), line.spoken];
+	const same = (text) => [text, text];
+	const heard = (text) => text.replace(/Beta\((\d+), (\d+)\)/g, 'Beta of $1 and $2').replaceAll(': ≈ ', ': about ').replaceAll(' ≈ ', ', about ').replaceAll(' = ', ' equals ').replace(/(\d)\/(\d)/g, '$1 over $2');
+	const pair = (text) => [text, heard(text)];
+	const readouts = (flips) => say.readoutLines(after(flips)).map(both);
+	const STATUS = 'A bent coin with an unknown chance of heads. The curve shows how believable each chance is after the flips so far.';
+	const ASK = ' Pick where the curve will be tallest after 3 heads and 1 tail, then press Check.';
+	const LABEL_BEFORE = "A bent coin's chance of heads, from 0 to 1, drawn as a flat curve: no flips yet. Set Your guess for where the curve is tallest after 3 heads and 1 tail, then press Check.";
+	const LABEL_AFTER = "A bent coin's chance of heads, from 0 to 1, drawn as a curve of how believable each chance is, with its tallest point marked. Set Heads seen and Tails seen, from 0 to 5 each; the curve starts flat and adds the flips you set.";
+	// With no flips after Check the curve is flat again, so no tallest point is marked.
+	const LABEL_FLAT = "A bent coin's chance of heads, from 0 to 1, drawn as a flat curve: no flips yet. Set Heads seen and Tails seen, from 0 to 5 each; the curve adds the flips you set.";
+	assert.deepEqual(both(setup.gate.question), same('Your guess for where the curve is tallest after 3 heads and 1 tail'));
+	assert.deepEqual(setup.gate.options.map(({ id, label }) => [id, ...both(label)]), [['half', 'At 1/2', 'At 1 over 2'], ['two-thirds', 'At 2/3', 'At 2 over 3'], ['three-quarters', 'At 3/4', 'At 3 over 4']]);
+	assert.throws(() => say.coveredText(opening), /setup "beta-flips" never covers its chart/);
+	const BEFORE = 'No flips yet: every chance from 0 to 1 is equally believable. Height 1 everywhere.';
+	const AREA = 'The area under the curve is 1 for every number of flips.';
+	assert.deepEqual(say.readoutLines(opening).map(both), [same(BEFORE)], 'before Check, one line, with no Beta(1, 1) in it');
+	assert.deepEqual(readouts([0, 0]), [['No flips yet: Beta(1, 1), height 1 everywhere.', 'No flips yet: Beta of 1 and 1, height 1 everywhere.'], ['Height at 1/2: 1.', 'Height at 1 over 2: 1.'], same(AREA)]);
+	assert.deepEqual(readouts([3, 1]), [
+		['3 heads, 1 tail: Beta(4, 2). Tallest at 3/4: 135/64 ≈ 2.1094.', '3 heads, 1 tail: Beta of 4 and 2. Tallest at 3 over 4: 135 over 64, about 2.1094.'],
+		['Height at 1/2: 5/4 = 1.25.', 'Height at 1 over 2: 5 over 4 equals 1.25.'],
+		same(AREA),
+	]);
+	for (const [flips, text] of [
+		[[5, 0], '5 heads, 0 tails: Beta(6, 1). Tallest at 1: 6.'],
+		[[0, 5], '0 heads, 5 tails: Beta(1, 6). Tallest at 0: 6.'],
+		[[5, 5], '5 heads, 5 tails: Beta(6, 6). Tallest at 1/2: 693/256 ≈ 2.7070.'],
+		[[1, 1], '1 head, 1 tail: Beta(2, 2). Tallest at 1/2: 1.5.'],
+		[[2, 5], '2 heads, 5 tails: Beta(3, 6). Tallest at 2/7: ≈ 2.5500.'],
+	]) assert.deepEqual(readouts(flips)[0], pair(text));
+	for (const flips of [[5, 0], [0, 5]]) assert.deepEqual(readouts(flips)[1], ['Height at 1/2: 3/16 = 0.1875.', 'Height at 1 over 2: 3 over 16 equals 0.1875.']);
+
+	const VERDICTS = {
+		'three-quarters': pair('Yes, at 3/4. 3 heads in 4 flips make the curve Beta(4, 2), tallest at 3/4, the share of heads you saw, where it stands 135/64 ≈ 2.1094 tall.'),
+		half: pair('Not quite: 1/2 is the middle of the flat curve, but 3 heads and 1 tail move the peak to 3/4, where the curve stands 135/64 ≈ 2.1094 tall.'),
+		'two-thirds': pair('Not quite: 3 heads and 1 tail put the peak at 3/4, the share of heads you saw; the curve stands 135/64 ≈ 2.1094 tall there.'),
+	};
+	assert.equal(VERDICTS['three-quarters'][1], 'Yes, at 3 over 4. 3 heads in 4 flips make the curve Beta of 4 and 2, tallest at 3 over 4, the share of heads you saw, where it stands 135 over 64, about 2.1094 tall.');
+	const HEADS = ['0 heads', '1 head', '2 heads', '3 heads', '4 heads', '5 heads'];
+	const TAILS = ['0 tails', '1 tail', '2 tails', '3 tails', '4 tails', '5 tails'];
+	assert.deepEqual([say.controlLabels.heads, say.controlLabels.tails], ['Heads seen', 'Tails seen']);
+	for (const count of COUNTS) {
+		assert.deepEqual(both(say.valueText(open, 'heads', count)), [HEADS[count], `${HEADS[count]} seen`]);
+		assert.deepEqual(both(say.valueText(open, 'tails', count)), [TAILS[count], `${TAILS[count]} seen`]);
+	}
+	assert.throws(() => say.valueText(open, 'heads', 6), /has no heads stop 6/);
+	assert.throws(() => say.valueText(open, 'readAt', 1), /has no readAt stop/);
+	for (const state of [opening, open]) assert.deepEqual(say.chartTitles(state), { unit: "The coin's chance of heads", heightUnit: 'Height' });
+	const BODY = 'It lists the height of the curve at every sixteenth from 0 to 1.';
+	assert.deepEqual(both(say.tableFoldBody(open)), [`${BODY} Values with ≈ are rounded to 4 decimal places.`, `${BODY} Values said with about are rounded to 4 decimal places.`]);
+	assert.deepEqual(both(say.tableFoldBody(opening)), same(BODY), 'the flat curve rounds nothing');
+	assert.deepEqual(both(say.tableOf(opening).caption), same('No flips yet: the height of the flat curve at every sixteenth'));
+	assert.deepEqual(both(say.tableOf(open).caption), pair('Beta(4, 2), after 3 heads and 1 tail: the height at every sixteenth'));
+
+	// ---- What each state draws: one curve, and one ochre dot at its tallest point (D:526, D:535) ----
+	/** The states with no ochre mark, named: the flat curve has no tallest point (D:529). */
+	const NO_OCHRE = [[0, 0]];
+	const percentOf = ([n, d]) => (Number(n) / Number(d) / 6) * 100;
+	const checkDrawing = (state, where) => {
+		const flips = [state.heads, state.tails];
+		const drawing = curveChart(state);
+		const { curve, ...rest } = drawing.overlay;
+		assert.deepEqual(rest, { stairs: null, guide: null, gone: [], startOutline: null, shaded: null }, `${where}: only a curve, with no guide and no stretch`);
+		assert.deepEqual([drawing.columns, drawing.marks, drawing.pitchColumns, drawing.touching, drawing.columnsClass], [[], {}, null, true, undefined], `${where}: no column, μ or σ`);
+		assert.deepEqual(drawing.ticks.map(({ label, x }) => [label, x]), [['0', 0], ['1/4', 25], ['1/2', 50], ['3/4', 75], ['1', 100]]);
+		assert.deepEqual(drawing.gridlines.map(({ label }) => label), ['1', '2', '3', '4', '5', '6']);
+		drawing.gridlines.forEach(({ y }, index) => assert.ok(Math.abs(y - ((index + 1) / 6) * 100) < 1e-9, `${where}: the gridline at ${index + 1}`));
+		for (const s of SIXTEENTHS) assert.ok(curve.some(({ x, y }) => Math.abs(x - (s / 16) * 100) < 1e-9 && Math.abs(y - percentOf(heightOf(flips, s, 16))) < 1e-8), `${where}: the curve passes its exact height at ${s}/16`);
+		assert.ok(curve.every(({ y }) => y >= 0 && y <= 100 && y === Math.round(y * 1e10) / 1e10), `${where}: on the scale, and rounded past every engine's last digit`);
+		const dots = drawing.dots.map(({ kind, read, x, y }) => [kind, read, Math.round(x * 1e8) / 1e8, Math.round(y * 1e8) / 1e8]);
+		const [n, d] = flat(flips) ? [0, 1] : modeOf(flips);
+		const round8 = (value) => Math.round(value * 1e8) / 1e8;
+		const none = NO_OCHRE.some(([h, t]) => h === state.heads && t === state.tails);
+		assert.deepEqual(dots, none ? [] : [['tallest', false, round8((n / d) * 100), round8(percentOf(heightOf(flips, n, d)))]], `${where}: one dot, at the tallest point`);
+	};
+
+	// ---- The full sweep, with every readout and table row rebuilt ----
+	const lines = [];
+	const shown = [];
+	const keep = (...found) => {
+		for (const line of found.flat()) {
+			if (!line) continue;
+			lines.push(typeof line === 'string' ? line : line.spoken);
+			shown.push(...(typeof line === 'string' ? [line] : both(line)));
+		}
+	};
+	const cells = (table) => [table.caption, ...table.headers, ...table.rows.flat()];
+	const exactIn4 = ([n, d]) => (n * 10_000n) % d === 0n;
+	const decimal = ([n, d]) => (exactIn4([n, d]) ? String(Number(n) / Number(d)) : (Number(n) / Number(d)).toFixed(4));
+	const tallestText = ([n, d]) => (exactIn4([n, d]) ? decimal([n, d]) : `${d > 10_000n ? '' : `${n}/${d} `}≈ ${decimal([n, d])}`);
+	const halfText = ([n, d]) => (d === 1n ? String(n) : `${n}/${d} ${exactIn4([n, d]) ? '=' : '≈'} ${decimal([n, d])}`);
+	const placeOf = (n, d) => (n % d === 0 ? String(n / d) : reduce(BigInt(n), BigInt(d)).join('/'));
+	const countsText = (flips) => `${HEADS[flips[0]]}, ${TAILS[flips[1]]}: Beta(${flips[0] + 1}, ${flips[1] + 1}). Tallest at ${placeOf(...modeOf(flips))}: ${tallestText(heightOf(flips, ...modeOf(flips)))}.`;
+	const cellOf = (value) => {
+		if (exactIn4(value)) return same(decimal(value));
+		return Number(value[0]) / Number(value[1]) < 0.00005 ? same('under 0.0001') : [`≈\u00a0${decimal(value)}`, `about ${decimal(value)}`];
+	};
+	const sweepState = (state, where) => {
+		checkDrawing(state, where);
+		const flips = [state.heads, state.tails];
+		const first = flat(flips) ? 'No flips yet: Beta(1, 1), height 1 everywhere.' : countsText(flips);
+		assert.deepEqual(say.readoutLines(state).map(both), state.checked ? [pair(first), pair(`Height at 1/2: ${halfText(heightOf(flips, 1, 2))}.`), same(AREA)] : [same(BEFORE)], `${where}: every readout`);
+		const table = say.tableOf(state);
+		curveAssertTable(table, where);
+		assert.deepEqual(both(table.caption), state.checked ? pair(`Beta(${flips[0] + 1}, ${flips[1] + 1}), after ${HEADS[flips[0]]} and ${TAILS[flips[1]]}: the height at every sixteenth`) : same('No flips yet: the height of the flat curve at every sixteenth'));
+		assert.deepEqual(table.headers, ['Chance', 'Height']);
+		assert.deepEqual(table.rows.map((row) => row.map((cell) => (typeof cell === 'string' ? same(cell) : both(cell)))), SIXTEENTHS.map((s) => [pair(placeOf(s, 16)), cellOf(heightOf(flips, s, 16))]), `${where}: every table row`);
+		const body = say.tableFoldBody(state);
+		assert.equal(body.visible, `${BODY}${cells(table).some((cell) => (cell.visible ?? cell).includes('≈')) ? ` ${C.ROUNDED_TABLE_SENTENCE.visible}` : ''}`, `${where}: the rounding sentence goes with a rounded cell`);
+		assert.deepEqual(both(say.statusLine(state)), same(`${STATUS}${state.checked ? '' : ASK}`));
+		assert.equal(say.boardLabel(state), !state.checked ? LABEL_BEFORE : flat(flips) ? LABEL_FLAT : LABEL_AFTER, `${where}: the board label`);
+		const verdict = say.feedbackLine(state);
+		assert.deepEqual([verdict && both(verdict), say.scopeLine(state)], [state.checked ? VERDICTS[state.guess] : null, null], `${where}: the verdict keeps its own counts and needs no scope line`);
+		keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), verdict, cells(table), body, Object.values(say.chartTitles(state)));
+	};
+	for (const guess of GUESSES) for (const tableOpen of [false, true]) sweepState({ ...opening, guess, tableOpen }, `beta-flips before Check, guess ${guess}`);
+	const named = [];
+	for (const flips of FLIPS) {
+		const where = `beta-flips after ${flips.join(' heads, ')} tails`;
+		for (const guess of GUESSES.slice(1)) sweepState(after(flips, guess), `${where}, guess ${guess}`);
+		const state = after(flips);
+		const [counts] = say.readoutLines(state);
+		if (/: ≈ /.test(counts.visible)) named.push(flips.join('-'));
+		for (const [type, count] of [['heads', flips[0]], ['tails', flips[1]]]) assert.equal(say.announcementFor(state, { type, count }, state), counts.spoken, `${where}: ${type} says the counts line, and only it`);
+		keep(counts);
+	}
+	assert.deepEqual(named, ['2-5', '3-4', '3-5', '4-3', '4-5', '5-2', '5-3', '5-4'], 'the 8 states whose height is past a denominator of 10,000');
+	assert.equal(say.announcementFor(opening, { type: 'check' }, refused), 'Pick a guess first.');
+	assert.equal(say.announcementFor({ ...opening, guess: RIGHT }, { type: 'check' }, open), null, 'Check moves focus to the verdict');
+	for (const state of [opening, open]) {
+		const unfold = say.announcementFor(state, { type: 'table', open: true }, { ...state, tableOpen: true });
+		assert.equal(unfold, tableFoldAnnouncement(true, say.tableFoldBody(state).spoken));
+		keep(unfold);
+	}
+	keep('Pick a guess first.', setup.gate.question, setup.gate.options.map(({ label }) => label), say.controlLabels.heads, say.controlLabels.tails, say.controlLabels.check, say.announcementFor(open, { type: 'reset' }, opening), COUNTS.flatMap((count) => [say.valueText(open, 'heads', count), say.valueText(open, 'tails', count)]));
+	curveCollect(ID, lines);
+	const flipsNvda = ['Beta of 4 and 2', '3 heads seen', 'Tallest at 3 over 4: 135 over 64, about 2.1094', 'Height at 1 over 2: 5 over 4 equals 1.25'];
+	curveNvdaLines.push(...flipsNvda);
+	for (const heardLine of flipsNvda) assert.ok(lines.some((line) => line.includes(heardLine)), `the sweep says "${heardLine}"`);
+
+	// ---- Never on this board (D:369): an area or share, a running total, P(, F(, "below 1/2", μ, σ, a mean, a balance ----
+	// The two sentences that use "area" and "share" for something else are named; the digits of 3/16 are free as a height.
+	const NAMED = [AREA, 'the share of heads you saw'];
+	const BANNED = [/\barea\b/i, /\bshare\b/i, /running total/i, /P\(|the chance that/, /F\(|\bF of\b/, /below 1(\/| over )2/, /[μσ]|\bmu\b|\bsigma\b/, /\bmean\b/i, /balance/i];
+	const bannedIn = (text) => BANNED.filter((ban) => ban.test(NAMED.reduce((rest, allowed) => rest.replaceAll(allowed, ''), text)));
+	for (const text of ['From 0 to 1/2: the shaded area is 3/16 = 0.1875', 'the share of the belief', 'P(0 ≤ X ≤ 1/2) = 3/16', 'the chance that X is from 0 to 1 over 2', 'F(1/2) = 3/16', 'below 1 over 2', 'Mean: μ = 2/3']) assert.ok(bannedIn(text).length > 0, `the scan catches "${text}"`);
+	for (const text of ['Height at 1/2: 3/16 = 0.1875.', 'Height at 1 over 2: 3 over 16 equals 0.1875.', '0.1875', BEFORE]) assert.deepEqual(bannedIn(text), [], `the scan leaves the height "${text}" alone`);
+	for (const text of shown) assert.deepEqual(bannedIn(text), [], `"${text}" says nothing of beta-sure's area`);
+	assert.ok(shown.includes('0.1875') && shown.some((text) => text.includes('3/16 = 0.1875')), 'the sweep reaches 3/16 as a height');
+	// A height is never called a chance: a sentence about chances gives no height but the flat curve's.
+	for (const text of shown) for (const sentence of text.split(/\. /)) if (/\bchances?\b/i.test(sentence)) assert.ok(!/≈|about \d|\d\.\d|=|equals|\btall\b|height/i.test(sentence), `"${sentence}" gives a chance no height`);
+
+	// ---- Commit before reveal (D:370, D:652): 4 guesses × table open and closed ----
+	const LEAKS = [/Tallest|peak|highest/, /135(\/| over )64/, /2\.1094/, /Beta\(|Beta of/, /3(\/| over )4/, /Heads seen|Tails seen/];
+	const leaksIn = (text) => [...LEAKS, ...BANNED].filter((leak) => leak.test(text));
+	for (const text of [...readouts([3, 1])[0], ...VERDICTS.half, LABEL_AFTER, AREA]) assert.ok(leaksIn(text).length > 0, `the scan catches "${text}"`);
+	assert.deepEqual(leaksIn(BEFORE), [], 'heights are free before Check, areas and chances of X are not');
+	let scanned = 0;
+	for (const guess of GUESSES) {
+		for (const tableOpen of [false, true]) {
+			const state = { ...opening, guess, tableOpen };
+			const where = `before Check, guess ${guess}`;
+			const toggled = { type: 'table', open: !tableOpen };
+			const table = say.tableOf(state);
+			const strings = [say.statusLine(state), say.boardLabel(state), ...say.readoutLines(state), say.tableFoldBody(state), ...Object.values(say.chartTitles(state)), say.announcementFor(state, toggled, run(state, toggled)), say.announcementFor(opening, { type: 'check' }, refused), table.caption, ...table.headers, ...table.rows.map(([, height]) => height)].flatMap((line) => (typeof line === 'string' ? [line] : both(line)));
+			for (const text of strings) assert.deepEqual(leaksIn(text), [], `${where}: "${text}" gives nothing away`);
+			// 3/4 stands in the table as one of its 17 rows, at the same height as the rest.
+			assert.deepEqual(table.rows.map((row) => row.map((cell) => (typeof cell === 'string' ? cell : cell.visible))), SIXTEENTHS.map((s) => [placeOf(s, 16), '1']));
+			const { overlay, dots } = curveChart(state);
+			assert.ok(new Set(overlay.curve.map(({ y }) => y)).size === 1 && dots.length === 0, `${where}: a flat line with nothing marked on it`);
+			assert.deepEqual([say.feedbackLine(state), say.scopeLine(state)], [null, null]);
+			scanned++;
+		}
+	}
+	assert.equal(scanned, 4 * 2);
+
+	// ---- Labels (D:175-183): ticks clear each other at every area, and the gridline labels each other ----
+	for (const area of labelAreas(S)) {
+		const boxes = axis.ticks.map(({ at, label }) => [(axes.xPercent(axis, at) / 100) * area, S.labelWidthPx(label, 'tick') / 2]);
+		boxes.slice(1).forEach(([x, half], index) => assert.ok(x - half - (boxes[index][0] + boxes[index][1]) >= S.MIN_LABEL_GAP_PX, `ticks ${index} and ${index + 1} clear each other at ${area} px`));
+	}
+
+	// ---- CSS: the tallest-point dot, filled ochre, 0.75rem across (D:535, D:507) ----
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	const pairText = (from, to) => css.slice(css.indexOf(from), css.indexOf(to)).replace(/\/\*[\s\S]*?\*\//g, '');
+	const main = pairText('/* ---- DistributionCurve (decision 0035) ---- */', '/* ---- end DistributionCurve ---- */');
+	const forced = pairText('/* ---- DistributionCurve forced colors (decision 0035) ---- */', '/* ---- end DistributionCurve forced colors ---- */');
+	/** Every declaration the dot gets of its own, from each rule that lists its selector. */
+	const dotRules = (text) => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, prelude]) => prelude.split(',').some((selector) => selector.trim() === '.ms-dist-curve .ms-curve-dot.is-tallest')).flatMap(([, , body]) => body.split(';').map((declaration) => declaration.trim()).filter(Boolean));
+	assert.deepEqual(dotRules(main).filter((declaration) => declaration !== 'outline: none'), ['inline-size: 0.75rem', 'block-size: 0.75rem', 'border: 0.125rem solid var(--ms-attention)', 'background-color: var(--ms-highlight)']);
+	assert.deepEqual(dotRules(forced), ['inline-size: 0.375rem', 'block-size: 0.375rem', 'border: none', 'outline: 3px solid Highlight', 'background-color: Canvas']);
+
+	// ---- Notation (B9): the beta keys are the symbols the board writes ----
+	const texOf = (key) => NOTATION.find((entry) => entry.key === key).tex;
+	assert.ok(texOf('beta').includes('Beta') && curveBetaText(say.readoutLines(open)[0].visible).includes('Beta(4, 2)'), 'the board writes Beta as the page does');
+	assert.deepEqual([texOf('beta-alpha'), texOf('beta-beta')], ['\\alpha', '\\beta']);
+	assert.ok(texOf('beta').includes('\\alpha, \\beta'), 'α first, then β, as in Beta(4, 2) after 3 heads and 1 tail');
+
+	// ---- Validation, on synthetic setups ----
+	assert.equal(setups.validateCurveSetup(setup), setup);
+	const fails = (changed, pattern, what) => assert.throws(() => setups.validateCurveSetup({ ...setup, ...changed }), (error) => error.message.startsWith('DistributionCurve: setup "beta-flips" ') && pattern.test(error.message), what);
+	fails({ yMax: F(5, 1), gridlines: setup.gridlines.slice(0, 5) }, /draws the curve after 0 heads and 5 tails above its scale/, 'a curve taller than the scale');
+	fails({ flips: 6 }, /counts to 6 flips each, past Beta\(6, 6\)/, 'counts whose heights are not exact');
+	fails({ flips: 0 }, /counts to 0 flips/);
+	fails({ flips: null }, /offers "heads" with no flips to count/);
+	fails({ controls: ['guess', 'check', 'table'] }, /flips to count but no "heads" slider/);
+	fails({ controls: ['heads', 'guess', 'check', 'table'] }, /flips to count but no "tails" slider/);
+	fails({ gate: { ...setup.gate, onCheck: { heads: 6, tails: 1 } } }, /Check set 6 heads and 1 tails, which its sliders can't reach/);
+	fails({ gate: { ...setup.gate, onCheck: { heads: 0, tails: 0 } } }, /opens on the counts Check sets/);
+	fails({ gate: { ...setup.gate, onCheck: { waited: 1 } } }, /Check set something other than its flips/);
+	fails({ gate: { ...setup.gate, answer: 'nope' } }, /answer "nope"/);
+	fails({ axis: { ...axis, step: F(1, 20) } }, /has 21 stops, more than 17/);
+	fails({ axis: { ...axis, ticks: [{ at: F(1, 4), label: '2/8' }] } }, /tick at 0\.25 labeled "2\/8"/);
+	fails({ axis: { ...axis, ticks: [{ at: F(1, 3), label: '1/3' }] } }, /tick at 1\/3, which is not a stop/);
+	assert.equal(setups.validateCurveSetup({ ...setup, axis: { ...axis, ticks: [{ at: F(1, 4), label: '0.25' }] } }).id, ID, 'a tick may be labeled by its decimal too');
+
+	// ---- Server render: the opening, then the curve after Check ----
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: DistributionCurve } = await import('./src/components/react/DistributionCurve.tsx');
+		const { default: CurveOverlay } = await import('./src/components/react/distributionCurve/CurveOverlay.tsx');
+		const { default: CurveMarks } = await import('./src/components/react/distributionCurve/CurveMarks.tsx');
+		const { overlay, dots, pitchColumns } = ${JSON.stringify(curveChart(after([5, 0])))};
+		process.stdout.write(JSON.stringify({
+			island: renderToStaticMarkup(createElement(DistributionCurve, { setup: '${ID}' })),
+			curve: renderToStaticMarkup(createElement(CurveOverlay, { overlay })),
+			marks: renderToStaticMarkup(createElement(CurveMarks, { dots, pitchColumns })),
+		}));
+	`);
+	const { island, curve, marks } = rendered;
+	assertIdsResolve(island, ID);
+	assert.ok(island.includes(say.statusLine(opening).visible) && island.includes(BEFORE), 'the status line and the one readout are drawn');
+	const count = (html, text) => html.split(text).length - 1;
+	for (const html of [island, curve]) assert.deepEqual([count(html, 'class="ms-curve-line"'), count(html, 'ms-curve-guide'), count(html, 'ms-curve-shade'), count(html, 'ms-curve-edge')], [1, 0, 0, 0], 'one curve, no guide, no stretch');
+	assert.equal(marks, '<div class="ms-curve-marks" aria-hidden="true"><span class="ms-curve-dot is-tallest" style="--x:100%;--y:100%"></span></div>');
+	assert.ok(!/Heads seen|Tails seen|Beta\(|Presets|Show as|ms-curve-dot|ms-dist-covered|type="range"|--ms-(mu|sigma)|ms-mu|ms-sigma/.test(island), 'no control that would answer, no mark, no cover, no pink and no blue');
+	const order = [setup.gate.question.visible, '>Check<', 'Table view'].map((text) => island.lastIndexOf(text));
+	assert.ok(order.every((place, index) => place > (index === 0 ? -1 : order[index - 1])), `the tray's order: ${order.join(', ')}`);
+}
+
+// ---- DistributionCurve (decision 0035): beta-sure ----
+// Spec "Setup beta-sure" (D:372-390), its rows in "Verdict scope lines" (D:404-405), "Control names", "Number
+// formatting" and "Table view" (D:464-465), and the Track D checklist. The question is how likely the coin's chance of
+// heads, X, is to be below 1/2, so everything drawn waits for Check. An area is a chance here and a height never is.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const { tableFoldAnnouncement } = await import('../src/components/react/guided/tableFold.ts');
+	const axes = await import('../src/components/react/distributionCurve/curveAxis.ts');
+	const shapes = await import('../src/components/react/distributionCurve/curveShapes.ts');
+	const setups = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const { curveChart } = await import('../src/components/react/distributionCurve/curveChart.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+	const ID = 'beta-sure';
+	const F = fraction;
+	const NBSP = '\u00a0';
+	const SIXTEENTHS = Array.from({ length: 17 }, (_, index) => index);
+	const PRESETS = ['three-one', 'no-flips', 'thirty-ten'];
+	const FLIPS = { 'no-flips': [0, 0], 'three-one': [3, 1], 'thirty-ten': [30, 10] };
+	const LABELS = { 'no-flips': 'No flips', 'three-one': '3 heads 1 tail', 'thirty-ten': '30 heads 10 tails' };
+	const setup = setups.getCurveSetup(ID);
+	const { axis } = setup;
+	const run = (state, ...actions) => actions.reduce(st.curveReducer, state);
+	const pick = (id) => ({ type: 'preset', id });
+	const show = (stage) => ({ type: 'stage', stage });
+	const spread = (on) => ({ type: 'spread', on });
+	const opening = st.initialCurveState(ID);
+	const GUESSES = [null, 'one-in-50', 'one-in-5', 'one-in-2'];
+	const RIGHT = 'one-in-5';
+	const checked = (guess = RIGHT) => run(opening, { type: 'guess', id: guess }, { type: 'check' });
+	const open = checked();
+
+	// ---- The board's numbers, worked out here in BigInt by two routes: the polynomial's integral and the binomial tail ----
+	const reduce = (n, d) => {
+		let [a, b] = [n, d];
+		while (b) [a, b] = [b, a % b];
+		return a < 0n ? [-n / a, -d / a] : [n / a, d / a];
+	};
+	const factorial = (n) => (n < 2 ? 1n : BigInt(n) * factorial(n - 1));
+	const choose = (n, k) => factorial(n) / (factorial(k) * factorial(n - k));
+	const integralTo = ([heads, tails], s) => {
+		const c = factorial(heads + tails + 1) / (factorial(heads) * factorial(tails));
+		return Array.from({ length: tails + 1 }, (_, j) => [c * choose(tails, j) * (j % 2 ? -1n : 1n) * BigInt(s) ** BigInt(heads + j + 1), BigInt(heads + j + 1) * 16n ** BigInt(heads + j + 1)]).reduce(([n, d], [m, e]) => reduce(n * e + m * d, d * e), [0n, 1n]);
+	};
+	const tailTo = ([heads, tails], s) => {
+		const flips = heads + tails + 1;
+		let sum = 0n;
+		for (let k = heads + 1; k <= flips; k++) sum += choose(flips, k) * BigInt(s) ** BigInt(k) * BigInt(16 - s) ** BigInt(flips - k);
+		return reduce(sum, 16n ** BigInt(flips));
+	};
+	const heightOf = ([heads, tails], s) => reduce((factorial(heads + tails + 1) / (factorial(heads) * factorial(tails))) * BigInt(s) ** BigInt(heads) * BigInt(16 - s) ** BigInt(tails), 16n ** BigInt(heads + tails));
+	const TOTALS = Object.fromEntries(PRESETS.map((id) => [id, SIXTEENTHS.map((s) => tailTo(FLIPS[id], s))]));
+	const HEIGHTS = Object.fromEntries(PRESETS.map((id) => [id, SIXTEENTHS.map((s) => heightOf(FLIPS[id], s))]));
+	const shareOf = (id, a, b) => {
+		const [[n, d], [m, e]] = [TOTALS[id][a], TOTALS[id][b]];
+		return reduce(m * d - n * e, d * e);
+	};
+	const numberOf = ([n, d]) => Number((n * 10n ** 40n) / d) / 1e40;
+	const exactOn = (id) => id !== 'thirty-ten';
+	for (const id of PRESETS) {
+		const shape = shapes.betaShape(FLIPS[id][0] + 1, FLIPS[id][1] + 1);
+		for (const s of SIXTEENTHS) {
+			assert.deepEqual(integralTo(FLIPS[id], s), TOTALS[id][s], `${id}: the two routes agree at ${s}/16`);
+			const total = shape.cdf(F(s, 16));
+			assert.equal(total.exact, exactOn(id) || s === 0 || s === 16, `${id}: which running totals are exact`);
+			if (total.exact) assert.deepEqual([BigInt(total.value.numerator), BigInt(total.value.denominator)], TOTALS[id][s]);
+			else assert.ok(Math.abs(total.value - numberOf(TOTALS[id][s])) < 1e-12);
+		}
+	}
+	assert.deepEqual([TOTALS['three-one'][8], TOTALS['three-one'][12], shareOf('three-one', 10, 14)], [[3n, 16n], [81n, 128n], [2039n, 4096n]]);
+
+	// ---- The setup, its scale and its controls (D:165, D:619) ----
+	const flipsSetup = setups.getCurveSetup('beta-flips');
+	assert.deepEqual([axis, setup.yMax, setup.gridlines], [flipsSetup.axis, flipsSetup.yMax, flipsSetup.gridlines], 'the two beta boards share one axis and one scale');
+	assert.deepEqual([setup.stages, setup.waitsForCheck, setup.waits, setup.readBack, setup.flips], [['curve', 'running'], ['running'], null, null, null]);
+	assert.deepEqual([setup.gate.cover, setup.gate.answer, setup.gate.onCheck], [{ kind: 'all' }, RIGHT, { from: 0, to: 8 }]);
+	assert.deepEqual(setup.presets.map(({ id, label }) => [id, label.visible, label.spoken]), ['no-flips', 'three-one', 'thirty-ten'].map((id) => [id, LABELS[id], LABELS[id]]));
+	assert.deepEqual([opening.preset, opening.stage, opening.guess, opening.readAt], ['three-one', 'curve', null, 8]);
+	const IN_CURVE = ['stage', 'from', 'to', 'spread', 'presets', 'table'];
+	const IN_RUNNING = ['stage', 'readAt', 'spread', 'presets', 'table'];
+	const total = run(open, show('running'));
+	for (const guess of GUESSES) assert.deepEqual(st.controlsFor({ ...opening, guess }), ['guess', 'check'], 'only the question before Check');
+	for (const id of PRESETS) assert.deepEqual([st.controlsFor(run(open, pick(id))), st.controlsFor(run(total, pick(id)))], [IN_CURVE, IN_RUNNING], `${id}: From and To in Curve, Read at in Running total`);
+	assert.equal(st.stageAllowed(opening, 'running'), false);
+	assert.deepEqual([st.chartCovered(opening), st.chartCovered(open)], [true, false]);
+
+	// ---- The reducer contract ----
+	for (const action of [show('running'), { type: 'readAt', index: 3 }, { type: 'from', index: 3 }, { type: 'to', index: 3 }, spread(true), pick('no-flips'), { type: 'table', open: true }, { type: 'reset' }]) assert.equal(run(opening, action), opening, `"${action.type}" waits for Check or changes nothing`);
+	const refused = run(opening, { type: 'check' });
+	assert.deepEqual(refused, { ...opening, refusal: 'no-guess' });
+	assert.equal(run(refused, { type: 'guess', id: 'one-in-2' }).refusal, null, 'a pick clears the stale refusal');
+	for (const guess of GUESSES.slice(1)) {
+		const start = { ...opening, guess };
+		assert.deepEqual(run(start, { type: 'check' }), { ...start, checked: true, failedChecks: guess === RIGHT ? 0 : 1, from: 0, to: 8 }, `Check on "${guess}" sets From and To only, and keeps Curve`);
+	}
+	for (const action of [show('curve'), { type: 'from', index: 0 }, { type: 'to', index: 8 }, spread(false), pick('three-one'), { type: 'table', open: false }, { type: 'check' }, { type: 'guess', id: 'one-in-2' }]) assert.equal(run(open, action), open, `"${action.type}" is a no-op`);
+	for (const from of SIXTEENTHS) {
+		for (const to of SIXTEENTHS.slice(from)) {
+			const start = { ...open, from, to };
+			for (const index of SIXTEENTHS) {
+				const [left, right] = [run(start, { type: 'from', index }), run(start, { type: 'to', index })];
+				assert.deepEqual([left.from, left.to, right.from, right.to], [index, Math.max(to, index), Math.min(from, index), index], `the push rule from ${from}..${to}`);
+			}
+		}
+	}
+	// Everything the reader set is kept across a stage switch and a preset; a slider out of view changes nothing.
+	const busy = run(open, { type: 'from', index: 10 }, { type: 'to', index: 14 }, show('running'), { type: 'readAt', index: 12 }, spread(true), pick('thirty-ten'), { type: 'table', open: true });
+	const back = run(busy, show('curve'), pick('no-flips'), show('running'));
+	for (const state of [busy, back]) assert.deepEqual([state.from, state.to, state.readAt, state.spreadShown, state.tableOpen, state.stage], [10, 14, 12, true, true, 'running']);
+	assert.deepEqual([busy.ghost.preset, back.ghost.preset], ['three-one', 'thirty-ten']);
+	assert.equal(run(open, { type: 'readAt', index: 3 }), open, 'Read at is not on the Curve view');
+	for (const type of ['from', 'to']) assert.equal(run(total, { type, index: 3 }), total, `${type} is not on the Running total view`);
+	assert.deepEqual(run(busy, { type: 'reset' }), opening, 'Reset restores the opening, table folded');
+	assert.equal(run(open, spread(true), pick('no-flips'), spread(false)).ghost, null);
+	for (const action of [{ type: 'from', index: 17 }, { type: 'to', index: 17 }, { type: 'readAt', index: 17 }, show('bars'), { type: 'readBack', direction: 1 }, { type: 'waited', index: 1 }, { type: 'heads', count: 1 }, { type: 'tails', count: 1 }]) {
+		for (const state of [open, total]) assert.throws(() => run(state, action), /DistributionCurve: setup "beta-sure" has no /, `beta-sure has no "${action.type}" like that`);
+	}
+
+	// ---- Pinned strings ----
+	const both = (line) => [curveBetaText(line.visible), line.spoken];
+	const same = (text) => [text, text];
+	/** The spoken half of a visible sentence, by the spec's mapping (D:209-221). */
+	const heard = (text) => text
+		.replace(/Beta\((\d+), (\d+)\)/g, 'Beta of $1 and $2')
+		.replace('31 × 11/(42² × 43) ≈', '31 times 11, over 42 squared times 43, about')
+		.replace(/no area\. P\(X = ([^)]+)\)/, 'no area. The chance that X is $1')
+		.replace(/P\((\S+) ≤ X ≤ (\S+)\) ≈/g, 'the chance that X is from $1 to $2, about')
+		.replace(/P\((\S+) ≤ X ≤ (\S+)\)/g, 'the chance that X is from $1 to $2')
+		.replace(/F\(([^)]+)\) ≈/g, 'F of $1, about').replace(/F\(([^)]+)\)/g, 'F of $1')
+		.replace(/σ ≈ ([\d.]+) \(([^)]+)\)/g, 'sigma about $1, $2').replaceAll('σ ≈', 'sigma about').replaceAll('μ', 'mu')
+		.replace(/(\d) ≈ /g, '$1, about ').replaceAll('≈ ', 'about ').replaceAll(' = ', ' equals ').replace(/(\d)\/(\d)/g, '$1 over $2');
+	const pair = (text) => [text, heard(text)];
+	const readouts = (state) => say.readoutLines(state).map(both);
+	const STATUS = {
+		'three-one': "A bent coin after 3 heads and 1 tail: Beta(4, 2). X = the coin's chance of heads.",
+		'no-flips': "A bent coin before any flips: Beta(1, 1). X = the coin's chance of heads.",
+		'thirty-ten': "A bent coin after 30 heads and 10 tails: Beta(31, 11). X = the coin's chance of heads.",
+	};
+	const ASK = ' Pick your guess, then press Check.';
+	const LABEL_BEFORE = 'A bent coin after 3 heads and 1 tail. Set Your guess for the chance that X is below 1 over 2, then press Check; the curve appears after.';
+	// The spec's "the coin's value" says what the chance is about: the coin's chance of heads.
+	const LABEL_AFTER = "A bent coin's chance of heads, drawn as a curve of belief. Shade a stretch with From and To: its area is the chance that the coin's chance of heads lies in it. Switch to Running total with Show as and read it with Read at, show the mean and spread, and switch presets between No flips, 3 heads 1 tail and 30 heads 10 tails.";
+	const COVER = 'The curve appears once you lock in your guess.';
+	assert.equal(heard(STATUS['three-one']), "A bent coin after 3 heads and 1 tail: Beta of 4 and 2. X equals the coin's chance of heads.");
+	assert.equal(say.coveredText(opening), COVER);
+	assert.deepEqual(both(setup.gate.question), ['Your guess for the chance that X is below 1/2', 'Your guess for the chance that X is below 1 over 2']);
+	assert.deepEqual(setup.gate.options.map(({ id, label }) => [id, ...both(label)]), [['one-in-50', ...same('About 1 in 50')], ['one-in-5', ...same('About 1 in 5')], ['one-in-2', ...same('About 1 in 2')]]);
+	const VERDICTS = {
+		'one-in-5': pair('Yes, about 1 in 5. From 0 to 1/2 the area is 3/16 = 0.1875: four flips lean the curve right, but leave a real chance that the coin favors tails.'),
+		'one-in-50': pair('Not quite: 1 in 50 needs many more flips. From 0 to 1/2 the area is 3/16 = 0.1875, about 1 in 5.'),
+		'one-in-2': pair('Not quite: 1 in 2 is the chance before any flips. Three heads and one tail tip it toward heads: from 0 to 1/2 the area is 3/16 = 0.1875, about 1 in 5.'),
+	};
+	const SCOPES = {
+		'three-one': null,
+		'no-flips': pair('That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. With no flips, half the belief lies below 1/2.'),
+		'thirty-ten': ['That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1/2 is ≈ 0.0007.', 'That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1 over 2 is about 0.0007.'],
+	};
+	const stretch = (preset, from, to) => readouts({ ...open, preset, from, to })[0];
+	const totalAt = (preset, readAt) => readouts({ ...total, preset, readAt })[0];
+	assert.deepEqual(readouts(open), [['From 0 to 1/2: the shaded area is 3/16 = 0.1875, so P(0 ≤ X ≤ 1/2) = 3/16 = 0.1875.', 'From 0 to 1 over 2: the shaded area is 3 over 16 equals 0.1875, so the chance that X is from 0 to 1 over 2 equals 3 over 16 equals 0.1875.']]);
+	for (const [found, text] of [
+		[stretch('three-one', 10, 14), 'From 5/8 to 7/8: the shaded area is 2039/4096 ≈ 0.4978, so P(5/8 ≤ X ≤ 7/8) = 2039/4096 ≈ 0.4978.'],
+		[stretch('thirty-ten', 10, 14), 'From 5/8 to 7/8: the shaded area is ≈ 0.9350, so P(5/8 ≤ X ≤ 7/8) ≈ 0.9350.'],
+		[stretch('thirty-ten', 0, 8), 'From 0 to 1/2: the shaded area is ≈ 0.0007, so P(0 ≤ X ≤ 1/2) ≈ 0.0007.'],
+		[stretch('no-flips', 0, 8), 'From 0 to 1/2: the shaded area is 1/2 = 0.5, so P(0 ≤ X ≤ 1/2) = 1/2 = 0.5.'],
+		[stretch('no-flips', 10, 14), 'From 5/8 to 7/8: the shaded area is 1/4 = 0.25, so P(5/8 ≤ X ≤ 7/8) = 1/4 = 0.25.'],
+		[stretch('three-one', 0, 1), 'From 0 to 1/16: the shaded area is ≈ 0.0001, so P(0 ≤ X ≤ 1/16) ≈ 0.0001.'],
+		[stretch('three-one', 0, 16), 'From 0 to 1: the shaded area is 1, so P(0 ≤ X ≤ 1) = 1.'],
+		[stretch('thirty-ten', 0, 1), 'From 0 to 1/16: the shaded area is under 0.0001, so P(0 ≤ X ≤ 1/16) is under 0.0001.'],
+		[stretch('thirty-ten', 0, 15), 'From 0 to 15/16: the shaded area is above 0.9999, so P(0 ≤ X ≤ 15/16) is above 0.9999.'],
+		[stretch('thirty-ten', 1, 16), 'From 1/16 to 1: the shaded area is above 0.9999, so P(1/16 ≤ X ≤ 1) is above 0.9999.'],
+		[stretch('three-one', 8, 8), 'From 1/2 to 1/2: no width, so no area. P(X = 1/2) = 0, although the curve is 5/4 = 1.25 tall there.'],
+		[stretch('thirty-ten', 12, 12), 'From 3/4 to 3/4: no width, so no area. P(X = 3/4) = 0, although the curve is ≈ 5.9189 tall there.'],
+		[stretch('thirty-ten', 8, 8), 'From 1/2 to 1/2: no width, so no area. P(X = 1/2) = 0, although the curve is ≈ 0.0316 tall there.'],
+		[stretch('three-one', 9, 9), 'From 9/16 to 9/16: no width, so no area. P(X = 9/16) = 0, although the curve is ≈ 1.5573 tall there.'],
+		// At an end where the curve has no height there is no contrast to draw.
+		[stretch('three-one', 16, 16), 'From 1 to 1: no width, so no area. P(X = 1) = 0, and the curve is 0 tall there.'],
+		[totalAt('three-one', 8), 'Running total at 1/2: F(1/2) = 3/16 = 0.1875 of the belief.'],
+		[totalAt('three-one', 12), 'Running total at 3/4: F(3/4) = 81/128 ≈ 0.6328 of the belief.'],
+		[totalAt('thirty-ten', 8), 'Running total at 1/2: F(1/2) ≈ 0.0007 of the belief.'],
+		[totalAt('thirty-ten', 12), 'Running total at 3/4: F(3/4) ≈ 0.5478 of the belief.'],
+		[totalAt('thirty-ten', 1), 'Running total at 1/16: F(1/16) is under 0.0001 of the belief.'],
+		[totalAt('thirty-ten', 15), 'Running total at 15/16: F(15/16) is above 0.9999 of the belief.'],
+		[totalAt('thirty-ten', 0), 'Running total at 0: F(0) = 0, none of the belief.'],
+		[totalAt('no-flips', 16), 'Running total at 1: F(1) = 1, all the belief.'],
+	]) assert.deepEqual(found, pair(text));
+	const SPREAD = {
+		'three-one': ['Mean: μ = 2/3 ≈ 0.6667: the curve balances there.', 'Variance: 2/63 ≈ 0.0317. Standard deviation: σ ≈ 0.1782.'],
+		'no-flips': ['Mean: μ = 0.5: the curve balances there.', 'Variance: 1/12 ≈ 0.0833. Standard deviation: σ ≈ 0.2887.'],
+		'thirty-ten': ['Mean: μ = 31/42 ≈ 0.7381: the curve balances there.', 'Variance: 31 × 11/(42² × 43) ≈ 0.0045. Standard deviation: σ ≈ 0.0670.'],
+	};
+	assert.equal(heard(SPREAD['thirty-ten'][1]), 'Variance: 31 times 11, over 42 squared times 43, about 0.0045. Standard deviation: sigma about 0.0670.');
+	// On the running total the drawn line is a ramp, which balances nowhere, so the line says which of the two does.
+	const spreadOf = (id, stage) => SPREAD[id].map((text) => pair(stage === 'running' ? text.replace('the curve balances there.', 'the curve balances there, not this running total.') : text));
+	assert.deepEqual(spreadOf('three-one', 'running')[0], ['Mean: μ = 2/3 ≈ 0.6667: the curve balances there, not this running total.', 'Mean: mu equals 2 over 3, about 0.6667: the curve balances there, not this running total.']);
+	const SIGMAS = { 'three-one': '0.1782', 'no-flips': '0.2887', 'thirty-ten': '0.0670' };
+	const ghostText = (before, now) => pair(`Before: σ ≈ ${SIGMAS[before]} (${LABELS[before]}). Now: σ ≈ ${SIGMAS[now]} (${LABELS[now]}).`);
+	assert.deepEqual(ghostText('three-one', 'thirty-ten'), ['Before: σ ≈ 0.1782 (3 heads 1 tail). Now: σ ≈ 0.0670 (30 heads 10 tails).', 'Before: sigma about 0.1782, 3 heads 1 tail. Now: sigma about 0.0670, 30 heads 10 tails.']);
+	assert.throws(() => C.amountLine(F(341, 75852)), /denominator over 10,000/, 'so the variance prints as its expression');
+	const placeOf = (s) => (s % 16 === 0 ? String(s / 16) : reduce(BigInt(s), 16n).join('/'));
+	for (const s of SIXTEENTHS) {
+		assert.deepEqual(both(say.valueText(open, 'from', s)), [placeOf(s), `From ${heard(placeOf(s))}`]);
+		assert.deepEqual(both(say.valueText(open, 'to', s)), [placeOf(s), `To ${heard(placeOf(s))}`]);
+		assert.deepEqual(both(say.valueText(total, 'readAt', s)), [placeOf(s), `reading at ${heard(placeOf(s))}`]);
+	}
+	assert.deepEqual([say.valueText(open, 'to', 10).spoken, say.valueText(total, 'readAt', 8).spoken], ['To 5 over 8', 'reading at 1 over 2']);
+	for (const [control, index] of [['from', 17], ['to', 17], ['readAt', -1], ['heads', 1]]) assert.throws(() => say.valueText(open, control, index), new RegExp(`setup "beta-sure" has no ${control} stop`));
+	for (const state of [opening, open]) assert.deepEqual(say.chartTitles(state), { unit: "The coin's chance of heads", heightUnit: 'Height' });
+	assert.deepEqual(say.chartTitles(total), { unit: "The coin's chance of heads", heightUnit: 'Running total' });
+	const BODIES = {
+		curve: 'It lists the share of the belief in each sixteenth from 0 to 1; together they add up to 1.',
+		running: 'It lists the running total F(x), the share of the belief at or below x, at every sixteenth from 0 to 1.',
+	};
+	assert.deepEqual(both(say.tableFoldBody(open)), [`${BODIES.curve} Values with ≈ are rounded to 4 decimal places.`, `${BODIES.curve} Values said with about are rounded to 4 decimal places.`]);
+	assert.deepEqual(both(say.tableFoldBody(total)), [`${BODIES.running} Values with ≈ are rounded to 4 decimal places.`, `${BODIES.running.replace('F(x)', 'F of x')} Values said with about are rounded to 4 decimal places.`]);
+	assert.deepEqual(say.tableOf(open).rows[7], [{ visible: '7/16 (shaded)', spoken: '7 over 16, shaded' }, { visible: '1/2', spoken: '1 over 2' }, { visible: `≈${NBSP}0.0684`, spoken: 'about 0.0684' }]);
+
+	// ---- What each state draws, and its one ochre group (D:527) ----
+	const near = (found, wanted, what) => assert.ok(Math.abs(found - wanted) < 1e-8, `${what}: ${found} is ${wanted}`);
+	const widest = S.labelWidthPx('Before: σ ≈ 1.58', 'mark');
+	const meanAndSigma = ([heads, tails]) => {
+		const [alpha, beta] = [heads + 1, tails + 1];
+		return [alpha / (alpha + beta), Math.sqrt((alpha * beta) / ((alpha + beta) ** 2 * (alpha + beta + 1)))];
+	};
+	const MARKS = { 'three-one': ['μ ≈ 0.67', 'σ ≈ 0.18'], 'no-flips': ['μ = 0.5', 'σ ≈ 0.29'], 'thirty-ten': ['μ ≈ 0.74', 'σ ≈ 0.07'] };
+	const checkDrawing = (state, where) => {
+		const { preset, stage, from, to, readAt } = state;
+		const running = stage === 'running';
+		const drawing = curveChart(state);
+		const { curve, guide, shaded, ...rest } = drawing.overlay;
+		assert.deepEqual([rest, drawing.columns, drawing.pitchColumns, drawing.touching, drawing.columnsClass], [{ stairs: null, gone: [], startOutline: null }, [], null, true, undefined], `${where}: no stairs, outline or column`);
+		assert.deepEqual(drawing.ticks.map(({ label, x }) => [label, x]), [['0', 0], ['1/4', 25], ['1/2', 50], ['3/4', 75], ['1', 100]]);
+		assert.deepEqual(drawing.gridlines.map(({ label }) => label), running ? ['1/4', '1/2', '3/4', '1'] : ['1', '2', '3', '4', '5', '6']);
+		const wanted = (s) => (running ? numberOf(TOTALS[preset][s]) : numberOf(HEIGHTS[preset][s]) / 6) * 100;
+		for (const s of SIXTEENTHS) assert.ok(curve.some(({ x, y }) => Math.abs(x - (s / 16) * 100) < 1e-9 && Math.abs(y - wanted(s)) < 1e-8), `${where}: the line passes its value at ${s}/16`);
+		assert.ok(curve.every(({ y }) => y >= 0 && y <= 100 && y === Math.round(y * 1e10) / 1e10), `${where}: on the scale, and rounded past every engine's last digit`);
+		if (running) {
+			assert.deepEqual([curve[0], curve.at(-1)], [{ x: 0, y: 0 }, { x: 100, y: 100 }], `${where}: the ramp runs from 0 to 1`);
+			assert.ok(curve.every((point, index) => index === 0 || point.y >= curve[index - 1].y), `${where}: and never falls`);
+			assert.equal(shaded, null, `${where}: the reading is the only ochre mark`);
+			assert.deepEqual(drawing.dots.map(({ kind, read, x }) => [kind, read, x]), [['ring', true, (readAt / 16) * 100]]);
+			near(drawing.dots[0].y, wanted(readAt), `${where}: the ring is on the ramp`);
+			assert.deepEqual(guide, drawing.dots[0].y === 0 ? null : { x1: drawing.dots[0].x, y1: 0, x2: drawing.dots[0].x, y2: drawing.dots[0].y });
+		} else {
+			assert.deepEqual([guide, drawing.dots], [null, []], `${where}: the shaded stretch is the only ochre mark`);
+			assert.deepEqual([shaded.from, shaded.to], [(from / 16) * 100, (to / 16) * 100]);
+			assert.deepEqual([shaded.outline[0].y, shaded.outline.at(-1).y], [0, 0]);
+			assert.deepEqual(shaded.outline.slice(1, -1), curve.filter(({ x }) => x >= shaded.from - 1e-9 && x <= shaded.to + 1e-9), `${where}: the stretch lies under the drawn curve`);
+		}
+		const { marks } = drawing;
+		if (!state.spreadShown) return assert.deepEqual(marks, {}, `${where}: no μ or σ with the switch off`);
+		const [mean, sigma] = meanAndSigma(FLIPS[preset]);
+		assert.deepEqual([marks.mu.label, marks.sigma.label, marks.placement], [...MARKS[preset], 'clamped']);
+		near(marks.mu.x, mean * 100, `${where}: μ`);
+		near(marks.sigma.from, (mean - sigma) * 100, `${where}: μ − σ`);
+		near(marks.sigma.to, (mean + sigma) * 100, `${where}: μ + σ`);
+		assert.equal(marks.ghost?.label ?? null, state.ghost ? `Before: ${MARKS[state.ghost.preset][1]}` : null);
+		assert.ok(marks.sigma.from >= 0 && marks.sigma.to <= 100, `${where}: μ ± σ stays on the axis`);
+		// The ghost is the earlier σ around the mean showing: flat's wide one runs 2.7 % past 1 around 31/42, into the padding.
+		if (state.ghost) assert.ok(marks.ghost.from >= 0 && marks.ghost.to <= (preset === 'thirty-ten' && state.ghost.preset === 'no-flips' ? 103 : 100), `${where}: the earlier σ`);
+		for (const { middle, label } of [{ middle: marks.mu.x, label: marks.mu.label }, ...[marks.sigma, marks.ghost].filter(Boolean).map((span) => ({ middle: (span.from + span.to) / 2, label: span.label }))]) {
+			const width = S.labelWidthPx(label, 'mark');
+			assert.ok(width <= widest, `${where}: "${label}" is no wider than the widest published mark label`);
+			for (const area of labelAreas(S)) {
+				const left = (S.markLabelBox(middle, width, area).leftPercent / 100) * area;
+				assert.ok(left >= -1e-9 && left + width <= area + 1e-9, `${where}: "${label}" stays in its row at ${area} px`);
+			}
+		}
+	};
+
+	// ---- The full sweep, with every readout and table row rebuilt from the BigInt numbers ----
+	const lines = [];
+	const shown = [];
+	const keep = (...found) => {
+		for (const line of found.flat()) {
+			if (!line) continue;
+			lines.push(typeof line === 'string' ? line : line.spoken);
+			shown.push(...(typeof line === 'string' ? [line] : both(line)));
+		}
+	};
+	const cells = (table) => [table.caption, ...table.headers, ...table.rows.flat()];
+	const exactIn4 = ([n, d]) => (n * 10_000n) % d === 0n;
+	/** Four places, rounded in BigInt. */
+	const digits = ([n, d]) => {
+		const scaled = String((2n * n * 10_000n + d) / (2n * d)).padStart(5, '0');
+		return `${scaled.slice(0, -4)}.${scaled.slice(-4)}`;
+	};
+	const plain = (value) => (exactIn4(value) ? String(Number(digits(value))) : digits(value));
+	const isThin = ([n, d]) => n > 0n && n * 20_000n < d;
+	const isWhole = ([n, d]) => n === 0n || n === d;
+	/** A share after its name: "= 3/16 = 0.1875", "≈ 0.4978", "is under 0.0001", "is above 0.9999", "= 1". */
+	const clauseOf = (id, value) => {
+		if (isWhole(value)) return `= ${value[0]}`;
+		if (exactOn(id) && value[1] <= 10_000n) return `= ${value.join('/')} ${exactIn4(value) ? '=' : '≈'} ${plain(value)}`;
+		if (isThin(value)) return 'is under 0.0001';
+		return digits(value) === '1.0000' ? 'is above 0.9999' : `≈ ${digits(value)}`;
+	};
+	const alone = (clause) => clause.replace(/^(= |is )/, '');
+	const tallOf = (id, value) => {
+		if (value[1] === 1n) return String(value[0]);
+		if (exactOn(id) && value[1] <= 10_000n) return `${value.join('/')} ${exactIn4(value) ? '=' : '≈'} ${plain(value)}`;
+		return isThin(value) ? 'under 0.0001' : `≈ ${digits(value)}`;
+	};
+	const readingText = ({ preset, stage, from, to, readAt }) => {
+		if (stage === 'running') {
+			const at = placeOf(readAt);
+			const words = readAt === 0 ? ', none of the belief' : readAt === 16 ? ', all the belief' : ' of the belief';
+			return `Running total at ${at}: F(${at}) ${clauseOf(preset, TOTALS[preset][readAt])}${words}.`;
+		}
+		const [a, b] = [placeOf(from), placeOf(to)];
+		if (from === to) return `From ${a} to ${a}: no width, so no area. P(X = ${a}) = 0, ${HEIGHTS[preset][from][0] === 0n ? 'and' : 'although'} the curve is ${tallOf(preset, HEIGHTS[preset][from])} tall there.`;
+		const clause = clauseOf(preset, shareOf(preset, from, to));
+		return `From ${a} to ${b}: the shaded area is ${alone(clause)}, so P(${a} ≤ X ≤ ${b}) ${clause}.`;
+	};
+	const cellOf = (id, value) => {
+		if (isWhole(value)) return same(String(value[0]));
+		if (exactOn(id) && exactIn4(value)) return same(plain(value));
+		if (isThin(value)) return same('under 0.0001');
+		return digits(value) === '1.0000' ? same('above 0.9999') : [`≈${NBSP}${digits(value)}`, `about ${digits(value)}`];
+	};
+	const BETAS = { 'three-one': 'Beta(4, 2)', 'no-flips': 'Beta(1, 1)', 'thirty-ten': 'Beta(31, 11)' };
+	const expectedRows = ({ preset, stage, from, to }) => {
+		if (stage === 'running') return SIXTEENTHS.map((s) => [pair(placeOf(s)), cellOf(preset, TOTALS[preset][s])]);
+		return SIXTEENTHS.slice(0, 16).map((s) => {
+			const [text, spoken] = pair(placeOf(s));
+			return [s >= from && s < to ? [`${text} (shaded)`, `${spoken}, shaded`] : [text, spoken], pair(placeOf(s + 1)), cellOf(preset, shareOf(preset, s, s + 1))];
+		});
+	};
+	const sweepState = (state, where) => {
+		checkDrawing(state, where);
+		const { preset, stage, ghost } = state;
+		const wanted = [...(state.spreadShown ? spreadOf(preset, stage) : []), ...(ghost ? [ghostText(ghost.preset, preset)] : []), pair(readingText(state))];
+		assert.deepEqual(readouts(state), wanted, `${where}: every readout`);
+		const table = say.tableOf(state);
+		curveAssertTable(table, where);
+		assert.deepEqual(both(table.caption), pair(`${BETAS[preset]}: ${stage === 'running' ? 'the running total at every sixteenth' : 'the share of the belief in each sixteenth'}`));
+		assert.deepEqual(table.headers, stage === 'running' ? ['Chance', 'Running total'] : ['From', 'To', 'Share']);
+		assert.deepEqual(table.rows.map((row) => row.map((cell) => (typeof cell === 'string' ? same(cell) : both(cell)))), expectedRows(state), `${where}: every table row`);
+		const body = say.tableFoldBody(state);
+		assert.equal(body.visible, `${BODIES[stage]}${cells(table).some((cell) => (cell.visible ?? cell).includes('≈')) ? ` ${C.ROUNDED_TABLE_SENTENCE.visible}` : ''}`, `${where}: the rounding sentence goes with a rounded cell`);
+		assert.deepEqual([both(say.statusLine(state)), say.boardLabel(state)], [pair(STATUS[preset]), LABEL_AFTER]);
+		const scope = say.scopeLine(state);
+		assert.deepEqual([both(say.feedbackLine(state)), scope && both(scope)], [VERDICTS[state.guess], SCOPES[preset]], `${where}: the verdict stands, with a scope line only off its preset`);
+		keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), scope, cells(table), body, Object.values(say.chartTitles(state)));
+	};
+	const varianceBefore = (id) => shapes.betaShape(FLIPS[id][0] + 1, FLIPS[id][1] + 1).variance().value;
+	const spreadsOn = (id) => [{ spreadShown: false, ghost: null }, { spreadShown: true, ghost: null }, ...PRESETS.filter((other) => other !== id).map((other) => ({ spreadShown: true, ghost: { variance: varianceBefore(other), preset: other } }))];
+	const said = (state, action) => {
+		const next = run(state, action);
+		const text = say.announcementFor(state, action, next);
+		keep(text);
+		return [next, text];
+	};
+	const heardOf = (...found) => found.flat().map((line) => line.spoken).join(' ');
+	let swept = 0;
+	for (const preset of PRESETS) {
+		for (const spreadState of spreadsOn(preset)) {
+			const where = `beta-sure ${preset}, spread ${spreadState.spreadShown}, ghost ${spreadState.ghost?.preset}`;
+			const base = { ...open, preset, ...spreadState };
+			const [reachable] = [spreadState.ghost ? run(open, pick(spreadState.ghost.preset), spread(true), pick(preset)) : run(open, pick(preset), spread(spreadState.spreadShown))];
+			assert.deepEqual(reachable, base, `${where}: presses reach it`);
+			for (const from of SIXTEENTHS) {
+				for (const to of SIXTEENTHS.slice(from)) {
+					const state = { ...base, from, to };
+					sweepState(state, `${where}, ${from} to ${to}`);
+					for (const type of ['from', 'to']) assert.equal(said(state, { type, index: state[type] })[1], heard(readingText(state)), `${where}: ${type} says the stretch, and only it`);
+					swept++;
+				}
+			}
+			for (const readAt of SIXTEENTHS) {
+				const state = { ...base, stage: 'running', readAt };
+				sweepState(state, `${where}, running total at ${readAt}`);
+				assert.equal(said(state, { type: 'readAt', index: readAt })[1], heard(readingText(state)), `${where}: Read at says the running total, and only it`);
+				swept++;
+			}
+			for (const stage of ['curve', 'running']) {
+				const state = { ...base, stage };
+				const [other, stageText] = said(state, show(stage === 'curve' ? 'running' : 'curve'));
+				assert.equal(stageText, `${stage === 'curve' ? 'Running total' : 'Curve'}. ${heardOf(say.readoutLines(other))}`, `${where}: a stage switch says its name, then the lines`);
+				for (const id of PRESETS.filter((candidate) => candidate !== preset)) {
+					const [next, text] = said(state, pick(id));
+					assert.equal(text, heardOf(say.statusLine(next), say.readoutLines(next)), `${where}: a preset says the status, then the lines`);
+				}
+				assert.equal(said({ ...base, stage, spreadShown: false, ghost: null }, spread(true))[1], spreadOf(preset, stage).map(([, spoken]) => spoken).join(' '), `${where}: the switch says the mean and spread`);
+				assert.equal(said(state, { type: 'table', open: true })[1], tableFoldAnnouncement(true, say.tableFoldBody(state).spoken));
+			}
+		}
+		// What one view's sliders hold changes nothing on the other.
+		const at = run(open, pick(preset));
+		assert.deepEqual([curveChart({ ...at, readAt: 3 }), readouts({ ...at, readAt: 3 })], [curveChart(at), readouts(at)]);
+		const ramped = run(at, show('running'));
+		assert.deepEqual([curveChart({ ...ramped, from: 3, to: 5 }), readouts({ ...ramped, from: 3, to: 5 })], [curveChart(ramped), readouts(ramped)]);
+	}
+	assert.equal(swept, 3 * 4 * (153 + 17));
+	for (const guess of GUESSES.slice(1)) for (const preset of PRESETS) sweepState({ ...checked(guess), preset }, `beta-sure, guess ${guess}, ${preset}`);
+	const pushed = run({ ...open, from: 2, to: 3 }, { type: 'from', index: 8 });
+	assert.equal(say.announcementFor({ ...open, from: 2, to: 3 }, { type: 'from', index: 8 }, pushed), `To moved along to 1 over 2. ${heard(readingText(pushed))}`);
+	assert.equal(say.announcementFor(opening, { type: 'check' }, refused), 'Pick a guess first.');
+	assert.equal(say.announcementFor({ ...opening, guess: RIGHT }, { type: 'check' }, open), null, 'Check moves focus to the verdict');
+	for (const action of [show('running'), { type: 'from', index: 3 }, spread(true), pick('no-flips'), { type: 'table', open: true }]) if (action.type !== 'stage') assert.equal(say.announcementFor(opening, action, opening), null, `covered: "${action.type}" says nothing`);
+	keep('Pick a guess first.', COVER, say.statusLine(opening), say.boardLabel(opening), setup.gate.question, setup.gate.options.map(({ label }) => label), setup.presets.map(({ label }) => label), Object.values(say.STAGE_LABELS), say.announcementFor(open, { type: 'reset' }, opening), PRESETS.map((id) => say.alreadyShowingLine(open, id)), SIXTEENTHS.flatMap((index) => [say.valueText(open, 'from', index), say.valueText(open, 'to', index), say.valueText(total, 'readAt', index)]), say.announcementFor({ ...open, from: 2, to: 3 }, { type: 'from', index: 8 }, pushed), 'Mean and spread hidden.');
+	curveCollect(ID, lines);
+	const sureNvda = ['the chance that X is from 0 to 1 over 2 equals 3 over 16 equals 0.1875', 'F of 1 over 2 equals 3 over 16 equals 0.1875 of the belief', 'reading at 1 over 2', '31 times 11, over 42 squared times 43, about 0.0045', 'Beta of 31 and 11'];
+	curveNvdaLines.push(...sureNvda);
+	for (const heardLine of sureNvda) assert.ok(lines.some((line) => line.includes(heardLine)), `the sweep says "${heardLine}"`);
+	for (const text of shown) assert.ok(!/1\.0000|0\.0000|−|NaN|≈ ≈|= ≈/.test(text), `"${text}" prints no value rounded to 0 or 1`);
+
+	// ---- An area is a chance and a height never is ----
+	// A sentence with "tall" or "height" gives its chance only as the 0 of a stretch with no width, and no chance or area
+	// is above 1. Every P(…) is about X, which the status line above it says is the coin's chance of heads.
+	for (const text of shown) {
+		for (const sentence of text.split(/\. (?=[A-Z])/)) {
+			if (/\btall\b|\bheight\b/i.test(sentence)) assert.match(sentence, /^(P\(X = [^)]+\) = 0|The chance that X is \S+( over \d+)? equals 0), (although|and) the curve is |^Height$/, `"${sentence}" gives a height no chance`);
+			if (/area is|P\(|the chance that|F\(|F of/.test(sentence) && !/\btall\b/.test(sentence)) for (const [, value] of sentence.matchAll(/(?:≈|=|about|equals) (\d+\.\d+)/g)) assert.ok(Number(value) <= 1, `"${sentence}" gives a chance above 1`);
+		}
+		for (const [found] of text.matchAll(/P\([^)]*\)|the chance that (?!the coin)[^,.;]*/g)) assert.match(found, /\bX\b/, `"${found}" says what the chance is about`);
+	}
+
+	// ---- Commit before reveal (D:390, D:655): 4 guesses, covered ----
+	const LEAKS = [/0\.1875/, /3(\/| over )16/, /P\(|F\(|\bF of\b/, /\barea\b/i, /running total/i, /presets|Show as|From and To/, /lean|favors/, /≈|about \d/];
+	const leaksIn = (text) => LEAKS.filter((leak) => leak.test(text));
+	for (const text of [...readouts(open)[0], ...readouts(total)[0], ...VERDICTS['one-in-2'], LABEL_AFTER]) assert.ok(leaksIn(text).length > 0, `the scan catches "${text}"`);
+	for (const guess of GUESSES) {
+		const state = { ...opening, guess };
+		assert.deepEqual([both(say.statusLine(state)), say.boardLabel(state)], [pair(STATUS['three-one'] + ASK), LABEL_BEFORE]);
+		for (const text of [...both(say.statusLine(state)), say.boardLabel(state), say.coveredText(state), 'Pick a guess first.', ...Object.values(say.chartTitles(state))]) assert.deepEqual(leaksIn(text), [], `before Check: "${text}" gives nothing away`);
+		assert.deepEqual([say.readoutLines(state), say.tableOf(state), say.feedbackLine(state), say.scopeLine(state)], [[], null, null, null]);
+		const { columns, ticks, gridlines, marks, overlay, dots } = curveChart(state);
+		assert.deepEqual([columns, ticks, gridlines, marks, overlay, dots], [[], [], [], {}, null, []], 'nothing of the chart while covered');
+	}
+
+	// ---- Validation, on synthetic setups ----
+	assert.equal(setups.validateCurveSetup(setup), setup);
+	const fails = (changed, pattern, what) => assert.throws(() => setups.validateCurveSetup({ ...setup, ...changed }), (error) => error.message.startsWith('DistributionCurve: setup "beta-sure" ') && pattern.test(error.message), what);
+	fails({ yMax: F(5, 1), gridlines: setup.gridlines.slice(0, 5) }, /draws "thirty-ten" above its scale/);
+	fails({ gate: { ...setup.gate, onCheck: { from: 0, to: 17 } } }, /Check set To 17/);
+	fails({ gate: { ...setup.gate, onCheck: { from: 9, to: 8 } } }, /Check set To 8/);
+	fails({ gate: { ...setup.gate, answer: 'nope' } }, /answer "nope"/);
+	fails({ opening: { ...setup.opening, readAt: 17 } }, /opens on reading 17/);
+	fails({ opening: { ...setup.opening, preset: 'nope' } }, /opens on preset "nope"/);
+	fails({ gate: { ...setup.gate, cover: { kind: 'stage' } } }, /opens on the stretch Check sets/, 'only a cover over the whole chart may open on the answer');
+
+	// ---- Server render: the covered opening, then the curve and the ramp after Check ----
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: DistributionCurve } = await import('./src/components/react/DistributionCurve.tsx');
+		const { default: CurveOverlay } = await import('./src/components/react/distributionCurve/CurveOverlay.tsx');
+		const drawn = ${JSON.stringify([curveChart(open).overlay, curveChart(total).overlay])};
+		process.stdout.write(JSON.stringify([renderToStaticMarkup(createElement(DistributionCurve, { setup: '${ID}' })), ...drawn.map((overlay) => renderToStaticMarkup(createElement(CurveOverlay, { overlay })))]));
+	`);
+	const [island, curveMarkup, rampMarkup] = rendered;
+	assertIdsResolve(island, ID);
+	const escaped = (text) => text.replaceAll("'", '&#x27;');
+	assert.ok(island.includes(escaped(say.statusLine(opening).visible)) && island.includes(`class="ms-dist-covered"><p>${COVER}</p>`), 'the status line, and the panel in the chart\'s place');
+	assert.ok(!/class="ms-cols|ms-curve|ms-cols-tick|ms-board-readout|ms-dist-table|ms-dist-verdict|ms-board-presets|type="range"|Show as|Running total|0\.1875|3\/16/.test(island), 'covered: no chart, readout, table or control that would answer');
+	const count = (html, text) => html.split(text).length - 1;
+	const parts = (html) => ['class="ms-curve-line"', 'class="ms-curve-shade"', 'class="ms-curve-edge"', 'class="ms-curve-guide"'].map((part) => count(html, part));
+	assert.deepEqual([parts(curveMarkup), parts(rampMarkup)], [[1, 1, 2, 0], [1, 0, 0, 1]], 'a shaded stretch on the curve, a guide on the ramp, never both');
+}
+
+// ---- DistributionCurve (decision 0035): First six ----
+// The third preset of cdf-stairs (D:233-265, D:399, D:459, D:530-536, D:624, D:660): rolls until the first six, on an axis
+// of its own, where the running total climbs toward 1 and the "16 or more" column is the last riser. Every line is rebuilt
+// here from BigInt powers of 5 and 6. It also pins the strings that list the three presets, which the cdf-stairs block
+// left open.
+{
+	const C = await import('../src/components/react/distributionBoard/chanceNumbers.ts');
+	const S = await import('../src/components/react/distributionBoard/supportAxis.ts');
+	const families = await import('../src/components/react/distributionBoard/countFamilies.ts');
+	const { COUNT_SETUPS, columnsClassOf } = await import('../src/components/react/distributionBoard/countSetups.ts');
+	const { initialCountState } = await import('../src/components/react/distributionBoard/countState.ts');
+	const { firstSixCopy } = await import('../src/components/react/distributionBoard/geometricCopy.ts');
+	const model = await import('../src/components/react/distributionCurve/stairsModel.ts');
+	const total = await import('../src/components/react/distributionCurve/runningTotal.ts');
+	const setups = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const { curveChart } = await import('../src/components/react/distributionCurve/curveChart.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+	const ID = 'cdf-stairs';
+	const SIX = 'first-six';
+	const F = fraction;
+	const setup = setups.getCurveSetup(ID);
+	const preset = setup.presets.find(({ id }) => id === SIX);
+	const run = (state, ...actions) => actions.reduce(st.curveReducer, state);
+	const both = (line) => [line.visible, line.spoken];
+	const same = (text) => [text, text];
+	const show = (stage) => ({ type: 'stage', stage });
+	const pick = (id) => ({ type: 'preset', id });
+	const press = (direction) => ({ type: 'readBack', direction });
+	const opening = st.initialCurveState(ID);
+	const checked = (guess = 'total') => run(opening, { type: 'guess', id: guess }, { type: 'check' });
+	const open = run(checked(), pick(SIX));
+	/** Read at's position for so many rolls: 0.5 is the first. */
+	const place = (rolls) => 2 * rolls - 1;
+	const rollsAt = (index) => (index + 1) / 2;
+	const at = (rolls) => ({ type: 'readAt', index: place(rolls) });
+	const LAST = 15;
+	const ROLLS = Array.from({ length: LAST }, (_, index) => index + 1);
+	const STOPS = Array.from({ length: 2 * LAST + 1 }, (_, index) => rollsAt(index));
+	const CHANCES = [0.05, 0.25, 0.5, 0.75, 0.95];
+	const PRESETS = ['coins-4', 'coins-10', SIX];
+
+	// ---- The model (D:624) ----
+	assert.ok(preset, 'cdf-stairs has the First six preset');
+	const support = preset.axis.support;
+	assert.deepEqual(support, COUNT_SETUPS['first-six'].axis, "0027's first-six axis: rolls 1 to 15, and 16 or more");
+	assert.deepEqual(setup.presets.map(({ id, label }) => [id, ...both(label)]), [['coins-4', ...same('4 coins')], ['coins-10', ...same('10 coins')], [SIX, ...same('First six')]]);
+	assert.ok(setup.presets.slice(0, 2).every((coins) => coins.axis === undefined), 'the coins share the setup\'s axis');
+	const found = model.firstSixModel(support);
+	assert.deepEqual(preset.model, found);
+	const published = families.geometric(F(1, 6), support);
+	assert.deepEqual(found.bars.map(({ value, chance }) => [value, C.exactChance(chance)]), published.bars.map((bar, index) => [index + 1, bar]), "the bars are the geometric model's");
+	assert.deepEqual(C.exactChance(found.lump), published.lump, 'and so is the 16-or-more column');
+	const BIG_ONE = { numerator: 1n, denominator: 1n };
+	for (const k of ROLLS) {
+		const level = families.bigFraction(model.runningTotalAt(found, F(k, 1)));
+		const tail = families.bigFraction(families.geometricTail(F(1, 6), k).value);
+		assert.equal(tail.numerator * 6n ** BigInt(k), tail.denominator * 5n ** BigInt(k), `the tail after ${k} rolls is (5/6)^${k}`);
+		assert.deepEqual(families.bigSum([level, tail]), BIG_ONE, `F(${k}) + (5/6)^${k} = 1`);
+		assert.deepEqual(families.bigSum(found.bars.slice(0, k).map(({ chance }) => families.bigFraction(chance))), level, `F(${k}) is the bars up to ${k}`);
+		const step = model.stepAt(found, k);
+		assert.deepEqual(families.bigSum([families.bigFraction(step.before), families.bigFraction(step.jump)]), families.bigFraction(step.after), `the step at ${k}`);
+		assert.deepEqual(model.runningTotalAt(found, F(2 * k + 1, 2)), model.runningTotalAt(found, F(k, 1)), `flat after roll ${k}`);
+		assert.ok(toNumber(step.after) < 1, `F(${k}) stays below 1`);
+	}
+	assert.deepEqual([3, 4].map((k) => model.runningTotalAt(found, F(k, 1))), [F(91, 216), F(671, 1296)]);
+	assert.deepEqual(model.runningTotalAt(found, F(1, 2)), F(0, 1));
+	assert.deepEqual(setup.readBack.chances.map((u) => model.firstReach(found, u)), [1, 2, 4, 8, 'lump']);
+	assert.deepEqual(model.readingStops(found).map(toNumber), STOPS, 'Read at runs from 0.5 to 15.5 rolls, never into the lump');
+	assert.equal(STOPS.length, 31);
+
+	// ---- State: the preset, and every switch between the three ----
+	assert.deepEqual([st.readingAt(open), toNumber(st.chanceBack(open)), open.reader, open.stage], [F(4, 1), 0.5, 'at', 'running'], 'First six opens on 4 rolls');
+	assert.equal(run(opening, pick(SIX)), opening, 'the preset waits for Check');
+	assert.deepEqual(st.controlsFor(open), ['stage', 'readAt', 'readBack', 'presets', 'table']);
+	assert.deepEqual(st.controlsFor(run(open, show('bars'))), ['stage', 'readAt', 'presets', 'table']);
+	for (const index of [-1, 31]) assert.throws(() => run(open, { type: 'readAt', index }), /has no Read at stop/);
+	assert.deepEqual(run(open, press(1), press(1), at(15.5), { type: 'table', open: true }, { type: 'reset' }), opening);
+	const OPENS_AT = { 'coins-4': 6, 'coins-10': 9, [SIX]: 7 };
+	const UNIT_WORDS = { 'coins-4': /\bheads?\b/, 'coins-10': /\bheads?\b/, [SIX]: /\brolls?\b/i };
+	const OTHER_WORDS = { 'coins-4': /\brolls?\b|\bdie\b|\bT\b|16.or.more/i, 'coins-10': /\brolls?\b|\bdie\b|\bT\b|16.or.more/i, [SIX]: /\bheads?\b|\bcoins?\b|\bX\b/i };
+	/** What names the preset showing; the verdict and its scope line are about the four coins on every preset. */
+	const ownLines = (state) => [say.statusLine(state), say.boardLabel(state).replace(/switch presets between [^.]*\./, ''), ...say.readoutLines(state), ...[say.tableOf(state)].flatMap((table) => [table.caption, ...table.headers, ...table.rows.flat()]), say.tableFoldBody(state), ...Object.values(say.chartTitles(state)), ...st.readStops(state).map((_, index) => say.valueText(state, 'readAt', index))].flatMap((line) => (typeof line === 'string' ? [line] : both(line)));
+	for (const from of PRESETS) {
+		for (const to of PRESETS.filter((other) => other !== from)) {
+			for (const stage of ['bars', 'running']) {
+				for (const reader of stage === 'bars' ? ['at'] : ['at', 'back']) {
+					const start = { ...run(checked(), pick(from), show(stage)), reader, readBack: 4, tableOpen: true };
+					const last = st.readStops(start).length - 1;
+					const next = run({ ...start, readAt: last }, pick(to));
+					assert.deepEqual(next, { ...start, preset: to, readAt: OPENS_AT[to], readBack: 2, reader: 'at' }, `${from} to ${to}: its own opening, the stage and the table kept`);
+					const said = say.announcementFor(start, pick(to), next);
+					assert.equal(said, `${say.statusLine(next).spoken} ${say.readoutLines(next).map((line) => line.spoken).join(' ')}`);
+					for (const text of [said, ...ownLines(next)]) assert.ok(!OTHER_WORDS[to].test(text), `${from} to ${to}: "${text}" is about the preset showing`);
+					assert.match(said, UNIT_WORDS[to]);
+				}
+			}
+		}
+	}
+
+	// ---- Pinned strings ----
+	const readouts = (state) => say.readoutLines(state).map(both);
+	const visible = (state) => say.readoutLines(state).map((line) => line.visible);
+	assert.deepEqual(both(say.statusLine(open)), same('A fair die is rolled until the first six. T counts the rolls.'));
+	assert.deepEqual(both(say.statusLine(checked())), same('Four fair coins are flipped. X counts the heads.'));
+	const THREE = '4 coins, 10 coins and First six.';
+	const LABEL_STAIRS = `A running total of chance, drawn as stairs: each step is one bar, with a filled dot at the top of each step and an open dot at its bottom. Switch between Bars and Running total with Show as, read it at a point with Read at, or read back from a chance u, a number from 0 to 1, with Read back from a chance, and switch presets between ${THREE}`;
+	const SMALL = ' Very small steps show only the filled dot.';
+	const LABEL_BARS = (lead) => `${lead} Read a bar with Read at, switch between Bars and Running total with Show as, and switch presets between ${THREE}`;
+	const LABELS = {
+		'coins-4': [LABEL_BARS('Four fair coins, drawn as bars, one for each number of heads.'), `${LABEL_STAIRS}${SMALL}`],
+		'coins-10': [LABEL_BARS('Ten fair coins, drawn as bars, one for each number of heads.'), `${LABEL_STAIRS}${SMALL}`],
+		// The two forms name the hatched column, which is no bar for one number of rolls.
+		[SIX]: [LABEL_BARS('Rolls until the first six on a fair die, drawn as bars, one for each number of rolls from 1 to 15, with the 16-or-more column hatched.'), `${LABEL_STAIRS} The hatched block at the top is the 16-or-more column.${SMALL}`],
+	};
+	for (const id of PRESETS) assert.deepEqual(['bars', 'running'].map((stage) => say.boardLabel(run(checked(), pick(id), show(stage)))), LABELS[id], `${id}: the label of each stage`);
+	const barAt = (rolls) => readouts(run(open, show('bars'), at(rolls)))[0];
+	assert.deepEqual(barAt(4), ['Roll 4: P(T = 4) = (5/6)³ × 1/6 = 125/1296 ≈ 0.0965.', 'Roll 4: the chance that T is 4 equals the quantity 5 over 6, all to the power 3, times 1 over 6, equals 125 over 1296, about 0.0965.']);
+	assert.equal(barAt(6)[0], 'Roll 6: P(T = 6) = (5/6)⁵ × 1/6 ≈ 0.0670.');
+	assert.equal(barAt(1)[0], 'Roll 1: P(T = 1) = 1/6 ≈ 0.1667.');
+	assert.equal(barAt(0.5)[0], '0.5 rolls: left of every bar.');
+	assert.deepEqual(barAt(2.5), same('2.5 rolls: between the bars for rolls 2 and 3.'));
+	assert.deepEqual(barAt(15.5), same('15.5 rolls: between the bar for roll 15 and the 16-or-more column.'));
+	for (const k of ROLLS) assert.deepEqual(barAt(k), both(firstSixCopy.read({ ...initialCountState('first-six'), checked: true, read: k })), `roll ${k} reads as on the geometric page`);
+
+	const totalAt = (rolls) => readouts(run(open, at(rolls)));
+	assert.deepEqual(totalAt(4)[0], ['At most 4 rolls: F(4) = 1 − (5/6)⁴ = 671/1296 ≈ 0.5177.', 'At most 4 rolls: F of 4 equals 1 minus the quantity 5 over 6, all to the power 4, equals 671 over 1296, about 0.5177.']);
+	assert.equal(totalAt(4)[1][0], 'Step at roll 4: the running total jumps by P(T = 4) = (5/6)³ × 1/6 = 125/1296 ≈ 0.0965, from 91/216 to 671/1296.');
+	assert.deepEqual(totalAt(1).map(([shown]) => shown), ['At most 1 roll: F(1) = 1/6 ≈ 0.1667.', 'Step at roll 1: the running total jumps by P(T = 1) = 1/6 ≈ 0.1667, from 0 to 1/6.']);
+	assert.equal(totalAt(6)[0][0], 'At most 6 rolls: F(6) = 1 − (5/6)⁶ ≈ 0.6651.');
+	assert.deepEqual(totalAt(6)[1], ['Step at roll 6: the running total jumps by P(T = 6) = (5/6)⁵ × 1/6 ≈ 0.0670, from 1 − (5/6)⁵ to 1 − (5/6)⁶.', 'Step at roll 6: the running total jumps by the chance that T is 6 equals the quantity 5 over 6, all to the power 5, times 1 over 6, about 0.0670, from 1 minus the quantity 5 over 6, all to the power 5, to 1 minus the quantity 5 over 6, all to the power 6.']);
+	assert.equal(totalAt(2.5)[1][0], 'Flat since roll 2: no value lies between 2 and 2.5.');
+	assert.deepEqual(totalAt(0.5).map(([shown]) => shown), ['At most 0.5 rolls: F(0.5) = 0.', 'No value lies at or below 0.5.']);
+	assert.deepEqual(totalAt(15.5), [
+		['At most 15.5 rolls: F(15.5) = 1 − (5/6)¹⁵ ≈ 0.9351.', 'At most 15.5 rolls: F of 15.5 equals 1 minus the quantity 5 over 6, all to the power 15, about 0.9351.'],
+		['Flat since roll 15: the rest, P(T ≥ 16) = (5/6)¹⁵ ≈ 0.0649, is in the 16-or-more column; with it the total is 1.', 'Flat since roll 15: the rest, the chance that T is at least 16 equals the quantity 5 over 6, all to the power 15, about 0.0649, is in the 16-or-more column; with it the total is 1.'],
+	]);
+	const backAt = (index) => readouts({ ...open, reader: 'back', readBack: index })[0];
+	assert.equal(backAt(0)[0], 'u = 0.05: the running total first reaches 0.05 at roll 1: F(1) = 1/6 already reaches it.');
+	assert.equal(backAt(1)[0], 'u = 0.25: the running total first reaches 0.25 at roll 2: F(1) = 1/6 is below it, and F(2) = 11/36 is not.');
+	assert.equal(backAt(2)[0], 'u = 0.5: the running total first reaches the chance 0.5 at roll 4: F(3) = 91/216 is below it, and F(4) = 671/1296 is not.');
+	assert.deepEqual(backAt(3), ['u = 0.75: the running total first reaches 0.75 at roll 8: F(7) = 1 − (5/6)⁷ is below it, and F(8) = 1 − (5/6)⁸ is not.', 'u equals 0.75: the running total first reaches 0.75 at roll 8: F of 7 equals 1 minus the quantity 5 over 6, all to the power 7, is below it, and F of 8 equals 1 minus the quantity 5 over 6, all to the power 8, is not.']);
+	assert.deepEqual(backAt(4), ['u = 0.95: the running total is still F(15) = 1 − (5/6)¹⁵ ≈ 0.9351 at roll 15, below 0.95, so u lands in the 16-or-more column.', 'u equals 0.95: the running total is still F of 15 equals 1 minus the quantity 5 over 6, all to the power 15, about 0.9351 at roll 15, below 0.95, so u lands in the 16-or-more column.']);
+	const SCOPE = ['That verdict is for four coins. On First six the running total is flat between rolls too: F(2.5) = F(2) = 1 − (5/6)² = 11/36 ≈ 0.3056.', 'That verdict is for four coins. On First six the running total is flat between rolls too: F of 2.5 equals F of 2 equals 1 minus the quantity 5 over 6, all to the power 2, equals 11 over 36, about 0.3056.'];
+	for (const [rolls, shown, heard] of [[4, '4 rolls', 'reading at 4 rolls'], [1, '1 roll', 'reading at 1 roll'], [0.5, '0.5 rolls', 'reading at 0.5 rolls']]) assert.deepEqual(both(say.valueText(open, 'readAt', place(rolls))), [shown, heard]);
+	assert.throws(() => say.valueText(open, 'readAt', 31), /has no readAt stop 31/);
+	assert.deepEqual(say.chartTitles(open), { unit: 'Rolls until the first six', heightUnit: 'Running total' });
+	assert.deepEqual(say.chartTitles(run(open, show('bars'))), { unit: 'Rolls until the first six' });
+	assert.equal(say.alreadyShowingLine(open, SIX), 'First six is already showing.');
+	const table = say.tableOf(open);
+	assert.deepEqual(both(table.caption), ['Rolls until the first six: each chance and the running total F(k)', 'Rolls until the first six: each chance and the running total F of k']);
+	assert.deepEqual(table.headers, ['Roll', 'Chance', 'Running total']);
+	assert.deepEqual(table.rows.at(-1).map((cell) => (typeof cell === 'string' ? cell : cell.visible.replaceAll('\u00a0', ' '))), ['16 or more', '≈ 0.0649', '1']);
+	const BODY = (f) => `It lists rolls 1 to 15 and the 16-or-more column, their chances and the running total ${f}, which includes k itself; with the 16-or-more column the total is 1.`;
+	assert.deepEqual(both(say.tableFoldBody(open)), [`${BODY('F(k)')} ${C.ROUNDED_TABLE_SENTENCE.visible}`, `${BODY('F of k')} ${C.ROUNDED_TABLE_SENTENCE.spoken}`]);
+
+	// ---- The drawing ----
+	const near = (value, wanted, what) => assert.ok(Math.abs(value - wanted) < 1e-8, `${what}: ${value} is ${wanted}`);
+	const COLUMNS = 16;
+	const center = (rolls) => ((rolls - 0.5) / COLUMNS) * 100;
+	const LUMP_EDGE = (LAST / COLUMNS) * 100;
+	const missed = (k) => (5 / 6) ** k;
+	const F100 = (rolls) => (1 - missed(Math.floor(rolls))) * 100;
+	assert.equal(S.columnsOf(support), COLUMNS);
+	/** The steps with no room for an open dot: one list for every text size, from the one constant in runningTotal.ts. */
+	const CLOSED_ONLY = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+	const drawn = total.stairs(found, preset.axis);
+	assert.deepEqual(drawn.dots.filter(({ kind }) => kind === 'closed').map(({ value }) => value), ROLLS, 'every step has its filled dot');
+	assert.deepEqual(ROLLS.filter((k) => !drawn.dots.some(({ kind, value }) => kind === 'open' && value === k)), CLOSED_ONLY, 'the steps with only the filled dot');
+	assert.equal(drawn.treads.length, LAST + 1, 'the block takes the place of a tread at 1');
+	drawn.treads.forEach((tread, index) => {
+		near(tread.y, F100(index), `tread ${index} stands at its running total`);
+		near(tread.from, index === 0 ? 0 : center(index), `tread ${index} starts at its roll, or the plot's left edge`);
+		near(tread.to, index === LAST ? LUMP_EDGE : center(index + 1), `tread ${index} ends at the next roll, or the block`);
+	});
+	assert.equal(drawn.risers.length, LAST, 'one dotted step a roll, and none for 16 or more');
+	drawn.risers.forEach((riser, index) => {
+		near(riser.x, S.columnCenter(support, index + 1), `the step at roll ${index + 1} stands where its bar does`);
+		near(riser.from, F100(index), `the step at roll ${index + 1} starts at F before it`);
+		near(riser.to, F100(index + 1), `and ends at F(${index + 1})`);
+	});
+	for (const dot of drawn.dots) assert.deepEqual([dot.x, dot.y], [drawn.risers[dot.value - 1].x, drawn.risers[dot.value - 1][dot.kind === 'closed' ? 'to' : 'from']]);
+	assert.deepEqual([drawn.lump.left, drawn.lump.left + drawn.lump.width, drawn.lump.from, drawn.lump.to], [LUMP_EDGE, 100, drawn.risers.at(-1).to, 100], 'the block fills the 16-or-more slot from F(15) to 1');
+	assert.equal(total.stairs(model.coinsModel(4), setup.axis).lump, null, 'the coins have no block');
+
+	// The dots at 16 columns, by the CSS's own formulas (its budget at 16 columns is checked in the cdf-stairs block).
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	for (const formula of ['--ms-curve-dot-size: min(0.5rem, var(--ms-curve-pitch) - 0.25rem);', '--ms-curve-ring-room: calc((var(--ms-curve-pitch) - 0.125rem - var(--ms-curve-dot-size)) / 2);']) assert.ok(css.includes(formula), `components.css sizes the dots by "${formula}"`);
+	const CASES = [...S.AREAS.flatMap((area) => [1, 1.25, 1.5].map((scale) => [scale, area])), [1.25, S.SCALED_CHROME_AREAS[0] * 1.25], [1.5, S.SCALED_CHROME_AREAS[1] * 1.5]].map(([scale, area]) => {
+		const rem = 16 * scale;
+		const pitch = area / COLUMNS;
+		const dot = Math.min(0.5 * rem, pitch - 0.25 * rem);
+		// The wider of the two rings: forced colors ask for 3px.
+		return { scale, area, rem, pitch, dot, ring: Math.max(rem / 16, Math.min(3, (pitch - 0.125 * rem - dot) / 2)) };
+	});
+	for (const { scale, rem, dot, pitch } of CASES) {
+		assert.ok(dot >= 0.25 * rem, `scale ${scale}: a dot of ${dot} px`);
+		for (const k of ROLLS.filter((roll) => !CLOSED_ONLY.includes(roll))) {
+			const normalRing = Math.min(0.125 * rem, (pitch - 0.125 * rem - dot) / 2);
+			assert.ok((missed(k - 1) / 6) * total.PLOT_REM * rem >= dot + 2 * normalRing + total.DOT_GAP_REM * rem, `scale ${scale}: the step at roll ${k} has room for both dots`);
+		}
+	}
+
+	const barsScale = ['0.25', '0.5'];
+	const runningScale = ['1/4', '1/2', '3/4', '1'];
+	const checkDrawing = (state, where) => {
+		const drawing = curveChart(state);
+		const rolls = rollsAt(state.readAt);
+		const running = state.stage === 'running';
+		const { guide, stairs } = drawing.overlay;
+		assert.deepEqual([drawing.touching, drawing.pitchColumns, drawing.columnsClass, drawing.marks], [false, COLUMNS, columnsClassOf(support), {}], where);
+		assert.deepEqual(drawing.ticks, S.tickPlan(support), `${where}: the geometric page's ticks`);
+		assert.deepEqual(drawing.gridlines.map((line) => line.label), running ? runningScale : barsScale, `${where}: the coins' scales`);
+		assert.ok(drawing.columns.every((column) => !column.look), `${where}: the bars and the hatched column are ink`);
+		const read = drawing.dots.filter((dot) => dot.read);
+		for (const y of [...drawing.dots.map((dot) => dot.y), ...(guide ? [guide.y1, guide.y2] : [])]) assert.equal(y, Math.round(y * 1e10) / 1e10, `${where}: drawn heights are rounded`);
+		if (!running) {
+			assert.deepEqual([stairs, drawing.lumpBlock], [null, null]);
+			assert.deepEqual(drawing.columns.map(({ key, lump }) => [key, Boolean(lump)]), [...ROLLS.map((k) => [String(k), false]), ['lump', true]], `${where}: 15 bars, then the hatched column`);
+			drawing.columns.forEach((column, index) => near(column.height, (index < LAST ? missed(index) / 6 : missed(LAST)) * 200, `${where}: column ${column.key}`));
+			const height = Number.isInteger(rolls) ? (missed(rolls - 1) / 6) * 200 : 0;
+			assert.deepEqual([drawing.dots.length, read.length, read[0].kind], [1, 1, 'look']);
+			near(read[0].x, center(rolls), `${where}: the dot stands at the reading`);
+			near(read[0].y, height, `${where}: on the bar's top, or the baseline`);
+			assert.equal(guide === null, height === 0);
+			return drawing;
+		}
+		assert.deepEqual(drawing.columns, []);
+		assert.deepEqual([stairs, drawing.lumpBlock], [{ treads: drawn.treads, risers: drawn.risers }, drawn.lump], `${where}: the stairs and the block`);
+		if (state.reader === 'back') {
+			const u = CHANCES[state.readBack];
+			const value = [1, 2, 4, 8, 'lump'][state.readBack];
+			assert.equal(read.length, 0, `${where}: no ring while reading back`);
+			assert.deepEqual([guide.x1, guide.y1], [0, guide.y2], `${where}: across from the left edge`);
+			near(guide.y1, u * 100, `${where}: at the height u`);
+			near(guide.x2, value === 'lump' ? LUMP_EDGE : center(value), `${where}: to the step that reaches u, or the block's left edge`);
+			const [low, high] = value === 'lump' ? [drawn.lump.from, drawn.lump.to] : [F100(value - 1), F100(value)];
+			assert.ok(low < guide.y1 && guide.y1 < high, `${where}: between that step's levels`);
+			return drawing;
+		}
+		near(guide.x2, center(rolls), `${where}: the guide stands at the reading`);
+		assert.equal(guide.x1, guide.x2);
+		if (Number.isInteger(rolls)) {
+			assert.deepEqual(read.map((dot) => [dot.kind, dot.key]), [['closed', `closed-${rolls}`]], `${where}: the ochre and its ring are on the filled dot read`);
+			assert.equal(read[0].x, guide.x1, `${where}: the dot, its ring and the guide are one ochre reading`);
+			near(guide.y2, CLOSED_ONLY.includes(rolls) ? F100(rolls) : F100(rolls - 1), `${where}: the guide stops at the step's lowest dot`);
+		} else {
+			assert.equal(read.length, 0);
+			near(guide.y2, rolls < 1 ? 0 : F100(rolls), `${where}: the guide meets the tread`);
+			assert.ok(guide.y2 - guide.y1 >= 5 - 1e-9, `${where}: and is long enough to see`);
+		}
+		return drawing;
+	};
+	const checkClearance = ({ dots, overlay: { guide, stairs } }, reader, where) => {
+		for (const { scale, area, rem, dot, ring } of CASES) {
+			const spot = ({ x, y }) => [(x / 100) * area, (y / 100) * total.PLOT_REM * rem];
+			const ringed = dots.find((candidate) => candidate.read);
+			if (ringed) {
+				const [x, y] = spot(ringed);
+				for (const other of dots.filter((candidate) => candidate !== ringed)) assert.ok(Math.hypot(spot(other)[0] - x, spot(other)[1] - y) >= dot + ring + total.DOT_GAP_REM * rem - 1e-6, `${where}, scale ${scale}: the ring clears ${other.key}`);
+				assert.ok((LUMP_EDGE / 100) * area - x >= dot / 2 + ring + 0.0625 * rem - 1e-9, `${where}, scale ${scale}: and the hatched block`);
+			} else if (reader === 'at') {
+				for (const other of dots) assert.ok(Math.abs(spot(other)[0] - (guide.x1 / 100) * area) >= dot / 2 + 0.0625 * rem - 1e-9, `${where}, scale ${scale}: the guide clears ${other.key}`);
+			} else {
+				// Two 0.125rem lines show apart when their centers are further apart than that.
+				for (const tread of stairs.treads.filter((level) => level.from < guide.x2)) assert.ok(Math.abs(spot({ x: 0, y: tread.y })[1] - spot({ x: 0, y: guide.y1 })[1]) > 0.125 * rem, `${where}, scale ${scale}: the guide runs apart from the tread at ${tread.y}`);
+			}
+		}
+	};
+	// The dots are drawn over the block, and the block over the lines; it takes the count boards' hatch, whole slot wide.
+	const marks = readText('src/components/react/distributionCurve/CurveMarks.tsx');
+	assert.ok(marks.indexOf('ms-cols-column is-lump ms-curve-lump') > 0 && marks.indexOf('ms-cols-column is-lump ms-curve-lump') < marks.indexOf('ms-curve-dot is-'));
+	const blockRule = css.slice(css.indexOf('.ms-dist-curve .ms-curve-lump {'), css.indexOf('}', css.indexOf('.ms-dist-curve .ms-curve-lump {')));
+	assert.ok(blockRule.includes('--ms-cols-gap: 0rem;') && blockRule.includes('bottom: var(--from);'), 'the block fills its slot from F(15) up');
+	for (const area of labelAreas(S)) {
+		const boxes = S.tickBoxes(support, area);
+		for (let index = 1; index < boxes.length; index++) assert.ok(boxes[index].left - boxes[index - 1].right >= S.MIN_LABEL_GAP_PX, `"${boxes[index - 1].label}" and "${boxes[index].label}" clear each other at ${area} px`);
+	}
+
+	// ---- The full sweep, with every readout and table row rebuilt from BigInt ----
+	const reduced = (n, d) => {
+		let [a, b] = [n, d];
+		while (b !== 0n) [a, b] = [b, a % b];
+		return [n / a, d / a];
+	};
+	const four = ([n, d]) => {
+		const digits = String((n * 20000n + d) / (2n * d)).padStart(5, '0');
+		return `${digits.slice(0, -4)}.${digits.slice(-4)}`;
+	};
+	const small = ([, d]) => d <= 10000n;
+	const barOf = (k) => reduced(5n ** BigInt(k - 1), 6n ** BigInt(k));
+	const levelOf = (k) => reduced(6n ** BigInt(k) - 5n ** BigInt(k), 6n ** BigInt(k));
+	const bare = ([n, d]) => (d === 1n ? String(n) : `${n}/${d}`);
+	const clause = (value) => (value[1] === 1n ? `= ${value[0]}` : small(value) ? `= ${bare(value)} ≈ ${four(value)}` : `≈ ${four(value)}`);
+	const raised = (k) => [...String(k)].map((digit) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[digit]).join('');
+	const misses = (k) => (k === 1 ? '5/6' : `(5/6)${raised(k)}`);
+	const barText = (k) => `P(T = ${k}) ${k === 1 ? '' : `= ${misses(k - 1)} × 1/6 `}${clause(barOf(k))}`;
+	const totalText = (rolls) => `F(${rolls}) ${Math.floor(rolls) < 2 ? '' : `= 1 − ${misses(Math.floor(rolls))} `}${clause(levelOf(Math.floor(rolls)))}`;
+	/** Two neighboring levels, both as fractions or both as expressions. */
+	const levels = (k) => (small(levelOf(k)) ? [bare(levelOf(k - 1)), bare(levelOf(k))] : [`1 − ${misses(k - 1)}`, `1 − ${misses(k)}`]);
+	const expectedReadouts = (state) => {
+		const rolls = rollsAt(state.readAt);
+		const below = Math.floor(rolls);
+		const isRoll = Number.isInteger(rolls);
+		if (state.stage === 'bars') {
+			if (isRoll) return [`Roll ${rolls}: ${barText(rolls)}.`];
+			return [`${rolls} rolls: ${rolls < 1 ? 'left of every bar' : rolls > LAST ? 'between the bar for roll 15 and the 16-or-more column' : `between the bars for rolls ${below} and ${below + 1}`}.`];
+		}
+		if (state.reader === 'back') {
+			const u = CHANCES[state.readBack];
+			const value = ROLLS.find((k) => 1 - missed(k) >= u);
+			if (value === undefined) return [`u = ${u}: the running total is still ${totalText(15)} at roll 15, below ${u}, so u lands in the 16-or-more column.`];
+			const [low, high] = levels(value);
+			const lead = `u = ${u}: the running total first reaches ${u === 0.5 ? 'the chance ' : ''}${u} at roll ${value}: `;
+			return [value === 1 ? `${lead}F(1) = ${high} already reaches it.` : `${lead}F(${value - 1}) = ${low} is below it, and F(${value}) = ${high} is not.`];
+		}
+		const second = isRoll
+			? `Step at roll ${rolls}: the running total jumps by ${barText(rolls)}, from ${levels(rolls)[0]} to ${levels(rolls)[1]}.`
+			: rolls < 1 ? `No value lies at or below ${rolls}.` : rolls > LAST ? `Flat since roll 15: the rest, P(T ≥ 16) = ${misses(15)} ≈ ${four(reduced(5n ** 15n, 6n ** 15n))}, is in the 16-or-more column; with it the total is 1.` : `Flat since roll ${below}: no value lies between ${below} and ${rolls}.`;
+		return [`At most ${rolls} ${rolls === 1 ? 'roll' : 'rolls'}: ${totalText(rolls)}.`, second];
+	};
+	const heardFrom = (text) => text
+		.replace(/P\(T = (\d+)\)/g, 'the chance that T is $1').replace('P(T ≥ 16)', 'the chance that T is at least 16').replace(/F\(([\d.]+)\)/g, 'F of $1')
+		.replace(/\(5\/6\)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, power) => `the quantity 5/6, all to the power ${[...power].map((digit) => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(digit)).join('')}`)
+		.replaceAll(' × ', ', times ').replaceAll(' − ', ' minus ')
+		.replace(/(times 1\/6|to the power \d+) = /g, '$1, equals ').replace(/(to the power \d+) (?=to |is )/g, '$1, ')
+		.replaceAll(' ≈ ', ', about ').replaceAll(' = ', ' equals ').replace(/(\d)\/(\d)/g, '$1 over $2');
+	const cell = (value) => (value[1] === 1n ? String(value[0]) : `about ${four(value)}`);
+	const expectedRows = [...ROLLS.map((k) => [String(k), cell(barOf(k)), cell(levelOf(k))]), ['16 or more', cell(reduced(5n ** 15n, 6n ** 15n)), '1']];
+	const lines = [];
+	const keep = (...items) => {
+		for (const line of items.flat()) if (line) lines.push(typeof line === 'string' ? line : line.spoken);
+	};
+	const shownText = [];
+	let swept = 0;
+	for (const guess of ['bar', 'total', 'between']) {
+		const verdict = both(say.feedbackLine(checked(guess)));
+		for (const rolls of STOPS) {
+			for (const [stage, reader, readBack] of [['bars', 'at', 2], ...CHANCES.flatMap((_, index) => ['at', 'back'].map((which) => ['running', which, index]))]) {
+				const state = { ...run(checked(guess), pick(SIX)), stage, reader, readBack, readAt: place(rolls) };
+				const where = `First six, ${stage}, ${reader}, ${rolls}, u ${CHANCES[readBack]}, guess ${guess}`;
+				const drawing = checkDrawing(state, where);
+				if (stage === 'running') checkClearance(drawing, reader, where);
+				assert.deepEqual(visible(state), expectedReadouts(state), `${where}: every readout`);
+				assert.deepEqual(readouts(state).map(([, heard]) => heard), expectedReadouts(state).map(heardFrom), `${where}: every readout, spoken`);
+				const shown = say.tableOf(state);
+				curveAssertTable(shown, where);
+				assert.deepEqual(shown.rows.map((row) => row.map((found) => (typeof found === 'string' ? found : found.spoken))), expectedRows, `${where}: every table row`);
+				assert.deepEqual(both(say.feedbackLine(state)), verdict, `${where}: the verdict stays the four coins' own`);
+				assert.deepEqual(both(say.scopeLine(state)), SCOPE, `${where}: the scope line`);
+				keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), say.scopeLine(state), shown.caption, shown.headers, shown.rows.flat(), say.tableFoldBody(state), say.readBackOutput(state), say.valueText(state, 'readAt', state.readAt));
+				shownText.push(...visible(state), say.scopeLine(state).visible);
+				swept++;
+				if (guess !== 'total') continue;
+				const heard = (next) => say.readoutLines(next).map((line) => line.spoken).join(' ');
+				const said = (action) => {
+					const next = run(state, action);
+					const text = say.announcementFor(state, action, next);
+					keep(text);
+					return [next, text];
+				};
+				const other = stage === 'bars' ? 'running' : 'bars';
+				const [switched, switchedText] = said(show(other));
+				assert.equal(switchedText, `${say.STAGE_LABELS[other]}. ${heard(switched)}`);
+				const [moved, movedText] = said(at(rolls === 3 ? 4 : 3));
+				assert.equal(movedText, heard(moved));
+				if (stage !== 'running') continue;
+				for (const direction of [-1, 1]) {
+					const [next, text] = said(press(direction));
+					assert.equal(text, next.refusal ? say.refusalText(next.refusal) : `${reader === 'at' ? `Reading back from the chance u equals ${CHANCES[next.readBack]}. ` : ''}${heard(next)}`, `${where}: a Read back press`);
+				}
+			}
+		}
+	}
+	assert.equal(swept, 31 * 11 * 3, 'every reading, stage, reader, chance and guess');
+	keep(say.alreadyShowingLine(open, SIX), setup.presets.map(({ label }) => label));
+	const REACHES_ONE = /F(?:\([\d.]+\)| of [\d.]+) (?:=|equals) 1(?![\d/]| (?:−|minus|over))/;
+	for (const wrong of ['F(15) = 1.', 'F of 15 equals 1.']) assert.match(wrong, REACHES_ONE);
+	for (const line of [...lines, ...shownText]) {
+		assert.ok(!/F(\(| of )1[67]/.test(line), `"${line}" gives no running total past 15.5 rolls`);
+		assert.ok(!REACHES_ONE.test(line), `"${line}" never says the running total is 1 at a roll`);
+	}
+	curveCollect(ID, lines);
+	const sixNvda = ['F of 4 equals 1 minus the quantity 5 over 6, all to the power 4, equals 671 over 1296', 'the rest, the chance that T is at least 16', 'so u lands in the 16-or-more column', 'reading at 15.5 rolls'];
+	curveNvdaLines.push(...sixNvda);
+	for (const heard of sixNvda) assert.ok(lines.some((line) => line.includes(heard)), `the sweep says "${heard}"`);
+
+	// ---- Before Check nothing of First six is drawn, listed or said ----
+	for (const readAt of st.readStops(opening).keys()) {
+		for (const guess of [null, 'bar', 'total', 'between']) {
+			const state = { ...opening, readAt, guess, tableOpen: true };
+			for (const text of ownLines(state)) assert.ok(!/first six|\brolls?\b|\bdie\b|\bT\b|16.or.more|16\+|hatched/i.test(text), `before Check: "${text}" names no First six`);
+			const drawing = curveChart(state);
+			assert.deepEqual([drawing.lumpBlock, drawing.columns.some(({ lump }) => lump), drawing.columnsClass, drawing.pitchColumns], [null, false, undefined, 11]);
+			assert.equal(run(state, pick(SIX)), state);
+		}
+	}
+
+	// ---- Validation: a preset's own axis and lump ----
+	const fails = (changed, pattern) => assert.throws(() => setups.validateCurveSetup({ ...setup, presets: [...setup.presets.slice(0, 2), { ...preset, ...changed }] }), pattern);
+	fails({ axis: undefined }, /"first-six", whose values run past its axis/);
+	fails({ axis: { ...preset.axis, support: { ...support, lump: null } } }, /setup "cdf-stairs" has "first-six", whose axis and bars don't agree on a "more" column/);
+	fails({ model: { ...found, lump: null } }, /don't agree on a "more" column/);
+	fails({ model: { ...found, lump: F(1, 16) } }, /"first-six", whose running total does not end at 1/);
+	fails({ axis: { ...preset.axis, support: { ...support, lump: { ...support.lump, from: 17 } } } }, /setup "cdf-stairs" has its lump at 17/);
+	fails({ readAt: 31 }, /"first-six" open on reading 31/);
+
+	// ---- Server render: both stages' charts ----
+	const { charts: [barsHtml, stairsHtml] } = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: ColumnChart } = await import('./src/components/react/distributionBoard/ColumnChart.tsx');
+		const { default: CurveMarks } = await import('./src/components/react/distributionCurve/CurveMarks.tsx');
+		const charts = ${JSON.stringify([curveChart(run(open, show('bars'))), curveChart({ ...open, reader: 'back', readBack: 4 })])};
+		process.stdout.write(JSON.stringify({ charts: charts.map(({ dots, pitchColumns, lumpBlock, overlay, ...chart }) => renderToStaticMarkup(createElement(ColumnChart, { ...chart, overlay: createElement(CurveMarks, { dots, pitchColumns, lumpBlock }) }))) }));
+	`);
+	const count = (html, text) => html.split(text).length - 1;
+	for (const html of [barsHtml, stairsHtml]) assert.ok(html.startsWith('<div class="ms-cols is-c16"') && html.includes('--ms-curve-columns:16') && html.includes('>16+</span>'));
+	assert.deepEqual([count(barsHtml, 'ms-cols-column is-lump"'), count(barsHtml, 'ms-curve-lump'), count(barsHtml, 'is-look')], [1, 0, 1]);
+	assert.deepEqual([count(stairsHtml, 'ms-cols-column is-lump ms-curve-lump'), count(stairsHtml, 'is-closed'), count(stairsHtml, 'is-open'), count(stairsHtml, 'is-read')], [1, 15, 4, 0]);
+	const board = readText('src/components/react/distributionCurve/CurveBoard.tsx');
+	assert.match(board, /<CurveMarks\b[^>]*lumpBlock=\{chart\.lumpBlock\}/, 'the board passes the block on');
+}
+
+// ---- DistributionCurve (decision 0035): every new file ----
+// Board-wide scans over every file of distributionCurve/ and every spoken line the six setups' sweeps above collected
+// ("Reducers and files", D:672-679), the forced-colors rules and the hatch (D:512, D:539), and the last digit of the
+// float curves before Check.
+{
+	const { readdirSync } = await import('node:fs');
+	const { CURVE_SETUP_IDS } = await import('../src/components/react/distributionCurve/curveSetupIds.ts');
+	const { CURVE_SETUPS } = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const { palette } = await import('../src/design/palette.mjs');
+	const { contrastRatio } = await import('./lib/color.mjs');
+
+	assert.deepEqual(Object.keys(CURVE_SETUPS), [...CURVE_SETUP_IDS], 'every id has its setup, in the ids\' order');
+	assert.deepEqual(CURVE_SETUPS['cdf-stairs'].presets.map(({ id, label }) => [id, label.visible]), [['coins-4', '4 coins'], ['coins-10', '10 coins'], ['first-six', 'First six']], 'cdf-stairs offers three presets, First six the last');
+
+	// Spoken lines: every setup's sweep reached this block, then the strict scan once more over all of them.
+	assert.deepEqual([...new Set(curveSpokenLines.map(({ setupId }) => setupId))].sort(), [...CURVE_SETUP_IDS].sort(), 'every curve setup collected its spoken lines');
+	for (const { setupId, line } of curveSpokenLines) assertStrictSpoken(line, `${setupId} (board-wide)`);
+
+	// The files: the whole folder, written out, so a new file or a subfolder can't skip the scans.
+	const CURVE_FILES = [
+		'CurveBoard.tsx', 'CurveMarks.tsx', 'CurveOverlay.tsx', 'betaCopy.ts', 'busCopy.ts', 'curveAxis.ts', 'curveChart.ts', 'curveDescribe.ts', 'curveSetupIds.ts', 'curveSetups.ts', 'curveShapes.ts',
+		'curveState.ts', 'pressRun.ts', 'runningTotal.ts', 'sandCopy.ts', 'sharedCopy.ts', 'sliderRun.ts', 'stairsCopy.ts', 'stairsModel.ts', 'stairsWords.ts', 'waitedView.ts',
+	];
+	assert.deepEqual(readdirSync(CURVE_FOLDER).sort(), [...CURVE_FILES].sort(), 'every file in distributionCurve/ is listed, so the scans below never skip one');
+	const curveSources = [...CURVE_FILES.map((name) => [`distributionCurve/${name}`, readText(`${CURVE_FOLDER}/${name}`)]), ['DistributionCurve.tsx', readText('src/components/react/DistributionCurve.tsx')]];
+	// The rules hold "<Mafs" and a chance writer called with its own places, among the rest.
+	for (const [name, source] of curveSources) {
+		assertWeek3FileRules(name, source);
+		assert.ok(!/from\s+["']mafs["']/.test(source), `${name} loads no Mafs`);
+	}
+	// GuessCheck would split CheckButtons out of the chunk every published DistributionBoard page loads, one request more.
+	const importersOf = (file) => curveSources.filter(([, source]) => source.includes(file)).map(([name]) => name);
+	assert.deepEqual([importersOf('GuessCheck.tsx'), importersOf('CheckButtons.tsx')], [[], ['distributionCurve/CurveBoard.tsx']], 'only the board draws Check, with CheckButtons');
+	const boardSource = readText(`${CURVE_FOLDER}/CurveBoard.tsx`);
+	const { CHECKS_BEFORE_ANSWER, canShowAnswer } = await import('../src/components/react/guided/guided.ts');
+	assert.ok(boardSource.includes('const ONE_SHOT: CheckProgress = { checked: false, failedChecks: 0 };') && boardSource.includes('progress={ONE_SHOT}'), 'Check is drawn as a one-shot guess, with no miss to count');
+	assert.ok(CHECKS_BEFORE_ANSWER > 0 && !canShowAnswer({ checked: false, failedChecks: 0 }), 'so CheckButtons never draws its second button');
+	assert.ok(boardSource.includes('showAnswerLabel=""'), 'whose label is empty, so no text of it is even sent');
+	// The button and its reason, as the guess boards of DistributionBoard draw them: the same markup, before and after a pick.
+	const checks = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: GuessCheck } = await import('./src/components/react/guided/GuessCheck.tsx');
+		const { CurveCheck } = await import('./${CURVE_FOLDER}/CurveBoard.tsx');
+		const drawn = (picked) => [GuessCheck, CurveCheck].map((Check) => renderToStaticMarkup(createElement(Check, { label: 'Check', reason: 'Pick a guess first.', picked, onCheck() {} })));
+		process.stdout.write(JSON.stringify([drawn(false), drawn(true)]));
+	`);
+	for (const [guessCheck, curveCheck] of checks) assert.equal(curveCheck, guessCheck, "Check has GuessCheck's own markup");
+	assert.match(checks[0][1], /^<button type="button" class="ms-board-button ms-board-button-primary" aria-disabled="true" aria-describedby="([^"]+)">Check<\/button><p id="\1" class="ms-board-refusal">Pick a guess first\.<\/p>$/);
+
+	// Forced colors: every mark this island draws in a color of its own has a rule there, by the same selector.
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n').replace(/\/\* ---- (end )?(DistributionCurve(?: forced colors)?)(?: \(decision 0035\))? ---- \*\//g, '@@$1$2@@').replace(/\/\*[\s\S]*?\*\//g, '');
+	const curveRules = (block) => css.slice(css.indexOf(`@@${block}@@`), css.indexOf(`@@end ${block}@@`)).replace(`@@${block}@@`, '').split('}').slice(0, -1)
+		.flatMap((rule) => rule.split('{')[0].split(',').map((selector) => ({ selector: selector.trim(), body: rule.split('{')[1] })));
+	const FORCED_CURVE_SELECTORS = ['.ms-curve-gone', '.ms-curve-riser', '.ms-curve-guide', '.ms-curve-dot', '.ms-curve-dot.is-closed', '.ms-curve-dot.is-open', '.ms-curve-dot.is-look', '.ms-curve-dot.is-read', '.ms-curve-dot.is-closed.is-read', '.ms-curve-dot.is-tallest', '.ms-curve-dot.is-ring'].map((selector) => `.ms-dist-curve ${selector}`);
+	const forcedRules = curveRules('DistributionCurve forced colors');
+	assert.deepEqual([...new Set(forcedRules.map(({ selector }) => selector))].sort(), [...FORCED_CURVE_SELECTORS].sort(), 'the forced-colors rules, one by one');
+	const coloredMarks = curveRules('DistributionCurve').filter(({ body }) => body.includes('var(--ms-board') || body.includes('var(--ms-attention') || body.includes('var(--ms-highlight')).map(({ selector }) => selector);
+	assert.ok(coloredMarks.length >= FORCED_CURVE_SELECTORS.length, `the main rules color ${coloredMarks.length} marks`);
+	for (const selector of coloredMarks) assert.ok(FORCED_CURVE_SELECTORS.includes(selector), `"${selector}" has a color, so forced colors need a rule for it`);
+	for (const { selector, body } of forcedRules) for (const [, value] of body.matchAll(/(?:stroke|color|outline): ([^;]+);/g)) assert.match(value, /(?:^| )(?:CanvasText|Canvas|Highlight)$/, `forced colors: "${selector}" takes a system color`);
+
+	// The lump's hatch (0027's assert, rerun for this island): ink lines on the board, and on the read column's highlight.
+	const ruleBody = (selector) => {
+		const at = css.indexOf(`\n${selector} {`);
+		assert.ok(at >= 0, `components.css has "${selector}"`);
+		return css.slice(at, css.indexOf('}', at));
+	};
+	assert.match(ruleBody('.ms-cols-column.is-lump'), /background-color: var\(--ms-board\);\s*background-image: repeating-linear-gradient\([^;]*var\(--ms-board-ink\)[^;]*transparent/, 'the hatch is ink over the board');
+	assert.match(ruleBody('.ms-cols-column.is-look.is-lump'), /background-color: var\(--ms-highlight\);/, 'and over the highlight when it is read');
+	assert.ok(!curveRules('DistributionCurve').some(({ selector, body }) => /lump|cols-column/.test(selector) && /background|border/.test(body)), 'no curve rule recolors it');
+	for (const [theme, colors] of Object.entries(palette)) {
+		for (const behind of ['board', 'highlight']) assert.ok(contrastRatio(colors.boardInk, colors[behind]) >= 3, `${theme}: the hatch on ${behind} is ${contrastRatio(colors.boardInk, colors[behind]).toFixed(2)}:1`);
+	}
+
+	// Engines may differ in the last digit of Math.exp and its kin, and a server and a browser that then draw or print
+	// different values break hydration. So nothing on any board before Check may change when those results move by one
+	// last digit. Each run patches Math before the board's modules load, so values worked out at import move too.
+	const beforeCheck = (way) => renderOnServer(`
+		const LAST_DIGIT = { none: null, up: () => true, down: () => false, mixed: (value) => oddBits(value) }['${way}'];
+		const view = new DataView(new ArrayBuffer(8));
+		const bitsOf = (value) => (view.setFloat64(0, value), view.getBigUint64(0));
+		const oddBits = (value) => bitsOf(value).toString(2).replaceAll('0', '').length % 2 === 1;
+		const moved = (value, away) => (view.setBigUint64(0, bitsOf(value) + (away ? 1n : -1n)), view.getFloat64(0));
+		let moves = 0;
+		for (const name of ['exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'pow']) {
+			const engine = Math[name];
+			Math[name] = (...values) => {
+				const result = engine(...values);
+				// The language fixes these: e to the 0, a 0th power, 0 and the infinities.
+				if (!LAST_DIGIT || !Number.isFinite(result) || result === 0 || values.at(-1) === 0) return result;
+				moves++;
+				return moved(result, LAST_DIGIT(values[0]));
+			};
+		}
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { default: DistributionCurve } = await import('./src/components/react/DistributionCurve.tsx');
+		const load = (name) => import('./${CURVE_FOLDER}/' + name);
+		const [st, say, { curveChart }, setups] = [await load('curveState.ts'), await load('curveDescribe.ts'), await load('curveChart.ts'), await load('curveSetups.ts')];
+		const indexes = (count) => Array.from({ length: count }, (_, index) => index);
+		const ACTIONS = {
+			waited: (state) => indexes(st.curveSetupOf(state).waits.length).map((index) => ({ type: 'waited', index })),
+			guess: (state) => st.curveSetupOf(state).gate.options.map(({ id }) => ({ type: 'guess', id })),
+			check: () => [{ type: 'check' }],
+			readAt: (state) => indexes(st.readStops(state).length).map((index) => ({ type: 'readAt', index })),
+			table: () => [true, false].map((open) => ({ type: 'table', open })),
+		};
+		const actionsIn = (state) => st.controlsFor(state).flatMap((control) => {
+			if (!ACTIONS[control]) throw new Error('drawn before Check with no action here: ' + control);
+			return ACTIONS[control](state);
+		});
+		const shownIn = (state) => {
+			const table = say.tableOf(state);
+			const steps = actionsIn(state).map((action) => [action, st.curveReducer(state, action)]).filter(([, next]) => !next.checked);
+			return {
+				chart: curveChart(state),
+				lines: [say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), say.scopeLine(state), st.chartCovered(state) ? say.coveredText(state) : null],
+				gate: [st.curveSetupOf(state).gate.question, st.curveSetupOf(state).gate.options],
+				table: table && [table, say.tableFoldBody(state)],
+				values: steps.filter(([action]) => 'index' in action).map(([action]) => say.valueText(state, action.type, action.index)),
+				said: steps.map(([action, next]) => say.announcementFor(state, action, next)),
+			};
+		};
+		const shown = Object.keys(setups.CURVE_SETUPS).map((id) => {
+			const states = [st.initialCurveState(id)];
+			const known = new Set([JSON.stringify(states[0])]);
+			for (const state of states) for (const action of actionsIn(state)) {
+				const next = st.curveReducer(state, action);
+				const key = JSON.stringify(next);
+				if (next.checked || known.has(key)) continue;
+				known.add(key);
+				states.push(next);
+			}
+			return [id, renderToStaticMarkup(createElement(DistributionCurve, { setup: id })), states.map((state) => [JSON.stringify(state), shownIn(state)])];
+		});
+		const memory = setups.CURVE_SETUPS['bus-memory'];
+		process.stdout.write(JSON.stringify({ moves, unrounded: memory.presets[0].shape.drawPoints(memory.axis).map(([, height]) => height), shown }));
+	`);
+	const asIs = beforeCheck('none');
+	// Read at's stops × the table × each guess, no guess, or no guess and refused; a covered chart draws no table.
+	const NO_GUESS_YET = 5;
+	assert.deepEqual(asIs.shown.map(([id, , states]) => [id, states.length]), [['cdf-stairs', 11 * 2 * NO_GUESS_YET], ['cdf-sand', 17 * 2 * NO_GUESS_YET], ['bus-wait', NO_GUESS_YET], ['bus-memory', 5 * 2 * NO_GUESS_YET], ['beta-flips', 2 * NO_GUESS_YET], ['beta-sure', NO_GUESS_YET]], 'every state before Check, for all six setups');
+	assert.ok(asIs.shown.find(([id]) => id === 'bus-memory')[2].every(([, { chart }]) => chart.overlay.curve.length > 0), 'the float curve is drawn before Check');
+	for (const way of ['up', 'down', 'mixed']) {
+		const nudged = beforeCheck(way);
+		assert.ok(nudged.moves > 0 && nudged.unrounded.some((height, index) => height !== asIs.unrounded[index]), `last digits ${way}: the heights behind the drawing did move`);
+		asIs.shown.forEach(([id, markup, states], place) => {
+			const [, nudgedMarkup, nudgedStates] = nudged.shown[place];
+			states.forEach(([state, shown], index) => assert.deepEqual(nudgedStates[index], [state, shown], `${id}, last digits ${way}: before Check, ${state} draws and prints the same`));
+			assert.equal(nudgedMarkup, markup, `${id}, last digits ${way}: the server's markup is the same`);
+		});
+	}
+}
+
 console.log('Board check passed.');

@@ -1,0 +1,59 @@
+---
+title: DistributionCurve lab
+description: A draft page for trying every DistributionCurve setup during development. It is never built for the live site, because drafts are left out of production.
+draft: true
+---
+
+import DistributionCurve from "../../../components/react/DistributionCurve.tsx";
+
+Development only. Each board below is one `setup` of the curve island (decision 0035).
+
+Each board's table is behind its Table view switch, the last control before Reset; where the guess covers the chart, the table appears only after Check. Open it at 320px to check that it fits without scrolling sideways, and print the page to check that it prints while folded.
+
+## cdf-stairs
+
+Read the bars with Read at, pick a guess and press Check, then move Read at onto a value and off it, and press either Read back button once. On First six, move Read at to 15.5 rolls and Read back to u = 0.95: both stop at the hatched block.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="cdf-stairs" />
+</div>
+
+## cdf-sand
+
+Read the height of the pile with Read at, pick a guess and press Check, then switch between Curve and Running total at the same place on the ruler, on each pile.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="cdf-sand" />
+</div>
+
+## bus-wait
+
+Guess the most likely stretch and press Check, then move To past 40 minutes: the hatched column joins the shaded stretch.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="bus-wait" />
+</div>
+
+## bus-memory
+
+Move Minutes already waited to 10 and watch the rest of the curve stay put, then guess, press Check and compare the curve with the dashed outline.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="bus-memory" />
+</div>
+
+## beta-flips
+
+Pick a guess and press Check, then add flips with Heads seen and Tails seen: the dot at the tallest point moves to the share of heads seen, and at 0 and 0 the curve is flat with no dot.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="beta-flips" />
+</div>
+
+## beta-sure
+
+Guess how likely the coin's chance of heads is to be below 1/2 and press Check, then compare that shaded area on the three presets, and read the same share from the Running total view.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="beta-sure" />
+</div>
