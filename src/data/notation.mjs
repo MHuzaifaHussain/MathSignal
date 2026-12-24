@@ -614,7 +614,7 @@ export const NOTATION = [
 		tex: '\\operatorname{logit}(p)',
 		say: '"logit of p"',
 		meaning: 'The logit, or log-odds: log(p / (1 − p)) for 0 < p < 1. It is 0 at p = 0.5 and runs over every real number; the sigmoid undoes it',
-		note: 'In machine learning any score that a sigmoid or softmax turns into a probability is called a logit (Goodfellow et al. §6.2.2.2). Statistics keeps the word for the function (Goodfellow et al. §3.10).',
+		note: 'In machine learning any score that a sigmoid or softmax turns into a probability is called a logit (Goodfellow et al. §6.2.2.2 for the sigmoid, Guo et al. §4.2 for softmax). Statistics keeps the word for the function (Goodfellow et al. §3.10).',
 	},
 	{
 		key: 'softplus',
@@ -1288,14 +1288,14 @@ export const NOTATION = [
 		tex: '\\tau',
 		say: '"tau"',
 		meaning: 'The largest gradient length allowed before clipping scales the gradient down',
-		note: 'Goodfellow et al. write v for it (equation 10.48); on this site v is a vector.',
+		note: 'Goodfellow et al. write v for it (equation 10.48); on this site v is a vector. Not the quantile level τ.',
 	},
 	{
 		key: 'cosine-similarity',
 		tex: '\\cos(\\mathbf{a}, \\mathbf{b})',
 		say: '"the cosine similarity of a and b"',
 		meaning: 'Cosine similarity: a · b ÷ (‖a‖ ‖b‖), the cosine of the angle between a and b. It runs from −1 (opposite) through 0 (perpendicular) to 1 (same direction)',
-		note: 'Undefined when either vector is the zero vector. "Cosine distance" usually means 1 − cos(a, b), which is not a distance in the strict sense (see the page).',
+		note: 'Undefined when either vector is the zero vector. "Cosine distance" usually means 1 − cos(a, b), which is not a distance in the strict sense (see the dot product vs cosine vs Euclidean distance page).',
 	},
 	{
 		key: 'query-vector',
