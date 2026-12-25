@@ -25794,6 +25794,7 @@ const vectorSpeech = renderOnServer(`
 		for (const value of rounded) assert.match(value, /^\d+\.\d{4}$/, `${name}: ≈ ${value}`);
 	}
 }
+
 // ---- Regression board (decision 0032): marks and files ----
 // The plane's one <Mafs> and its fixed view, the marks it draws from a scene in PLANE_LAYERS' order, and the rules every
 // file of the board keeps. The files are read from the directory, so later families' files are scanned too.
@@ -26175,6 +26176,7 @@ const vectorSpeech = renderOnServer(`
 	assert.ok(readText('src/styles/components.css').includes('.ms-reg-ticks.is-y .ms-reg-tick {\n\tright: 0.375rem;\n\ttransform: translateY(50%);'), 'a number is centered on its grid line');
 	assert.ok(readText('src/styles/components.css').includes('.ms-reg-term {\n\twhite-space: nowrap;'), 'the equation keeps its sign and number together');
 }
+
 // ---- VectorBoard2D batch 4: the vector norms page quotes its board word for word (decision 0029) ----
 // The page tells the reader what city-walk says and which control to press. Each quote is found on the page by its text
 // and among the visible lines of the state the prose sets, reached through the board's own reducer. Every quoted
