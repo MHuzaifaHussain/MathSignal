@@ -24897,4 +24897,80 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 	}
 }
 
+// ---- FunctionCurve batch 3: every board keeps working on the narrowest planes (decision 0034) ----
+// Larger text makes a plane narrower in the layout's own pixels: 111px on a 320px page with a 32px font, 76px on a 188px
+// page with a 24px font. A label that may give way and is wider than the plane is left out; one that is always needed has
+// to fit, or the whole board disappears. Every state of the ten FunctionCurve setups, laid out at such sizes. On the two
+// derivatives boards and ReLU, which keep the week-2 label path, a readout must say every number of a label left out.
+{
+	const published = await import('./fixtures/make-function-curve-batch1.mjs');
+	const { week2States } = await import('./fixtures/make-function-curve-week2.mjs');
+	const { allLogitStates } = await import('../src/components/react/functionCurveLogit/logitState.ts');
+	const { logitDrawing } = await import('../src/components/react/functionCurveLogit/logitMarks.ts');
+	const { layoutLabels, planeLabels } = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const { planeMarks, rulerDrawing } = await import('../src/components/react/functionCurve/marks.ts');
+	const { readoutLines } = await import('../src/components/react/functionCurve/describe.ts');
+	const { curveFor } = await import('../src/components/react/functionCurve/state.ts');
+	const { isFloatCurve } = await import('../src/components/react/functionCurve/functions.ts');
+	const { chainDrawing } = await import('../src/components/react/functionCurve/chainMarks.ts');
+	const { areaDrawing } = await import('../src/components/react/functionCurve/areaMarks.ts');
+	const { layersDrawing } = await import('../src/components/react/functionCurve/layersMarks.ts');
+	const { jarDrawing } = await import('../src/components/react/functionCurveJar/jarMarks.ts');
+	const NARROW_PLANES = [111, 92, 76];
+	/** The jar's Backward plane always names its upright axis, and "doublings" needs more than 86px. */
+	const JAR_PLANES = [111, 92];
+
+	const drawn = (drawingOf) => (state) => {
+		const drawing = drawingOf(state);
+		return { key: JSON.stringify(drawing), marks: drawing.marks, labelsAt: (size) => layoutLabels(drawing, size), readouts: null };
+	};
+	const week2Path = (state) => {
+		const marks = planeMarks(state);
+		const readouts = readoutLines(state).map(({ visible }) => visible).join(' ');
+		return { key: JSON.stringify([marks, state.stage, readouts]), marks, labelsAt: (size) => planeLabels(state, size), readouts };
+	};
+	const ruler = (state) => (isFloatCurve(curveFor(state)) ? drawn(rulerDrawing) : week2Path)(state);
+	const allWeek2States = Object.values(week2States()).flat();
+	const week2Of = (setupId) => () => allWeek2States.filter((state) => state.setupId === setupId);
+	const numbersIn = (text) => text.match(/−?\d+(?:,\d{3})*(?:\.\d+)?/g) ?? [];
+
+	// Each setup's states, how it is laid out, its planes, and one label too wide for all of them (null where none is).
+	const SETUPS = [
+		['ruler-to-tangent', week2Of('ruler-to-tangent'), week2Path, NARROW_PLANES, '(−1.5, −3.375)'],
+		['corner', week2Of('corner'), week2Path, NARROW_PLANES, 'slope −0.5 line'],
+		['doubling-jar', published.doublingJarStates, drawn(jarDrawing), JAR_PLANES, '(1,000, ≈ 9.9658)'],
+		['exp-slope', published.expSlopeStates, ruler, NARROW_PLANES, '(−1, 1/3 ≈ 0.3333)'],
+		['chain-of-rulers', published.chainOfRulersStates, drawn(chainDrawing), NARROW_PLANES, 'rise −3.99609375'],
+		['strips-to-area', published.stripsToAreaStates, drawn(areaDrawing), NARROW_PLANES, null],
+		['area-so-far', published.areaSoFarStates, drawn(areaDrawing), NARROW_PLANES, null],
+		['stack-layers', published.stackLayersStates, drawn(layersDrawing), NARROW_PLANES, null],
+		['activation-slopes', published.activationSlopesStates, ruler, NARROW_PLANES, '(−0.5, ≈ −0.4621)'],
+		['sigmoid-logit', allLogitStates, drawn(logitDrawing), NARROW_PLANES, '(≈ −4.5951, 0.01)'],
+	];
+	assert.deepEqual(SETUPS.map(([setupId]) => setupId).slice(2, -1), [...published.BATCH1_SETUPS]);
+	for (const [setupId, enumerate, layoutOf, planes, tooWide] of SETUPS) {
+		const layouts = new Map(enumerate().map((state) => layoutOf(state)).map((layout) => [layout.key, layout]));
+		assert.ok(layouts.size > 0, `${setupId} has states`);
+		const written = new Set([...layouts.values()].flatMap(({ marks }) => marks.flatMap(({ label }) => (label ? [label.text] : []))));
+		if (tooWide !== null) assert.ok(written.has(tooWide), `${setupId} writes "${tooWide}"`);
+		for (const size of planes) {
+			for (const { marks, labelsAt, readouts } of layouts.values()) {
+				let placed;
+				try {
+					placed = labelsAt(size).map(({ text }) => text);
+				} catch (error) {
+					assert.fail(`${setupId} would disappear on a ${size}px plane: ${error.message}`);
+				}
+				if (tooWide !== null) assert.ok(!placed.includes(tooWide), `${setupId}: "${tooWide}" gives way on a ${size}px plane`);
+				if (readouts === null) continue;
+				const said = new Set(numbersIn(readouts));
+				for (const { label } of marks) {
+					if (!label || placed.includes(label.text)) continue;
+					for (const number of numbersIn(label.text)) assert.ok(said.has(number), `${setupId}, ${size}px: no readout says the ${number} of "${label.text}": ${readouts}`);
+				}
+			}
+		}
+	}
+}
+
 console.log('Board check passed.');
