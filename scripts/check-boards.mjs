@@ -25849,4 +25849,225 @@ const scanForecastTexts = (texts, where) => {
 	assert.throws(() => assertNoAnswerValues(Say.forecastTable(revealed)), /over 0\.8/);
 }
 
+// ---- FunctionCurve forecast: drawing and drag (decision 0036) ----
+// What the honest-forecast plane draws in every state at a 0.7 chance of rain: only the axes and the dot before Check, one
+// ochre mark always, a tangent that is the line itself on the absolute rule, where each label goes on phone and desktop
+// planes, and where a drag of the dot lands.
+{
+	const Marks = await import('../src/components/react/functionCurveForecast/forecastMarks.ts');
+	const Say = await import('../src/components/react/functionCurveForecast/forecastDescribe.ts');
+	const State = await import('../src/components/react/functionCurveForecast/forecastState.ts');
+	const { LOG_AVERAGES } = await import('../src/components/react/functionCurveForecast/forecastModel.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const { floatCurvePoints } = await import('../src/components/react/functionCurve/planeModel.ts');
+	const { layoutPlaneSize } = await import('../src/components/react/boardScale.ts');
+	const { forecastDrawing, nearestForecastIndex, pointAt } = Marks;
+	const SIZES = [270, 325, 400];
+	const P = 0.7;
+	const near = (actual, expected, what) => assert.ok(Math.abs(actual - expected) < 1e-9, `${what}: ${actual}, expected ${expected}`);
+	const ofKind = (drawing, kind) => drawing.marks.filter((mark) => mark.kind === kind);
+	const labelsOf = (drawing) => drawing.marks.filter((mark) => mark.label);
+	const describe = ({ checked, rule, forecastIndex, tangentOn }) => `${checked ? 'after' : 'before'} ${rule} q=${forecastIndex / 20}${tangentOn ? ' tangent' : ''}`;
+	const opening = State.initialForecastState();
+	const after = (rule, forecastIndex, tangentOn = false) => ({ ...opening, guessIndex: 10, checked: true, rule, forecastIndex, tangentOn });
+
+	// The drawing depends on these four fields alone: every reachable state is drawn, and each different one kept once.
+	const drawn = new Map();
+	for (const state of forecastStatesAtSeven(State)) {
+		const drawing = forecastDrawing(state);
+		const key = describe(state);
+		const text = JSON.stringify(drawing);
+		if (drawn.has(key)) assert.equal(text, drawn.get(key).text, `the guess, the misses and the table change nothing on the plane: ${key}`);
+		else drawn.set(key, { state, drawing, text });
+	}
+	assert.equal(drawn.size, 4 + (21 + 21 + 19) * 2);
+	const states = [...drawn.values()].map(({ state }) => state);
+
+	// ---- The planes ----
+	for (const { state, drawing: { plane } } of drawn.values()) {
+		const { x, y } = fcModel.viewNumbers(plane.view);
+		assert.deepEqual([x, y], [[-0.2, 1.15], state.rule === 'log' ? [-0.4, 3.2] : [-0.15, 1.2]]);
+		assert.deepEqual([plane.xLines, plane.yLines, plane.axisNames, plane.numbered], [0.25, state.rule === 'log' ? 1 : 0.25, { x: 'q', y: 'average' }, { x: [0.25, 0.5, 0.75, 1], y: [] }]);
+	}
+
+	// ---- The marks: what is drawn, and one ochre mark ----
+	const PLAIN = { 'axis-name': ['ink', 'solid', 0], 'axis-number': ['axis', 'solid', 0], curve: ['ink', 'solid', 2.5], 'float-curve': ['ink', 'solid', 2.5], 'reading-line': ['muted', 'dotted', 1.5], tangent: ['ochre', 'solid', 3], point: ['ink', 'solid', 0] };
+	for (const { state, drawing } of drawn.values()) {
+		const where = describe(state);
+		const isOwnTangent = state.rule === 'absolute' && state.tangentOn;
+		const kinds = ['axis-name', 'axis-name', ...Array(state.rule === 'log' ? 3 : 2).fill('axis-number')];
+		if (state.checked) kinds.push(state.rule === 'log' ? 'float-curve' : 'curve', 'reading-line');
+		if (state.tangentOn && !isOwnTangent) kinds.push('tangent');
+		assert.deepEqual(drawing.marks.map((mark) => mark.kind), [...kinds, 'point'], `the marks, bottom to top: ${where}`);
+		const ochre = !state.tangentOn ? 'point' : isOwnTangent ? 'curve' : 'tangent';
+		assert.deepEqual(drawing.marks.filter((mark) => mark.color === 'ochre').map((mark) => mark.kind), [ochre], `one ochre mark: ${where}`);
+		for (const mark of drawing.marks) {
+			const [color, lineStyle, weight] = PLAIN[mark.kind];
+			const expected = [mark.kind === ochre ? 'ochre' : color, lineStyle, isOwnTangent && mark.kind === 'curve' ? 3 : weight];
+			assert.deepEqual([mark.color, mark.lineStyle, mark.weight], expected, `${mark.kind}: ${where}`);
+			if (mark.label) assert.equal(mark.label.color, mark.kind === 'axis-number' ? 'axis' : 'ink', `labels are ink: ${where}`);
+			assert.equal(drawing.optionalLabel(mark), mark.kind !== 'axis-name', `only the axis names are always needed: ${where}`);
+		}
+		assert.equal(ofKind(drawing, 'point')[0].movable, true, 'the dot can be dragged from the start');
+	}
+
+	// ---- The geometry, against plain arithmetic ----
+	const CHARGE = { absolute: (miss) => miss, squared: (miss) => miss * miss, log: (miss) => -Math.log(1 - miss) };
+	const averageAt = (rule, q) => P * CHARGE[rule](1 - q) + (1 - P) * CHARGE[rule](q);
+	const slopeAt = { absolute: () => 1 - 2 * P, squared: (q) => 2 * (q - P), log: (q) => (q - P) / (q * (1 - q)) };
+	for (const { state, drawing } of drawn.values()) {
+		const where = describe(state);
+		const { rule } = state;
+		const q = state.forecastIndex / 20;
+		const [point] = ofKind(drawing, 'point');
+		assert.deepEqual(point.at, pointAt(state), where);
+		near(point.at[0], q, where);
+		near(point.at[1], averageAt(rule, q), `the dot sits at its average: ${where}`);
+		if (!state.checked) continue;
+		const [honest] = ofKind(drawing, 'reading-line');
+		assert.deepEqual([honest.from, honest.to[0]], [[P, 0], P], where);
+		near(honest.to[1], averageAt(rule, P), `the dotted line ends on the curve: ${where}`);
+		if (rule === 'log') {
+			const [curve] = ofKind(drawing, 'float-curve');
+			assert.equal(curve.curve, LOG_AVERAGES['expected-log-7'], 'the same curve object on every render');
+			assert.equal(curve.of, 'value');
+			const points = floatCurvePoints(curve, drawing.plane);
+			const [first, last] = [points[0], points.at(-1)];
+			assert.ok(first[0] > 0 && last[0] < 1 && first[1] > 3.2 && last[1] > 3.2, 'the log curve leaves by the top on both sides, inside 0 and 1');
+			for (const [across, up] of points) near(up, averageAt(rule, across), 'the log curve');
+			// Rounded, so two engines whose Math.log differs in the last digit write the same markup.
+			for (const height of [point.at[1], honest.to[1]]) assert.equal(height, Number(height.toFixed(12)), `a drawn log height has at most 12 places: ${where}`);
+		} else {
+			const [curve] = ofKind(drawing, 'curve');
+			assert.deepEqual(curve.domain, [0, 1], 'a forecast is never under 0 or over 1');
+			for (const across of [0, 0.3, 0.7, 1]) near(curve.coefficients.reduce((sum, value, power) => sum + toNumber(value) * across ** power, 0), averageAt(rule, across), `the ${rule} curve at ${across}`);
+			if (rule === 'absolute' && state.tangentOn) {
+				assert.equal(curve.label.text, 'tangent');
+				for (const [across, up] of [curve.label.at, ...curve.label.alsoAt]) near(up, averageAt(rule, across), 'the word sits along the line');
+			} else assert.equal(curve.label, undefined, 'a plain curve has no word');
+		}
+		for (const { point: through, slope, label } of ofKind(drawing, 'tangent')) {
+			assert.deepEqual(through, point.at);
+			near(slope, slopeAt[rule](q), `the tangent's slope: ${where}`);
+			const step = Math.min(0.2, (rule === 'log' ? 3.6 : 1.35) / 4 / Math.abs(slope));
+			near(Math.abs(label.at[0] - q), step, `the word's step: ${where}`);
+			near(label.at[1], point.at[1] + (label.at[0] - q) * slope, `the word sits along the tangent: ${where}`);
+			const { x, y } = fcModel.viewNumbers(drawing.plane.view);
+			assert.ok(label.at[0] > x[0] && label.at[0] < x[1] && label.at[1] > y[0] && label.at[1] < y[1], `the word's anchor is on the plane: ${where}`);
+		}
+	}
+
+	// ---- The labels, word for word ----
+	const EXACT_AXES = ['q', 'average', '0.5', '1'];
+	const LOG_AXES = ['q', 'average', '1', '2', '3'];
+	const LABELS = [
+		[opening, [...EXACT_AXES, '(0.5, 0.5)']],
+		[{ ...opening, forecastIndex: 16 }, [...EXACT_AXES, '(0.8, 0.38)']],
+		[after('absolute', 20), [...EXACT_AXES, 'honest', '(1, 0.3)']],
+		[after('absolute', 20, true), [...EXACT_AXES, 'tangent', 'honest', '(1, 0.3)']],
+		[after('squared', 12, true), [...EXACT_AXES, 'honest', 'tangent', '(0.6, 0.22)']],
+		[after('log', 10), [...LOG_AXES, 'honest', '(0.5, ≈ 0.6931)']],
+		[after('log', 14, true), [...LOG_AXES, 'honest', 'tangent', '(0.7, ≈ 0.6109)']],
+	];
+	for (const [state, texts] of LABELS) assert.deepEqual(labelsOf(forecastDrawing(state)).map((mark) => mark.label.text), texts, describe(state));
+	for (const { state, drawing } of drawn.values()) {
+		for (const { at, label } of ofKind(drawing, 'axis-number')) assert.deepEqual([at, label.at, label.attach, label.ownSideOnly], [[0, Number(label.text)], [0, Number(label.text)], 'w', true], 'an average is written left of its axis or not at all');
+		// Each name at the end of its axis; on the log plane 'average' starts a little right, past the curve's steep left end.
+		const [top, nameAt] = state.rule === 'log' ? [3.2, 0.05] : [1.2, 0];
+		assert.deepEqual(ofKind(drawing, 'axis-name').map(({ at, label }) => [at, label.at, label.attach]), [[[1.15, 0], [1.15, 0], 's'], [[0, top], [nameAt, top], 'e']]);
+		// The dot's label repeats the readouts.
+		const [forecast, average] = /^\(([\d.]+), (.+)\)$/.exec(ofKind(drawing, 'point')[0].label.text).slice(1);
+		const [charges, averageLine] = Say.readoutLines(state).map(({ visible }) => visible);
+		assert.ok(charges.startsWith(`Forecast ${forecast}. `) && averageLine.endsWith(` ${average}.`), describe(state));
+	}
+	// Before Check the plane's words give nothing away.
+	const covered = [...drawn.values()].filter(({ state }) => !state.checked);
+	assert.equal(covered.length, 4);
+	for (const { drawing } of covered) scanForecastTexts(labelsOf(drawing).map((mark) => mark.label.text), 'on the plane');
+	assert.throws(() => scanForecastTexts(labelsOf(forecastDrawing(after('absolute', 20))).map((mark) => mark.label.text), 'on the plane'), assert.AssertionError, 'the scan bites');
+
+	// ---- Labels on every plane size: what gives way, and what must not ----
+	const drawingOf = (state) => drawn.get(describe(state)).drawing;
+	/** True when what a left-out label says is on screen in words. */
+	const stillSaid = (state, mark) => {
+		switch (mark.kind) {
+			case 'point':
+				return true; // Proved above: the readouts give both its numbers.
+			case 'tangent':
+			case 'curve':
+				return Say.readoutLines(state)[2].visible.startsWith('Tangent');
+			case 'reading-line':
+				return Say.lowestLine(state).visible.includes(' honest ') && Say.lowestLine(state).visible.includes('0.7');
+			case 'axis-number':
+				return true; // It says nothing about the state; that one always stays is checked below.
+			default:
+				return false;
+		}
+	};
+	const { collisions, layouts } = checkLeftOutLabels(states, {
+		sizes: SIZES,
+		scales: [1, 1.5],
+		labeledOf: (state) => labelsOf(drawingOf(state)),
+		viewOf: (state) => drawingOf(state).plane.view,
+		placedOf: (state, size, scale) => fcLayout.layoutLabels(drawingOf(state), layoutPlaneSize(size * scale, scale)),
+		optionalOf: (state, mark) => drawingOf(state).optionalLabel(mark),
+		stillSaid,
+		describe,
+		collisionKey: describe,
+	});
+	assert.equal(layouts, states.length * SIZES.length * 2);
+	assert.deepEqual(collisions, [], 'no label, the axis names among them, touches anything on any plane');
+	for (const { state, drawing } of drawn.values()) {
+		for (const size of SIZES) {
+			const placed = fcLayout.layoutLabels(drawing, size);
+			assert.ok(placed.some((label) => label.color === 'axis'), `an average stays beside its axis: ${describe(state)} at ${size}px`);
+			assert.ok(fcLayout.numberedValuesFor(drawing, size).x.length > 0, `a forecast stays under its axis: ${describe(state)} at ${size}px`);
+		}
+	}
+
+	// The states the page walks through keep every label and number, but for one the readouts say, on a phone.
+	const PINNED = [
+		...[10, 12, 14, 16].map((forecastIndex) => ({ ...opening, forecastIndex })),
+		after('absolute', 20), after('absolute', 20, true),
+		...[10, 12, 14, 16, 18, 19].map((forecastIndex) => after('squared', forecastIndex)), after('squared', 12, true), after('squared', 14, true),
+		...[10, 12, 14, 16, 19].map((forecastIndex) => after('log', forecastIndex)), after('log', 14, true),
+	];
+	const givesWay = [];
+	for (const state of PINNED) {
+		const drawing = drawingOf(state);
+		for (const size of SIZES) {
+			const placed = fcLayout.layoutLabels(drawing, size).map((label) => label.text);
+			for (const { label } of labelsOf(drawing)) if (!placed.includes(label.text)) givesWay.push(`${describe(state)} ${size}px: ${label.text}`);
+			const { x } = fcLayout.numberedValuesFor(drawing, size);
+			if (x.length < 4) givesWay.push(`${describe(state)} ${size}px: x keeps ${x}`);
+		}
+	}
+	assert.deepEqual(givesWay, ['after log q=0.5 270px: (0.5, ≈ 0.6931)']);
+
+	// Zoomed text makes a plane far narrower than its labels were laid out for. Labels give way, and the board stays.
+	for (const { state, drawing } of drawn.values()) {
+		for (const size of [138, 111, 92, 76]) {
+			const placed = fcLayout.layoutLabels(drawing, size).map((label) => label.text);
+			assert.ok(placed.includes('q') && placed.includes('average'), `the axes keep their names: ${describe(state)} at ${size}px`);
+		}
+	}
+
+	// ---- The drag: the nearest forecast on offer, the lower on a tie ----
+	const snaps = (state, pairs) => {
+		for (const [x, index] of pairs) assert.equal(nearestForecastIndex(state, x), index, `${describe(state)}: ${x}`);
+	};
+	snaps(opening, [[-3, 10], [0, 10], [0.5, 10], [0.55, 10], [0.551, 12], [0.65, 12], [0.7, 14], [0.75, 14], [0.76, 16], [1, 16], [3, 16]]);
+	snaps(after('squared', 10), [[-3, 0], [0.02, 0], [0.025, 0], [0.026, 1], [0.975, 19], [0.98, 20], [3, 20]]);
+	snaps(after('log', 10), [[-3, 1], [0, 1], [0.075, 1], [0.08, 2], [1, 19], [3, 19]]);
+	for (const state of [opening, after('squared', 10), after('log', 10)]) {
+		const offered = State.allowedForecasts(state);
+		offered.forEach((index, position) => {
+			assert.equal(nearestForecastIndex(state, index / 20), index, 'a forecast on offer stays where it is');
+			if (position > 0) assert.equal(nearestForecastIndex(state, (offered[position - 1] + index) / 40), offered[position - 1], 'a tie goes to the lower forecast');
+		});
+		for (const nowhere of [Number.NaN, Infinity]) assert.throws(() => nearestForecastIndex(state, nowhere), /is not a place on the plane/);
+	}
+}
+
 console.log('Board check passed.');
