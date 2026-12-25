@@ -2597,6 +2597,60 @@
 }
 /* ---- end VectorBoard2D tables ---- */
 
+/* ---- VectorBoard2D narrow boards (decision 0029) ---- */
+/* Where the name column has no room left (a 320px page with text enlarged to 20px or more), each vector's name takes a
+ * line of its own and the two steppers share the full width, still under the head's column words. The extra .ms-vec
+ * outranks the 24.9375rem rules further down. */
+@container (max-width: 14.5rem) {
+	.ms-vec .ms-vec-steppers {
+		/* A quarter of what the paddings, the gaps and the two values leave, up to the 2.25rem of the wider boards. */
+		--ms-vec-step-width: min(2.25rem, 25cqi - 1.1875rem);
+	}
+
+	.ms-vec .ms-vec-steppers-head,
+	.ms-vec .ms-vec-steppers-row {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	/* The head's first cell only holds the name column's place. */
+	.ms-vec .ms-vec-steppers-head > :first-child {
+		display: none;
+	}
+
+	.ms-vec .ms-vec-steppers-name {
+		grid-column: 1 / -1;
+	}
+
+	.ms-vec .ms-vec-stepper {
+		grid-template-columns: var(--ms-vec-step-width) 1.5rem var(--ms-vec-step-width);
+		justify-content: center;
+	}
+
+	.ms-vec .ms-vec-step {
+		inline-size: var(--ms-vec-step-width);
+	}
+}
+
+/* Narrower still, the buttons would shrink under 2rem. Each stepper stands upright instead, with full-size buttons: −, the
+ * value, +, in the order Tab reaches them. */
+@container (max-width: 12.75rem) {
+	.ms-vec .ms-vec-steppers {
+		--ms-vec-step-width: max(44px, 2.75rem);
+	}
+
+	.ms-vec .ms-vec-stepper {
+		grid-template-columns: var(--ms-vec-step-width);
+	}
+}
+
+/* city-walk's note goes under the plane: its shapes, their labels, the pin and the axis numbers can reach every corner.
+ * The setup has no class of its own, so the rule finds it by the start of the board's name (normsBoardLabel). */
+.ms-board[aria-label^='A street grid'] .ms-chalk-note {
+	position: static;
+	margin-block-start: 0.5rem;
+}
+/* ---- end VectorBoard2D narrow boards ---- */
+
 /* Lists stage: column vectors with bracket sides. The brackets are notation, not a decorative rule. */
 .ms-vec-columns {
 	display: flex;
