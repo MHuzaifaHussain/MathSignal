@@ -8,6 +8,7 @@
 | Build command        | `npm run build`                                    |
 | Build output dir     | `dist`                                             |
 | Node version (env)   | `NODE_VERSION` = `24.14.0`                         |
+| Board check processes (env, optional) | `BOARD_CHECK_WORKERS` = 1 to 4; only if the build runs out of memory or the log says it chose too few |
 
 The site deploys through **Cloudflare Pages with Git integration**: every push to the production branch (`main`) deploys to mathsignal.dev, and every other branch gets a preview at `<branch>.mathsignal.pages.dev`. There is no deploy command and no wrangler config.
 
