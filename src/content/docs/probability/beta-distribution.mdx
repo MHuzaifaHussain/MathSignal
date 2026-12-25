@@ -1,0 +1,582 @@
+---
+title: "The beta distribution for unknown chances"
+description: "The beta distribution describes an unknown chance between 0 and 1, such as a bent coin's chance of heads. Shape it with coin flips and read how sure to be."
+sidebar:
+  order: 25
+topic: probability/beta-distribution
+type: B
+draft: true
+objectives:
+  - "Describe a belief about an unknown chance as a density on [0, 1], and check that Beta(α, β) has total area 1."
+  - "Read how the two numbers α and β set where a beta curve sits and how narrow it is, and turn counts of heads and tails into a beta curve."
+  - "Compute a beta distribution's mean, peak and variance, and the chance that the unknown value lies in a stretch, for whole-number α and β."
+  - "Explain how Thompson sampling uses beta curves to choose between options, and how mixup draws its mixing weights from a beta distribution."
+takeaways:
+  - "A beta distribution is a density for a chance: it lives on [0, 1], and its height says how believable each value of the chance is."
+  - "Beta(α, β) is proportional to x^(α−1)(1 − x)^(β−1). Beta(1, 1) is flat; after 3 heads and 1 tail from a flat start it is Beta(4, 2) = 20x³(1 − x)."
+  - "The peak of Beta(1 + h, 1 + t) is at h/(h + t), but its mean is (h + 1)/(h + t + 2), pulled toward 1/2: 3/4 and 2/3 after 3 heads and 1 tail."
+  - "More flips with the same ratio narrow the curve: after 3 heads and 1 tail the chance is below 1/2 with probability 3/16; after 30 heads and 10 tails, under 0.001."
+  - "Thompson sampling draws one plausible chance from each option's beta curve and picks the largest, so an untried option still gets chosen sometimes."
+references:
+  - grinstead2003
+  - russo2017
+  - zhang2017mixup
+  - python-random
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-12-24
+aiAssisted: true
+primaryQuery: beta distribution
+searchIntent: learn
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PropertiesTable from "../../../components/PropertiesTable.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import Simpler from "../../../components/Simpler.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import Var from "../../../components/Var.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import DistributionCurve from "../../../components/react/DistributionCurve.tsx";
+
+<ConceptHeader
+  oneLiner="The beta distribution is a probability density on the interval from 0 to 1, used to describe a chance you are unsure of, such as how often a bent coin lands heads."
+  difficulty="intermediate"
+/>
+
+## In everyday terms
+
+<Analogy breaks="Real sand can pile up anywhere. A beta curve is only ever one hump, a slope toward one end, a U or flat, because just two numbers set it. So it can't show a belief with two separate humps, such as “this coin is either fair or two-headed”.">
+
+A friend hands you a bent coin. How often does it land heads? The bend could favor either side, so its chance of heads could be any number from 0 to 1. Instead of settling on one guess, lay a ruler from 0 to 1 on the table and pour a bag of sand along it. Pile the sand high over the chances you find believable and thin over the ones you don't. As with the [sand on the density page](/probability/probability-density-functions/), the whole bag counts as 1, and the sand over a stretch says how strongly you believe the coin's chance lies there.
+
+Before any flips, no chance stands out, so the sand lies flat. Each head pushes sand toward 1. Each tail pushes sand toward 0.
+
+The moving sand can mislead you in one way: it looks as if the coin itself were changing. It isn't. The bend is fixed, and so is the chance of heads. Only your knowledge of it moves. So picture two weather forecasters. One says "70% chance of rain". The other says "somewhere between 60% and 80%, most likely near 70%". The second gives you a whole curve of believable chances. A beta distribution is that kind of answer, for a chance that stays put while you learn about it.
+
+</Analogy>
+
+<WhyThisMatters>
+Machine learning often has to work with chances it doesn't know: the click rate of a new ad, the success rate of a recommendation. A beta distribution keeps such a chance as a whole curve instead of one number, so a system can tell "about 0.9, after thousands of tries" from "about 0.9, after ten tries". Thompson sampling, a common way to choose between options while still learning about them, runs on these curves when each try either succeeds or fails (§3) <Cite id="russo2017" />. The same family also has a simpler job: in mixup training, it decides how much of each image goes into a blend.
+</WhyThisMatters>
+
+## Flip a bent coin and watch your belief
+
+Each head or tail you see reshapes the curve of believable chances. This board starts from a flat curve and adds the flips you choose.
+
+You start with no idea, so the curve is flat. Then the coin lands heads 3 times and tails once. Where will the new curve be tallest: at 1/2, at 2/3, or at 3/4?
+
+<GoDeeper label="a sharper question before you start" id="peak-or-balance">
+
+The curve also has a balance point, its mean. Is the balance point at the peak? If not, which side of the peak is it on? The answer comes after the second board.
+
+</GoDeeper>
+
+Pick your guess and press Check. Then Heads seen and Tails seen each go from 0 to 5; the curve always starts flat and adds the flips you set. An ochre dot marks the tallest point, and Table view lists the curve's height at every sixteenth.
+
+Your task: lock in a guess for 3 heads and 1 tail. Then make the curve as tall as the sliders allow, and after that as flat as you can.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="beta-flips" />
+</div>
+
+At 3/4. The board says "3 heads, 1 tail: Beta(4, 2). Tallest at 3/4: 135/64 ≈ 2.1094." After h heads and t tails from a flat start (at least one flip), the curve is called Beta(1 + h, 1 + t), and its peak sits at the share of heads you saw, h/(h + t). Here that is 3/4.
+
+The curve stands about 2.11 tall there, more than 1. That is fine, because [only areas are chances](/probability/probability-density-functions/#height-is-share-per-unit-area-is-share).
+
+The tallest curve comes from flips that all agree. With 5 heads and no tails the board says "5 heads, 0 tails: Beta(6, 1). Tallest at 1: 6." The curve climbs all the way to the right end. Five tails and no heads give its mirror image, tallest at 0. The flattest is the one you started with: "No flips yet: Beta(1, 1), height 1 everywhere."
+
+## A density for a chance
+
+The beta distribution Beta(α, β) is the density on [0, 1] whose height at x is
+
+$$
+p(x) = \frac{x^{\alpha-1}(1 - x)^{\beta-1}}{B(\alpha, \beta)}.
+$$
+
+Here x is a possible value of the chance, and B(α, β) is the number that makes the total area 1. It is the area under the top part, $x^{\alpha-1}(1 - x)^{\beta-1}$, from 0 to 1. Grinstead and Snell define the family this way for any positive α and β, and note that α = β = 1 gives the uniform density (§4.2, "Beta Density", p. 168) <Cite id="grinstead2003" />.
+
+The top part is the [binomial formula](/probability/binomial-distribution/#count-the-sequences-the-formula) read the other way around. On the binomial page the chance p was fixed and the count k varied. Here the counts are fixed and the chance x varies. Suppose you started flat and saw α − 1 heads and β − 1 tails in independent flips. If the coin's chance of heads were x, those flips, in the order you saw them, would have chance $x^{\alpha-1}(1 - x)^{\beta-1}$. Values of x that make your flips likely get a tall curve. Dividing by the area turns that curve into a density.
+
+### The counts set the shape
+
+From a flat start, h heads and t tails give Beta(1 + h, 1 + t). Each head adds 1 to α and each tail adds 1 to β. The same rule works from any beta curve, as long as the tries are independent and share one fixed chance: after i successes and j failures, Beta(α, β) becomes Beta(α + i, β + j) (Grinstead and Snell, Example 4.23, pp. 168–170, equation (4.5)) <Cite id="grinstead2003" />. That is why Russo and coauthors call α and β pseudocounts (§3, p. 14) <Cite id="russo2017" />. This page uses the rule and leaves its proof to a later page on Bayesian inference.
+
+<Simpler label="the curve after a single head">
+
+One head and no tails give Beta(2, 1). Its density is p(x) = 2x, a straight line from height 0 at x = 0 to height 2 at x = 1. The area is a triangle: half of 1 times 2, which is 1. A chance of 0 has height 0, because a coin that never lands heads can't have shown you one.
+
+</Simpler>
+
+The two numbers give four kinds of curve:
+
+- Both above 1: one hump, like Beta(4, 2).
+- Both exactly 1: flat.
+- Both below 1: a U, tall at both ends (Grinstead and Snell, Figure 4.9, p. 168) <Cite id="grinstead2003" />. Counting flips from a flat start never gives a U, but mixup, further down, uses one.
+- Any other pair: a climb toward one end, like Beta(6, 1), which is 6x⁵.
+
+### The area for whole numbers
+
+When α and β are whole numbers, factorials give the area (Grinstead and Snell, p. 168) <Cite id="grinstead2003" />:
+
+$$
+B(\alpha, \beta) = \frac{(\alpha - 1)!\,(\beta - 1)!}{(\alpha + \beta - 1)!}.
+$$
+
+For Beta(4, 2) that is 3! × 1!/5! = 6/120 = 1/20. Dividing by 1/20 is multiplying by 20, so p(x) = 20x³(1 − x). You can check the total with an [antiderivative](/calculus/integrals-for-probability/#exact-areas-from-antiderivatives): 20x³ − 20x⁴ has area 20(1/4 − 1/5) = 1 from 0 to 1.
+
+<GoDeeper label="beta curves with fractional numbers" id="fractional-shapes">
+
+For any positive α and β, B(α, β) = Γ(α)Γ(β)/Γ(α + β). The gamma function Γ extends the factorial to numbers in between: Γ(n) = (n − 1)! for whole n. Russo and coauthors write the density this way (§3, p. 13) <Cite id="russo2017" />.
+
+Beta(1/2, 1/2) is a U. The area to the left of x is (2/π) arcsin √x, so about 0.20 of the total lies below 0.1. The two outer tenths together hold about 0.41, where a flat curve holds 0.2. The boards on this page use whole numbers only.
+
+</GoDeeper>
+
+## How sure can four flips make you?
+
+The area under the curve over a stretch is the chance that the coin's chance of heads lies in it. This board shades a stretch for you to read.
+
+After 3 heads and 1 tail from a flat start, how likely is it that the coin actually favors tails, with a chance of heads below 1/2: about 1 in 50, about 1 in 5, or about 1 in 2?
+
+<GoDeeper label="a sharper question before you start" id="more-flips">
+
+A second coin lands 30 heads and 10 tails, the same 3 to 1 ratio. Is its chance of favoring tails about a tenth of the first coin's, about a hundredth, or smaller still?
+
+</GoDeeper>
+
+On this board X is the coin's chance of heads. The curve stays covered until you pick a guess and press Check. After that, From and To shade any stretch, in steps of 1/16. The presets are No flips, 3 heads 1 tail and 30 heads 10 tails. Show the mean and spread marks the balance point in pink and one standard deviation on each side in blue. Show as switches to the [running total](/probability/pmf-vs-pdf-vs-cdf/), and Read at picks where to read it.
+
+Your task: guess, then compare the area from 0 to 1/2 on all three presets.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="beta-sure" />
+</div>
+
+About 1 in 5. The board says "From 0 to 1/2: the shaded area is 3/16 = 0.1875, so P(0 ≤ X ≤ 1/2) = 3/16 = 0.1875." Four flips lean the curve toward heads, but they leave a real chance that the coin favors tails. With no flips at all, that chance was 1/2.
+
+For the second coin, the answer is smaller still. Press 30 heads 10 tails: "From 0 to 1/2: the shaded area is ≈ 0.0007, so P(0 ≤ X ≤ 1/2) ≈ 0.0007." That is about 260 times smaller, and the sliver is too thin to see on the chart. Both curves peak at 3/4, because the ratio is the same. Ten times the flips pull the second one in: from 5/8 to 7/8 it holds about 0.9350 of the belief, against 0.4978 after four flips.
+
+Now set Show as to Running total, press 3 heads 1 tail and move Read at to 3/4. The board says "Running total at 3/4: F(3/4) = 81/128 ≈ 0.6328 of the belief." So more than half of the belief lies to the left of the peak.
+
+<GoDeeper label="why the area is a binomial tail: a race of uniform numbers" id="order-statistics">
+
+For whole α and β, drop α + β − 1 numbers on [0, 1], uniformly and independently, and look at the α-th smallest. It lands near x when α − 1 of the numbers fall below x, one falls at x, and the other β − 1 fall above. Each such arrangement has a chance proportional to $x^{\alpha-1}(1 - x)^{\beta-1}$, and there are $(\alpha + \beta - 1)!/((\alpha - 1)!\,(\beta - 1)!)$ of them. So the α-th smallest number has the density of Beta(α, β), and the count of arrangements is 1/B(α, β).
+
+That gives a way to find areas by counting. The α-th smallest number is at most x exactly when at least α of the numbers are. Each number is at most x with chance x, so
+
+$$
+\begin{gathered}
+P(X \le x) = P(Y \ge \alpha), \\
+Y \sim \operatorname{Bin}(\alpha + \beta - 1, x).
+\end{gathered}
+$$
+
+For Beta(4, 2) at x = 1/2 this is the chance of at least 4 heads in 5 fair flips: (5 + 1)/32 = 3/16. This is how the area under a curved density can be an exact fraction.
+
+</GoDeeper>
+
+## Where the curve balances, peaks and spreads
+
+Beta(α, β) has mean α/(α + β). When both numbers are above 1, its peak is at (α − 1)/(α + β − 2). Its variance is
+
+$$
+\vsigma^2 = \frac{\alpha\beta}{(\alpha + \beta)^2(\alpha + \beta + 1)}.
+$$
+
+The mean is the [balance point](/probability/expectation-and-variance/#why-it-is-the-balance-point) of the curve. From a flat start, h heads and t tails put it at (h + 1)/(h + t + 2). Grinstead and Snell state the same expression, written (j + 1)/(n + 2), in an exercise (Exercise 11, p. 174) <Cite id="grinstead2003" />. After 3 heads and 1 tail it is 4/6 = 2/3. Turn on Show the mean and spread in the Curve view, and the board says "Mean: μ = 2/3 ≈ 0.6667: the curve balances there."
+
+So the balance point is not at the peak. It sits to the left, between 1/2 and 3/4, because the longer side of the curve stretches toward 0 and pulls the balance point with it. At the same ratio, more flips make the gap smaller: after 30 heads and 10 tails the mean is 31/42 ≈ 0.7381, closer to the 3/4 you observed.
+
+Now watch the spread. With the switch still on, press 30 heads 10 tails: "Before: σ ≈ 0.1782 (3 heads 1 tail). Now: σ ≈ 0.0670 (30 heads 10 tails)." Ten times the flips make <Var name="sigma" /> only about 2.7 times smaller. The area below 1/2 fell far more, about 260 times, because 1/2 went from about 0.9 standard deviations below the mean to about 3.6.
+
+With the ratio fixed, the α + β + 1 in the variance's denominator shrinks it as flips add up. A single surprising flip can still widen the curve: one tail after 5 heads does. Over many flips the narrowing wins. Russo and coauthors give the same mean and note that the curve concentrates as α + β grows (§3, p. 14) <Cite id="russo2017" />.
+
+### Mirror and symmetry
+
+If X is the chance of heads, then 1 − X is the chance of tails, and it has the distribution Beta(β, α). Swapping heads for tails swaps the two counts and flips the curve left to right. When the counts are equal, the curve is its own mirror image: Beta(α, α) is symmetric about 1/2.
+
+<CheckYourself level="intuition" question="Beta(4, 2) and Beta(31, 11) both peak at 3/4. Which one describes a coin you have flipped more often, and how can you tell from the curves alone?">
+Beta(31, 11). Its α + β is 42, against 6. The curve is much narrower (<Var name="sigma" /> ≈ 0.067 against 0.18) and taller at the peak (about 5.92 against 2.11). The position of the peak can't tell you, because it depends only on the ratio of heads to tails.
+</CheckYourself>
+
+## Notation
+
+<NotationKey symbols={["beta", "beta-alpha", "beta-beta", "beta-function", "density", "interval-probability", "area-under-density", "uniform", "cdf", "binomial", "success-count", "number-of-trials", "factorial", "proportional", "expectation", "mu", "variance", "sigma2", "sigma", "argmax"]} />
+
+<PreciseStatement>
+
+In plain words: a beta distribution is a density on [0, 1] set by two positive numbers.
+
+For $\alpha > 0$ and $\beta > 0$, $X \sim \operatorname{Beta}(\alpha, \beta)$ when $X$ has the density
+
+$$
+p(x) = \frac{x^{\alpha-1}(1 - x)^{\beta-1}}{B(\alpha, \beta)} \quad \text{for } 0 < x < 1,
+$$
+
+and 0 elsewhere, where $B(\alpha, \beta) = \int_0^1 x^{\alpha-1}(1 - x)^{\beta-1}\,dx$ (Grinstead and Snell, p. 168) <Cite id="grinstead2003" />. So $p(x) \propto x^{\alpha-1}(1 - x)^{\beta-1}$. Then
+
+$$
+\begin{gathered}
+\mathbb{E}[X] = \vmu = \frac{\alpha}{\alpha + \beta}, \\
+\operatorname{Var}[X] = \vsigma^2 = \frac{\alpha\beta}{(\alpha + \beta)^2(\alpha + \beta + 1)}.
+\end{gathered}
+$$
+
+For whole $\alpha$ and $\beta$, $B(\alpha, \beta) = (\alpha - 1)!\,(\beta - 1)!/(\alpha + \beta - 1)!$, and $P(X \le x) = P(Y \ge \alpha)$ for $Y \sim \operatorname{Bin}(\alpha + \beta - 1, x)$.
+
+Boundary cases. For $\alpha, \beta > 1$ the peak is at $(\alpha - 1)/(\alpha + \beta - 2)$. If exactly one of them is 1 and the other is larger, the top is at an end. $\operatorname{Beta}(1, 1)$ is flat and has no single top. If $\alpha < 1$ the density grows without bound near 0, and if $\beta < 1$ near 1, while the area stays 1. If only one of them is below 1, the curve falls all the way from that end to the other. The endpoints carry no probability, so the density's values at 0 and 1 don't matter.
+
+Conventions. Reading $\alpha - 1$ and $\beta - 1$ as counts of successes and failures from a flat start needs whole numbers; the family is defined for every positive $\alpha$ and $\beta$. It describes one chance. Several chances that add up to 1 need the Dirichlet distribution.
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="The constant for whole numbers" rigor="full">
+
+1. Let $\alpha, \beta \ge 1$ be whole numbers and draw $\alpha + \beta - 1$ independent uniform numbers on $[0, 1]$.
+2. The $\alpha$-th smallest lies in $[x, x + dx]$ when one number lies there, $\alpha - 1$ lie below and $\beta - 1$ lie above. Two numbers in the same short stretch have a chance of order $dx^2$, which vanishes next to $dx$.
+3. There are $(\alpha + \beta - 1)!/((\alpha - 1)!\,(\beta - 1)!)$ ways to choose which number plays which part, and each has chance $x^{\alpha-1}(1 - x)^{\beta-1}\,dx$ to first order. So the density of the $\alpha$-th smallest is that count times $x^{\alpha-1}(1 - x)^{\beta-1}$.
+4. The $\alpha$-th smallest lies somewhere in $[0, 1]$, so this density has area 1. The area under $x^{\alpha-1}(1 - x)^{\beta-1}$ is therefore $B(\alpha, \beta) = (\alpha - 1)!\,(\beta - 1)!/(\alpha + \beta - 1)!$. Check: $B(4, 2) = 3!\,1!/5! = 1/20$.
+
+</StepThrough>
+
+<StepThrough title="The mean and the variance" rigor="full">
+
+1. Multiplying the density by $x$ raises one exponent by 1, so $\mathbb{E}[X] = B(\alpha + 1, \beta)/B(\alpha, \beta)$. The factorials cancel down to $\vmu = \alpha/(\alpha + \beta)$.
+2. In the same way,
+
+   $$
+   \begin{aligned}
+   \mathbb{E}[X^2] &= \frac{B(\alpha + 2, \beta)}{B(\alpha, \beta)} \\
+   &= \frac{\alpha(\alpha + 1)}{(\alpha + \beta)(\alpha + \beta + 1)}.
+   \end{aligned}
+   $$
+
+3. Then $\vsigma^2 = \mathbb{E}[X^2] - \vmu^2 = \alpha\beta/((\alpha + \beta)^2(\alpha + \beta + 1))$.
+4. For numbers that are not whole, $\Gamma(z + 1) = z\,\Gamma(z)$ gives the same ratios. Check with $\operatorname{Beta}(4, 2)$: $\vmu = 2/3$, $\mathbb{E}[X^2] = 10/21$ and $\vsigma^2 = 10/21 - 4/9 = 2/63$.
+
+</StepThrough>
+
+<StepThrough title="Where the peak is" rigor="sketch">
+
+1. The [log](/calculus/logarithms-and-exponentials/) of the density has its peak in the same place as the density, and for $0 < x < 1$ it is $(\alpha - 1)\log x + (\beta - 1)\log(1 - x)$ plus a constant.
+2. Its [slope](/calculus/derivatives/) is $(\alpha - 1)/x - (\beta - 1)/(1 - x)$, which is 0 only at $x = (\alpha - 1)/(\alpha + \beta - 2)$.
+3. For $\alpha, \beta > 1$ the slope falls steadily, from very large near 0 to very negative near 1. So the curve rises up to that point and falls after it.
+
+</StepThrough>
+
+<PropertiesTable family="beta" examplesHeading="Beta(4, 2)" examples={{
+  density: "$20x^3(1 - x)$",
+  constant: "$B(4, 2) = 1/20$",
+  mean: "$2/3$",
+  mode: "$3/4$",
+  variance: "$2/63$",
+  uniform: "$\\operatorname{Beta}(1, 1)$: height 1",
+  mirror: "$1 - X \\sim \\operatorname{Beta}(2, 4)$",
+  shapes: "One hump",
+}} />
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="A symmetric hump">
+
+One head and one tail from a flat start give Beta(2, 2).
+
+- The constant: B(2, 2) = 1! × 1!/3! = 1/6, so p(x) = 6x(1 − x).
+- The peak is at 1/2, where the curve stands 6 × 1/4 = 3/2 tall.
+- The area below 1/4: 6x − 6x² has the antiderivative 3x² − 2x³. At 1/4 that is 3/16 − 1/32 = 5/32 ≈ 0.16.
+- The mean is 2/4 = 1/2 and the variance is 4/(4² × 5) = 1/20.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="Three heads and a tail, by hand">
+
+Beta(4, 2) has the density 20x³(1 − x).
+
+- The peak is at (4 − 1)/(4 + 2 − 2) = 3/4. The height there is 20 × 27/64 × 1/4 = 135/64 ≈ 2.11.
+- The area below 1/2, by the antiderivative: 20(x⁴/4 − x⁵/5) at 1/2 is 20(1/64 − 1/160) = 3/16.
+- The same area by counting: it is the chance of at least 4 heads in 5 fair flips, 6/32 = 3/16.
+- Within 1/8 of the peak: P(5/8 ≤ X ≤ 7/8) = 2039/4096 ≈ 0.50. About half of the belief lies this close to 3/4, and half lies further away.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="The click rate of a banner ad" faded>
+
+In an example by Russo and coauthors, a new ad starts at Beta(1, 100), a curve fitted to made-up click rates of similar past ads. In their words, it "virtually rules out" click rates above 0.05 (§6.1, p. 42) <Cite id="russo2017" />. Its density is 100(1 − x)⁹⁹, and the area to the left of x is 1 − (1 − x)¹⁰⁰.
+
+Find (a) the chance that the click rate is above 0.05, (b) the mean click rate, and (c) the curve and its mean after 3 clicks in 200 more views.
+
+<div slot="solution">
+
+(a) P(X > 0.05) = 0.95¹⁰⁰ ≈ 0.0059, about 6 in 1,000. (b) The mean is 1/101 ≈ 0.0099, about one click per hundred views. (c) The 3 clicks add 3 to α, and the 197 views without a click add 197 to β. That gives Beta(4, 297), with mean 4/301 ≈ 0.0133. The new views alone had a click rate of 3/200 = 0.015, so the mean lands between the old belief and the new data.
+
+Russo and coauthors also simulate three ads whose true click rates are drawn from Beta(1, 50), Beta(1, 100) and Beta(1, 200). A rule for choosing ads, the next section's Thompson sampling, loses fewer clicks when it starts from those curves than when it starts flat (§6.1, pp. 42–43, Figure 6.2) <Cite id="russo2017" />.
+
+</div>
+
+</WorkedExample>
+
+## Where beta curves show up in machine learning
+
+### Thompson sampling: try what might be best
+
+In a bandit problem you choose between several options, such as ads. Each has an unknown success rate, and you only see the result of the one you pick. Thompson sampling keeps a beta curve for each option, starting from Beta(1, 1). Every success adds 1 to that option's α, and every failure adds 1 to its β. To choose, it draws one plausible rate from each curve and picks the option with the largest draw:
+
+$$
+\text{pick } \arg\max_{k} \hat{x}_k, \quad \hat{x}_k \sim \operatorname{Beta}(\alpha_k, \beta_k).
+$$
+
+A greedy rule picks the largest mean instead (§3, Example 3.1 and Algorithms 3.1–3.2, pp. 13–15) <Cite id="russo2017" />.
+
+Try it with this page's coin. One option has 3 successes and 1 failure, so its curve is Beta(4, 2). The other is untried, at Beta(1, 1). The greedy rule always picks the first, whose mean is 2/3 against 1/2. Thompson sampling picks the untried one exactly 1/3 of the time. A draw from the flat curve beats a fixed value x with chance 1 − x, and on average that is 1 − 2/3 = 1/3.
+
+Russo and coauthors simulate three options with success rates 0.9, 0.8 and 0.7. The greedy rule can get two early successes from the worst option and stay with it. With Thompson sampling, the loss per step from not picking the best option fades over 1,000 steps (pp. 15–17, Figures 3.1–3.2) <Cite id="russo2017" />.
+
+### Mixup: a beta draw decides the blend
+
+Mixup trains a network on blends of two examples. The blend is λ times the first plus 1 − λ times the second, a [weighted combination](/linear-algebra/linear-combinations-and-span/) of the two, and their labels are blended with the same weights. For each blend, λ is drawn from Beta(α, α) (§2, p. 3) <Cite id="zhang2017mixup" />.
+
+The number α sets how strong the blending is. With α = 1, λ is uniform (§3.2, p. 5). On ImageNet, values from 0.1 to 0.4 improved on ordinary training, while large values made the network underfit (§3.1, p. 5) <Cite id="zhang2017mixup" />. Those helpful values are below 1, so the curve is a U and blends tend to stay close to one of the two examples. For Beta(0.2, 0.2), about two thirds of the draws land below 0.1 or above 0.9, as the code below measures.
+
+## Compute beta curves in code
+
+This rebuilds the page's numbers from the whole-number formula, checks the areas in two ways, and samples beta draws with Python's random.betavariate <Cite id="python-random" />. It stops with an error if a number is off.
+
+<PyRunner
+  title="beta.py"
+  code={`
+import math
+import random
+from fractions import Fraction as F
+from math import comb, factorial
+
+
+def beta_function(a, b):
+    """B(a, b) for whole a and b: the area under x^(a - 1) (1 - x)^(b - 1) from 0 to 1."""
+    return F(factorial(a - 1) * factorial(b - 1), factorial(a + b - 1))
+
+
+def height(a, b, x):
+    """The density of Beta(a, b) at x."""
+    return x ** (a - 1) * (1 - x) ** (b - 1) / beta_function(a, b)
+
+
+def running_total(a, b, x):
+    """P(X <= x), as the chance that at least a of a + b - 1 uniform numbers fall below x."""
+    n = a + b - 1
+    return sum(comb(n, j) * x**j * (1 - x) ** (n - j) for j in range(a, n + 1))
+
+
+def area_by_powers(a, b, x):
+    """The same area by a second route: multiply out (1 - x)^(b - 1) and use the power rule."""
+    terms = (comb(b - 1, i) * (-1) ** i * x ** (a + i) / (a + i) for i in range(b))
+    return sum(terms) / beta_function(a, b)
+
+
+def area(a, b, low, high):
+    return running_total(a, b, high) - running_total(a, b, low)
+
+
+def mean(a, b):
+    return F(a, a + b)
+
+
+def peak(a, b):
+    return F(a - 1, a + b - 2)
+
+
+def variance(a, b):
+    return F(a * b, (a + b) ** 2 * (a + b + 1))
+
+
+def spread(a, b):
+    return math.sqrt(variance(a, b))
+
+
+half = F(1, 2)
+grid = [F(k, 16) for k in range(17)]  # every value of x the boards read, as exact fractions
+
+# Total area 1, and the two routes to an area agree, for every curve the first board can draw.
+for a in range(1, 7):
+    for b in range(1, 7):
+        assert running_total(a, b, F(1)) == area_by_powers(a, b, F(1)) == 1
+        assert all(running_total(a, b, x) == area_by_powers(a, b, x) for x in grid)
+
+# First board: heights
+assert beta_function(4, 2) == F(1, 20) and 20 * (F(1, 4) - F(1, 5)) == 1
+assert all(height(4, 2, x) == 20 * x**3 * (1 - x) for x in grid)
+assert peak(4, 2) == F(3, 4) and height(4, 2, F(3, 4)) == F(135, 64)
+assert max(height(4, 2, x) for x in grid) == F(135, 64) and round(135 / 64, 4) == 2.1094
+assert all(height(6, 1, x) == 6 * x**5 for x in grid) and height(6, 1, F(1)) == height(1, 6, F(0)) == 6
+assert all(height(1, 1, x) == 1 for x in grid)
+assert all(height(2, 1, x) == 2 * x for x in grid) and half * 1 * 2 == 1
+tallest = max(height(1 + h, 1 + t, F(k, 100)) for h in range(6) for t in range(6) for k in range(101))
+assert tallest == 6
+for h, t in [(h, t) for h in range(6) for t in range(6) if h + t] + [(30, 10)]:
+    assert all(height(1 + h, 1 + t, F(h, h + t)) >= height(1 + h, 1 + t, F(k, 100)) for k in range(101))
+
+# Second board: areas
+assert running_total(4, 2, half) == F(3, 16) == F(1875, 10_000)
+assert running_total(4, 2, F(3, 4)) == F(81, 128) and round(81 / 128, 4) == 0.6328
+assert area(4, 2, F(5, 8), F(7, 8)) == F(2039, 4096) and round(2039 / 4096, 4) == 0.4978
+assert running_total(1, 1, half) == half and area(1, 1, F(5, 8), F(7, 8)) == F(1, 4)
+below_half = running_total(31, 11, half)
+assert round(float(below_half), 4) == 0.0007 and round(F(3, 16) / below_half) == 259
+assert round(float(area(31, 11, F(5, 8), F(7, 8))), 4) == 0.9350
+assert peak(31, 11) == F(3, 4) and round(float(height(31, 11, F(3, 4))), 2) == 5.92
+
+# Uniform numbers: at least 4 of 5 fall below 1/2
+assert F(comb(5, 4) + comb(5, 5), 2**5) == F(6, 32) == F(3, 16)
+
+# Mean, variance and spread
+for a in range(1, 9):
+    for b in range(1, 9):
+        first, second = beta_function(a + 1, b) / beta_function(a, b), beta_function(a + 2, b) / beta_function(a, b)
+        assert first == mean(a, b) and second - first**2 == variance(a, b)
+assert mean(4, 2) == F(2, 3) and variance(4, 2) == F(10, 21) - F(4, 9) == F(2, 63)
+assert mean(31, 11) == F(31, 42) and variance(31, 11) == F(341, 75_852)
+assert [round(spread(*curve), 4) for curve in [(4, 2), (31, 11), (1, 1)]] == [0.1782, 0.0670, 0.2887]
+assert round(31 / 42, 4) == 0.7381 and round(2 / 63, 3) == 0.032 and round(341 / 75_852, 4) == 0.0045
+assert round(spread(4, 2) / spread(31, 11), 1) == 2.7
+assert [round(float(mean(*curve) - half) / spread(*curve), 1) for curve in [(4, 2), (31, 11)]] == [0.9, 3.6]
+assert variance(6, 2) > variance(6, 1)  # one tail after 5 heads widens the curve
+
+# Worked examples
+assert beta_function(2, 2) == F(1, 6) and height(2, 2, half) == F(3, 2) and variance(2, 2) == F(1, 20)
+assert running_total(2, 2, F(1, 4)) == 3 * F(1, 4) ** 2 - 2 * F(1, 4) ** 3 == F(5, 32)
+assert 3 * F(1, 16) * F(3, 4) + F(1, 64) == F(5, 32)
+assert 20 * (F(1, 64) - F(1, 160)) == F(3, 16)
+assert 1 - running_total(1, 100, F(1, 20)) == F(19, 20) ** 100 and round(0.95**100, 4) == 0.0059
+assert mean(1, 100) == F(1, 101) and round(1 / 101, 4) == 0.0099
+assert mean(1 + 3, 100 + 197) == F(4, 301) and round(4 / 301, 4) == 0.0133
+
+# Check yourself
+assert 1 / beta_function(2, 3) == 12 and mean(2, 3) == F(2, 5)
+assert peak(2, 4) == F(1, 4) and mean(2, 4) == F(1, 3)
+assert all(running_total(4, 2, x) == 1 - running_total(2, 4, 1 - x) for x in grid)  # the mirror
+
+# Beta(1/2, 1/2): the running total is (2/pi) arcsin(sqrt(x))
+lowest_tenth = 2 / math.pi * math.asin(math.sqrt(0.1))
+assert round(lowest_tenth, 2) == 0.20 and round(2 * lowest_tenth, 2) == 0.41
+
+# Sampling, with a fixed seed
+rng = random.Random(2026)
+N = 25_000
+
+
+def share(count):
+    return sum(count) / N
+
+
+draws = [rng.betavariate(4, 2) for _ in range(N)]
+assert abs(share(x <= 0.5 for x in draws) - 3 / 16) < 0.01
+assert abs(share(0.625 <= x <= 0.875 for x in draws) - 2039 / 4096) < 0.01
+
+# Thompson sampling: how often a draw from the flat curve beats a draw from Beta(4, 2)
+untried_wins = share(rng.random() > x for x in draws)
+assert 1 - mean(4, 2) == F(1, 3) and abs(untried_wins - 1 / 3) < 0.01
+
+# Mixup: how often the blend stays within a tenth of one of the two examples
+u_half = share(not 0.1 <= rng.betavariate(0.5, 0.5) <= 0.9 for _ in range(N))
+u_fifth = share(not 0.1 <= rng.betavariate(0.2, 0.2) <= 0.9 for _ in range(N))
+assert abs(u_half - 2 * lowest_tenth) < 0.01 and 0.64 < u_fifth < 0.70
+
+print("Beta(4, 2): height at 3/4 =", height(4, 2, F(3, 4)), " area below 1/2 =", running_total(4, 2, half))
+print(f"Beta(31, 11): area below 1/2 = {float(below_half):.6f}, {float(F(3, 16) / below_half):.0f} times smaller")
+print(f"Untried option picked {untried_wins:.3f} of the time (exact: 1/3)")
+print(f"Blends in the outer tenths: {u_half:.3f} for Beta(1/2, 1/2), {u_fifth:.3f} for Beta(0.2, 0.2)")
+print("Every number checks out.")
+`}
+/>
+
+The sampled shares land within 0.01 of the exact areas, and Thompson sampling picks the untried option about a third of the time.
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-12-24">
+
+How good is Thompson sampling with beta curves? The usual measure is regret: the total reward lost, compared with always picking the best option. This section follows the survey by Russo and coauthors <Cite id="russo2017" />.
+
+**In the long run, it matches the best possible.** For options that either succeed or fail, with one strictly best, its expected regret after $T$ steps grows like $\log T$, and the constant in front equals a lower bound that Lai and Robbins proved for a broad class of methods. Chapelle and Li first saw this in experiments. Agrawal and Goyal, and Kaufmann and coauthors, then proved it (§8.1.1, equation (8.1), pp. 72–73) <Cite id="russo2017" />.
+
+**It has a guarantee for every problem.** Start each of $K$ options at a flat $\operatorname{Beta}(1, 1)$. Then the worst expected regret over all sets of success rates is at most of order $\sqrt{KT \log T}$. No method can do better than order $\sqrt{KT}$, so the gap is at most a factor of order $\sqrt{\log T}$ (equation (8.3), pp. 73–74) <Cite id="russo2017" />.
+
+**What is unsettled.** The long-run results are proved for particular starting curves that assume little. Whether they hold for broader classes of starting curves, such as one fitted to past ads, was still open in the survey's 2020 version (pp. 72–73). The $\log T$ result also says little when several options are almost equally good, because its constant can then be as large as you like (p. 73) <Cite id="russo2017" />.
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="standard" question="Find c so that c · x(1 − x)² is a density on [0, 1]. Which beta distribution is it, and what is its mean?">
+The powers are 1 and 2, so α = 2 and β = 3: it is Beta(2, 3). B(2, 3) = 1! × 2!/4! = 1/12, so c = 12. The mean is 2/(2 + 3) = 2/5.
+</CheckYourself>
+
+<CheckYourself level="standard" question="X ∼ Beta(4, 2) is a coin's chance of heads. What distribution does its chance of tails have, and where is that curve tallest?">
+The chance of tails is 1 − X, which has the distribution Beta(2, 4). Its curve is tallest at (2 − 1)/(2 + 4 − 2) = 1/4, the share of tails you saw, and its mean is 1/3. Both are the mirror images of 3/4 and 2/3.
+</CheckYourself>
+
+<CheckYourself level="proof" question="Show that the mean of Beta(α, β) is α/(α + β) for whole α and β.">
+
+Multiplying the density by $x$ gives $x^{\alpha}(1 - x)^{\beta-1}/B(\alpha, \beta)$, and the area under the top part is $B(\alpha + 1, \beta)$. So
+
+$$
+\begin{aligned}
+\mathbb{E}[X] &= \frac{B(\alpha + 1, \beta)}{B(\alpha, \beta)} \\
+&= \frac{\alpha!\,(\beta - 1)!}{(\alpha + \beta)!} \cdot \frac{(\alpha + \beta - 1)!}{(\alpha - 1)!\,(\beta - 1)!} \\
+&= \frac{\alpha}{\alpha + \beta},
+\end{aligned}
+$$
+
+because $\alpha!/(\alpha - 1)! = \alpha$ and $(\alpha + \beta - 1)!/(\alpha + \beta)! = 1/(\alpha + \beta)$.
+
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="The peak of the beta curve is its mean.">
+    From a flat start the peak is at h/(h + t) and the mean is (h + 1)/(h + t + 2). After 3 heads and 1 tail those are 3/4 and 2/3. They agree only when the numbers of heads and tails are equal.
+  </Mistake>
+  <Mistake wrong="A beta density can't be taller than 1, because it describes a probability.">
+    X is a probability, but p(x) is not. It is chance per unit of x. Beta(4, 2) peaks at about 2.11 and Beta(31, 11) at about 5.92. Only areas are capped at 1.
+  </Mistake>
+  <Mistake wrong="The same ratio of heads gives the same belief.">
+    3 heads in 4 flips and 30 in 40 give curves with the same peak. The chance that the coin favors tails is 0.1875 for the first and about 0.0007 for the second.
+  </Mistake>
+  <Mistake wrong="Beta(α, β) means α heads and β tails.">
+    From a flat start it means α − 1 heads and β − 1 tails. Beta(1, 1) is no flips at all.
+  </Mistake>
+  <Mistake wrong="Thompson sampling draws a head or a tail from each option.">
+    It draws a plausible chance from each option's beta curve, not a success or a failure (Russo and coauthors, p. 14) <Cite id="russo2017" />.
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
