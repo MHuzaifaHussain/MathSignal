@@ -1,0 +1,593 @@
+---
+title: "Embeddings and cosine similarity"
+description: "See how a model turns words into vectors, measure how alike two words are with cosine similarity, and learn when those scores can mislead you."
+sidebar:
+  order: 3
+topic: ml/embeddings
+type: B
+draft: true
+objectives:
+  - "Explain what an embedding is and why a model needs one instead of a separate symbol for every word."
+  - "Compute the cosine similarity of two embeddings, and say what its sign and size do and don't tell you."
+  - "Explain why a cosine similarity can't tell you what any single number in an embedding means."
+  - "Predict what moving every embedding by the same arrow does to cosine similarities and to distances, and how to undo the move."
+takeaways:
+  - "An embedding is a vector a model learns for each word, image or item. Training tends to give similar vectors to things that are used in similar ways."
+  - "Cosine similarity, a · b ÷ (‖a‖ ‖b‖), scores two embeddings by direction alone, from −1 to 1. On this page's made-up animal map, cat scores about 0.9487 with dog and exactly −0.8 with shark."
+  - "One-hot vectors make every pair of words equally unalike, with cosine 0 and distance √2. They give a model no hint that two words are related, and embeddings can."
+  - "Turning every vector by the same rotation changes no cosine similarity. So a score can't tell you what a single number in an embedding means."
+  - "A long offset shared by every embedding pushes all cosine similarities toward 1 and can change their order. On the made-up map moved by (4, 2), shark scores about 0.9778 with cat. Subtracting the average vector removes any shared offset and changes no distance."
+references:
+  - goodfellow2016applications
+  - mikolov2013efficient
+  - ethayarajh2019
+  - mu2017
+  - timkey2021
+  - mrksic2016
+  - godey2024
+  - machina2024
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-12-25
+aiAssisted: true
+primaryQuery: embeddings cosine similarity
+searchIntent: learn
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import SideNote from "../../../components/SideNote.astro";
+import Simpler from "../../../components/Simpler.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import VectorRank from "../../../components/react/VectorRank.tsx";
+
+<ConceptHeader
+  oneLiner="An embedding is a list of numbers a model learns for each word, image or item, so that similar things tend to point in similar directions. Cosine similarity measures how closely two of them point the same way."
+  difficulty="beginner"
+/>
+
+## In everyday terms
+
+<Analogy breaks="Nobody tells a model which animals are alike. It works that out from how words are used, so its map can repeat what its training text says, mistakes and biases included. And a real map has hundreds of directions, not two, so there is no sheet to look at, only the lists of numbers.">
+
+You get a big sheet of paper and a pile of animal cards. Your job is to lay them out so that animals that are alike sit close together. You have a horse, a cow, a sheep, an eagle, an owl and a penguin. Where does the penguin go? It is a bird, like the eagle and the owl, but it swims and can't fly, so it doesn't quite fit with them.
+
+However you decide, nobody told you what left, right, up and down should mean. You only tried to keep alike things together. Now stand in the middle of the sheet and look at which way each card lies. Do the cards you put together lie in similar directions?
+
+A sheet has only two directions to sort by, and that is soon too few. Think of a music app that knows thousands of songs. It can give each song a long list of numbers, hundreds of them, worked out from who listens to what. Songs that the same people play end up with similar lists. There is no picture any more, but you can still ask whether two lists point in a similar direction.
+
+</Analogy>
+
+<WhyThisMatters>
+A model can't do arithmetic on the word "cat". Before it can use a word, it looks up a vector for it, an embedding, and the rest of the model works with those numbers. Many systems also compare two embeddings directly to decide what is similar: search by meaning, "more like this" recommendations, finding images that are almost the same. A common way to compare them is cosine similarity. To trust such a score, you need to know what it measures and what can distort it.
+</WhyThisMatters>
+
+## Place animals on a map
+
+Here is a small map we made up, with two numbers per animal: cat (1, 2), dog (1, 1), lion (−1, 1), goldfish (1, −3) and shark (−2, −1). Draw each one as an arrow from the origin. The cosine similarity of two arrows is the cosine of the angle between them. It is 1 when they point the same way, 0 when they are perpendicular and −1 when they point in opposite directions.
+
+Before you touch anything: which animal points most nearly the same way as cat, and which most nearly the opposite way? Going further: is cat's cosine similarity with shark positive, zero or negative? Is it closer to −1 than cat's similarity with goldfish?
+
+On the board, cat is the solid arrow and the other animals are dashed arrows with their names. Your task: pick an animal in each row, Most similar to cat and Least similar to cat, then press Check. After that you can drag any tip, or choose an animal under Move and use its step buttons.
+
+<div class="not-content">
+  <VectorRank client:visible setup="animal-map" />
+</div>
+
+Dog is the most similar and shark the least. Check says "Most similar to cat: dog (cosine ≈ 0.9487). Least similar: shark (cosine −0.8)." So the second answer is negative, and yes, shark is closer to −1 than goldfish. It is a close call: goldfish scores about −0.7071.
+
+The board shows its work for each animal, such as "dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1." The 3 is the dot product of cat and dog, 1 × 1 + 2 × 1. The √5 is the length of cat's arrow and the √2 the length of dog's.
+
+When we made this map, we gave its directions meanings. East is tame and west is wild. North is land and south is water. Dog is tame and lives on land, like cat. Lion shares only the land with cat, and goldfish only the tameness. Shark differs in both ways, and it scores lowest.
+
+On this map the most similar direction and the nearest tip pick the same animal, dog. That isn't always so, and the [comparison page](/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance/) shows when they disagree.
+
+<SideNote>
+These numbers are ours, not a real model's. We could name the two directions because we chose them. A learned map comes with no such names, as the next section shows.
+</SideNote>
+
+## What an embedding is
+
+An embedding is a vector that a model learns for each word, image or item, so that it can compute with them. The word is used for the vector and also for the whole map from words to vectors. Real embeddings have far more than two entries. The word vectors and language models in one study had 300 or 768 (§3.1.2, p. 3) <Cite id="timkey2021" />, so each word is [a vector](/linear-algebra/vectors/#what-is-a-vector) nobody can draw.
+
+### Why not give every word its own direction?
+
+Because then every pair of words is equally unalike. The simplest code for words does exactly that. It is called a one-hot vector: a 1 in that word's own place and 0 everywhere else. With three words,
+
+- cat = (1, 0, 0)
+- dog = (0, 1, 0)
+- shark = (0, 0, 1)
+
+Any two of these have dot product 0, so their cosine similarity is 0. Any two are √2 ≈ 1.4142 apart (§12.4.2, p. 459) <Cite id="goodfellow2016applications" />. Nothing in the code says that cat is more like dog than like shark. It is also long: a vocabulary of 50,000 words needs 50,000 numbers per word.
+
+An embedding is much shorter, and training decides where each word goes. If cat and dog get vectors with a lot in common, then sentences about cats can help the model with sentences about dogs (§12.4.2, p. 459) <Cite id="goodfellow2016applications" />.
+
+### Learned from the company a word keeps
+
+One way to learn word embeddings is to train a model to predict words from the words around them, or the other way around. The model keeps a table with one vector per word, filled at first with arbitrary numbers. To make a prediction, it looks up a word's vector and computes with it. When the prediction is off, training changes the numbers a little so that the next one is better. After training, the rows of that table are the embeddings.
+
+The skip-gram model of Mikolov and coauthors takes one word and predicts the words a few places before and after it (§3.2, p. 4) <Cite id="mikolov2013efficient" />. Think of "I fed the ___ this morning". Cat and dog both fit, and the words around them are often the same. Similar vectors give similar predictions, so training tends to pull the two together. In a flat picture of one translation model's word vectors, the names of countries sit close together (Figure 12.3, p. 459) <Cite id="goodfellow2016applications" />.
+
+So words that often appear in similar contexts end up close together, and those are often words with similar meanings (§12.4.2, pp. 459–460) <Cite id="goodfellow2016applications" />. Often, not always. "The water is hot" and "the water is cold" have the same context, so opposites can get similar vectors too. In one set of GloVe word vectors, west is among the nearest neighbors of east, and cheaper among those of expensive (Table 1, p. 1) <Cite id="mrksic2016" />.
+
+Words aren't special here. A layer inside an image network turns each picture into a vector, called an image embedding (p. 460) <Cite id="goodfellow2016applications" />.
+
+### The numbers have no names
+
+A learned embedding comes with no labels on its entries, and cosine similarity can't supply them. Turn every vector by the same rotation, and no length, angle or cosine similarity changes.
+
+Try it on the animal map. A quarter turn sends (x, y) to (−y, x), so cat moves to (−2, 1) and dog to (−1, 1). Their dot product is 2 + 1 = 3, as before, and their lengths are still √5 and √2. The cosine is still about 0.9487. But the first number used to stand for "tame", and now it stands for "water".
+
+Two maps that differ only by a rotation give exactly the same similarities. So a similarity score can't tell you what one entry means. To claim that entry 5 stands for size, you need other evidence.
+
+<GoDeeper label="why turning every vector changes no similarity" id="rotation-keeps-cosine">
+
+A rotation $R$ keeps the length of every vector. It also turns the difference of two vectors along with them: $R\mathbf{a} - R\mathbf{b} = R(\mathbf{a} - \mathbf{b})$. So $\lVert R\mathbf{a} - R\mathbf{b} \rVert = \lVert \mathbf{a} - \mathbf{b} \rVert$.
+
+The [dot product page](/linear-algebra/dot-product/#alignment-or-just-long-arrows) shows that
+
+$$
+\lVert \mathbf{a} - \mathbf{b} \rVert^2 = \lVert \mathbf{a} \rVert^2 + \lVert \mathbf{b} \rVert^2 - 2\,\mathbf{a} \cdot \mathbf{b}.
+$$
+
+Write the same line for $R\mathbf{a}$ and $R\mathbf{b}$. All three squared lengths are the same as before, so the dot product must be too: $R\mathbf{a} \cdot R\mathbf{b} = \mathbf{a} \cdot \mathbf{b}$. Dot products and lengths don't change, so cosine similarities don't either.
+
+The argument uses only those two facts, so it also covers mirror images, and swapping two entries in every vector.
+
+</GoDeeper>
+
+## Cosine similarity reads direction
+
+Cosine similarity divides the dot product of two vectors by both of their lengths:
+
+cos(**a**, **b**) = **a** · **b** ÷ (‖**a**‖ ‖**b**‖).
+
+This works because **a** · **b** is [the two lengths times the cosine of the angle](/linear-algebra/dot-product/#lengths-times-the-cosine). Divide the lengths out and only the cosine is left. The zero vector has length 0 and no direction, so it has no cosine similarity with anything.
+
+What the score tells you is how nearly two vectors point the same way:
+
+- Near 1: almost the same direction.
+- Near 0: almost perpendicular. On this measure, the two have little in common.
+- Below 0: they point more apart than together. That doesn't make the words opposites. Shark isn't the opposite of cat.
+
+Length plays no part. Make dog's arrow three times as long, (3, 3), and its cosine with cat is still about 0.9487. If you first scale both vectors to length 1, their dot product is the cosine similarity. The comparison page shows [when the dot product and the distance agree with it](/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance/#when-the-three-measures-agree).
+
+<Simpler label="the animal map as a table" id="animal-table">
+
+Cat is (1, 2), with length √5 ≈ 2.2361. For each animal, find the dot product with cat, then divide by the two lengths.
+
+| Animal | Vector | Dot product with cat | Length | Cosine with cat | Distance from cat |
+| --- | --- | --- | --- | --- | --- |
+| dog | (1, 1) | 1 + 2 = 3 | √2 ≈ 1.4142 | ≈ 0.9487 | 1 |
+| lion | (−1, 1) | −1 + 2 = 1 | √2 ≈ 1.4142 | ≈ 0.3162 | √5 ≈ 2.2361 |
+| goldfish | (1, −3) | 1 − 6 = −5 | √10 ≈ 3.1623 | ≈ −0.7071 | 5 |
+| shark | (−2, −1) | −2 − 2 = −4 | √5 ≈ 2.2361 | −0.8 | √18 ≈ 4.2426 |
+
+Look at the last two rows. Goldfish has the lower dot product, −5 against −4, but its arrow is longer. After dividing by the lengths, shark has the lower cosine.
+
+</Simpler>
+
+<CheckYourself level="intuition" question="On the animal map, you make dog's arrow three times as long, (3, 3). What happens to its cosine similarity with cat, and to its distance from cat?">
+The cosine stays at about 0.9487, because stretching an arrow keeps its direction. The distance grows from 1 to $\sqrt{5} \approx 2.2361$, since $(3, 3) - (1, 2) = (2, 1)$. You can check both on the first board: after Check, move dog to (3, 3).
+</CheckYourself>
+
+## Where all the arrows point
+
+Real embeddings don't always sit evenly around the origin. In word2vec and GloVe, two well-known sets of word vectors, all the vectors share a large common part (§1, p. 1) <Cite id="mu2017" />. Here is a toy version, with a much larger shared part than those real sets have: take the animal map and move every arrow by the same amount, (4, 2).
+
+Now cat is (5, 4), dog (5, 3), lion (3, 3), goldfish (5, −1) and shark (2, 1). Before you touch anything: which animal has the largest cosine similarity with cat? Going further: what happens to cat's cosine with shark, which was −0.8? And does the distance between any two animals change?
+
+Your task: pick one animal, then press Check. After that you can drag any tip, or choose an animal under Move and use its step buttons.
+
+<div class="not-content">
+  <VectorRank client:visible setup="shared-offset" />
+</div>
+
+Lion, not dog. Check says "Largest cosine with cat: lion (≈ 0.9939), just ahead of dog (≈ 0.9910). Every animal but goldfish now scores above 0.97." Seen from the origin, cat's arrow now lies between dog's and lion's, a little nearer to lion's. Shark's cosine jumped from −0.8 to about 0.9778: "shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778. Distance from cat √18 ≈ 4.2426."
+
+No distance changed. All five tips moved together, so each one is as far from the others as before ([distance is the length of the difference](/linear-algebra/vector-norms/#distance-is-the-norm-of-a-difference)). What changed is the place you look from. Stand in the middle of a group of people and they are all around you. Walk far away, and they all lie in nearly the same direction, though none of them moved. Cosine similarity always looks from the origin.
+
+Real word vectors are milder. Here the shared arrow is about 94% as long as the five arrows are on average. For word2vec and GloVe it was 34% and 38% (Table 1, p. 3) <Cite id="mu2017" />, and in another study two random words from such sets scored only about 0.13 and 0.10 on average (Table 1, p. 3) <Cite id="timkey2021" />.
+
+If the shared arrow is long enough compared with the animals' own arrows, every pair looks alike. Move the first map by (40, 20) instead, ten times as far, and every pair scores above 0.99.
+
+To undo the move, subtract the average vector from every vector. This is called centering. The average of the five moved vectors is
+
+((5 + 5 + 3 + 5 + 2) ÷ 5, (4 + 3 + 3 − 1 + 1) ÷ 5) = (4, 2),
+
+which is the shared arrow. The board draws it in ochre. Switch on Subtract the average, and the board says "Average of the five vectors: (4, 2). Every arrow moved back by it." Dog is back at about 0.9487 and shark at −0.8.
+
+We got the first map back exactly because its own average was (0, 0). In general, centering removes whatever offset the vectors share, and the centered vectors always average to (0, 0). Take the average over the whole collection, such as every word the model knows, not just the few you compare: center two different vectors on their own and their cosine is always −1. And centering doesn't prove that the new scores are the right ones. The research section looks at how well it works on real models.
+
+## Notation
+
+<NotationKey symbols={["vector", "vector-entry", "real-space", "word-vector", "standard-basis", "dot-product", "norm", "angle", "cosine-similarity", "mean-vector", "centered-vector", "zero-vector", "sum", "scalar"]} />
+
+<PreciseStatement>
+
+An embedding gives each item $w$ of a finite vocabulary $V$ a vector $\mathbf{x}_w \in \mathbb{R}^d$. Its entries are fitted during training, and $d$ is usually much smaller than the number of items $\lvert V \rvert$. One-hot vectors are the standard basis of $\mathbb{R}^{\lvert V \rvert}$.
+
+For nonzero $\mathbf{a}, \mathbf{b} \in \mathbb{R}^d$,
+
+$$
+\cos(\mathbf{a}, \mathbf{b}) = \frac{\mathbf{a} \cdot \mathbf{b}}{\lVert \mathbf{a} \rVert \, \lVert \mathbf{b} \rVert} \in [-1, 1].
+$$
+
+It is 1 exactly when $\mathbf{b} = c\,\mathbf{a}$ with $c > 0$, and −1 exactly when $\mathbf{b} = c\,\mathbf{a}$ with $c < 0$. It is unchanged when either vector is multiplied by a positive number or both are rotated together, and undefined if either is $\mathbf{0}$.
+
+The average vector is
+
+$$
+\bar{\mathbf{x}} = \frac{1}{\lvert V \rvert} \sum_{w \in V} \mathbf{x}_w,
+$$
+
+and the centered vectors $\mathbf{x}_w - \bar{\mathbf{x}}$ average to $\mathbf{0}$. Centering changes no distance. If $\bar{\mathbf{x}} \ne \mathbf{0}$, it generally changes the cosine similarities, and a vector equal to $\bar{\mathbf{x}}$ becomes $\mathbf{0}$ and loses its cosine.
+
+This covers one fixed vector per item. The research section looks at models that compute a new vector for a word in each sentence.
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="A shared offset changes cosines but not distances" rigor="full">
+
+1. Take vectors $\mathbf{x}_1, \dots, \mathbf{x}_m$ and any shared offset $\mathbf{s}$. Set $\mathbf{y}_i = \mathbf{x}_i + \mathbf{s}$.
+2. Distances: $\mathbf{y}_i - \mathbf{y}_j = \mathbf{x}_i - \mathbf{x}_j$, because $\mathbf{s}$ cancels. So every distance stays the same.
+3. Dot products: $\mathbf{y}_i \cdot \mathbf{y}_j = \mathbf{x}_i \cdot \mathbf{x}_j + \mathbf{s} \cdot (\mathbf{x}_i + \mathbf{x}_j) + \lVert \mathbf{s} \rVert^2$. The added terms are usually not 0, and the lengths change too, so in general the cosines change.
+4. Check with cat and lion, where $\mathbf{s} = (4, 2)$: the dot product goes from $1$ to $1 + (4, 2) \cdot (0, 3) + 20 = 1 + 6 + 20 = 27$, the number on the board.
+5. Averages: $\bar{\mathbf{y}} = \bar{\mathbf{x}} + \mathbf{s}$, so $\mathbf{y}_i - \bar{\mathbf{y}} = \mathbf{x}_i - \bar{\mathbf{x}}$. Centering gives the same result whatever $\mathbf{s}$ was.
+
+</StepThrough>
+
+<StepThrough title="A long shared offset pushes every cosine toward 1" rigor="full">
+
+1. Let $r$ be the length of the longest $\mathbf{x}_i$, and suppose $\lVert \mathbf{s} \rVert > r$.
+2. The tip of $\mathbf{y}_i$ is at most $r$ from the tip of $\mathbf{s}$. Seen from the origin, the angle between them is largest when the line of sight just touches the circle (in three or more dimensions, the ball) of radius $r$ around $\mathbf{s}$. So that angle is at most $\varphi$, where $\sin \varphi = r / \lVert \mathbf{s} \rVert$.
+3. Any two $\mathbf{y}_i$ and $\mathbf{y}_j$ are therefore at most $2\varphi$ apart, which is less than 180°.
+4. The cosine falls as the angle grows from 0° to 180°, and $\cos 2\varphi = 1 - 2 \sin^2 \varphi$. This gives
+
+   $$
+   \cos(\mathbf{y}_i, \mathbf{y}_j) \ge 1 - 2 \left( \frac{r}{\lVert \mathbf{s} \rVert} \right)^2 .
+   $$
+
+5. The longest animal vector is goldfish, with $r^2 = 10$. For $\mathbf{s} = (4, 2)$, $\lVert \mathbf{s} \rVert^2 = 20$ and the limit is only 0. For $(40, 20)$, $\lVert \mathbf{s} \rVert^2 = 2000$ and the limit is 0.99.
+
+</StepThrough>
+
+| Change to the vectors | Cosine similarities | Distances | Example |
+| --- | --- | --- | --- |
+| Multiply each by its own positive number | unchanged | usually change | dog to $(3, 3)$: distance from cat 1 to $\sqrt{5}$ |
+| Rotate all of them together | unchanged | unchanged | quarter turn: cat · dog stays 3 |
+| Add the same vector to all | usually change | unchanged | $(4, 2)$: shark −0.8 to ≈ 0.9778 |
+| Subtract the average from all | usually change | unchanged | moved map back to the first map |
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="Three words with three entries each">
+
+Take made-up vectors cat = (2, 3, 6), dog = (3, 2, 6) and shark = (6, −3, −2). Each has length 7, since 4 + 9 + 36 = 49 for all three, in some order.
+
+- cat · dog = 6 + 6 + 36 = 48, so the cosine is 48 ÷ 49 ≈ 0.9796.
+- cat · shark = 12 − 9 − 12 = −9, so the cosine is −9 ÷ 49 ≈ −0.1837.
+
+All the lengths are equal here, so the dot products alone already put the words in the right order.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="The same three words as one-hot vectors">
+
+Now use cat = (1, 0, 0), dog = (0, 1, 0) and shark = (0, 0, 1).
+
+- cat · dog = 0 and cat · shark = 0, so both cosines are 0.
+- cat − dog = (1, −1, 0) and cat − shark = (1, 0, −1), so both distances are √(1 + 1) = √2 ≈ 1.4142.
+
+Neither measure can tell dog from shark.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="Center, then compare" faded>
+
+Three word vectors are (4, 3), (5, 1) and (3, 2). The cosine of the first two is 23 ÷ (5 × √26) ≈ 0.9021, so they look very alike. Your turn: find the average of the three, subtract it from each, and compute the cosine of the first two again.
+
+<div slot="solution">
+
+The average is ((4 + 5 + 3) ÷ 3, (3 + 1 + 2) ÷ 3) = (4, 2). The centered vectors are (0, 1), (1, −1) and (−1, 0). The first two now have cosine −1 ÷ (1 × √2) ≈ −0.7071. Most of their first score came from the part all three share. With only three vectors, though, the new score depends heavily on which three you picked. The first and third are now perpendicular, with dot product 0.
+
+</div>
+
+</WorkedExample>
+
+## Where you meet them in machine learning
+
+### The first layer of a language model
+
+A language model starts by looking up an embedding for each piece of its input, a word or part of a word. The embeddings are the rows of a big table, one row per piece, and training changes the table along with the rest of the model. The layers after it work on those vectors.
+
+At the other end of the model, a second table, or in some models the same one, turns the final vector into a score for every word. The span page shows [a limit that table sets](/linear-algebra/linear-combinations-and-span/#the-softmax-bottleneck).
+
+### Search and recommendations by meaning
+
+To find items similar to a query, a system embeds the query and returns the stored items whose embeddings score highest, often by cosine similarity. The words don't have to match. A search for "cheap flights" can find a page about "low-cost airfare" if the two get similar embeddings.
+
+Compare scores only when they come from the same model. As the second board shows, a score that is high in one space can be ordinary in another. The comparison page helps you [choose between cosine, dot product and distance](/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance/#which-one-to-use), and the dot product page covers [search by largest dot product](/linear-algebra/dot-product/#similarity-search).
+
+### Analogies as offsets
+
+The difference between two word vectors can carry meaning too. In one set of word vectors, the word closest to king − man + woman was queen (§1.1, p. 2). But the search skips the three words in the question (§4, p. 5) <Cite id="mikolov2013efficient" />, and without that rule the answer is often one of them. The vectors page [works through the example](/linear-algebra/vectors/#word-offsets-king-man-and-woman).
+
+## Compare word vectors in code
+
+This runs in your browser with the vectors on this page, and stops with an error if a computed number is off. Exact fractions check the exact claims, such as shark's −0.8.
+
+<PyRunner
+  title="embeddings.py"
+  code={`
+import math
+from fractions import Fraction as F
+from itertools import combinations
+
+
+def dot(a, b):
+    if len(a) != len(b):
+        raise ValueError(f"vectors of different sizes: {len(a)} and {len(b)}")
+    return sum(x * y for x, y in zip(a, b))
+
+
+def squared_length(a):
+    return dot(a, a)
+
+
+def cosine(a, b):
+    lengths_squared = squared_length(a) * squared_length(b)
+    if lengths_squared == 0:
+        raise ValueError("the zero vector has no direction, so no cosine similarity")
+    return dot(a, b) / math.sqrt(lengths_squared)
+
+
+def signed_square(a, b):
+    """The cosine squared, with the cosine's sign, as an exact fraction."""
+    d = dot(a, b)
+    return F(d * abs(d), squared_length(a) * squared_length(b))
+
+
+def add(a, b):
+    return tuple(x + y for x, y in zip(a, b))
+
+
+def subtract(a, b):
+    return tuple(x - y for x, y in zip(a, b))
+
+
+def times(c, a):
+    return tuple(c * x for x in a)
+
+
+def average(vectors):
+    return tuple(F(sum(entries), len(vectors)) for entries in zip(*vectors))
+
+
+def four(x):
+    return f"{x:.4f}"
+
+
+def scores(query, words):
+    return {word: four(cosine(query, v)) for word, v in words.items()}
+
+
+def ranking(query, words):
+    return sorted(words, key=lambda word: -cosine(query, words[word]))
+
+
+def squared_distances(query, words):
+    return [squared_length(subtract(v, query)) for v in words.values()]
+
+
+# The animal map
+cat = (1, 2)
+animals = {"dog": (1, 1), "lion": (-1, 1), "goldfish": (1, -3), "shark": (-2, -1)}
+assert [dot(cat, v) for v in animals.values()] == [3, 1, -5, -4]
+assert squared_length(cat) == 5
+assert [squared_length(v) for v in animals.values()] == [2, 2, 10, 5]
+assert scores(cat, animals) == {
+    "dog": "0.9487", "lion": "0.3162", "goldfish": "-0.7071", "shark": "-0.8000"}
+assert signed_square(cat, animals["shark"]) == -F(4, 5) ** 2  # exactly -0.8
+assert ranking(cat, animals) == ["dog", "lion", "goldfish", "shark"]
+assert squared_distances(cat, animals) == [1, 5, 25, 18]
+assert [four(math.sqrt(n)) for n in (2, 5, 10, 18)] == ["1.4142", "2.2361", "3.1623", "4.2426"]
+
+# Three times as long: same cosine, new distance. Twice as long: the distance stays 1.
+assert signed_square(cat, times(3, animals["dog"])) == signed_square(cat, animals["dog"]) == F(9, 10)
+assert squared_length(subtract(times(3, animals["dog"]), cat)) == 5
+assert squared_length(subtract(times(2, animals["dog"]), cat)) == 1
+
+
+# A quarter turn of every arrow changes no dot product and no length
+def quarter_turn(v):
+    return (-v[1], v[0])
+
+
+assert quarter_turn(cat) == (-2, 1) and quarter_turn(animals["dog"]) == (-1, 1)
+everyone = [cat, *animals.values()]
+for a, b in combinations(everyone, 2):
+    assert dot(quarter_turn(a), quarter_turn(b)) == dot(a, b)
+assert all(squared_length(quarter_turn(v)) == squared_length(v) for v in everyone)
+
+# The same map with every arrow moved by (4, 2)
+offset = (4, 2)
+moved_cat = add(cat, offset)
+moved = {word: add(v, offset) for word, v in animals.items()}
+assert moved_cat == (5, 4)
+assert moved == {"dog": (5, 3), "lion": (3, 3), "goldfish": (5, -1), "shark": (2, 1)}
+assert [dot(moved_cat, v) for v in moved.values()] == [37, 27, 21, 14]
+assert squared_length(moved_cat) == 41
+assert [squared_length(v) for v in moved.values()] == [34, 18, 26, 5]
+assert scores(moved_cat, moved) == {
+    "dog": "0.9910", "lion": "0.9939", "goldfish": "0.6432", "shark": "0.9778"}
+assert ranking(moved_cat, moved) == ["lion", "dog", "shark", "goldfish"]
+assert [word for word, v in moved.items() if cosine(moved_cat, v) <= 0.97] == ["goldfish"]
+everyone_moved = [moved_cat, *moved.values()]
+for i, j in combinations(range(5), 2):  # every distance, not only those from cat
+    before, after = subtract(everyone[i], everyone[j]), subtract(everyone_moved[i], everyone_moved[j])
+    assert squared_length(before) == squared_length(after)
+slope = {word: F(y, x) for word, (x, y) in moved.items()}
+assert slope["dog"] < F(4, 5) < slope["lion"]  # cat's arrow lies between them
+
+# Subtracting the average gives the first map back, whose own average is (0, 0)
+moved_average = average(everyone_moved)
+assert average(everyone) == (0, 0) and moved_average == offset
+assert subtract(moved_cat, moved_average) == cat
+assert {word: subtract(v, moved_average) for word, v in moved.items()} == animals
+
+# The toy's shared arrow is far longer, for its size, than the one in word2vec or GloVe
+average_length = sum(math.sqrt(squared_length(v)) for v in everyone_moved) / 5
+assert f"{math.sqrt(squared_length(offset)) / average_length:.2f}" == "0.94"
+assert [f"{shared / typical:.2f}" for shared, typical in [(0.69, 2.04), (3.15, 8.30)]] == ["0.34", "0.38"]
+
+# Centering just two different vectors always makes them opposite
+for a, b in combinations(everyone_moved, 2):
+    middle = average([a, b])
+    assert signed_square(subtract(a, middle), subtract(b, middle)) == -1
+
+# Why the scores crowd toward 1
+assert dot(offset, add(cat, animals["lion"])) == 6 and squared_length(offset) == 20
+assert dot(moved_cat, moved["lion"]) == dot(cat, animals["lion"]) + 6 + 20 == 27
+
+
+def lowest_possible_score(vectors, shared):
+    """1 - 2 (r / m)^2: r is the longest vector, m the length of the shared arrow."""
+    return 1 - 2 * F(max(map(squared_length, vectors)), squared_length(shared))
+
+
+for shared, limit in [(offset, 0), (times(10, offset), F(99, 100))]:
+    assert lowest_possible_score(everyone, shared) == limit
+    shifted = [add(v, shared) for v in everyone]
+    assert all(cosine(a, b) > limit for a, b in combinations(shifted, 2))
+assert times(10, offset) == (40, 20)
+
+# One-hot vectors: every pair is equally unalike
+for a, b in combinations([(1, 0, 0), (0, 1, 0), (0, 0, 1)], 2):
+    assert dot(a, b) == 0 and squared_length(subtract(a, b)) == 2
+
+# Worked example 1
+cat3, dog3, shark3 = (2, 3, 6), (3, 2, 6), (6, -3, -2)
+assert [squared_length(v) for v in (cat3, dog3, shark3)] == [49, 49, 49]
+assert dot(cat3, dog3) == 48 and dot(cat3, shark3) == -9
+assert four(48 / 49) == "0.9796" and four(-9 / 49) == "-0.1837"
+
+# Worked example 3
+first, second, third = words = [(4, 3), (5, 1), (3, 2)]
+assert dot(first, second) == 23
+assert squared_length(first) == 25 and squared_length(second) == 26
+assert four(cosine(first, second)) == "0.9021"
+assert average(words) == (4, 2)
+centered = [subtract(v, average(words)) for v in words]
+assert centered == [(0, 1), (1, -1), (-1, 0)]
+assert four(cosine(centered[0], centered[1])) == "-0.7071"
+assert dot(centered[0], centered[2]) == 0
+
+# Check yourself
+assert dot((2, 1), (1, 3)) == 5 and signed_square((2, 1), (1, 3)) == F(1, 2)
+assert four(cosine((2, 1), (1, 3))) == "0.7071"
+assert round(math.degrees(math.acos(cosine((2, 1), (1, 3)))), 9) == 45
+three = [(6, 5), (6, 3), (3, 4)]
+assert average(three) == (5, 4)
+assert [subtract(v, average(three)) for v in three] == [(1, 1), (1, -1), (-2, 0)]
+assert dot(three[0], three[1]) == 51 and four(cosine(three[0], three[1])) == "0.9734"
+assert squared_length(three[0]) == 61 and squared_length(three[1]) == 45
+assert dot((1, 1), (1, -1)) == 0
+assert squared_length(subtract(three[0], three[1])) == 2 ** 2 == squared_length(subtract((1, 1), (1, -1)))
+
+# The zero vector must be refused, not scored
+try:
+    cosine(cat, (0, 0))
+except ValueError as error:
+    print("cat and (0, 0):", error)
+else:
+    raise AssertionError("the zero vector got a score")
+
+print("Animal map:   ", scores(cat, animals))
+print("Moved by 4, 2:", scores(moved_cat, moved))
+print("All checks passed.")
+`}
+/>
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-12-25">
+
+**When every embedding points the same way.** word2vec stores one vector per word. Models such as BERT and GPT-2 compute a new vector for a word in each sentence. Ethayarajh measured such vectors in ELMo, BERT and GPT-2. If their directions were spread evenly, two random words would have an average cosine of 0. Instead, in every layer except ELMo's input layer, the vectors point into a narrow cone. In GPT-2 the average is roughly 0.6 in layers 2 to 8 and almost 1 in the last layer (§4.1, p. 4). So compare a score with the average for random words from the same layer (§3.4, p. 4) <Cite id="ethayarajh2019" />.
+
+The second board shows how a shared offset can cause such a cone. It is a toy, not a picture of these models.
+
+**A fix for word2vec and GloVe.** Mu and Viswanath found that the vectors in such a set share a common vector, up to half as long as the word vectors are on average (§1, p. 1). They subtract the average, as the board does. Then they remove the few directions in which the vectors vary most, about 3 out of 300. The cleaned vectors did a little better, by under 5% on average, on their tests of word similarity, categories, analogies and sentence similarity. They also did better in 34 of 40 text classification runs (§1, p. 2) <Cite id="mu2017" />.
+
+**Is the cone real?** Timkey and van Schijndel looked at BERT, RoBERTa, GPT-2 and XLNet entry by entry. In the later layers a few entries, often one to three of 768, dominate the cosine. In layer 11 of XLNet, a single entry supplies 99.6% of the average (Table 1, p. 3). They conclude that the cone comes from cosine similarity's sensitivity to a few extreme entries and is not a property of the whole space (p. 4). Those entries also decide which pairs score higher than others (§3.2.3, p. 5) <Cite id="timkey2021" />. So in such a layer, knowing the average for random words is not enough to trust a ranking. word2vec and GloVe showed no such entries.
+
+**Which fix works?** The same study averaged each word's vectors over many sentences and compared the scores with people's judgments. Subtracting the average helped in most of the models, but not in the last layers of GPT-2 and XLNet. [Standardizing each entry](/statistics/standardization-vs-min-max-scaling/), which also divides by its standard deviation, worked best. It helped in all but the early layers of BERT (§5.3, p. 8) <Cite id="timkey2021" />.
+
+**What is open.** Must models of this kind have a cone? Ethayarajh suggests that it comes with computing vectors in context (p. 5) <Cite id="ethayarajh2019" />. Godey and coauthors argue that it is built into self-attention, the step where these models mix information between words (§1, p. 1) <Cite id="godey2024" />. Machina and Mercer disagree. The larger Pythia language models spread their final vectors more evenly than earlier models did. One has an average cosine of 0.14, though its middle layers score much higher (pp. 4895, 4898) <Cite id="machina2024" />.
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="standard" question="A vocabulary has 50,000 words. How many numbers does a one-hot vector have, and what is the cosine similarity of the one-hot vectors for cat and kitten?">
+It has 50,000 numbers: a single 1, and 0 everywhere else. The cosine is 0, the same as for any two different words, because their 1s are in different places. So one-hot vectors can't show that cat and kitten are related.
+</CheckYourself>
+
+<CheckYourself level="standard" question="Compute the cosine similarity of (2, 1) and (1, 3).">
+The dot product is $2 + 3 = 5$ and the lengths are $\sqrt{5}$ and $\sqrt{10}$. The cosine is $5 \div \sqrt{50} \approx 0.7071$, which is an angle of 45°.
+</CheckYourself>
+
+<CheckYourself level="standard" question="Three embeddings are (6, 5), (6, 3) and (3, 4). Center them. What happens to the cosine similarity of the first two?">
+The average is $(5, 4)$, so the centered vectors are $(1, 1)$, $(1, -1)$ and $(-2, 0)$. Before, the first two had cosine $51 \div (\sqrt{61} \times \sqrt{45}) \approx 0.9734$. After centering their dot product is $1 - 1 = 0$, so the cosine is 0 and they are perpendicular. Their distance is 2 both times.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="A cosine similarity of 0.9 means the two words are very similar.">
+    It depends on the space. On the moved map, shark scores about 0.9778 with cat. Compare a score with what random pairs from the same model get. That tells you whether 0.9 is high, but not whether the ranking is right.
+  </Mistake>
+  <Mistake wrong="Each number in an embedding stands for one feature, such as size.">
+    Nothing in the training puts names on the entries, and [turning every vector](#rotation-keeps-cosine) gives different numbers with the same similarities. A single entry may line up with something you can name, but you have to show that separately.
+  </Mistake>
+  <Mistake wrong="A negative cosine means the words are opposites.">
+    It means the vectors point more apart than together. Shark and cat score −0.8 on our map, and they aren't opposites. Real opposites, such as east and west, can have similar vectors, because they appear in similar sentences.
+  </Mistake>
+  <Mistake wrong="Cosine similarity is a distance, so smaller means more alike.">
+    Larger means more alike. Some libraries report 1 − cosine and call it cosine distance, where smaller is more alike. The comparison page explains why that is [not a true distance](/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance/#cosine-distance).
+  </Mistake>
+  <Mistake wrong="Centering changes the distances between words.">
+    It moves every vector by the same arrow, so every distance stays the same. What can change are the lengths, the dot products and the cosines.
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
