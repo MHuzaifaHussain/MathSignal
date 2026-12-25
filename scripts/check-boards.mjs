@@ -25698,4 +25698,246 @@ const vectorSpeech = renderOnServer(`
 	assert.deepEqual(added(), {}, 'no tab stop when the table fits');
 }
 
+// ---- VectorRank (decision 0030): setups ----
+// The three setups pages pick, and what validateRankSetup refuses. Each refusal is a broken copy with one thing wrong,
+// and its message names the setup. No setup's view is pinned for three-scores: its length-1 view has its own block.
+{
+	const rs = await import('../src/components/react/vectorRank/rankSetups.ts');
+	const vs = await import('../src/components/react/vectorBoard/setups.ts');
+	const { readdirSync } = await import('node:fs');
+
+	// The registry.
+	assert.deepEqual(rs.RANK_SETUP_IDS, ['three-scores', 'animal-map', 'shared-offset']);
+	assert.deepEqual(Object.keys(rs.RANK_SETUPS), rs.RANK_SETUP_IDS);
+	for (const id of rs.RANK_SETUP_IDS) {
+		assert.equal(rs.getRankSetup(id), rs.RANK_SETUPS[id]);
+		assert.equal(rs.getRankSetup(id).id, id);
+		rs.assertRankSetupId(id);
+	}
+	for (const id of ['city-walk', 'toString', undefined]) {
+		const unknown = (error) => error.message === `VectorRank: unknown setup "${id}".`;
+		assert.throws(() => rs.getRankSetup(id), unknown);
+		assert.throws(() => rs.assertRankSetupId(id), unknown);
+	}
+	// The two islands' setups stay apart: VectorBoard2D neither knows a rank setup nor loads the rank code.
+	assert.throws(() => vs.getSetup('three-scores'), (error) => error.message === `VectorBoard2D: unknown setup "three-scores". Known setups: ${Object.keys(vs.SETUPS).join(', ')}.`);
+	for (const file of ['VectorBoard2D.tsx', ...readdirSync('src/components/react/vectorBoard').map((name) => `vectorBoard/${name}`)]) {
+		assert.ok(!readText(`src/components/react/${file}`).includes('vectorRank'), `${file} imports from vectorRank/`);
+	}
+
+	// What each setup holds.
+	const { 'three-scores': scores, 'animal-map': animals, 'shared-offset': shared } = rs.RANK_SETUPS;
+	const plain = (name) => ({ visible: name, spoken: name });
+	const ANIMALS = ['dog', 'lion', 'goldfish', 'shark'].map(plain);
+	const rowFacts = (setup) => setup.rows.map(({ legend, measure, best }) => [legend, measure, best]);
+	assert.deepEqual(scores.names, { query: plain('q'), stored: [{ visible: 'x₁', spoken: 'x 1' }, { visible: 'x₂', spoken: 'x 2' }, { visible: 'x₃', spoken: 'x 3' }] });
+	assert.deepEqual(scores.opening, { query: [4, 0], stored: [[3, 1], [4, 3], [2, 0]] });
+	assert.deepEqual(rowFacts(scores), [['Largest dot product', 'dot', 'largest'], ['Largest cosine similarity', 'cosine', 'largest'], ['Nearest tip', 'distance', 'smallest']]);
+	assert.deepEqual([scores.readout, scores.ranking, scores.winnersDiffer, scores.crowd], [['dot', 'cosine', 'distance'], null, true, null]);
+	assert.deepEqual(scores.presets, [
+		{ id: 'start', label: 'Start', query: [4, 0], stored: [[3, 1], [4, 3], [2, 0]], lesson: null },
+		{ id: 'equal-lengths', label: 'All three agree', query: [4, 0], stored: [[5, 0], [4, 3], [3, 4]], lesson: 'equal-lengths' },
+		{ id: 'move-origin', label: 'Move the origin', query: [1, 0], stored: [[0, 1], [1, 3], [-1, 0]], lesson: 'move-origin' },
+		{ id: 'double-x3', label: 'Double x₃', query: [4, 0], stored: [[3, 1], [4, 3], [4, 0]], lesson: 'double-x3' },
+	]);
+	assert.deepEqual(scores.chalk, { long: 'same arrows, three rankings', short: 'three rankings' });
+
+	for (const setup of [animals, shared]) {
+		assert.deepEqual(setup.names, { query: plain('cat'), stored: ANIMALS });
+		assert.deepEqual([setup.readout, setup.ranking, setup.presets, setup.winnersDiffer], [['cosine', 'distance'], 'cosine', [], false]);
+	}
+	assert.deepEqual(animals.opening, { query: [1, 2], stored: [[1, 1], [-1, 1], [1, -3], [-2, -1]] });
+	assert.deepEqual(rowFacts(animals), [['Most similar to cat', 'cosine', 'largest'], ['Least similar to cat', 'cosine', 'smallest']]);
+	assert.deepEqual([animals.view, animals.crowd], [null, null]);
+	assert.deepEqual(animals.chalk, { long: 'alike things point alike', short: 'point alike' });
+	assert.deepEqual(shared.opening, { query: [5, 4], stored: [[5, 3], [3, 3], [5, -1], [2, 1]] });
+	assert.deepEqual(rowFacts(shared), [['Largest cosine with cat', 'cosine', 'largest']]);
+	assert.deepEqual([shared.view, shared.crowd], ['center', { above: fraction(97, 100) }]);
+	assert.deepEqual(shared.chalk, { long: 'a shared shove hides differences', short: 'shared shove' });
+
+	// Each rule of the validation, on a copy with one thing wrong.
+	const refuses = (setup, change, why) =>
+		assert.throws(
+			() => rs.validateRankSetup({ ...setup, ...change }),
+			(error) => {
+				assert.ok(error.message.startsWith(`VectorRank: setup "${setup.id}" `), error.message);
+				assert.match(error.message, why);
+				return true;
+			},
+		);
+	const withStored = (setup, index, v) => ({ ...setup.opening, stored: setup.opening.stored.map((old, at) => (at === index ? v : old)) });
+	const withPreset = (id, change) => ({ presets: scores.presets.map((preset) => (preset.id === id ? { ...preset, ...change } : preset)) });
+	const withNames = (setup, ...names) => ({ names: { ...setup.names, stored: names.map(plain) } });
+	for (const setup of [scores, animals, shared]) assert.equal(rs.validateRankSetup(setup), setup);
+
+	// Vectors.
+	refuses(scores, { opening: { ...scores.opening, query: [6, 0] } }, /opening: q = \(6, 0\) is outside ±5/);
+	refuses(scores, { opening: withStored(scores, 1, [4, 2.5]) }, /opening: x₂ = \(4, 2\.5\) must have whole numbers/);
+	refuses(scores, { opening: withStored(scores, 1, [4, NaN]) }, /opening: x₂ = \(4, NaN\) must have whole numbers/);
+	refuses(scores, withPreset('double-x3', { stored: [[3, 1], [4, 3], [4, -6]] }), /preset "double-x3": x₃ = \(4, -6\) is outside ±5/);
+	refuses(scores, withPreset('double-x3', { stored: [[3, 1], [4, 3]] }), /preset "double-x3" has 2 stored arrows for 3 names/);
+	// Arrows and names.
+	refuses(animals, { ...withNames(animals, 'dog', 'lion', 'goldfish', 'shark', 'owl'), opening: { ...animals.opening, stored: [...animals.opening.stored, [0, 1]] } }, /has 5 stored arrows; it needs 1 to 4/);
+	refuses(animals, { ...withNames(animals), opening: { ...animals.opening, stored: [] } }, /has 0 stored arrows; it needs 1 to 4/);
+	refuses(animals, withNames(animals, 'dog', 'lion', 'goldfish'), /opening has 4 stored arrows for 3 names/);
+	refuses(animals, withNames(animals, 'dog', 'lion', 'dog', 'shark'), /names two arrows "dog"/);
+	refuses(animals, withNames(animals, 'dog', 'cat', 'goldfish', 'shark'), /names two arrows "cat"/);
+	refuses(animals, withNames(animals, 'dog', 'lion', 'angelfish', 'shark'), /name "angelfish" is longer than 8 characters/);
+	// Rows and presets.
+	refuses(scores, { rows: [] }, /has 0 guess rows; it needs 1 to 3/);
+	refuses(scores, { rows: [...scores.rows, { ...scores.rows[0], id: 'fourth' }] }, /has 4 guess rows; it needs 1 to 3/);
+	refuses(scores, { rows: [scores.rows[0], { ...scores.rows[1], id: scores.rows[0].id }] }, /has two guess rows with the id "dot"/);
+	refuses(scores, { presets: [...scores.presets, { ...scores.presets[0], id: 'fifth' }] }, /has 5 presets; the most is 4/);
+	refuses(scores, { presets: [scores.presets[0], scores.presets[0]] }, /has two presets with the id "start"/);
+	// The opening's winners.
+	refuses(scores, { opening: withStored(scores, 2, [4, 3]) }, /row "Largest dot product" has a tie at the opening: x₂ and x₃/);
+	refuses(scores, { opening: { query: [1, 0], stored: [[3, 1], [4, 3], [0, 0]] } }, /row "Nearest tip" is won at the opening by x₃, the zero vector/);
+	refuses(animals, { opening: { ...animals.opening, query: [0, 0] } }, /row "Most similar to cat" has no winner at the opening/);
+	refuses(scores, { opening: { query: [4, 0], stored: [[5, 0], [4, 3], [3, 4]] } }, /needs a different winner in every row, but x₁ wins "Largest dot product" and "Largest cosine similarity"/);
+	// Subtract the average, and the crowd's sentence.
+	refuses(shared, { opening: withStored(shared, 0, [-5, -5]) }, /opening leaves the board \(±5\) once the average is subtracted/);
+	refuses(shared, { opening: animals.opening, crowd: null }, /has the same winner, dog, before and after the average is subtracted/);
+	refuses(shared, { crowd: { above: fraction(98, 100) } }, /crowd needs exactly one arrow at or below its cosine, and has 2: goldfish and shark/);
+	refuses(shared, { crowd: { above: fraction(1, 2) } }, /crowd needs exactly one arrow at or below its cosine, and has 0/);
+	// Each preset's lesson, false of its own vectors.
+	refuses(scores, withPreset('equal-lengths', { stored: [[5, 0], [4, 3], [3, 3]] }), /preset "equal-lengths": its lesson "equal-lengths" is false/);
+	refuses(scores, withPreset('equal-lengths', { stored: [[4, 3], [4, -3], [3, 4]] }), /lesson "equal-lengths" is false/);
+	refuses(scores, withPreset('move-origin', { stored: [[1, 1], [1, 3], [-1, 0]] }), /preset "move-origin": its lesson "move-origin" is false/);
+	refuses(scores, withPreset('move-origin', { query: [4, 0], stored: [[3, 1], [4, 3], [2, 0]] }), /lesson "move-origin" is false/);
+	refuses(scores, withPreset('double-x3', { stored: [[3, 1], [4, 3], [3, 0]] }), /preset "double-x3": its lesson "double-x3" is false/);
+	refuses(scores, withPreset('double-x3', { stored: [[3, 1], [5, 3], [4, 0]] }), /lesson "double-x3" is false/);
+	refuses(scores, withPreset('double-x3', { stored: [[3, 1], [3, 3], [4, 0]] }), /lesson "double-x3" is false/);
+	refuses(scores, withPreset('double-x3', { stored: [[5, 1], [4, 3], [5, 0]] }), /lesson "double-x3" is false/);
+}
+
+// ---- VectorRank (decision 0030): exact model ----
+// Every score the rank boards compare is a Fraction, so a tie is a true tie and no winner hangs on a float's last digit.
+// Floats appear only as the printed value of an irrational cosine or distance.
+
+/** A cosine or distance as the boards print it, through vectorNumbers.ts; null when there is none. */
+async function rankPrinter() {
+	const { exactText, floatText } = await import('../src/components/react/vectorBoard/vectorNumbers.ts');
+	return (number) => number && (number.kind === 'exact' ? exactText(number.value) : floatText(number.value));
+}
+
+{
+	const { RANK_SETUPS } = await import('../src/components/react/vectorRank/rankSetups.ts');
+	const rm = await import('../src/components/react/vectorRank/rankModel.ts');
+	const printed = await rankPrinter();
+	const f = fraction;
+	const whole = (...vectors) => rm.exactArrows(vectors);
+	const arrowsOf = ({ query, stored }) => whole(query, ...stored);
+	const cosineOf = (q, x) => rm.cosineOf(...whole(q, x));
+	const { 'three-scores': scores, 'animal-map': animals, 'shared-offset': shared } = RANK_SETUPS;
+	const presetArrows = (id) => arrowsOf(scores.presets.find((preset) => preset.id === id));
+
+	// Dot products, cosines and distances of every opening and preset, worked out separately with Python's fractions.
+	const scoresOf = (arrows) =>
+		arrows.slice(1).map((x) => {
+			const { squared, value } = rm.distanceOf(arrows[0], x);
+			assert.deepEqual(squared, rm.squaredDistanceOf(arrows[0], x));
+			return [formatFraction(rm.dotOf(arrows[0], x)), printed(rm.cosineOf(arrows[0], x)), formatFraction(squared), printed(value)];
+		});
+	const goldfishMoved = rm.centeredOf(whole([5, 4], [5, 3], [3, 3], [4, 0], [2, 1]));
+	const SCORES = [
+		['three-scores', arrowsOf(scores.opening), [['12', '≈ 0.9487', '2', '≈ 1.4142'], ['16', '0.8', '9', '3'], ['8', '1', '4', '2']]],
+		['All three agree', presetArrows('equal-lengths'), [['20', '1', '1', '1'], ['16', '0.8', '9', '3'], ['12', '0.6', '17', '≈ 4.1231']]],
+		['Move the origin', presetArrows('move-origin'), [['0', '0', '2', '≈ 1.4142'], ['1', '≈ 0.3162', '9', '3'], ['-1', '−1', '4', '2']]],
+		['Double x₃', presetArrows('double-x3'), [['12', '≈ 0.9487', '2', '≈ 1.4142'], ['16', '0.8', '9', '3'], ['16', '1', '0', '0']]],
+		['animal-map', arrowsOf(animals.opening), [['3', '≈ 0.9487', '1', '1'], ['1', '≈ 0.3162', '5', '≈ 2.2361'], ['-5', '≈ −0.7071', '25', '5'], ['-4', '−0.8', '18', '≈ 4.2426']]],
+		['shared-offset', arrowsOf(shared.opening), [['37', '≈ 0.9910', '1', '1'], ['27', '≈ 0.9939', '5', '≈ 2.2361'], ['21', '≈ 0.6432', '25', '5'], ['14', '≈ 0.9778', '18', '≈ 4.2426']]],
+		['goldfish at (4, 0), centered', goldfishMoved, [['72/25', '12/13 ≈ 0.9231', '1', '1'], ['12/25', '≈ 0.1961', '5', '≈ 2.2361'], ['-93/25', '≈ −0.7784', '17', '≈ 4.1231'], ['-108/25', '−12/13 ≈ −0.9231', '18', '≈ 4.2426']]],
+	];
+	for (const [name, arrows, expected] of SCORES) assert.deepEqual(scoresOf(arrows), expected, name);
+	assert.deepEqual(rm.squaredLengthOf(goldfishMoved[0]), f(117, 25), 'cat, centered: 4.68');
+
+	// Exact exactly when the product of the squared lengths is a rational square, even with neither length whole.
+	assert.deepEqual(cosineOf([1, 1], [2, 2]), { kind: 'exact', value: f(1, 1) }, '√2 × √8 = 4');
+	assert.deepEqual(cosineOf([-5, -4], [-5, 4]), { kind: 'exact', value: f(9, 41) });
+	assert.equal(printed(cosineOf([-5, -4], [-5, 4])), '9/41 ≈ 0.2195');
+	assert.deepEqual([1, 4].map((index) => rm.cosineOf(goldfishMoved[0], goldfishMoved[index])), [{ kind: 'exact', value: f(12, 13) }, { kind: 'exact', value: f(-12, 13) }]);
+	assert.equal(cosineOf([4, 0], [3, 1]).kind, 'float');
+	assert.deepEqual([cosineOf([0, 0], [1, 1]), cosineOf([1, 1], [0, 0]), cosineOf([0, 0], [0, 0])], [null, null, null]);
+	assert.deepEqual([rm.exactCosineOf(...whole([0, 0], [1, 1])), rm.exactCosineOf(...whole([1, 1], [0, 0]))], [null, null]);
+
+	// Winners, with 0 the query and 1 the first stored arrow, as the reader's picks count.
+	const winners = (setup, arrows) => setup.rows.map((row) => rm.winnersOf(arrows, row));
+	assert.deepEqual(winners(scores, arrowsOf(scores.opening)), [[2], [3], [1]]);
+	assert.deepEqual(winners(scores, presetArrows('equal-lengths')), [[1], [1], [1]]);
+	assert.deepEqual(winners(scores, presetArrows('move-origin')), [[2], [2], [1]]);
+	assert.deepEqual(winners(scores, presetArrows('double-x3')), [[2, 3], [3], [3]], 'a tie is kept');
+	assert.deepEqual(winners(animals, arrowsOf(animals.opening)), [[1], [4]]);
+	assert.deepEqual(winners(shared, arrowsOf(shared.opening)), [[2]]);
+	assert.deepEqual(winners(scores, whole([4, 0], [3, 1], [4, 3], [0, 0])), [[2], [1], [1]], 'a zero vector leaves the cosine row');
+	assert.deepEqual(winners(scores, whole([0, 0], [3, 1], [4, 3], [2, 0])), [[1, 2, 3], [], [3]], 'no direction, no cosine');
+	assert.deepEqual(winners(animals, whole([1, 2], [3, 3], [1, 1], [1, -3], [-2, -1])), [[1, 2], [4]], 'dog at (3, 3) and lion at (1, 1) tie');
+
+	// Rankings, best first: nearest first for the distance.
+	const opening = arrowsOf(shared.opening);
+	assert.deepEqual(rm.rankingOf(opening, 'cosine'), [[2], [1], [4], [3]]);
+	assert.deepEqual(rm.rankingOf(opening, 'dot'), [[1], [2], [3], [4]]);
+	assert.deepEqual(rm.rankingOf(opening, 'distance'), [[1], [2], [4], [3]]);
+	assert.deepEqual(rm.rankingOf(arrowsOf(animals.opening), 'cosine'), [[1], [2], [3], [4]]);
+	assert.deepEqual(rm.rankingOf(whole([1, 2], [1, 1], [0, 0], [3, 3], [-2, -1]), 'cosine'), [[1, 3], [4]], 'ties share a place, a zero vector has none');
+	assert.deepEqual(rm.rankingOf(whole([1, 2], [0, 0]), 'cosine'), []);
+	assert.deepEqual(rm.outsideCrowd(opening, f(97, 100)), [3]);
+	assert.deepEqual(rm.outsideCrowd(whole([1, 0], [1, 0], [3, 4], [-3, 4], [0, 0]), f(3, 5)), [2, 3, 4], 'a cosine equal to the bound, or none, is not above it');
+	assert.deepEqual(rm.outsideCrowd(whole([1, 0], [1, 0], [0, 1], [-3, 4]), f(-1, 2)), [3], 'a bound below 0');
+
+	// The average, and every arrow moved back by it.
+	assert.deepEqual(rm.averageOf(opening), [f(4, 1), f(2, 1)]);
+	assert.deepEqual(rm.averageOf(arrowsOf(animals.opening)), [f(0, 1), f(0, 1)]);
+	assert.deepEqual(rm.centeredOf(opening), arrowsOf(animals.opening), 'the moved map, centered, is the first map');
+	assert.deepEqual(goldfishMoved[0], [f(6, 5), f(9, 5)]);
+	assert.equal(rm.fitsBoard(rm.centeredOf(opening)), true);
+	assert.equal(rm.fitsBoard(rm.centeredOf(whole([5, 4], [-5, -5], [3, 3], [5, -1], [2, 1]))), false, 'dog at (−7, −5.4)');
+	assert.deepEqual([[[5, -5]], [[5, 6]], [[-6, 0]]].map((vectors) => rm.fitsBoard(whole(...vectors))), [true, false, false], 'the edge is on the board');
+
+	// Each lesson is true of its own preset and of no other arrows here.
+	const start = arrowsOf(scores.opening);
+	for (const lesson of ['equal-lengths', 'move-origin', 'double-x3']) {
+		for (const preset of scores.presets) assert.equal(rm.lessonHolds(lesson, arrowsOf(preset), start), preset.id === lesson, `${lesson} on ${preset.id}`);
+	}
+
+	// compareCosines against a BigInt order worked out here, over every pair of whole vectors on the board: 14,400 pairs,
+	// 702 different (dot product, product of squared lengths) and 289 different cosines among them.
+	const grid = [];
+	for (let x = -5; x <= 5; x += 1) for (let y = -5; y <= 5; y += 1) if (x !== 0 || y !== 0) grid.push([x, y]);
+	const exactGrid = whole(...grid);
+	const cosines = new Map();
+	exactGrid.forEach((q, at) =>
+		exactGrid.forEach((x, other) => {
+			const [[a, b], [c, d]] = [grid[at], grid[other]];
+			const parts = [a * c + b * d, (a * a + b * b) * (c * c + d * d)];
+			const number = rm.cosineOf(q, x);
+			const value = number.kind === 'exact' ? toNumber(number.value) : number.value;
+			assert.ok(Math.abs(value - parts[0] / Math.sqrt(parts[1])) < 1e-15, `cosine of (${a}, ${b}) and (${c}, ${d})`);
+			assert.equal(number.kind === 'exact', isPerfectSquare(parts[1]));
+			if (!cosines.has(parts.join())) cosines.set(parts.join(), { parts: parts.map(BigInt), cosine: rm.exactCosineOf(q, x), text: printed(number) });
+		}),
+	);
+	const all = [...cosines.values()];
+	assert.equal(all.length, 702);
+	const signedSquare = (d) => (d < 0n ? -d * d : d * d);
+	const reference = (first, second) => {
+		const gap = signedSquare(first.parts[0]) * second.parts[1] - signedSquare(second.parts[0]) * first.parts[1];
+		return gap > 0n ? 1 : gap < 0n ? -1 : 0;
+	};
+	for (const first of all) {
+		for (const second of all) {
+			if (rm.compareCosines(first.cosine, second.cosine) !== reference(first, second)) assert.fail(`compareCosines orders ${first.parts} and ${second.parts} wrongly`);
+		}
+	}
+	const inOrder = all.toSorted((first, second) => rm.compareCosines(first.cosine, second.cosine));
+	const steps = inOrder.slice(1).filter((cosine, at) => reference(cosine, inOrder[at]) !== 0).length;
+	assert.equal(steps + 1, 289);
+	assert.equal(rm.compareCosines(rm.exactCosineOf(...whole([1, 2], [1, 1])), rm.exactCosineOf(...whole([1, 2], [3, 3]))), 0, 'dog at (1, 1) and at (3, 3): both 3/√10');
+
+	// The farthest a centered tip can reach is 8: the exact arithmetic holds there too.
+	const farthest = rm.centeredOf(whole([5, 5], [-5, -5], [-5, -5], [-5, -5], [-5, -4]));
+	assert.deepEqual(farthest[0], [f(8, 1), f(39, 5)]);
+	assert.deepEqual(rm.rankingOf(farthest, 'cosine').flat().toSorted(), [1, 2, 3, 4]);
+	assert.deepEqual(rm.rankingOf(farthest, 'distance'), [[4], [1, 2, 3]]);
+}
+
 console.log('Board check passed.');
