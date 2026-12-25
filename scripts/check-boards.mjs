@@ -26845,6 +26845,7 @@ async function pageQuoteCurveBoard(setupId) {
 	for (const [name, noun] of [['Heads seen', 'head'], ['Tails seen', 'tail']]) assert.deepEqual(boards[flips].stops(flipped, name), [0, 1, 2, 3, 4, 5].map((count) => `${count} ${noun}${count === 1 ? '' : 's'}`), `${name} goes from 0 to 5`);
 	assert.deepEqual(boards[sure].stops(SURE.reduce(boards[sure].press, boards[sure].start), 'From').slice(0, 3), ['0', '1/16', '1/8'], 'From goes in steps of 1/16');
 }
+
 // ---- VectorBoard2D batch 4: narrow step strips and city-walk's note (decision 0029) ----
 // On a 320px page with enlarged text the step strip was wider than its board and its last button was cut off, and
 // city-walk's note lay on the plane's labels. Both are fixed by rules alone, so this pins the rules, the arithmetic
