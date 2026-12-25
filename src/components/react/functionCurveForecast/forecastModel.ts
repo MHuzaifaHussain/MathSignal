@@ -118,8 +118,8 @@ export const LOG_AVERAGES: Readonly<Record<string, FloatFunction<string>>> = Obj
 /** Each end of a log curve is where one of its two terms alone reaches this height, just above the plane's top, 3.2. */
 const LOG_END_HEIGHT = 3.4;
 /**
- * The ends are rounded to 15 places, so the server and the browser draw the same curve even where their exp
- * differs in its last digit. Fewer places would round the ends at chances of 0.1 and 0.9 to 0 and 1.
+ * The ends are rounded to 15 places, so they don't hang on the last digit of exp. Fewer places would round the ends at
+ * chances of 0.1 and 0.9 to 0 and 1. The server never draws this curve: the board opens on the absolute rule.
  */
 const LOG_END_SCALE = 10 ** 15;
 const roundedEnd = (q: number): number => Math.round(q * LOG_END_SCALE) / LOG_END_SCALE;
