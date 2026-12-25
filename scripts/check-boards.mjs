@@ -25142,4 +25142,198 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 	assert.deepEqual(drawnDomain(markOf('log', 'value', ownDomain), plane.view), [Math.E ** -3, 0.999]);
 }
 
+// ---- FunctionCurve forecast: setup and exact charges (decision 0036) ----
+// Every charge, average and slope of the three rules, over 21 forecasts and nine chances of rain. The absolute and
+// squared rules are exact; the log rule's charges and averages are floats and its slopes exact. The expected values are
+// worked out here from the definitions, not from the module.
+{
+	const F = fraction;
+	const Setup = await import('../src/components/react/functionCurveForecast/forecastSetups.ts');
+	const Model = await import('../src/components/react/functionCurveForecast/forecastModel.ts');
+	const { FLOAT_CATALOG, LOGIT_FAMILY_CURVES, validateFloatFunction } = await import('../src/components/react/functionCurve/floatCurves.ts');
+	const { numberLine } = await import('../src/components/react/functionCurve/numbers.ts');
+	const { FORECAST_SETUP, validateForecastSetup } = Setup;
+	const { chargeOf, averageOf, averageCoefficients, slopeOf, lowestOf, hasAverage, logAverageCurve, logAverageEnds, LOG_AVERAGES } = Model;
+	const AGREEMENT = 1e-12;
+	const one = F(1, 1);
+	const rainChance = F(7, 10);
+	const forecasts = Array.from({ length: 21 }, (_, index) => F(index, 20));
+	const chances = Array.from({ length: 9 }, (_, index) => F(index + 1, 10));
+	const insideForecasts = forecasts.slice(1, -1);
+	const shown = (number) => numberLine(number).visible;
+	const exactValue = (number, where) => {
+		assert.equal(number.kind, 'exact', `${where} is exact`);
+		return number.value;
+	};
+	const floatValue = (number, where) => {
+		assert.equal(number.kind, 'float', `${where} is a float`);
+		return number.value;
+	};
+
+	// ---- The averages the board and the page quote, at a 0.7 chance of rain ----
+	const averagesAt = (rule, ...twentieths) => twentieths.map((index) => shown(averageOf(rule, F(index, 20), rainChance)));
+	assert.deepEqual(averagesAt('absolute', 10, 12, 14, 16, 20), ['0.5', '0.46', '0.42', '0.38', '0.3']);
+	assert.deepEqual(averagesAt('squared', 10, 12, 14, 16), ['0.25', '0.22', '0.21', '0.22']);
+	assert.deepEqual(averagesAt('log', 10, 12, 14, 16), ['≈ 0.6931', '≈ 0.6325', '≈ 0.6109', '≈ 0.6390']);
+	const chargesAt = (rule, index) => ['rain', 'dry'].map((outcome) => shown(chargeOf(rule, F(index, 20), outcome)));
+	assert.deepEqual(chargesAt('absolute', 12), ['0.4', '0.6']);
+	assert.deepEqual(chargesAt('absolute', 20), ['0', '1']);
+	assert.deepEqual(chargesAt('squared', 12), ['0.16', '0.36']);
+	assert.deepEqual(chargesAt('squared', 19), ['0.0025', '0.9025']);
+	assert.deepEqual(chargesAt('log', 14), ['≈ 0.3567', '≈ 1.2040']);
+	assert.deepEqual(chargesAt('log', 19), ['≈ 0.0513', '≈ 2.9957']);
+	assert.equal(shown(averageOf('log', F(1, 20), F(9, 10))), '≈ 2.7013', 'the tallest log average');
+
+	// ---- Charges, averages and slopes everywhere ----
+	const near = (actual, expected, where) => assert.ok(Math.abs(actual - expected) <= AGREEMENT, `${where}: ${actual} against ${expected}`);
+	const polynomialAt = (coefficients, q) => coefficients.reduceRight((sum, coefficient) => addFractions(multiplyFractions(sum, q), coefficient), F(0, 1));
+	for (const q of forecasts) {
+		const missed = subtractFractions(one, q);
+		const at = `at ${formatFraction(q)}`;
+		assert.deepEqual([exactValue(chargeOf('absolute', q, 'rain'), at), exactValue(chargeOf('absolute', q, 'dry'), at)], [missed, q]);
+		assert.deepEqual([exactValue(chargeOf('squared', q, 'rain'), at), exactValue(chargeOf('squared', q, 'dry'), at)], [multiplyFractions(missed, missed), multiplyFractions(q, q)]);
+		const wet = [missed, multiplyFractions(missed, missed)];
+		const dry = [q, multiplyFractions(q, q)];
+		for (const p of chances) {
+			const where = `${at}, chance ${formatFraction(p)}`;
+			const twoP = multiplyFractions(F(2, 1), p);
+			for (const [index, rule] of ['absolute', 'squared'].entries()) {
+				const weighted = addFractions(multiplyFractions(p, wet[index]), multiplyFractions(subtractFractions(one, p), dry[index]));
+				assert.deepEqual(exactValue(averageOf(rule, q, p), where), weighted, `${rule} ${where}`);
+				assert.deepEqual(polynomialAt(averageCoefficients(rule, p), q), weighted, `the ${rule} polynomial ${where}`);
+			}
+			assert.deepEqual(slopeOf('absolute', q, p), subtractFractions(one, twoP), where);
+			assert.deepEqual(slopeOf('squared', q, p), multiplyFractions(F(2, 1), subtractFractions(q, p)), where);
+		}
+	}
+	for (const p of chances) {
+		assert.deepEqual(averageCoefficients('absolute', p), [p, subtractFractions(one, multiplyFractions(F(2, 1), p))]);
+		assert.deepEqual(averageCoefficients('squared', p), [p, multiplyFractions(F(-2, 1), p), one]);
+	}
+	for (const q of insideForecasts) {
+		const at = toNumber(q);
+		near(floatValue(chargeOf('log', q, 'rain'), 'a log charge'), -Math.log(at), `log rain charge at ${at}`);
+		near(floatValue(chargeOf('log', q, 'dry'), 'a log charge'), -Math.log(1 - at), `log dry charge at ${at}`);
+		for (const p of chances) {
+			const chance = toNumber(p);
+			near(floatValue(averageOf('log', q, p), 'a log average'), -chance * Math.log(at) - (1 - chance) * Math.log(1 - at), `log average at ${at}, chance ${chance}`);
+			assert.deepEqual(slopeOf('log', q, p), divideFractions(subtractFractions(q, p), multiplyFractions(q, subtractFractions(one, q))));
+		}
+	}
+	assert.deepEqual(slopeOf('log', F(3, 5), rainChance), F(-5, 12));
+	assert.deepEqual(slopeOf('log', F(4, 5), rainChance), F(5, 8));
+
+	// The log rule charges without limit at 0 and 1, so it has nothing to say there.
+	for (const [q, name] of [[F(0, 1), '0'], [one, '1']]) {
+		const message = `forecastModel: the log rule has no average at a forecast of ${name}`;
+		for (const refused of [() => chargeOf('log', q, 'rain'), () => chargeOf('log', q, 'dry'), () => averageOf('log', q, rainChance), () => slopeOf('log', q, rainChance)]) assert.throws(refused, { message });
+		assert.deepEqual(['absolute', 'squared', 'log'].map((rule) => hasAverage(rule, q)), [true, true, false]);
+	}
+
+	// ---- Where each rule is lowest, against a search of all the forecasts ----
+	const asNumber = (number) => (number.kind === 'exact' ? toNumber(number.value) : number.value);
+	for (const p of chances) {
+		for (const rule of ['absolute', 'squared', 'log']) {
+			const offered = rule === 'log' ? insideForecasts : forecasts;
+			const averages = offered.map((q) => asNumber(averageOf(rule, q, p)));
+			const best = offered.filter((_, index) => averages[index] === Math.min(...averages));
+			const lowest = lowestOf(rule, p);
+			if (lowest === 'everywhere') assert.equal(best.length, offered.length, `${rule} is flat at ${formatFraction(p)}`);
+			else assert.deepEqual(best, [lowest], `${rule} at ${formatFraction(p)}`);
+		}
+		assert.deepEqual([lowestOf('squared', p), lowestOf('log', p)], [p, p], 'the squared and log rules reward the honest forecast');
+	}
+	assert.deepEqual(chances.map((p) => lowestOf('absolute', p)), [...Array(4).fill(F(0, 1)), 'everywhere', ...Array(4).fill(one)]);
+
+	// ---- The log curves: one per chance, each with its own id ----
+	const curves = chances.map(logAverageCurve);
+	assert.deepEqual(curves.map((curve) => curve.id), [1, 2, 3, 4, 5, 6, 7, 8, 9].map((tenths) => `expected-log-${tenths}`));
+	for (const { id } of curves) assert.ok(!Object.hasOwn(FLOAT_CATALOG, id) && !Object.hasOwn(LOGIT_FAMILY_CURVES, id), `${id} is not a catalog id`);
+	assert.ok(Object.hasOwn(LOG_AVERAGES, 'expected-log-7'), 'the board has the curve of its opening chance');
+	for (const [id, curve] of Object.entries(LOG_AVERAGES)) assert.equal(curve.id, id);
+	curves.forEach((curve, index) => {
+		assert.deepEqual([curve.kind, curve.variable, curve.domain], ['float', 'q', { above: 0, below: 1 }]);
+		validateFloatFunction(curve, insideForecasts);
+		for (const q of insideForecasts) {
+			near(curve.value(toNumber(q)), averageOf('log', q, chances[index]).value, `${curve.id} at ${formatFraction(q)}`);
+			near(curve.slope(toNumber(q)), toNumber(slopeOf('log', q, chances[index])), `${curve.id}'s slope at ${formatFraction(q)}`);
+			assert.equal(curve.exactValue(q), null);
+		}
+		for (const outside of [0, 1, -0.1, 1.1, NaN]) {
+			const message = `forecastModel: ${curve.id} has no value at q = ${outside}`;
+			assert.throws(() => curve.value(outside), { message });
+			assert.throws(() => curve.slope(outside), { message });
+		}
+	});
+	for (const p of [F(0, 1), one, F(-1, 10), F(1, 4)]) assert.throws(() => logAverageCurve(p), { message: `forecastModel: no log curve for a chance of ${formatFraction(p)}, only for tenths between 0 and 1` });
+
+	// Its ends sit just past the plane's top on each side, strictly between 0 and 1, and don't hang on exp's last digit.
+	const LOG_TOP = toNumber(FORECAST_SETUP.planes.log.view.y[1]);
+	assert.equal(LOG_TOP, 3.2);
+	const END_PLACES = 15;
+	chances.forEach((p, index) => {
+		const ends = logAverageEnds(p);
+		const [rain, dry] = [toNumber(p), toNumber(subtractFractions(one, p))];
+		assert.ok(0 < ends[0] && ends[0] < ends[1] && ends[1] < 1, `${curves[index].id} ends strictly between 0 and 1: ${ends}`);
+		for (const end of ends) {
+			const height = curves[index].value(end);
+			assert.ok(height > LOG_TOP && height < 3.5, `${curves[index].id} leaves the plane at ${end}: ${height}`);
+			assert.equal(Number(end.toFixed(END_PLACES)), end, 'an end is rounded');
+		}
+		for (const nudge of [-4, 0, 4]) {
+			const wobble = 1 + nudge * Number.EPSILON;
+			const rounded = [Math.exp(-3.4 / rain) * wobble, 1 - Math.exp(-3.4 / dry) * wobble].map((end) => Number(end.toFixed(END_PLACES)));
+			assert.deepEqual([...ends], rounded, `${curves[index].id}: the same ends when exp is off by ${nudge} last digits`);
+		}
+	});
+
+	// ---- The setup ----
+	assert.deepEqual([FORECAST_SETUP.id, FORECAST_SETUP.checkMode], ['honest-forecast', 'retry']);
+	assert.deepEqual([FORECAST_SETUP.forecasts, FORECAST_SETUP.chances], [forecasts, chances]);
+	assert.deepEqual([FORECAST_SETUP.rules, FORECAST_SETUP.openingRule], [['absolute', 'squared', 'log'], 'absolute']);
+	assert.deepEqual(Setup.chanceAt(FORECAST_SETUP.openingChanceIndex), rainChance);
+	assert.deepEqual(FORECAST_SETUP.preCheckForecastIndices.map(Setup.forecastAt), [F(1, 2), F(3, 5), F(7, 10), F(4, 5)]);
+	assert.deepEqual(Setup.forecastAt(FORECAST_SETUP.openingForecastIndex), F(1, 2));
+	const { maxIndex, openingIndex, answerIndex } = FORECAST_SETUP.guess;
+	assert.deepEqual([maxIndex, openingIndex, answerIndex].map(Setup.guessAt), [one, F(1, 2), one]);
+	assert.equal(Setup.MAX_FORECAST_INDEX, 20);
+	const all = forecasts.map((_, index) => index);
+	assert.deepEqual(['absolute', 'squared', 'log'].map(Setup.forecastIndicesFor), [all, all, all.slice(1, -1)]);
+	const sharedPlane = { xLines: 0.25, axisNames: { x: 'q', y: 'average' }, yScale: { kind: 'linear' }, numbered: { x: [0.25, 0.5, 0.75, 1], y: [] } };
+	const across = [F(-1, 5), F(23, 20)];
+	const exactPlane = { ...sharedPlane, view: { x: across, y: [F(-3, 20), F(6, 5)] }, equalScale: true, yLines: 0.25 };
+	assert.deepEqual(FORECAST_SETUP.planes, { absolute: exactPlane, squared: exactPlane, log: { ...sharedPlane, view: { x: across, y: [F(-2, 5), F(16, 5)] }, equalScale: false, yLines: 1 } });
+
+	// ---- validateForecastSetup: the real setup passes at import, and each rule fires on a broken copy ----
+	validateForecastSetup(FORECAST_SETUP);
+	assert.ok(/^validateForecastSetup\(FORECAST_SETUP\);$/m.test(readText('src/components/react/functionCurveForecast/forecastSetups.ts')), 'the setup is validated at import');
+	const refused = (changes, why) => assert.throws(() => validateForecastSetup({ ...FORECAST_SETUP, ...changes }), { message: `FunctionCurve setup "honest-forecast": ${why}` });
+	const guessWith = (changes) => ({ guess: { ...FORECAST_SETUP.guess, ...changes } });
+	const planeWith = (rule, changes) => ({ planes: { ...FORECAST_SETUP.planes, [rule]: { ...FORECAST_SETUP.planes[rule], ...changes } } });
+	refused(guessWith({ openingIndex: 10 }), 'the guess opens on the answer');
+	refused(guessWith({ openingIndex: 11 }), 'the opening guess is off its guess grid');
+	refused(guessWith({ answerIndex: 11 }), 'the answer is off its guess grid');
+	refused(guessWith({ answerIndex: 9 }), 'the answer is not the one guess with the smallest average, 1');
+	refused({ openingRule: 'squared' }, 'the answer is not the one guess with the smallest average, 7/10');
+	refused({ openingChanceIndex: 3 }, 'the answer is not the one guess with the smallest average, 0');
+	refused({ openingChanceIndex: 5 }, `the answer is not the one guess with the smallest average, ${Array.from({ length: 11 }, (_, index) => formatFraction(F(index, 10))).join(', ')}`);
+	refused({ rules: ['squared', 'log'] }, 'the opening rule "absolute" is not one of its rules');
+	refused({ openingChanceIndex: 10 }, 'the opening chance 1 is not one of its chances');
+	refused({ preCheckForecastIndices: [10, 21] }, 'the pre-Check forecast index 21 is off the grid of forecasts');
+	refused({ preCheckForecastIndices: [10, 20] }, 'the answer 1 is offered as a forecast before Check');
+	refused({ openingForecastIndex: 11 }, 'the board opens on a forecast it does not offer before Check');
+	refused(planeWith('squared', { view: { x: across, y: [F(-1, 5), F(6, 5)] } }), "the squared plane has equal scales but isn't square");
+	refused(planeWith('absolute', { equalScale: false, view: { x: across, y: [F(-3, 20), F(4, 5)] } }), 'the absolute point at a forecast of 0 and a chance of 9/10 is off its plane');
+	refused(planeWith('absolute', { equalScale: false, view: { x: [F(1, 20), F(23, 20)], y: [F(-3, 20), F(6, 5)] } }), 'the absolute point at a forecast of 0 and a chance of 1/10 is off its plane');
+	refused(planeWith('log', { view: { x: across, y: [F(-2, 5), F(27, 10)] } }), 'the log point at a forecast of 1/20 and a chance of 9/10 is off its plane');
+	refused({ forecasts: [F(1, 3)] }, 'the absolute number 11/30 at a forecast of 1/3 and a chance of 1/10 has no exact decimal');
+
+	const { 'expected-log-7': drawn } = LOG_AVERAGES;
+	const curveWith = (changes) => () => validateForecastSetup(FORECAST_SETUP, { ...LOG_AVERAGES, 'expected-log-7': { ...drawn, ...changes } });
+	assert.throws(curveWith({ value: (q) => drawn.value(q) + 1e-9 }), /^Error: FunctionCurve setup "honest-forecast": expected-log-7's value at a forecast of 1\/20 is /);
+	assert.throws(curveWith({ exactSlope: (q) => slopeOf('log', q, F(3, 5)) }), { message: 'FunctionCurve setup "honest-forecast": expected-log-7\'s exact slope at a forecast of 1/20 is not the model\'s' });
+	assert.throws(curveWith({ slope: (q) => drawn.slope(q) + 1e-5 }), /^Error: floatCurves: expected-log-7 at q = 0\.05: slope /);
+	assert.throws(() => validateForecastSetup(FORECAST_SETUP, {}), { message: 'FunctionCurve setup "honest-forecast": has no log curve "expected-log-7" for its opening chance' });
+}
+
 console.log('Board check passed.');
