@@ -26845,5 +26845,123 @@ async function pageQuoteCurveBoard(setupId) {
 	for (const [name, noun] of [['Heads seen', 'head'], ['Tails seen', 'tail']]) assert.deepEqual(boards[flips].stops(flipped, name), [0, 1, 2, 3, 4, 5].map((count) => `${count} ${noun}${count === 1 ? '' : 's'}`), `${name} goes from 0 to 5`);
 	assert.deepEqual(boards[sure].stops(SURE.reduce(boards[sure].press, boards[sure].start), 'From').slice(0, 3), ['0', '1/16', '1/8'], 'From goes in steps of 1/16');
 }
+// ---- VectorBoard2D batch 4: narrow step strips and city-walk's note (decision 0029) ----
+// On a 320px page with enlarged text the step strip was wider than its board and its last button was cut off, and
+// city-walk's note lay on the plane's labels. Both are fixed by rules alone, so this pins the rules, the arithmetic
+// behind their widths and what they rely on in the markup. That nothing is cut off is for the browser pass.
+{
+	const css = readText('src/styles/components.css');
+	const [open, close] = ['/* ---- VectorBoard2D narrow boards (decision 0029) ---- */', '/* ---- end VectorBoard2D narrow boards ---- */'];
+	for (const marker of [open, close]) assert.equal(css.split(marker).length, 2, `${marker} is there once`);
+	const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '');
+	const flat = (text) => withoutComments(text).replace(/\s+/g, ' ').trim();
+	const part = flat(css.slice(css.indexOf(open) + open.length, css.indexOf(close)));
+	const before = withoutComments(css.slice(0, css.indexOf(open)));
+	assert.equal(before.split('{').length, before.split('}').length, 'the rules sit inside no other block');
+
+	assert.equal(part, [
+		'@container (max-width: 14.5rem) {',
+		'.ms-vec .ms-vec-steppers { --ms-vec-step-width: min(2.25rem, 25cqi - 1.1875rem); }',
+		'.ms-vec .ms-vec-steppers-head, .ms-vec .ms-vec-steppers-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }',
+		'.ms-vec .ms-vec-steppers-head > :first-child { display: none; }',
+		'.ms-vec .ms-vec-steppers-name { grid-column: 1 / -1; }',
+		'.ms-vec .ms-vec-stepper { grid-template-columns: var(--ms-vec-step-width) 1.5rem var(--ms-vec-step-width); justify-content: center; }',
+		'.ms-vec .ms-vec-step { inline-size: var(--ms-vec-step-width); }',
+		'}',
+		'@container (max-width: 12.75rem) {',
+		'.ms-vec .ms-vec-steppers { --ms-vec-step-width: max(44px, 2.75rem); }',
+		'.ms-vec .ms-vec-stepper { grid-template-columns: var(--ms-vec-step-width); }',
+		'}',
+		".ms-board[aria-label^='A street grid'] .ms-chalk-note { position: static; margin-block-start: 0.5rem; }",
+	].join(' '));
+
+	// The widths, in rem, from the strip's own published sizes: two steppers of two buttons, a value and two gaps each.
+	const published = flat(css);
+	for (const rule of [
+		'.ms-vec { padding: 0.75rem 0.5rem 1rem; }',
+		'align-items: center; gap: 0.25rem; } .ms-vec-steppers-head {',
+		'align-items: center; gap: 0.125rem; } .ms-vec-value {',
+		'.ms-vec-stepper { grid-template-columns: clamp(2.25rem, 13cqi, 2.75rem) 1.5rem clamp(2.25rem, 13cqi, 2.75rem); }',
+		'.ms-vec-step { inline-size: max(44px, 2.75rem); block-size: max(44px, 2.75rem);',
+	]) assert.ok(published.includes(rule), `the strip still has: ${rule}`);
+	const [WIDEST, UPRIGHT] = [14.5, 12.75];
+	const [PADDING, COLUMN_GAP, VALUE, INNER_GAP, PUBLISHED_BUTTON, SMALLEST_BUTTON] = [2 * 0.5, 0.25, 1.5, 0.125, 2.25, 2];
+	const stripWidth = (button) => PADDING + COLUMN_GAP + 2 * (2 * button + VALUE + 2 * INNER_GAP);
+	const buttonAt = (board) => Math.min(PUBLISHED_BUTTON, 0.25 * board - 1.1875);
+	assert.equal(buttonAt(WIDEST), PUBLISHED_BUTTON, 'the buttons keep their published width where the rules take over');
+	assert.equal(buttonAt(UPRIGHT), SMALLEST_BUTTON);
+	for (let board = UPRIGHT; board <= WIDEST; board += 0.0625) assert.ok(stripWidth(buttonAt(board)) <= board, `the strip fits a ${board}rem board`);
+	// Above the first width the published strip fits beside a name column, so nothing changes there.
+	assert.ok(stripWidth(PUBLISHED_BUTTON) + COLUMN_GAP <= WIDEST);
+
+	// The head's first cell is empty, and the name comes before the steppers: − and then +, the order Tab reaches them.
+	const steppers = readText('src/components/react/vectorBoard/VectorSteppers.tsx');
+	assert.match(steppers, /className="ms-vec-steppers-head" aria-hidden="true">\s*<span \/>\s*<span>\{headers\.x\}<\/span>\s*<span>\{headers\.y\}<\/span>/);
+	assert.match(steppers, /<span className="ms-vec-steppers-name" aria-hidden="true">\s*\{row\.name\}\s*<\/span>\s*\{stepper\(row\.stepId, "x", row\.x\)\}\s*\{stepper\(row\.stepId, "y", row\.y\)\}/);
+	assert.match(steppers, /\{stepButton\(id, axis, -1\)\}\s*<span className="ms-vec-value">\{value\}<\/span>\s*\{stepButton\(id, axis, 1\)\}/);
+
+	// The note's rule finds city-walk by the start of the board's name: before Check, after it, and on no other setup.
+	const { SETUPS } = await import('../src/components/react/vectorBoard/setups.ts');
+	const { initialState, reducer } = await import('../src/components/react/vectorBoard/state.ts');
+	const { boardLabel, chalkNote, spoken } = await import('../src/components/react/vectorBoard/describe.ts');
+	const [, nameStart] = part.match(/\.ms-board\[aria-label\^='([^']+)'\]/);
+	const isMoved = (state) => spoken(boardLabel(state)).startsWith(nameStart);
+	assert.deepEqual(Object.keys(SETUPS).filter((id) => isMoved(initialState(id))), ['city-walk']);
+	const checked = [{ type: 'shape-guess', guess: 'diamond' }, { type: 'check' }].reduce(reducer, initialState('city-walk'));
+	for (const stage of ['trips', 'arrows']) {
+		const state = reducer(checked, { type: 'stage', stage });
+		assert.equal(state.stage, stage);
+		assert.ok(chalkNote(state) !== null && isMoved(state), `the note goes under the plane in ${stage}`);
+	}
+	const board = readText('src/components/react/VectorBoard2D.tsx');
+	assert.ok(board.includes('label={spoken(boardLabel(state))}'), "the board's name is that label");
+	assert.match(board, /className="ms-vec-plane">\s*<VectorPlane [^\n]*\n\s*\{note && <ChalkNote /, 'the note follows the plane, so in the flow it is under it');
+	assert.ok(readText('src/components/react/Board.tsx').includes('<figure className="ms-board" role="group" aria-label={label}>'));
+}
+
+// ---- VectorBoard2D batch 4: notes under the plane (decision 0029) ----
+// Where a board is at most 15rem wide (a 320px page with 20px text or larger), no setup's note fits on its plane: words
+// broke in two and the axis numbers lay under them. One rule by width moves them all. align's note, a whole sentence,
+// lies on the axis numbers at every width, and span-shape's does in some presets: both always go under. The other wider
+// boards keep their notes.
+{
+	const css = readText('src/styles/components.css');
+	const [open, close] = ['/* ---- VectorBoard2D notes under the plane (decision 0029) ---- */', '/* ---- end VectorBoard2D notes under the plane ---- */'];
+	for (const marker of [open, close]) assert.equal(css.split(marker).length, 2, `${marker} is there once`);
+	const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '');
+	const part = withoutComments(css.slice(css.indexOf(open) + open.length, css.indexOf(close))).replace(/\s+/g, ' ').trim();
+	assert.equal(part, '@container (max-width: 15rem) { .ms-vec .ms-chalk-note { position: static; max-inline-size: none; margin-block-start: 0.5rem; } } .ms-board[aria-label^=\'Two vectors a and b. Pick whether \'] .ms-chalk-note { position: static; margin-block-start: 0.5rem; }');
+	const before = withoutComments(css.slice(0, css.indexOf(open)));
+	assert.equal(before.split('{').length, before.split('}').length, 'the rule sits inside no other block');
+
+	// It weighs as much as the lower-left corner's rule, which halves the note's width, so it must come after it.
+	const corner = '\n.ms-chalk-note.is-bottom-left {';
+	assert.equal(css.split(corner).length, 2);
+	assert.ok(css.indexOf(corner) < css.indexOf(open), "after the corner's own rule");
+
+	// The published boards that keep their notes: 375px with 20px text is the narrowest, and a 320px page the next.
+	const KEPT_BOARDS_REM = { '375px at 20px': 333 / 20, '320px at 16px': 286 / 16 };
+	const widest = Number(part.match(/max-width: ([\d.]+)rem/)[1]);
+	for (const [page, board] of Object.entries(KEPT_BOARDS_REM)) assert.ok(widest < board, `the note stays on the plane on a ${page} page`);
+
+	// The last rule finds align and span-shape by the start of the board's name, before Check and after it, and no other.
+	const { SETUPS } = await import('../src/components/react/vectorBoard/setups.ts');
+	const { initialState, reducer } = await import('../src/components/react/vectorBoard/state.ts');
+	const { boardLabel, chalkNote, spoken } = await import('../src/components/react/vectorBoard/describe.ts');
+	const [, nameStart] = part.match(/\.ms-board\[aria-label\^='([^']+)'\]/);
+	const isMoved = (state) => spoken(boardLabel(state)).startsWith(nameStart);
+	assert.deepEqual(Object.keys(SETUPS).filter((id) => isMoved(initialState(id))), ['align', 'span-shape']);
+	const guesses = { align: { type: 'sign', sign: 'positive' }, 'span-shape': { type: 'span-guess', guess: 'line' } };
+	for (const [id, guess] of Object.entries(guesses)) {
+		const shown = [guess, { type: 'check' }].reduce(reducer, initialState(id));
+		assert.ok(shown.checked && chalkNote(shown) !== null && isMoved(shown), `${id}: the note goes under the plane once it is there`);
+	}
+
+	// .ms-vec is the root every setup's plane and note sit in, inside the canvas that the width is asked of.
+	const board = readText('src/components/react/VectorBoard2D.tsx');
+	assert.match(board, /<div className="ms-vec">[\s\S]*className="ms-vec-plane">[\s\S]*<ChalkNote /);
+	assert.equal(board.match(/<ChalkNote\b/g).length, 1, 'one note for every setup');
+	assert.match(css, /\n\.ms-board-canvas \{[^}]*container-type: inline-size;/);
+}
 
 console.log('Board check passed.');
