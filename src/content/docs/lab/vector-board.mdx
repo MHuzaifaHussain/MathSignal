@@ -5,6 +5,7 @@ draft: true
 ---
 
 import VectorBoard2D from "../../../components/react/VectorBoard2D.tsx";
+import VectorRank from "../../../components/react/VectorRank.tsx";
 
 Development only. Each board below is one `setup`.
 
@@ -56,4 +57,28 @@ Move the pin, then press Check before picking a shape to check that it is refuse
 
 <div class="not-content">
   <VectorBoard2D client:visible setup="city-walk" />
+</div>
+
+## three-scores
+
+The three boards from here on are `VectorRank` (decision 0030). Press Check before every row has a pick to check that it is refused. After Check, drag any tip or choose an arrow under Move and use its step buttons, then try the four presets: the ochre segment from the nearest tip shows on all but Double x₃, where that tip is on q's.
+
+<div class="not-content">
+  <VectorRank client:visible setup="three-scores" />
+</div>
+
+## animal-map
+
+Pick an animal in both rows, then press Check. Move cat to (2, 2) to check that the most similar animal's ochre dashes show over cat's arrow.
+
+<div class="not-content">
+  <VectorRank client:visible setup="animal-map" />
+</div>
+
+## shared-offset
+
+Pick an animal and press Check, then try Subtract the average: the arrows move back together, and the handles, Move and the step buttons leave until it is off. With dog at (−5, −5) the switch is refused.
+
+<div class="not-content">
+  <VectorRank client:visible setup="shared-offset" />
 </div>

@@ -78,12 +78,12 @@ function tipSpots({ text, tip }: TipLabel, planeSize: number): LabelSpot[] {
 const RIVAL_LEAD_PX = 4;
 
 /** The places that don't read as another arrow's name, measured where the name lands once it is kept inside the plane. */
-function ownSpots(label: TipLabel, labels: readonly TipLabel[], planeSize: number): LabelSpot[] {
+function ownSpots(label: TipLabel, labels: readonly TipLabel[], planeSize: number, leadPx: number): LabelSpot[] {
 	const rivals = labels.filter(({ tip }) => !equals(tip, label.tip));
 	const [halfWidth, halfHeight] = labelHalfSize(label.text, planeSize);
 	const reach = labelReach(planeSize);
 	const inside = (value: number, half: number) => Math.min(Math.max(value, half - reach), reach - half);
-	const lead = RIVAL_LEAD_PX * unitsPerPixel(planeSize);
+	const lead = leadPx * unitsPerPixel(planeSize);
 	const spots = tipSpots(label, planeSize);
 	const own = spots.filter(({ at }) => {
 		const box = fittedBox({ at: [inside(at[0], halfWidth), inside(at[1], halfHeight)], attach: 'center' }, label.text, planeSize);
@@ -131,25 +131,28 @@ export function rankLayout(state: RankState, planeSize: number): RankLayout {
 	const shafts = indices.map(arrowId);
 	const everything = obstacles.map(({ id }) => id);
 	/** A layout where the names of the `relaxed` arrows may also lie over `cover`. */
-	const layoutWith = (relaxed: readonly number[], cover: readonly string[]) => {
+	const layoutWith = (relaxed: readonly number[], cover: readonly string[], leadPx: number) => {
 		const requests = labels.map((label): LabelRequest => {
 			// Its own arrow, and the one ring that several zero vectors share.
 			const own = labels.filter(({ index, tip }) => index === label.index || (isZero(tip) && isZero(label.tip))).flatMap(({ index }) => [arrowId(index), headId(index)]);
-			return { id: arrowId(label.index), text: label.text, names: [label.tip, label.tip], spots: ownSpots(label, labels, planeSize), mayCover: relaxed.includes(label.index) ? [...own, ...cover] : own };
+			return { id: arrowId(label.index), text: label.text, names: [label.tip, label.tip], spots: ownSpots(label, labels, planeSize, leadPx), mayCover: relaxed.includes(label.index) ? [...own, ...cover] : own };
 		});
 		return layoutAmong({ requests, obstacles, arrows: tips, planeSize, numbersCount: false });
 	};
-	const first = layoutWith([], []);
+	const first = layoutWith([], [], RIVAL_LEAD_PX);
 	if (!first.crowded) return first;
-	// One name gives in, or all of them: over another arrow's line first, where it can still be read.
+	// One name gives in, or all of them: over another arrow's line first, where it can still be read. Names are packed here,
+	// so none may be even a little nearer another arrow's tip.
 	const givingIn = [...indices.map((index) => [index]), indices];
 	for (const relaxed of givingIn) {
-		const { labels: names, crowded } = layoutWith(relaxed, shafts);
+		const { labels: names, crowded } = layoutWith(relaxed, shafts, 0);
 		if (!crowded) return { labels: names, crowded: true };
 	}
-	if (!namesCollide(first.labels, planeSize)) return first;
+	for (const layout of [layoutWith([], [], 0), first]) {
+		if (!namesCollide(layout.labels, planeSize)) return { labels: layout.labels, crowded: true };
+	}
 	for (const relaxed of givingIn) {
-		const { labels: names } = layoutWith(relaxed, everything);
+		const { labels: names } = layoutWith(relaxed, everything, 0);
 		if (!namesCollide(names, planeSize)) return { labels: names, crowded: true };
 	}
 	return first;
@@ -168,9 +171,11 @@ const AXIS_NUMBERS: readonly AxisNumber[] = Array.from({ length: 2 * VIEW_LIMIT 
 	.filter((n) => n !== 0)
 	.flatMap((n): AxisNumber[] => [{ axis: 'x', n }, { axis: 'y', n }]);
 
-/** The axis numbers a name covers, which the plane leaves out. */
-export function struckNumbers(state: RankState, planeSize: number): readonly AxisNumber[] {
-	const names = rankLabels(state, planeSize).map((label) => fittedBox(label, label.text, planeSize));
+/** The axis numbers these names cover, which the plane leaves out. */
+export function numbersUnder(labels: readonly PlacedLabel[], planeSize: number): readonly AxisNumber[] {
+	const names = labels.map((label) => fittedBox(label, label.text, planeSize));
 	const numbers = axisNumberBoxes(planeSize);
 	return AXIS_NUMBERS.filter((_, at) => names.some((box) => boxesOverlap(box, numbers[at])));
 }
+
+export const struckNumbers = (state: RankState, planeSize: number): readonly AxisNumber[] => numbersUnder(rankLabels(state, planeSize), planeSize);

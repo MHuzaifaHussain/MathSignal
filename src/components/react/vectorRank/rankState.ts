@@ -109,7 +109,7 @@ function check(state: RankState, setup: RankSetup): RankState {
 }
 
 /** The arrows move only after Check, and only in the view that shows them where the reader put them. */
-const canMove = (state: RankState): boolean => state.checked && state.view === 'arrows';
+export const canMove = (state: RankState): boolean => state.checked && state.view === 'arrows';
 
 function assertArrow(state: RankState, index: number): void {
 	if (!(index in state.arrows)) throw new Error(`VectorRank: setup "${state.setupId}" has no arrow ${index}.`);
@@ -124,10 +124,16 @@ function move(state: RankState, index: number, to: Vec2): RankState {
 	return withArrows(state, { arrows: state.arrows.map((old, at) => (at === index ? tip : old)), mover: index });
 }
 
+const stepped = (state: RankState, axis: Axis, direction: Direction): Vec2 => add(state.arrows[state.mover], axis === 'x' ? [direction, 0] : [0, direction]);
+
+/** Why this step button would do nothing, or null, so the board can say it before the press. */
+export const stepRefusal = (state: RankState, axis: Axis, direction: Direction): RankRefusal | null =>
+	withinView(stepped(state, axis, direction)) ? null : { edge: { axis, direction } };
+
 function step(state: RankState, axis: Axis, direction: Direction): RankState {
 	if (!canMove(state)) return state;
-	const next = add(state.arrows[state.mover], axis === 'x' ? [direction, 0] : [0, direction]);
-	return withinView(next) ? move(state, state.mover, next) : refuse(state, { edge: { axis, direction } });
+	const refusal = stepRefusal(state, axis, direction);
+	return refusal ? refuse(state, refusal) : move(state, state.mover, stepped(state, axis, direction));
 }
 
 function chooseMover(state: RankState, index: number): RankState {

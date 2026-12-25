@@ -27740,4 +27740,518 @@ async function rankWords() {
 	assert.ok(readText('src/components/react/vectorBoard/VectorPlane.tsx').includes('constrain={handle.constrain}'), 'a handle keeps to its own limits');
 }
 
+// ---- VectorRank (decision 0030): what shows on the plane ----
+// The plane's marks, bottom to top, and how much of each stays visible under everything drawn over it: shafts, casings,
+// arrowheads and handle dots. One mark is ochre in every state, or none in exactly the named exceptions, and at least
+// 10 px² of it shows at 270 and 325 px, wherever a single arrow is dragged. The names keep clear of it (the block above).
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
+	const { CASING_WEIGHT, OCHRE_UNDER_WEIGHT, RANK_LAYERS, ochreLayer, rankMarks } = await import('../src/components/react/vectorRank/rankMarks.ts');
+	const { ARROW_WEIGHT, OCHRE_WEIGHT } = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	assert.deepEqual([OCHRE_UNDER_WEIGHT, CASING_WEIGHT, ARROW_WEIGHT, OCHRE_WEIGHT], [7, 5.5, 2.5, 3]);
+	assert.deepEqual([...RANK_LAYERS], ['ochre-under', 'query', 'stored', 'ochre-over', 'labels', 'handles']);
+	const preset = (id) => run(placed('three-scores'), { type: 'preset', id });
+	const centered = (state) => run(state, { type: 'view', view: 'center' });
+
+	// ---- The order, on the pinned states ----
+	// "~" is dashed, "!" ochre, "[7]" a wide ochre line and "[casing]" a plane-colored one directly under that arrow.
+	const NAMES = { 'three-scores': ['q', 'x₁', 'x₂', 'x₃'], 'animal-map': ['cat', 'dog', 'lion', 'goldfish', 'shark'], 'shared-offset': ['cat', 'dog', 'lion', 'goldfish', 'shark'] };
+	const nameOf = (mark, setupId) => (mark.id.startsWith('arrow ') ? NAMES[setupId][Number(mark.id.slice(6))] : mark.id);
+	const underOf = ({ under }) => (!under ? '' : under.tone === 'board' ? '[casing]' : `[${under.weight}]`);
+	const drawing = (state) => rankMarks(state).map((mark) => `${underOf(mark)}${nameOf(mark, state.setupId)}${mark.dashed ? '~' : ''}${mark.tone === 'ochre' ? '!' : ''}${mark.kind === 'segment' ? mark.weight : ''}`).join(' ');
+	for (const [state, expected] of [
+		[initialRankState('three-scores'), 'q! x₁~ x₂~ x₃~'],
+		[placed('three-scores'), 'segment!3 q x₁~ x₂~ [casing]x₃~'],
+		[preset('equal-lengths'), 'q x₁~ x₂~ x₃~ segment!3'],
+		[preset('move-origin'), 'segment!3 q x₁~ x₂~ x₃~'],
+		[preset('double-x3'), 'q x₁~ x₂~ [casing]x₃~'],
+		[placed('three-scores', [1, [0, 3]]), 'segment!7 q x₁~ x₂~ [casing]x₃~'],
+		[initialRankState('animal-map'), 'cat! dog~ lion~ goldfish~ shark~'],
+		[placed('animal-map'), 'cat dog~! lion~ goldfish~ shark~'],
+		[placed('animal-map', [0, [2, 2]]), 'cat dog~! lion~ goldfish~ shark~'],
+		[placed('shared-offset'), 'average! cat dog~ lion~ goldfish~ shark~'],
+		[placed('shared-offset', [0, [4, 2]], [3, [5, 0]], [4, [3, 0]]), 'average! cat dog~ lion~ goldfish~ shark~'],
+		[placed('shared-offset', [0, [4, 2]], [3, [4, 1]], [4, [4, 1]]), '[7]average! cat dog~ lion~ goldfish~ shark~'],
+		[centered(placed('shared-offset')), 'cat dog~! lion~ goldfish~ shark~'],
+	]) assert.equal(drawing(state), expected);
+	assert.deepEqual(rankMarks(placed('three-scores')).at(-1).under, { tone: 'board', weight: CASING_WEIGHT });
+	assert.deepEqual([placed('three-scores'), preset('equal-lengths'), preset('double-x3'), placed('animal-map'), initialRankState('three-scores')].map(ochreLayer), ['under', 'over', 'under', 'under', 'under'], 'only a segment one square long goes over the arrows');
+
+	// ---- What stays visible ----
+	const HANDLE_DOT_PX = 6;
+	const DASH_PX = 4;
+	const DASH_AND_GAP_PX = 7;
+	const SAMPLE_PX = 0.5;
+	const inner = ([ax, ay], [bx, by]) => ax * bx + ay * by;
+	/** A line of this width; a dashed one covers only its dashes. `points` samples it once in every SAMPLE_PX square. */
+	function lineShape(id, from, to, width, dashed = false) {
+		const reach = Math.hypot(to[0] - from[0], to[1] - from[1]);
+		const way = [(to[0] - from[0]) / reach, (to[1] - from[1]) / reach];
+		const covers = (x, y) => {
+			const along = (x - from[0]) * way[0] + (y - from[1]) * way[1];
+			const aside = way[0] * (y - from[1]) - way[1] * (x - from[0]);
+			return along >= 0 && along <= reach && Math.abs(aside) <= width / 2 && (!dashed || along % DASH_AND_GAP_PX < DASH_PX);
+		};
+		return { id, covers, points: () => samplesOf(from, way, reach, () => width / 2) };
+	}
+	/** Mafs' arrowhead: 8 stroke widths long and as wide, its point on the tip. */
+	function headShape(id, tip, weight) {
+		const reach = Math.hypot(...tip);
+		const back = [-tip[0] / reach, -tip[1] / reach];
+		const covers = (x, y) => {
+			const along = (x - tip[0]) * back[0] + (y - tip[1]) * back[1];
+			const aside = back[0] * (y - tip[1]) - back[1] * (x - tip[0]);
+			return along >= 0 && along <= 8 * weight && Math.abs(aside) <= along / 2;
+		};
+		return { id, covers, points: () => samplesOf(tip, back, 8 * weight, (along) => along / 2) };
+	}
+	function* samplesOf(from, way, end, halfWidthAt) {
+		for (let along = SAMPLE_PX / 2; along < end; along += SAMPLE_PX) {
+			for (let side = SAMPLE_PX / 2; side < halfWidthAt(along); side += SAMPLE_PX) {
+				for (const off of [side, -side]) yield [from[0] + along * way[0] - off * way[1], from[1] + along * way[1] + off * way[0]];
+			}
+		}
+	}
+	/** Every shape on a plane `size` px wide, bottom to top, in px from the origin. A zero vector's ring is left out. */
+	function shapesOn(state, size, marks = rankMarks(state)) {
+		const px = ([x, y]) => [(x * size) / 11, (y * size) / 11];
+		const drawn = marks.flatMap((mark) => {
+			if (mark.kind === 'segment') return [lineShape(mark.id, px(mark.from), px(mark.to), mark.weight)];
+			if (mark.tip.every((entry) => entry === 0)) return [];
+			const tip = px(mark.tip);
+			const under = mark.under ? [lineShape(mark.under.tone === 'board' ? 'casing' : mark.id, [0, 0], tip, mark.under.weight)] : [];
+			return [...under, lineShape(mark.id, [0, 0], tip, mark.weight, mark.dashed), headShape(mark.id, tip, mark.weight)];
+		});
+		const dots = rd.handlesFor(state).map(({ index }) => {
+			const [x, y] = px(state.arrows[index]);
+			return { id: 'handle', covers: (atX, atY) => Math.hypot(atX - x, atY - y) <= HANDLE_DOT_PX, points: () => [] };
+		});
+		return [...drawn, ...dots];
+	}
+	/** How much of a mark shows, in px², counted up to `enough`. */
+	function shownArea(shapes, id, enough = Infinity) {
+		let area = 0;
+		for (const [at, shape] of shapes.entries()) {
+			if (shape.id !== id) continue;
+			const over = shapes.slice(at + 1);
+			for (const [x, y] of shape.points()) {
+				// The gaps of a dashed line are sampled too, and show nothing of it.
+				if (!shape.covers(x, y) || over.some((above) => above.covers(x, y))) continue;
+				area += SAMPLE_PX * SAMPLE_PX;
+				if (area >= enough) return area;
+			}
+		}
+		return area;
+	}
+
+	// The model itself: a line's area, a head's, and a handle's bite out of one.
+	const near = (value, expected, slack, why) => assert.ok(Math.abs(value - expected) <= slack, `${why}: ${value}, about ${expected}`);
+	near(shownArea([lineShape('line', [0, 0], [100, 0], 3)], 'line'), 300, 1, 'a solid line');
+	near(shownArea([lineShape('line', [0, 0], [70, 0], 3, true)], 'line'), 120, 2, 'a dashed line shows its dashes');
+	near(shownArea([headShape('head', [100, 0], 2.5)], 'head'), 200, 12, 'an arrowhead 20 px long and wide');
+	near(shownArea([headShape('head', [100, 0], 2.5), { id: 'dot', covers: (x, y) => Math.hypot(x - 100, y) <= HANDLE_DOT_PX }], 'head'), 200 - 17, 14, 'less what a handle covers');
+
+	const ENOUGH_PX2 = 10;
+	const WIDTHS = [270, 325];
+	const agreeArea = shownArea(shapesOn(preset('equal-lengths'), 270), 'segment');
+	near(agreeArea, 39, 3, 'All three agree at 270 px');
+	// Without the rule for a one-square segment it would vanish there.
+	const arrowsLast = (marks) => [...marks.filter(({ layer }) => layer === 'ochre-over'), ...marks.filter(({ layer }) => layer !== 'ochre-over')];
+	assert.equal(shownArea(shapesOn(preset('equal-lengths'), 270, arrowsLast(rankMarks(preset('equal-lengths')))), 'segment'), 0, 'the measure bites');
+	// And at 3 px it would vanish along the query.
+	const firstDrag = placed('three-scores', [1, [0, 3]]);
+	const narrow = rankMarks(firstDrag).map((mark) => (mark.id === 'segment' ? { ...mark, weight: OCHRE_WEIGHT } : mark));
+	assert.ok(shownArea(shapesOn(firstDrag, 270, narrow), 'segment') < shownArea(shapesOn(firstDrag, 270), 'segment') / 4);
+
+	// Where names are packed, each stands nearest its own arrow's tip. Elsewhere another may be up to 4 px nearer.
+	const { rankLayout } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const { fittedBox, segmentToBox } = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const packed = allRankStates('shared-offset').filter((state) => state.checked && !state.tableOpen && state.view === 'arrows').map((state) => ({ state, layout: rankLayout(state, WIDTHS[0]) })).filter(({ layout }) => layout.crowded);
+	assert.ok(packed.length >= 27);
+	for (const { state, layout } of packed) {
+		layout.labels.forEach((label, own) => {
+			const box = fittedBox(label, label.text, WIDTHS[0]);
+			const gaps = state.arrows.map((tip) => segmentToBox(tip, tip, box));
+			assert.ok(gaps[own] <= Math.min(...gaps) + 1e-9, `${JSON.stringify(state.arrows)}: "${label.text}" is nearest its own tip`);
+		});
+	}
+
+	/** Whether the state should have no ochre mark, worked out here from plain numbers. */
+	function hasNoMark({ setupId, checked, view, arrows }) {
+		if (!checked) return false;
+		const mean = [0, 1].map((axis) => arrows.reduce((sum, tip) => sum + tip[axis], 0) / arrows.length);
+		if (setupId === 'shared-offset' && view === 'arrows') return mean.every((entry) => entry === 0);
+		const [query, ...stored] = view === 'center' ? arrows.map(([x, y]) => [x - mean[0], y - mean[1]]) : arrows;
+		const isTiny = (v) => Math.hypot(...v) < 1e-9;
+		const scores = setupId === 'three-scores' ? stored.map(([x, y]) => -Math.hypot(x - query[0], y - query[1])) : stored.filter((tip) => !isTiny(tip)).map((tip) => inner(query, tip) / (Math.hypot(...query) * Math.hypot(...tip)));
+		const best = Math.max(...scores);
+		if (setupId === 'three-scores' ? best === 0 : isTiny(query)) return true;
+		return scores.filter((score) => best - score < 1e-9).length !== 1;
+	}
+	const answered = (id, from) => allRankStates(id, from ? { from } : {}).filter(({ tableOpen }) => !tableOpen);
+	const sweeps = [...RANK_SETUPS['three-scores'].presets.map(({ id }) => ['three-scores', id]), ['animal-map'], ['shared-offset']];
+	for (const [id, from] of sweeps) {
+		// One state for each way the arrows can look: picks and the verdict change nothing on the plane.
+		const looks = new Map(answered(id, from).map((state) => [JSON.stringify([state.checked, state.view, state.arrows]), state]));
+		assert.ok(looks.size > 370, `${id} from ${from}: ${looks.size} looks`);
+		for (const state of looks.values()) {
+			const where = `${id}, ${state.view}, ${JSON.stringify(state.arrows)}`;
+			const marks = rankMarks(state);
+			const ochre = marks.filter(({ tone }) => tone === 'ochre');
+			assert.equal(ochre.length, hasNoMark(state) ? 0 : 1, `${where}: one ochre mark, or none in a named exception`);
+			assert.deepEqual(marks.map(({ layer }) => RANK_LAYERS.indexOf(layer)), marks.map(({ layer }) => RANK_LAYERS.indexOf(layer)).sort(), `${where}: bottom to top`);
+			assert.deepEqual(marks.filter(({ layer }) => layer === 'stored').map(({ dashed, id: mark }) => [dashed, mark]), state.arrows.slice(1).map((_, at) => [true, `arrow ${at + 1}`]), `${where}: stored arrows dashed, in order`);
+			for (const size of WIDTHS) {
+				const shapes = shapesOn(state, size, marks);
+				for (const { id: mark } of ochre) assert.ok(shownArea(shapes, mark, ENOUGH_PX2) >= ENOUGH_PX2, `${where} at ${size} px: ${shownArea(shapes, mark)} px² of ochre shows`);
+				const [query] = rd.planeLabels(state);
+				if (query.tip.every((entry) => entry === 0)) continue;
+				const coincides = rd.casedArrows(state).some((index) => state.arrows[index].join() === state.arrows[0].join());
+				if (!coincides) assert.ok(shownArea(shapes, 'arrow 0', SAMPLE_PX) > 0, `${where} at ${size} px: something of the query shows unless a cased arrow ends on its tip`);
+			}
+		}
+	}
+}
+
+// ---- VectorRank (decision 0030): files, styles and the lab page ----
+// The rules every file of the board keeps, read from the folder so that a later file can't skip them.
+{
+	const { readdirSync } = await import('node:fs');
+	const REACT = 'src/components/react';
+	const RANK_FILES = ['RankPlane.tsx', 'RankSteppers.tsx', 'rankDescribe.ts', 'rankLayout.ts', 'rankMarks.ts', 'rankModel.ts', 'rankSetups.ts', 'rankState.ts'];
+	assert.deepEqual(readdirSync(`${REACT}/vectorRank`).sort(), RANK_FILES, 'every file of vectorRank/ is listed');
+	const banned = new RegExp(['pro', 'mpt|swe', 'et'].join(''), 'i');
+	const british = /centre|colour|metre\b|normalis|standardis|summaris|neighbour|favour|greyed|greys\b|grey\b/i;
+	const scan = (name, source) => {
+		// The plane draws through PlaneFrame, so VectorPlane.tsx stays the one vector file with a Mafs plane.
+		for (const token of ['<Mafs', '<LaTeX', 'katex', '—', 'Line.Segment', 'strokeDasharray', '--ms-mu', '--ms-sigma', 'plotColors.mu', 'plotColors.sigma']) assert.ok(!source.includes(token), `${name} contains "${token}"`);
+		assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(source), `${name} has no hex color`);
+		assert.ok(!banned.test(source) && !british.test(source), `${name}: American spelling, no banned word`);
+		assert.ok(!/\b(toFixed|formatNumber|decimalText)\(|toLocaleString|toPrecision|Intl\./.test(source), `${name} formats no number itself`);
+		// Weights are base px. Arrow multiplies its own; whatever is handed to a Mafs shape is multiplied here.
+		for (const [element, tag] of source.matchAll(/<([A-Z]\w*)\b[^<]*?\bweight=\{[^{}]*\}/g)) {
+			const [, weight] = element.match(/\bweight=\{([^{}]*)\}/);
+			assert.equal(/\* boardScale$/.test(weight), tag !== 'Arrow', `${name}: <${tag} weight={${weight}}>`);
+		}
+		for (const [, size] of source.matchAll(/\bsize=\{([^{}]*)\}/g)) assert.ok(['size', 'planeSize'].includes(size), `${name}: size={${size}} is a plane's`);
+	};
+	for (const file of RANK_FILES) scan(file, readText(`${REACT}/vectorRank/${file}`));
+	const island = readText(`${REACT}/VectorRank.tsx`);
+	scan('VectorRank.tsx', island);
+	for (const broken of ['<Mafs>', '<Arrow color="#fff" />', '<Segment from={a} weight={3} />', '<Segment weight={OCHRE_WEIGHT} />', '<Arrow tip={tip} weight={weight * boardScale} />', 'value.toFixed(2)', 'plotColors.sigma', '<Text size={14} />']) {
+		assert.throws(() => scan('sample.tsx', broken), assert.AssertionError, `the scan catches ${broken}`);
+	}
+	const plane = readText(`${REACT}/vectorRank/RankPlane.tsx`);
+	assert.equal(plane.match(/\bweight=\{/g).length, 3, 'the segment, the line under an arrow, and the arrow');
+	assert.ok(plane.includes('layoutPlaneSize(size, boardScale)'), "names are placed at the plane's base size");
+	assert.ok(/import \{ Arrow, PlaneFrame \} from "\.\.\/vectorBoard\/VectorPlane\.tsx"/.test(plane));
+
+	assert.match(island, /^import useGuidedBoard from /m);
+	assert.ok(island.includes('assertRankSetupId(setupId);\n'), 'an unknown setup is refused before anything is drawn');
+	const folds = [...island.matchAll(/<TableFold\b(?:=>|[^>])*>([\s\S]*?)<\/TableFold>/g)].map(([, inside]) => inside.trim());
+	assert.deepEqual(folds, ['<ValueTable {...tableFor(state)} />'], 'the value table is the one thing under Table view, and tableFor sets fit');
+	// The published boards share a chunk with every file they borrow from each other, and one more importer can split it.
+	assert.ok(!/linearRegression\/|LiveLines|normalDistribution\//.test([...RANK_FILES.map((file) => readText(`${REACT}/vectorRank/${file}`)), island].join('\n')), "no other board's own file is loaded");
+
+	// The board's marked part of components.css, and nothing of the board outside it.
+	const css = readText('src/styles/components.css');
+	const [open, close] = ['/* ---- VectorRank (decision 0030) ---- */', '/* ---- end VectorRank ---- */'];
+	for (const marker of [open, close]) assert.equal(css.split(marker).length, 2, `"${marker}" occurs once`);
+	const tablesEnd = '/* ---- end VectorBoard2D tables ---- */';
+	assert.ok(css.indexOf(tablesEnd) < css.indexOf(open) && css.indexOf(close) < css.indexOf('/* Lists stage:'), "among the vector boards' own rules");
+	const part = css.slice(css.indexOf(open), css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
+	assert.equal(css.split('.ms-vec-rank').length, part.split('.ms-vec-rank').length, 'no rule of the board is anywhere else');
+	const selectors = [...part.matchAll(/([^{};]+)\{/g)].flatMap(([, selector]) => selector.split(',')).map((selector) => selector.trim()).filter((selector) => !selector.startsWith('@'));
+	assert.deepEqual([...new Set(selectors)], ['.ms-vec-rank .ms-vec-plane', '.ms-vec-rank .ms-vec-feedback', '.ms-vec-rank .ms-chalk-note'], 'a published vector board matches none');
+	assert.ok(!/\dpx\b|#[0-9a-fA-F]{3,8}\b|--ms-mu|--ms-sigma/.test(part), 'rem only, no color of its own');
+	assert.ok(part.includes('min-block-size: 0;'), 'the square is kept before Mafs has measured it');
+	assert.ok(part.includes('max-inline-size: calc(50% - 1.5rem);'), 'the note stops short of the y-axis');
+
+	// The draft lab page: the three boards come after the seven published ones, whose captured ids count islands.
+	const lab = readText('src/content/docs/lab/vector-board.mdx');
+	assert.ok(lab.includes('\ndraft: true\n'));
+	const shown = [...lab.matchAll(/<div class="not-content">\n {2}<(\w+) client:visible setup="([\w-]+)" \/>\n<\/div>/g)].map(([, name, setup]) => [name, setup]);
+	const { SETUPS } = await import('../src/components/react/vectorBoard/setups.ts');
+	const { RANK_SETUP_IDS } = await import('../src/components/react/vectorRank/rankSetups.ts');
+	assert.deepEqual(shown, [...Object.keys(SETUPS).map((id) => ['VectorBoard2D', id]), ...RANK_SETUP_IDS.map((id) => ['VectorRank', id])]);
+}
+
+// ---- VectorRank (decision 0030): the board on the page ----
+// The island rendered in every pinned state, with the plane drawn, against its strings and its drawing; then its handlers
+// called one by one. The first part shows what a reader gets and in which order, the second that a drag is silent and
+// said once, a click is not said at all, and every control sends its own action.
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, answered, placed, run } = await rankWords();
+	const { rankLabels, struckNumbers } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const { rankMarks } = await import('../src/components/react/vectorRank/rankMarks.ts');
+	const SETUP_IDS = Object.keys(RANK_SETUPS);
+	const preset = (id) => ({ type: 'preset', id });
+	const center = { type: 'view', view: 'center' };
+	const table = { type: 'table', open: true };
+	const pinned = {
+		...Object.fromEntries(SETUP_IDS.map((id) => [`${id} opening`, initialRankState(id)])),
+		...Object.fromEntries(SETUP_IDS.map((id) => [`${id} refused`, run(initialRankState(id), { type: 'pick', row: 0, index: 1 }, ...(id === 'shared-offset' ? [] : [{ type: 'check' }]))])),
+		...Object.fromEntries(SETUP_IDS.map((id) => [`${id} table before`, run(initialRankState(id), table)])),
+		...Object.fromEntries(SETUP_IDS.map((id) => [`${id} answered`, placed(id)])),
+		missed: answered('three-scores', 1, 3, 2),
+		'missed animals': answered('animal-map', 2, 1),
+		'missed offset': answered('shared-offset', 1),
+		...Object.fromEntries(['start', 'equal-lengths', 'move-origin', 'double-x3'].map((id) => [id, run(placed('three-scores'), preset('move-origin'), preset(id))])),
+		'q at the origin': placed('three-scores', [0, [0, 0]]),
+		'x₃ at the origin': placed('three-scores', [3, [0, 0]]),
+		'x₁ in a corner': placed('three-scores', [1, [5, -5]]),
+		'a refused step': run(placed('three-scores', [2, [5, 3]]), { type: 'step', axis: 'x', direction: 1 }),
+		'cat at (2, 2)': placed('animal-map', [0, [2, 2]]),
+		'cat at the origin': placed('animal-map', [0, [0, 0]]),
+		centered: run(placed('shared-offset'), center),
+		'centered fifths': run(placed('shared-offset', [3, [4, 0]]), center, table),
+		'off the board': run(placed('shared-offset', [1, [-5, -5]]), center),
+		'table after': run(placed('three-scores'), table),
+	};
+	assert.equal(pinned['off the board'].refusal, 'off-board');
+
+	// Mafs draws on the server only once it knows its width; the states come in through the opening the island asks for.
+	const PLANE_SIZE = 343;
+	const hooks = `
+		const { registerHooks } = await import('node:module');
+		// By file name: what stands in for an import of VectorRank.tsx or RankPlane.tsx, given the real one's address.
+		const replaced = new Map();
+		const fileOf = (specifier) => specifier.split('/').at(-1).replace(/\\.tsx?$/, '');
+		registerHooks({
+			resolve(specifier, context, nextResolve) {
+				const found = nextResolve(specifier, context);
+				if (specifier === 'mafs' && !context.parentURL?.includes('?sized')) return { ...found, url: found.url + '?sized', format: 'module', shortCircuit: true };
+				if (/\\/(VectorRank|RankPlane)\\.tsx$/.test(context.parentURL ?? '') && replaced.has(fileOf(specifier))) return { ...found, url: found.url + '?replaced=' + fileOf(specifier), format: 'module', shortCircuit: true };
+				return found;
+			},
+			load(url, context, nextLoad) {
+				if (url.endsWith('?sized')) return { format: 'module', shortCircuit: true, source: 'import { createElement } from "react"; import { Mafs as Real } from "mafs"; export * from "mafs"; export const Mafs = (props) => createElement(Real, { ...props, width: props.height });' };
+				const [real, file] = url.split('?replaced=');
+				return file ? { format: 'module', shortCircuit: true, source: replaced.get(file)(real) } : nextLoad(url, context);
+			},
+		});
+		const { createElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+	`;
+	const pages = renderOnServer(`${hooks}
+		replaced.set('rankState', (real) => 'export * from ' + JSON.stringify(real) + '; export const initialRankState = () => globalThis.shownState;');
+		const { default: VectorRank } = await import('./src/components/react/VectorRank.tsx');
+		const pages = {};
+		for (const [name, state] of Object.entries(${JSON.stringify(pinned)})) {
+			globalThis.shownState = state;
+			pages[name] = renderToString(createElement(VectorRank, { setup: state.setupId }));
+		}
+		let unknown = null;
+		try { renderToString(createElement(VectorRank, { setup: 'city-walk' })); } catch (error) { unknown = error.message; }
+		process.stdout.write(JSON.stringify({ pages, unknown }));
+	`);
+	assert.equal(pages.unknown, 'VectorRank: unknown setup "city-walk".');
+
+	const plain = (html) => html.replace(/<!-- -->/g, '').replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+	/** How SpokenText writes a line. */
+	const written = ({ visible, spoken }) => (visible === spoken ? visible : `<span aria-hidden="true">${visible}</span><span class="sr-only">${spoken}</span>`);
+	/** What a screen reader hears of a piece of markup. */
+	const heard = (html) => html.replace(/<(\w+)[^>]*aria-hidden="true"[^>]*>[^<]*<\/\1>/g, '').replace(/<[^>]+>/g, '');
+	const COLORS = { 'var(--ms-board-ink)': 'ink', 'var(--ms-attention)': 'ochre', 'var(--ms-board)': 'board' };
+
+	for (const [name, state] of Object.entries(pinned)) {
+		const html = plain(pages.pages[name]);
+		const setup = RANK_SETUPS[state.setupId];
+		assertIdsResolve(html, name);
+		const verdict = rd.feedbackLine(state);
+		const note = rd.chalkNote(state);
+		const moves = state.checked && state.view === 'arrows';
+		const switchLabel = rd.viewSwitchLabel(state);
+
+		// Everything in its place on the page.
+		let from = 0;
+		for (const text of [
+			`aria-label="${rd.boardLabel(state).spoken}"`,
+			`<p class="ms-vec-status">${written(rd.statusLine(state))}</p>`,
+			'<div class="ms-vec-plane">', '<svg',
+			...(note ? ['ms-chalk-note', note.long, note.short] : []),
+			'<div class="ms-vec-side">' + (verdict ? `<p class="ms-vec-feedback" tabindex="-1">${written(verdict)}</p>` : ''),
+			'<div class="ms-vec-readouts">' + rd.readoutLines(state).map((line) => `<p class="ms-board-readout">${written(line)}</p>`).join('') + '</div>',
+			...(moves ? ['>Move</legend>', 'class="ms-vec-steppers"', '>x (east)<', '>y (north)<'] : []),
+			'class="ms-board-tray"',
+			...(state.checked ? [] : [...rd.rowLegends(setup).map((legend) => `>${legend}</legend>`), '>Check</button>']),
+			...(switchLabel ? [`>${switchLabel}</button>`] : []),
+			...(rd.presetsFor(state).length > 0 ? ['aria-label="Presets"'] : []),
+			'>Table view</button>', '<div class="ms-dist-table-fit"><table', '>Reset</button>',
+		]) {
+			const at = html.indexOf(text, from);
+			assert.ok(at >= 0, `${name}: shows "${text}", after what comes before it`);
+			from = at + text.length;
+		}
+		assert.equal(html.includes('ms-vec-feedback'), verdict !== null, `${name}: a verdict only while there is one`);
+		assert.equal(html.includes('ms-chalk-note'), note !== null, `${name}: a note only when the strings give one`);
+
+		// The controls a reader meets, in order, are the ones the spoiler scan reads.
+		const controls = [...html.matchAll(/<fieldset[\s\S]*?<\/fieldset>|<button\b[^>]*>[\s\S]*?<\/button>/g)].map(([element]) => {
+			if (!element.startsWith('<fieldset')) return element.match(/^<button[^>]*\saria-label="([^"]*)"/)?.[1] ?? heard(element);
+			return [heard(element.match(/<legend[^>]*>([\s\S]*?)<\/legend>/)[1]), ...[...element.matchAll(/<label[\s\S]*?<\/label>/g)].map(([option]) => heard(option))].join('|');
+		});
+		assert.deepEqual(controls, [...rd.controlsFor(state).map(({ name: control, options = [] }) => [control, ...options].map(({ spoken }) => spoken).join('|')), 'Reset'], `${name}: controls`);
+		const checkedRadios = [...html.matchAll(/<input type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => Number(input.match(/value="(\d+)"/)[1]));
+		assert.deepEqual(checkedRadios, state.checked ? (moves ? [state.mover] : []) : state.picks.filter((pick) => pick !== null), `${name}: chosen options`);
+
+		const values = [...html.matchAll(/class="ms-vec-value">([^<]*)</g)].map(([, value]) => value);
+		assert.deepEqual(values, moves ? state.arrows[state.mover].map((entry) => String(entry).replace('-', '−')) : [], `${name}: the step buttons show the chosen arrow`);
+
+		// The plane, bottom to top: marks, names, handles.
+		const plane = html.slice(html.indexOf('<div class="ms-vec-plane">'), html.indexOf('<div class="ms-vec-side">'));
+		const drawing = plane.slice(plane.lastIndexOf('</pattern>'));
+		const marks = [...drawing.matchAll(/<(polyline|line|ellipse)\b([^>]*)>/g)].flatMap(([, tag, attributes]) => {
+			const color = COLORS[attributes.match(/(?:stroke|--mafs-[\w-]+):(var\(--ms-[\w-]+\))/)?.[1] ?? attributes.match(/stroke="(var\(--ms-[\w-]+\))"/)?.[1]];
+			const weight = attributes.match(/stroke-width[=:]"?([\d.]+)/)?.[1];
+			return color && weight ? [`${color} ${weight}${/dash-style/.test(attributes) ? ' dashed' : ''}${tag === 'polyline' ? ' plain' : ''}`] : [];
+		});
+		const RING = 'ink 2';
+		const expected = rankMarks(state).flatMap((mark) => {
+			if (mark.kind === 'segment') return [`${mark.tone} ${mark.weight} plain`];
+			if (mark.tip.every((entry) => entry === 0)) return [RING];
+			return [...(mark.under ? [`${mark.under.tone} ${mark.under.weight} plain`] : []), `${mark.tone} ${mark.weight}${mark.dashed ? ' dashed' : ''}`];
+		});
+		assert.deepEqual(marks, expected, `${name}: marks`);
+		const texts = [...plane.matchAll(/<text\b[^>]*>([^<]*)</g)].map(([, text]) => text);
+		assert.deepEqual(texts.slice(-state.arrows.length), rankLabels(state, PLANE_SIZE).map(({ text }) => text), `${name}: every arrow is named`);
+		const numbers = texts.slice(0, -state.arrows.length).filter((text) => text !== '' && !/[6-9]/.test(text));
+		assert.equal(numbers.length, 20 - struckNumbers(state, PLANE_SIZE).length, `${name}: an axis number under a name is left out`);
+		assert.equal(plane.match(/<g\b[^>]*class="mafs-movable-point[\s"]/g)?.length ?? 0, rd.handlesFor(state).length, `${name}: handles`);
+
+		// Refusals are visible and named by what they refuse; nothing is ever disabled.
+		assert.ok(!/\sdisabled/.test(html));
+		const notes = [...html.matchAll(/<p id="([^"]+)" class="ms-board-refusal">([\s\S]*?)<\/p>/g)].map(([, id, text]) => [id, heard(text)]);
+		for (const [id] of notes) assert.ok(new RegExp(`<button[^>]*aria-disabled="true"[^>]*aria-describedby="${id}"`).test(html), `${name}: the note belongs to a button`);
+		assert.equal(notes.length, html.match(/aria-disabled="true"/g)?.length ?? 0);
+	}
+	const notesOf = (name) => [...plain(pages.pages[name]).matchAll(/class="ms-board-refusal">([\s\S]*?)<\/p>/g)].map(([, text]) => heard(text));
+	assert.deepEqual(notesOf('three-scores opening'), ['Pick a winner in all three rows first.']);
+	assert.deepEqual(notesOf('shared-offset refused'), [], 'every row has a pick, so Check is open');
+	assert.deepEqual(notesOf('x₁ in a corner'), ["x 1 can't go further east: the board ends at 5.", "x 1 can't go further south: the board ends at minus 5."]);
+	assert.deepEqual(notesOf('a refused step'), ["x 2 can't go further east: the board ends at 5."], 'said before and after the press');
+	assert.deepEqual(notesOf('off the board'), ["dog can't go further west: the board ends at minus 5.", "dog can't go further south: the board ends at minus 5.", 'Moving back by the average would push an arrow off the board.']);
+	assert.match(plain(pages.pages.centered), /role="switch" aria-checked="true"[^>]*>Subtract the average</);
+
+	// Nothing given away in the page as it is sent, table included.
+	const SPOILERS = /≈|√|‖| · |\b(?:about|picks|wins|tie|lies on|along|apart|length|average|average's|most similar is|nearest is)\b/i;
+	for (const id of SETUP_IDS) {
+		for (const name of [`${id} opening`, `${id} refused`, `${id} table before`]) {
+			const page = rd.rowLegends(RANK_SETUPS[id]).reduce((text, legend) => text.replaceAll(legend, ''), plain(pages.pages[name]).replace(/<svg[\s\S]*?<\/svg>/g, ''));
+			assert.ok(!SPOILERS.test(page), `${name}: "${page.match(SPOILERS)?.[0]}"`);
+		}
+		assert.ok(SPOILERS.test(plain(pages.pages[`${id} answered`])), 'the scan bites');
+	}
+
+	// ---- The handlers ----
+	// The hook and the frame are stand-ins that keep what they are given; the rest is the island itself.
+	const calls = renderOnServer(`${hooks}
+		const said = [];
+		globalThis.fake = { said, wiring: null, board: null, planeProps: null, stateRef: { current: null } };
+		const note = (kind) => (...values) => { said.push([kind, ...values]); };
+		Object.assign(globalThis.fake, { send: note('send'), pressCheck: note('pressCheck'), pickPreset: note('pickPreset'), dispatchSilently: note('silent'), announce: note('announce') });
+		replaced.set('useGuidedBoard', () => 'export default (wiring) => { const f = globalThis.fake; f.wiring = wiring; return { ...f, state: f.stateRef.current, announcement: "", feedbackRef: { current: null } }; };');
+		replaced.set('Board', () => 'export default (props) => { globalThis.fake.board = props; return null; };');
+		replaced.set('VectorPlane', (real) => 'export * from ' + JSON.stringify(real) + '; export const PlaneFrame = (props) => { globalThis.fake.frame = props; return null; };');
+		const { default: VectorRank } = await import('./src/components/react/VectorRank.tsx');
+		const { isValidElement } = await import('react');
+		const fake = globalThis.fake;
+		const states = ${JSON.stringify({ covered: run(initialRankState('three-scores'), { type: 'pick', row: 0, index: 2 }), open: placed('three-scores'), stepped: pinned['a refused step'], shared: placed('shared-offset'), centered: pinned.centered })};
+		const parts = (node, found = []) => {
+			if (Array.isArray(node)) node.forEach((child) => parts(child, found));
+			else if (isValidElement(node)) { found.push(node); parts(node.props.children, found); }
+			return found;
+		};
+		const show = (state) => {
+			fake.stateRef.current = structuredClone(state);
+			renderToString(createElement(VectorRank, { setup: state.setupId }));
+			const elements = [...parts(fake.board.children), ...parts(fake.board.tray)];
+			const named = (name) => elements.filter(({ type }) => (type.name ?? type) === name);
+			return { elements, named, props: (name, at = 0) => named(name)[at].props };
+		};
+		/** What an interaction makes the island say or send. */
+		const heard = (act) => { said.length = 0; act(); return structuredClone(said); };
+		const out = {};
+
+		// Each handle moves its own arrow, to a whole-number place on the board.
+		const { default: RankPlane } = await import('./src/components/react/vectorRank/RankPlane.tsx');
+		out.handles = heard(() => {
+			renderToString(createElement(RankPlane, { state: states.open, size: 325, onMove: note('move') }));
+			for (const { constrain, onMove } of fake.frame.handles) onMove(constrain([9.4, -2.6]));
+		});
+
+		const covered = show(states.covered);
+		out.picks = heard(() => covered.named('TrayChoice').forEach(({ props }) => props.onChange('3')));
+		out.values = covered.named('TrayChoice').map(({ props }) => [props.value, props.options.map(({ value }) => value)]);
+		out.check = heard(() => covered.props('CheckButtons').onCheck());
+		out.reset = heard(() => fake.board.onReset());
+		out.fold = heard(() => covered.props('TableFold').onToggle(true));
+
+		const open = show(states.open);
+		out.mover = heard(() => open.props('TrayChoice').onChange('2'));
+		out.step = heard(() => open.props('RankSteppers').onStep('y', -1));
+		out.preset = heard(() => open.props('PresetButtons').onPick('start'));
+		const plane = open.props('RankPlane');
+		const end = (source) => fake.board.onInteractionEnd(source);
+		out.click = heard(() => end('pointer'));
+		out.still = heard(() => { plane.onMove(1, [3, 1]); end('pointer'); });
+		out.drag = heard(() => { plane.onMove(1, [3, 2]); plane.onMove(1, [3, 2]); plane.onMove(1, [2, 3]); });
+		out.dragged = fake.stateRef.current.arrows;
+		out.ended = heard(() => { end('pointer'); end('pointer'); });
+		out.interrupted = heard(() => { plane.onMove(2, [4, 4]); fake.wiring.onSend(); end('pointer'); });
+		// The handles in the page, x₁ to x₃ and then q: the focused one speaks after an arrow key, moved or not.
+		const points = [{}, {}, {}, {}];
+		const [{ props: planeBox }] = open.elements.filter(({ props }) => props.className === 'ms-vec-plane');
+		planeBox.ref.current = { querySelectorAll: (selector) => (selector === '.mafs-movable-point' ? points : []) };
+		const focus = (element) => { globalThis.document = { activeElement: element }; };
+		focus(points[2]);
+		out.keyboard = heard(() => end('keyboard'));
+		focus(points[3]);
+		out.keyboardQuery = heard(() => end('keyboard'));
+		focus({});
+		out.radioArrow = heard(() => end('keyboard'));
+		out.labels = fake.board.handleLabels;
+		out.order = parts(fake.board.children).map(({ type, props }) => (typeof type === 'string' ? props.className : type.name)).filter(Boolean);
+
+		const { wiring } = fake;
+		out.delays = [[states.open, { type: 'step', axis: 'x', direction: 1 }], [states.stepped, { type: 'step', axis: 'x', direction: 1 }], [states.open, { type: 'mover', index: 1 }], [states.open, { type: 'check' }]].map(([state, action]) => wiring.announceDelay(state, action));
+		out.refusal = [states.covered, states.open].map((state) => wiring.checkRefusal(state));
+
+		const switchOf = (state) => show(state).elements.find(({ props }) => props.role === 'switch').props;
+		out.switches = [states.shared, states.centered].map((state) => heard(() => switchOf(state).onClick()));
+		process.stdout.write(JSON.stringify(out));
+	`);
+	const at = (index, to) => ({ type: 'move', index, to });
+	const open = pinned['three-scores answered'];
+	const dragged = run(open, at(1, [2, 3]));
+	const both = run(dragged, at(2, [4, 4]));
+	const saying = (state, index) => [['announce', rd.announcementFor(state, at(index, state.arrows[index]))]];
+	assert.deepEqual(calls.handles, [1, 2, 3, 0].map((index) => ['move', index, [5, -3]]));
+	assert.deepEqual(calls.picks, [0, 1, 2].map((row) => ['send', { type: 'pick', row, index: 3 }]));
+	assert.deepEqual(calls.values, [['2', ['1', '2', '3']], [null, ['1', '2', '3']], [null, ['1', '2', '3']]]);
+	assert.deepEqual([calls.check, calls.reset, calls.fold], [[['pressCheck', { type: 'check' }]], [['send', { type: 'reset' }]], [['send', { type: 'table', open: true }]]]);
+	assert.deepEqual([calls.mover, calls.step], [[['send', { type: 'mover', index: 2 }]], [['send', { type: 'step', axis: 'y', direction: -1 }]]]);
+	assert.deepEqual(calls.preset, [['pickPreset', preset('start'), rd.announcementFor(open, preset('start'))]], 'the preset in view is said again');
+	assert.match(calls.preset[0][2], /^Start\. Largest dot product: x 2\./);
+	assert.deepEqual([calls.click, calls.still], [[], []], 'a click says nothing, nor does a drag that moves nothing');
+	assert.deepEqual(calls.drag, [['silent', at(1, [3, 2])], ['silent', at(1, [2, 3])]], 'a drag is silent, and a place it already holds is no move');
+	assert.deepEqual(calls.dragged, dragged.arrows, 'its end reads the arrow just set');
+	assert.deepEqual(calls.ended, saying(dragged, 1), 'then it is said once');
+	assert.deepEqual(calls.interrupted, [['silent', at(2, [4, 4])]], 'a button pressed in between has its own answer');
+	assert.deepEqual([calls.keyboard, calls.keyboardQuery, calls.radioArrow], [saying(both, 3), saying(both, 0), []], 'the focused handle speaks, and an arrow key in the Move choice does not');
+	assert.deepEqual(calls.labels, rd.handlesFor(open).map(({ label }) => label));
+	assert.deepEqual(calls.order.filter((part) => /^(ms-vec-(status|plane|side|feedback|readouts)|RankPlane|ChalkNote|TrayChoice|RankSteppers)$/.test(part)), ['ms-vec-status', 'ms-vec-plane', 'RankPlane', 'ChalkNote', 'ms-vec-side', 'ms-vec-feedback', 'ms-vec-readouts', 'TrayChoice', 'RankSteppers']);
+	const { KEYBOARD_COMMIT_DELAY_MS } = await import('../src/components/react/boardTiming.ts');
+	assert.deepEqual(calls.delays, [KEYBOARD_COMMIT_DELAY_MS, 0, 0, 0], 'a run of steps is said once, after its pause');
+	assert.deepEqual(calls.refusal, ['Pick a winner in all three rows first.', null]);
+	assert.deepEqual(calls.switches, [[['send', center]], [['send', { type: 'view', view: 'arrows' }]]]);
+	assert.match(readText('src/components/react/VectorRank.tsx'), /<p ref=\{feedbackRef\} className="ms-vec-feedback" tabIndex=\{-1\}>/, 'Check moves focus to the verdict');
+
+	// A step button is refused exactly where the reducer refuses its step.
+	const { rankReducer, stepRefusal } = await import('../src/components/react/vectorRank/rankState.ts');
+	for (const state of allRankStates('three-scores').filter(({ checked, tableOpen }) => checked && !tableOpen)) {
+		for (const axis of ['x', 'y']) for (const direction of [-1, 1]) assert.deepEqual(rankReducer(state, { type: 'step', axis, direction }).refusal, stepRefusal(state, axis, direction));
+	}
+}
+
 console.log('Board check passed.');

@@ -2597,6 +2597,31 @@
 }
 /* ---- end VectorBoard2D tables ---- */
 
+/* ---- VectorRank (decision 0030) ---- */
+/* Mafs is taller than a phone's plane until it has measured it. The square holds, so the board doesn't jump then. */
+.ms-vec-rank .ms-vec-plane {
+	min-block-size: 0;
+}
+
+/* The verdict leads the column under the plane, whose gap is its space. */
+.ms-vec-rank .ms-vec-feedback {
+	margin-block-start: 0;
+}
+
+/* In the plane's upper left quarter, so it reaches neither the y-axis nor its numbers. */
+.ms-vec-rank .ms-chalk-note {
+	max-inline-size: calc(50% - 1.5rem);
+	text-wrap: balance;
+}
+
+/* A quarter this small would break the note inside a word: a phone with a large font, or a page zoomed far in. */
+@container (max-width: 13rem) {
+	.ms-vec-rank .ms-chalk-note {
+		display: none;
+	}
+}
+/* ---- end VectorRank ---- */
+
 /* Lists stage: column vectors with bracket sides. The brackets are notation, not a decorative rule. */
 .ms-vec-columns {
 	display: flex;

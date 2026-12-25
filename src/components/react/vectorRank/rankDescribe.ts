@@ -16,7 +16,7 @@ import type { Axis, Direction } from '../vectorBoard/state.ts';
 import { rootSymbol } from '../vectorBoard/vectorNumbers.ts';
 import { averageOf, centeredOf, cosineOf, distanceOf, dotOf, exactArrows, isZeroVec, outsideCrowd, rankingOf, squaredLengthOf, winnersOf, type ExactVec } from './rankModel.ts';
 import { getRankSetup, type ArrowName, type GuessRow, type LessonId, type Measure, type RankSetup, type RankSetupId } from './rankSetups.ts';
-import { initialRankState, type RankAction, type RankRefusal, type RankState } from './rankState.ts';
+import { canMove, initialRankState, type RankAction, type RankRefusal, type RankState } from './rankState.ts';
 
 const QUERY = 0;
 const ORIGIN: ExactVec = [fraction(0, 1), fraction(0, 1)];
@@ -155,9 +155,6 @@ export function planeLabels(state: RankState): readonly TipLabel[] {
 	const setup = setupOf(state);
 	return drawnArrows(state).map((v, index) => ({ index, text: nameOf(setup, index).visible, tip: planePoint(v) }));
 }
-
-/** True while the arrows can be moved: after Check, in the view that shows them where the reader put them. */
-const canMove = (state: RankState): boolean => state.checked && state.view === 'arrows';
 
 /** The handles in drawing order, stored arrows first, so on a shared spot the pointer takes the query's. Spoken only. */
 export function handlesFor(state: RankState): readonly { index: number; label: string }[] {
@@ -534,6 +531,9 @@ export function presetsFor(state: RankState): readonly PresetControl[] {
 
 /** The view switch's name, or null where there is no switch: before Check, and on a setup with one view. */
 export const viewSwitchLabel = (state: RankState): string | null => (state.checked && setupOf(state).view === 'center' ? CENTER_LABEL : null);
+
+/** Over the step buttons, for the eye only: "x (east)" and "y (north)". */
+export const STEPPER_HEADERS: Readonly<Record<Axis, string>> = { x: `x (${DIRECTION_WORDS.x[1]})`, y: `y (${DIRECTION_WORDS.y[1]})` };
 
 const moverName = (state: RankState): string => nameOf(setupOf(state), state.mover).spoken;
 
