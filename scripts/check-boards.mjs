@@ -26149,4 +26149,669 @@ const rankDrags = (states, from) =>
 	for (const setup of [scores, animals, shared]) assert.equal(validateRankSetup(setup), setup);
 }
 
+// ---- VectorRank (decision 0030): strings ----
+// Every line a rank board shows or says, both halves, word for word. A line is a pair when it is said differently from
+// how it looks, else one string. The numbers were worked out separately with Python's fractions.
+
+/** What a screen reader skips or misreads. No spoken half may hold one. */
+const RANK_SYMBOLS = /[=≈√÷×·−‖|()₀-₉²]|\d\/\d/;
+
+/** The rank board's words and its reducer, with one shortcut: a setup answered by its opening winners, then moved. */
+async function rankWords() {
+	const words = await import('../src/components/react/vectorRank/rankDescribe.ts');
+	const { allRankStates, initialRankState, rankReducer } = await import('../src/components/react/vectorRank/rankState.ts');
+	const { RANK_SETUPS } = await import('../src/components/react/vectorRank/rankSetups.ts');
+	const run = (state, ...actions) => actions.reduce(rankReducer, state);
+	const answered = (id, ...picks) => run(initialRankState(id), ...picks.map((index, row) => ({ type: 'pick', row, index })), { type: 'check' });
+	const BEST = { 'three-scores': [2, 3, 1], 'animal-map': [1, 4], 'shared-offset': [2] };
+	/** After Check, with these arrows moved in turn: [index, tip]. */
+	const placed = (id, ...moves) => run(answered(id, ...BEST[id]), ...moves.map(([index, to]) => ({ type: 'move', index, to })));
+	return { words, allRankStates, initialRankState, RANK_SETUPS, run, answered, placed };
+}
+
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, run, answered, placed } = await rankWords();
+	const { ROUNDED_VALUES_NOTE } = await import('../src/components/react/functionCurve/curveTable.ts');
+	const pairOf = (pin) => (typeof pin === 'string' ? { visible: pin, spoken: pin } : { visible: pin[0], spoken: pin[1] });
+	const same = (line, pin, why) => assert.deepEqual(line, pin === null ? null : pairOf(pin), why);
+	const preset = (id) => ({ type: 'preset', id });
+	const view = (name) => ({ type: 'view', view: name });
+	const step = (axis, direction) => ({ type: 'step', axis, direction });
+	const IDS = Object.keys(RANK_SETUPS);
+
+	// Before Check: board label, status line, the reason Check is refused, and what the table holds.
+	const BEFORE = {
+		'three-scores': [
+			['A query arrow q and three stored arrows, x₁, x₂ and x₃. Pick a winner in each row under the plane, then press Check.', 'A query arrow q and three stored arrows, x 1, x 2 and x 3. Pick a winner in each row under the plane, then press Check.'],
+			["q = (4, 0). x₁ = (3, 1), x₂ = (4, 3), x₃ = (2, 0). Pick the stored arrow with the largest dot product with q, the one with the largest cosine similarity, and the one whose tip is nearest q's tip, then press Check.", "q equals 4, 0. x 1 equals 3, 1; x 2 equals 4, 3; x 3 equals 2, 0. Pick the stored arrow with the largest dot product with q, the one with the largest cosine similarity, and the one whose tip is nearest q's tip, then press Check."],
+			'Pick a winner in all three rows first.',
+			'It has a row for each stored arrow, with its coordinates.',
+		],
+		'animal-map': [
+			'Five animals as arrows from the origin: cat and four others. Pick the animal most similar to cat and the one least similar, then press Check.',
+			['cat = (1, 2). dog = (1, 1), lion = (−1, 1), goldfish = (1, −3), shark = (−2, −1). Which animal points most nearly the same way as cat, and which most nearly the opposite way? Pick in both rows, then press Check.', 'cat equals 1, 2. dog equals 1, 1; lion equals minus 1, 1; goldfish equals 1, minus 3; shark equals minus 2, minus 1. Which animal points most nearly the same way as cat, and which most nearly the opposite way? Pick in both rows, then press Check.'],
+			'Pick an animal in both rows first.',
+			'It has a row for each animal, with its vector.',
+		],
+		'shared-offset': [
+			'The five animals, every arrow moved by the same amount. Pick the animal with the largest cosine similarity with cat, then press Check.',
+			['cat = (5, 4). dog = (5, 3), lion = (3, 3), goldfish = (5, −1), shark = (2, 1). Which animal has the largest cosine similarity with cat? Pick one, then press Check.', 'cat equals 5, 4. dog equals 5, 3; lion equals 3, 3; goldfish equals 5, minus 1; shark equals 2, 1. Which animal has the largest cosine similarity with cat? Pick one, then press Check.'],
+			'Pick an animal first.',
+			'It has a row for each animal, with its vector.',
+		],
+	};
+	for (const [id, [label, status, refusal, table]] of Object.entries(BEFORE)) {
+		const opening = initialRankState(id);
+		same(rd.boardLabel(opening), label);
+		same(rd.statusLine(opening), status);
+		assert.equal(rd.checkRefusal(opening), refusal);
+		same(rd.refusalText(opening, run(opening, { type: 'check' }).refusal), refusal);
+		same(rd.tableBody(opening), table);
+		assert.deepEqual([rd.readoutLines(opening), rd.feedbackLine(opening), rd.chalkNote(opening), rd.handlesFor(opening), rd.viewSwitchLabel(opening), rd.presetsFor(opening)], [[], null, null, [], null, []]);
+		assert.equal(rd.checkRefusal(answered(id, ...opening.picks.map(() => 1))), null);
+	}
+
+	// The verdict: how many matched, the answer, then what was missed.
+	const ANSWERS = {
+		'three-scores': ['The dot product picks x₂ (16), cosine similarity picks x₃ (1: it points exactly along q) and the distance picks x₁ (√2 ≈ 1.4142).', 'The dot product picks x 2, with 16; cosine similarity picks x 3, with 1, since it points exactly along q; and the distance picks x 1, with the square root of 2, about 1.4142.'],
+		'animal-map': ['Most similar to cat: dog (cosine ≈ 0.9487). Least similar: shark (cosine −0.8).', 'Most similar to cat: dog, cosine about 0.9487. Least similar: shark, cosine minus 0.8.'],
+		'shared-offset': ['Largest cosine with cat: lion (≈ 0.9939), just ahead of dog (≈ 0.9910). Every animal but goldfish now scores above 0.97.', 'Largest cosine with cat: lion, about 0.9939, just ahead of dog, about 0.9910. Every animal but goldfish now scores above 0.97.'],
+	};
+	const VERDICTS = [
+		['three-scores', [2, 3, 1], 'Yes, all three.', null],
+		['three-scores', [1, 3, 1], '2 of 3.', ['Missed: the dot product (you picked x₁).', 'Missed: the dot product, where you picked x 1.']],
+		['three-scores', [1, 3, 2], '1 of 3.', ['Missed: the dot product (you picked x₁) and the distance (you picked x₂).', 'Missed: the dot product, where you picked x 1; and the distance, where you picked x 2.']],
+		[
+			'three-scores',
+			[1, 1, 2],
+			'None of the three.',
+			[
+				'Missed: the dot product (you picked x₁), cosine similarity (you picked x₁) and the distance (you picked x₂).',
+				'Missed: the dot product, where you picked x 1; cosine similarity, where you picked x 1; and the distance, where you picked x 2.',
+			],
+		],
+		['animal-map', [1, 4], 'Yes, both.', null],
+		['animal-map', [2, 4], '1 of 2.', ['Missed: most similar (you picked lion).', 'Missed: most similar, where you picked lion.']],
+		['animal-map', [2, 3], 'Neither.', ['Missed: most similar (you picked lion) and least similar (you picked goldfish).', 'Missed: most similar, where you picked lion; and least similar, where you picked goldfish.']],
+		['shared-offset', [2], 'Yes.', null],
+		['shared-offset', [1], 'Not quite.', 'You picked dog.'],
+	];
+	for (const [id, picks, lead, missed] of VERDICTS) {
+		const parts = [lead, ANSWERS[id], ...(missed ? [missed] : [])].map(pairOf);
+		assert.deepEqual(rd.feedbackLine(answered(id, ...picks)), { visible: parts.map((part) => part.visible).join(' '), spoken: parts.map((part) => part.spoken).join(' ') }, `${id} ${picks}`);
+	}
+	// Over all 27, 16 and 4 answers, the missed sentence names each missed row with its pick, and no other row.
+	const ROW_NAMES = { 'three-scores': ['the dot product', 'cosine similarity', 'the distance'], 'animal-map': ['most similar', 'least similar'], 'shared-offset': [null] };
+	const WINNERS = { 'three-scores': [2, 3, 1], 'animal-map': [1, 4], 'shared-offset': [2] };
+	let verdicts = 0;
+	for (const id of IDS) {
+		for (const state of allRankStates(id).filter(({ feedback, tableOpen }) => feedback && !tableOpen)) {
+			verdicts += 1;
+			for (const half of ['visible', 'spoken']) {
+				const answer = pairOf(ANSWERS[id])[half];
+				const [lead, tail] = rd.feedbackLine(state)[half].split(answer);
+				assert.ok(lead.endsWith(' ') && lead.length > 4);
+				const wrong = state.picks.flatMap((pick, row) => (pick === WINNERS[id][row] ? [] : [[ROW_NAMES[id][row], RANK_SETUPS[id].names.stored[pick - 1][half]]]));
+				if (wrong.length === 0) assert.equal(tail, '');
+				else if (id === 'shared-offset') assert.equal(tail, ` You picked ${wrong[0][1]}.`);
+				else {
+					const items = wrong.map(([row, name]) => (half === 'visible' ? `${row} (you picked ${name})` : `${row}, where you picked ${name}`));
+					const [comma, and] = half === 'visible' ? [', ', ' and '] : ['; ', '; and '];
+					assert.equal(tail, ` Missed: ${items.length === 1 ? items[0] : `${items.slice(0, -1).join(comma)}${and}${items.at(-1)}`}.`);
+				}
+			}
+		}
+	}
+	assert.equal(verdicts, 27 + 16 + 4);
+
+	// The readouts, whole and in order: who comes first opens them.
+	const READOUTS = {
+		start: [
+			['Largest dot product: x₂. Largest cosine similarity: x₃. Nearest tip: x₁.', 'Largest dot product: x 2. Largest cosine similarity: x 3. Nearest tip: x 1.'],
+			["x₃ lies on q's arrow.", "x 3 lies on q's arrow."],
+			['q = (4, 0), length 4.', 'q equals 4, 0, length 4.'],
+			["x₁ = (3, 1): q · x₁ = 4 × 3 + 0 × 1 = 12. Cosine 12 ÷ (4 × √10) ≈ 0.9487. Distance to q's tip √2 ≈ 1.4142.", "x 1 equals 3, 1: q dot x 1 equals 4 times 3 plus 0 times 1, which equals 12. Cosine: 12 divided by the product of 4 and the square root of 10, about 0.9487. Distance to q's tip: the square root of 2, about 1.4142."],
+			["x₂ = (4, 3): q · x₂ = 4 × 4 + 0 × 3 = 16. Cosine 16 ÷ (4 × 5) = 0.8. Distance to q's tip 3.", "x 2 equals 4, 3: q dot x 2 equals 4 times 4 plus 0 times 3, which equals 16. Cosine: 16 divided by the product of 4 and 5, which equals 0.8. Distance to q's tip: 3."],
+			["x₃ = (2, 0): q · x₃ = 4 × 2 + 0 × 0 = 8. Cosine 8 ÷ (4 × 2) = 1. Distance to q's tip 2.", "x 3 equals 2, 0: q dot x 3 equals 4 times 2 plus 0 times 0, which equals 8. Cosine: 8 divided by the product of 4 and 2, which equals 1. Distance to q's tip: 2."],
+		],
+		agree: [
+			['Largest dot product: x₁. Largest cosine similarity: x₁. Nearest tip: x₁.', 'Largest dot product: x 1. Largest cosine similarity: x 1. Nearest tip: x 1.'],
+			['Every stored arrow has length 5, so the three measures agree: x₁ wins all three.', 'Every stored arrow has length 5, so the three measures agree: x 1 wins all three.'],
+			["q lies on x₁'s arrow.", "q lies on x 1's arrow."],
+			['q = (4, 0), length 4.', 'q equals 4, 0, length 4.'],
+			["x₁ = (5, 0): q · x₁ = 4 × 5 + 0 × 0 = 20. Cosine 20 ÷ (4 × 5) = 1. Distance to q's tip 1.", "x 1 equals 5, 0: q dot x 1 equals 4 times 5 plus 0 times 0, which equals 20. Cosine: 20 divided by the product of 4 and 5, which equals 1. Distance to q's tip: 1."],
+			["x₂ = (4, 3): q · x₂ = 4 × 4 + 0 × 3 = 16. Cosine 16 ÷ (4 × 5) = 0.8. Distance to q's tip 3.", "x 2 equals 4, 3: q dot x 2 equals 4 times 4 plus 0 times 3, which equals 16. Cosine: 16 divided by the product of 4 and 5, which equals 0.8. Distance to q's tip: 3."],
+			["x₃ = (3, 4): q · x₃ = 4 × 3 + 0 × 4 = 12. Cosine 12 ÷ (4 × 5) = 0.6. Distance to q's tip √17 ≈ 4.1231.", "x 3 equals 3, 4: q dot x 3 equals 4 times 3 plus 0 times 4, which equals 12. Cosine: 12 divided by the product of 4 and 5, which equals 0.6. Distance to q's tip: the square root of 17, about 4.1231."],
+		],
+		origin: [
+			['Largest dot product: x₂. Largest cosine similarity: x₂. Nearest tip: x₁.', 'Largest dot product: x 2. Largest cosine similarity: x 2. Nearest tip: x 1.'],
+			['Compared with Start, every arrow moved 3 west. The distances are the same; the dot product and cosine changed, and cosine now picks x₂.', 'Compared with Start, every arrow moved 3 west. The distances are the same; the dot product and cosine changed, and cosine now picks x 2.'],
+			['q = (1, 0), length 1.', 'q equals 1, 0, length 1.'],
+			["x₁ = (0, 1): q · x₁ = 1 × 0 + 0 × 1 = 0. Cosine 0 ÷ (1 × 1) = 0. Distance to q's tip √2 ≈ 1.4142.", "x 1 equals 0, 1: q dot x 1 equals 1 times 0 plus 0 times 1, which equals 0. Cosine: 0 divided by the product of 1 and 1, which equals 0. Distance to q's tip: the square root of 2, about 1.4142."],
+			["x₂ = (1, 3): q · x₂ = 1 × 1 + 0 × 3 = 1. Cosine 1 ÷ (1 × √10) ≈ 0.3162. Distance to q's tip 3.", "x 2 equals 1, 3: q dot x 2 equals 1 times 1 plus 0 times 3, which equals 1. Cosine: 1 divided by the product of 1 and the square root of 10, about 0.3162. Distance to q's tip: 3."],
+			["x₃ = (−1, 0): q · x₃ = 1 × (−1) + 0 × 0 = −1. Cosine −1 ÷ (1 × 1) = −1. Distance to q's tip 2.", "x 3 equals minus 1, 0: q dot x 3 equals 1 times minus 1 plus 0 times 0, which equals minus 1. Cosine: minus 1 divided by the product of 1 and 1, which equals minus 1. Distance to q's tip: 2."],
+		],
+		double: [
+			['Largest dot product: x₂ and x₃ (tie). Largest cosine similarity: x₃. Nearest tip: x₃.', 'Largest dot product: x 2 and x 3, a tie. Largest cosine similarity: x 3. Nearest tip: x 3.'],
+			["Compared with Start, x₃ now ends on q's tip: distance 0, cosine still 1, and its dot product, 16, ties x₂'s.", "Compared with Start, x 3 now ends on q's tip: distance 0, cosine still 1, and its dot product, 16, ties x 2's."],
+			['x₃ and q are the same arrow.', 'x 3 and q are the same arrow.'],
+			['q = (4, 0), length 4.', 'q equals 4, 0, length 4.'],
+			["x₁ = (3, 1): q · x₁ = 4 × 3 + 0 × 1 = 12. Cosine 12 ÷ (4 × √10) ≈ 0.9487. Distance to q's tip √2 ≈ 1.4142.", "x 1 equals 3, 1: q dot x 1 equals 4 times 3 plus 0 times 1, which equals 12. Cosine: 12 divided by the product of 4 and the square root of 10, about 0.9487. Distance to q's tip: the square root of 2, about 1.4142."],
+			["x₂ = (4, 3): q · x₂ = 4 × 4 + 0 × 3 = 16. Cosine 16 ÷ (4 × 5) = 0.8. Distance to q's tip 3.", "x 2 equals 4, 3: q dot x 2 equals 4 times 4 plus 0 times 3, which equals 16. Cosine: 16 divided by the product of 4 and 5, which equals 0.8. Distance to q's tip: 3."],
+			["x₃ = (4, 0): q · x₃ = 4 × 4 + 0 × 0 = 16. Cosine 16 ÷ (4 × 4) = 1. Distance to q's tip 0.", "x 3 equals 4, 0: q dot x 3 equals 4 times 4 plus 0 times 0, which equals 16. Cosine: 16 divided by the product of 4 and 4, which equals 1. Distance to q's tip: 0."],
+		],
+		x3AtOrigin: [
+			['Largest dot product: x₂. Largest cosine similarity: x₁. Nearest tip: x₁.', 'Largest dot product: x 2. Largest cosine similarity: x 1. Nearest tip: x 1.'],
+			['q = (4, 0), length 4.', 'q equals 4, 0, length 4.'],
+			["x₁ = (3, 1): q · x₁ = 4 × 3 + 0 × 1 = 12. Cosine 12 ÷ (4 × √10) ≈ 0.9487. Distance to q's tip √2 ≈ 1.4142.", "x 1 equals 3, 1: q dot x 1 equals 4 times 3 plus 0 times 1, which equals 12. Cosine: 12 divided by the product of 4 and the square root of 10, about 0.9487. Distance to q's tip: the square root of 2, about 1.4142."],
+			["x₂ = (4, 3): q · x₂ = 4 × 4 + 0 × 3 = 16. Cosine 16 ÷ (4 × 5) = 0.8. Distance to q's tip 3.", "x 2 equals 4, 3: q dot x 2 equals 4 times 4 plus 0 times 3, which equals 16. Cosine: 16 divided by the product of 4 and 5, which equals 0.8. Distance to q's tip: 3."],
+			["x₃ is the zero vector: no direction, so no cosine similarity. Its dot product with q is 0 and its distance to q's tip is 4.", "x 3 is the zero vector: no direction, so no cosine similarity. Its dot product with q is 0 and its distance to q's tip is 4."],
+		],
+		qAtOrigin: [
+			['Largest dot product: x₁, x₂ and x₃ (tie). Largest cosine similarity: none. Nearest tip: x₃.', 'Largest dot product: x 1, x 2 and x 3, a tie. Largest cosine similarity: none. Nearest tip: x 3.'],
+			'q is the zero vector, so no arrow has a cosine similarity with it.',
+			["x₁ = (3, 1): q · x₁ = 0 × 3 + 0 × 1 = 0. Distance to q's tip √10 ≈ 3.1623.", "x 1 equals 3, 1: q dot x 1 equals 0 times 3 plus 0 times 1, which equals 0. Distance to q's tip: the square root of 10, about 3.1623."],
+			["x₂ = (4, 3): q · x₂ = 0 × 4 + 0 × 3 = 0. Distance to q's tip 5.", "x 2 equals 4, 3: q dot x 2 equals 0 times 4 plus 0 times 3, which equals 0. Distance to q's tip: 5."],
+			["x₃ = (2, 0): q · x₃ = 0 × 2 + 0 × 0 = 0. Distance to q's tip 2.", "x 3 equals 2, 0: q dot x 3 equals 0 times 2 plus 0 times 0, which equals 0. Distance to q's tip: 2."],
+		],
+		tie: [
+			['Largest dot product: x₃. Largest cosine similarity: x₂ and x₃ (tie). Nearest tip: x₃.', 'Largest dot product: x 3. Largest cosine similarity: x 2 and x 3, a tie. Nearest tip: x 3.'],
+			["x₂ lies on x₃'s arrow.", "x 2 lies on x 3's arrow."],
+			['q = (5, 4), length √41 ≈ 6.4031.', 'q equals 5, 4, length the square root of 41, about 6.4031.'],
+			["x₁ = (5, −4): q · x₁ = 5 × 5 + 4 × (−4) = 9. Cosine 9 ÷ (√41 × √41) = 9/41 ≈ 0.2195. Distance to q's tip 8.", "x 1 equals 5, minus 4: q dot x 1 equals 5 times 5 plus 4 times minus 4, which equals 9. Cosine: 9 divided by the product of the square root of 41 and the square root of 41, which equals 9 over 41, about 0.2195. Distance to q's tip: 8."],
+			["x₂ = (1, 0): q · x₂ = 5 × 1 + 4 × 0 = 5. Cosine 5 ÷ (√41 × 1) ≈ 0.7809. Distance to q's tip √32 ≈ 5.6569.", "x 2 equals 1, 0: q dot x 2 equals 5 times 1 plus 4 times 0, which equals 5. Cosine: 5 divided by the product of the square root of 41 and 1, about 0.7809. Distance to q's tip: the square root of 32, about 5.6569."],
+			["x₃ = (2, 0): q · x₃ = 5 × 2 + 4 × 0 = 10. Cosine 10 ÷ (√41 × 2) ≈ 0.7809. Distance to q's tip 5.", "x 3 equals 2, 0: q dot x 3 equals 5 times 2 plus 4 times 0, which equals 10. Cosine: 10 divided by the product of the square root of 41 and 2, about 0.7809. Distance to q's tip: 5."],
+		],
+		animals: [
+			'By cosine with cat: dog, lion, goldfish, shark.',
+			['cat = (1, 2), length √5 ≈ 2.2361.', 'cat equals 1, 2, length the square root of 5, about 2.2361.'],
+			['dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.', 'dog at 1, 1: cosine with cat, 3 divided by the product of the square root of 5 and the square root of 2, about 0.9487. Distance from cat: 1.'],
+			['lion (−1, 1): cosine with cat 1 ÷ (√5 × √2) ≈ 0.3162. Distance from cat √5 ≈ 2.2361.', 'lion at minus 1, 1: cosine with cat, 1 divided by the product of the square root of 5 and the square root of 2, about 0.3162. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (1, −3): cosine with cat −5 ÷ (√5 × √10) ≈ −0.7071. Distance from cat 5.', 'goldfish at 1, minus 3: cosine with cat, minus 5 divided by the product of the square root of 5 and the square root of 10, about minus 0.7071. Distance from cat: 5.'],
+			['shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8. Distance from cat √18 ≈ 4.2426.', 'shark at minus 2, minus 1: cosine with cat, minus 4 divided by the product of the square root of 5 and the square root of 5, which equals minus 0.8. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		farDog: [
+			'By cosine with cat: dog, lion, goldfish, shark.',
+			['cat = (1, 2), length √5 ≈ 2.2361.', 'cat equals 1, 2, length the square root of 5, about 2.2361.'],
+			['dog (3, 3): cosine with cat 9 ÷ (√5 × √18) ≈ 0.9487. Distance from cat √5 ≈ 2.2361.', 'dog at 3, 3: cosine with cat, 9 divided by the product of the square root of 5 and the square root of 18, about 0.9487. Distance from cat: the square root of 5, about 2.2361.'],
+			['lion (−1, 1): cosine with cat 1 ÷ (√5 × √2) ≈ 0.3162. Distance from cat √5 ≈ 2.2361.', 'lion at minus 1, 1: cosine with cat, 1 divided by the product of the square root of 5 and the square root of 2, about 0.3162. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (1, −3): cosine with cat −5 ÷ (√5 × √10) ≈ −0.7071. Distance from cat 5.', 'goldfish at 1, minus 3: cosine with cat, minus 5 divided by the product of the square root of 5 and the square root of 10, about minus 0.7071. Distance from cat: 5.'],
+			['shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8. Distance from cat √18 ≈ 4.2426.', 'shark at minus 2, minus 1: cosine with cat, minus 4 divided by the product of the square root of 5 and the square root of 5, which equals minus 0.8. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		lionAtOrigin: [
+			'By cosine with cat: dog, goldfish, shark. lion is the zero vector.',
+			['cat = (1, 2), length √5 ≈ 2.2361.', 'cat equals 1, 2, length the square root of 5, about 2.2361.'],
+			['dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.', 'dog at 1, 1: cosine with cat, 3 divided by the product of the square root of 5 and the square root of 2, about 0.9487. Distance from cat: 1.'],
+			['lion is the zero vector: no direction, so no cosine similarity with cat. Its distance from cat is √5 ≈ 2.2361.', 'lion is the zero vector: no direction, so no cosine similarity with cat. Its distance from cat is the square root of 5, about 2.2361.'],
+			['goldfish (1, −3): cosine with cat −5 ÷ (√5 × √10) ≈ −0.7071. Distance from cat 5.', 'goldfish at 1, minus 3: cosine with cat, minus 5 divided by the product of the square root of 5 and the square root of 10, about minus 0.7071. Distance from cat: 5.'],
+			['shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8. Distance from cat √18 ≈ 4.2426.', 'shark at minus 2, minus 1: cosine with cat, minus 4 divided by the product of the square root of 5 and the square root of 5, which equals minus 0.8. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		catAtOrigin: [
+			'cat is the zero vector, so no animal has a cosine similarity with it.',
+			['dog (1, 1): distance from cat √2 ≈ 1.4142.', 'dog at 1, 1: distance from cat, the square root of 2, about 1.4142.'],
+			['lion (−1, 1): distance from cat √2 ≈ 1.4142.', 'lion at minus 1, 1: distance from cat, the square root of 2, about 1.4142.'],
+			['goldfish (1, −3): distance from cat √10 ≈ 3.1623.', 'goldfish at 1, minus 3: distance from cat, the square root of 10, about 3.1623.'],
+			['shark (−2, −1): distance from cat √5 ≈ 2.2361.', 'shark at minus 2, minus 1: distance from cat, the square root of 5, about 2.2361.'],
+		],
+		lionOnDog: [
+			['By cosine with cat: dog and lion (tie), goldfish, shark.', 'By cosine with cat: dog and lion, a tie; goldfish; shark.'],
+			'lion and dog are the same arrow.',
+			['cat = (1, 2), length √5 ≈ 2.2361.', 'cat equals 1, 2, length the square root of 5, about 2.2361.'],
+			['dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.', 'dog at 1, 1: cosine with cat, 3 divided by the product of the square root of 5 and the square root of 2, about 0.9487. Distance from cat: 1.'],
+			['lion (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.', 'lion at 1, 1: cosine with cat, 3 divided by the product of the square root of 5 and the square root of 2, about 0.9487. Distance from cat: 1.'],
+			['goldfish (1, −3): cosine with cat −5 ÷ (√5 × √10) ≈ −0.7071. Distance from cat 5.', 'goldfish at 1, minus 3: cosine with cat, minus 5 divided by the product of the square root of 5 and the square root of 10, about minus 0.7071. Distance from cat: 5.'],
+			['shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8. Distance from cat √18 ≈ 4.2426.', 'shark at minus 2, minus 1: cosine with cat, minus 4 divided by the product of the square root of 5 and the square root of 5, which equals minus 0.8. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		moved: [
+			'By cosine with cat: lion, dog, shark, goldfish.',
+			['The ochre arrow is the average of the five vectors: (4, 2).', 'The ochre arrow is the average of the five vectors: 4, 2.'],
+			'shark lies on the average arrow.',
+			['cat = (5, 4), length √41 ≈ 6.4031.', 'cat equals 5, 4, length the square root of 41, about 6.4031.'],
+			['dog (5, 3): cosine with cat 37 ÷ (√41 × √34) ≈ 0.9910. Distance from cat 1.', 'dog at 5, 3: cosine with cat, 37 divided by the product of the square root of 41 and the square root of 34, about 0.9910. Distance from cat: 1.'],
+			['lion (3, 3): cosine with cat 27 ÷ (√41 × √18) ≈ 0.9939. Distance from cat √5 ≈ 2.2361.', 'lion at 3, 3: cosine with cat, 27 divided by the product of the square root of 41 and the square root of 18, about 0.9939. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (5, −1): cosine with cat 21 ÷ (√41 × √26) ≈ 0.6432. Distance from cat 5.', 'goldfish at 5, minus 1: cosine with cat, 21 divided by the product of the square root of 41 and the square root of 26, about 0.6432. Distance from cat: 5.'],
+			['shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778. Distance from cat √18 ≈ 4.2426.', 'shark at 2, 1: cosine with cat, 14 divided by the product of the square root of 41 and the square root of 5, about 0.9778. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		centered: [
+			['Average of the five vectors: (4, 2). Every arrow moved back by it.', 'Average of the five vectors: 4, 2. Every arrow moved back by it.'],
+			'By cosine with cat: dog, lion, goldfish, shark.',
+			['cat = (1, 2), length √5 ≈ 2.2361.', 'cat equals 1, 2, length the square root of 5, about 2.2361.'],
+			['dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.', 'dog at 1, 1: cosine with cat, 3 divided by the product of the square root of 5 and the square root of 2, about 0.9487. Distance from cat: 1.'],
+			['lion (−1, 1): cosine with cat 1 ÷ (√5 × √2) ≈ 0.3162. Distance from cat √5 ≈ 2.2361.', 'lion at minus 1, 1: cosine with cat, 1 divided by the product of the square root of 5 and the square root of 2, about 0.3162. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (1, −3): cosine with cat −5 ÷ (√5 × √10) ≈ −0.7071. Distance from cat 5.', 'goldfish at 1, minus 3: cosine with cat, minus 5 divided by the product of the square root of 5 and the square root of 10, about minus 0.7071. Distance from cat: 5.'],
+			['shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8. Distance from cat √18 ≈ 4.2426.', 'shark at minus 2, minus 1: cosine with cat, minus 4 divided by the product of the square root of 5 and the square root of 5, which equals minus 0.8. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		goldfish: [
+			'By cosine with cat: lion, dog, shark, goldfish.',
+			['The ochre arrow is the average of the five vectors: (3.8, 2.2).', 'The ochre arrow is the average of the five vectors: 3.8, 2.2.'],
+			['cat = (5, 4), length √41 ≈ 6.4031.', 'cat equals 5, 4, length the square root of 41, about 6.4031.'],
+			['dog (5, 3): cosine with cat 37 ÷ (√41 × √34) ≈ 0.9910. Distance from cat 1.', 'dog at 5, 3: cosine with cat, 37 divided by the product of the square root of 41 and the square root of 34, about 0.9910. Distance from cat: 1.'],
+			['lion (3, 3): cosine with cat 27 ÷ (√41 × √18) ≈ 0.9939. Distance from cat √5 ≈ 2.2361.', 'lion at 3, 3: cosine with cat, 27 divided by the product of the square root of 41 and the square root of 18, about 0.9939. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (4, 0): cosine with cat 20 ÷ (√41 × 4) ≈ 0.7809. Distance from cat √17 ≈ 4.1231.', 'goldfish at 4, 0: cosine with cat, 20 divided by the product of the square root of 41 and 4, about 0.7809. Distance from cat: the square root of 17, about 4.1231.'],
+			['shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778. Distance from cat √18 ≈ 4.2426.', 'shark at 2, 1: cosine with cat, 14 divided by the product of the square root of 41 and the square root of 5, about 0.9778. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		goldfishCentered: [
+			['Average of the five vectors: (3.8, 2.2). Every arrow moved back by it.', 'Average of the five vectors: 3.8, 2.2. Every arrow moved back by it.'],
+			'By cosine with cat: dog, lion, goldfish, shark.',
+			['cat = (1.2, 1.8), length ≈ 2.1633.', 'cat equals 1.2, 1.8, length about 2.1633.'],
+			['dog (1.2, 0.8): cosine with cat 12/13 ≈ 0.9231. Distance from cat 1.', 'dog at 1.2, 0.8: cosine with cat, 12 over 13, about 0.9231. Distance from cat: 1.'],
+			['lion (−0.8, 0.8): cosine with cat ≈ 0.1961. Distance from cat √5 ≈ 2.2361.', 'lion at minus 0.8, 0.8: cosine with cat, about 0.1961. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (0.2, −2.2): cosine with cat ≈ −0.7784. Distance from cat √17 ≈ 4.1231.', 'goldfish at 0.2, minus 2.2: cosine with cat, about minus 0.7784. Distance from cat: the square root of 17, about 4.1231.'],
+			['shark (−1.8, −1.2): cosine with cat −12/13 ≈ −0.9231. Distance from cat √18 ≈ 4.2426.', 'shark at minus 1.8, minus 1.2: cosine with cat, minus 12 over 13, about minus 0.9231. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		offBoard: [
+			'By cosine with cat: lion, shark, goldfish, dog.',
+			['The ochre arrow is the average of the five vectors: (2, 0.4).', 'The ochre arrow is the average of the five vectors: 2, 0.4.'],
+			['cat = (5, 4), length √41 ≈ 6.4031.', 'cat equals 5, 4, length the square root of 41, about 6.4031.'],
+			['dog (−5, −5): cosine with cat −45 ÷ (√41 × √50) ≈ −0.9939. Distance from cat √181 ≈ 13.4536.', 'dog at minus 5, minus 5: cosine with cat, minus 45 divided by the product of the square root of 41 and the square root of 50, about minus 0.9939. Distance from cat: the square root of 181, about 13.4536.'],
+			['lion (3, 3): cosine with cat 27 ÷ (√41 × √18) ≈ 0.9939. Distance from cat √5 ≈ 2.2361.', 'lion at 3, 3: cosine with cat, 27 divided by the product of the square root of 41 and the square root of 18, about 0.9939. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (5, −1): cosine with cat 21 ÷ (√41 × √26) ≈ 0.6432. Distance from cat 5.', 'goldfish at 5, minus 1: cosine with cat, 21 divided by the product of the square root of 41 and the square root of 26, about 0.6432. Distance from cat: 5.'],
+			['shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778. Distance from cat √18 ≈ 4.2426.', 'shark at 2, 1: cosine with cat, 14 divided by the product of the square root of 41 and the square root of 5, about 0.9778. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+	};
+	const shared = placed('shared-offset');
+	const goldfish = placed('shared-offset', [3, [4, 0]]);
+	const offBoard = placed('shared-offset', [1, [-5, -5]]);
+	const STATES = {
+		start: placed('three-scores'),
+		agree: run(placed('three-scores'), preset('equal-lengths')),
+		origin: run(placed('three-scores'), preset('move-origin')),
+		double: run(placed('three-scores'), preset('double-x3')),
+		x3AtOrigin: placed('three-scores', [3, [0, 0]]),
+		qAtOrigin: placed('three-scores', [0, [0, 0]]),
+		tie: placed('three-scores', [0, [5, 4]], [1, [5, -4]], [2, [1, 0]], [3, [2, 0]]),
+		animals: placed('animal-map'),
+		farDog: placed('animal-map', [1, [3, 3]]),
+		lionAtOrigin: placed('animal-map', [2, [0, 0]]),
+		catAtOrigin: placed('animal-map', [0, [0, 0]]),
+		lionOnDog: placed('animal-map', [2, [1, 1]]),
+		moved: shared,
+		centered: run(shared, view('center')),
+		goldfish,
+		goldfishCentered: run(goldfish, view('center')),
+		offBoard,
+	};
+	assert.deepEqual(Object.keys(STATES), Object.keys(READOUTS));
+	for (const [name, state] of Object.entries(STATES)) assert.deepEqual(rd.readoutLines(state), READOUTS[name].map(pairOf), name);
+	assert.deepEqual(rd.readoutLines(run(offBoard, view('center'))), rd.readoutLines(offBoard), 'a refused switch changes no readout');
+
+	// Single lines of rarer states, by their place among the readouts.
+	const lineAt = (state, at, pin) => same(rd.readoutLines(state)[at], pin);
+	const allAtOrigin = placed('three-scores', [1, [0, 0]], [2, [0, 0]], [3, [0, 0]]);
+	lineAt(allAtOrigin, 0, [
+		'Largest dot product: x₁, x₂ and x₃ (tie). Largest cosine similarity: none. Nearest tip: x₁, x₂ and x₃ (tie).',
+		'Largest dot product: x 1, x 2 and x 3, a tie. Largest cosine similarity: none. Nearest tip: x 1, x 2 and x 3, a tie.',
+	]);
+	lineAt(run(allAtOrigin, { type: 'move', index: 0, to: [0, 0] }), 2, ["x₁ is the zero vector: no direction, so no cosine similarity. Its dot product with q is 0 and its distance to q's tip is 0.", "x 1 is the zero vector: no direction, so no cosine similarity. Its dot product with q is 0 and its distance to q's tip is 0."]);
+	lineAt(placed('animal-map', [2, [0, 0]], [4, [0, 0]]), 0, 'By cosine with cat: dog, goldfish. lion and shark are zero vectors.');
+	lineAt(placed('animal-map', [1, [0, 0]], [2, [0, 0]], [3, [0, 0]], [4, [0, 0]]), 0, 'By cosine with cat: none. dog, lion, goldfish and shark are zero vectors.');
+	const mapAgain = placed('shared-offset', [0, [1, 2]], [1, [1, 1]], [2, [-1, 1]], [3, [1, -3]], [4, [-2, -1]]);
+	lineAt(mapAgain, 1, ['The average of the five vectors is (0, 0), so there is nothing to subtract.', 'The average of the five vectors is 0, 0, so there is nothing to subtract.']);
+	assert.equal(rd.readoutLines(mapAgain)[2].visible, 'cat = (1, 2), length √5 ≈ 2.2361.', 'no arrow lies on an average with no direction');
+	const readsOf = (...moves) => rd.readoutLines(placed('shared-offset', ...moves)).map(({ visible }) => visible);
+	assert.ok(readsOf([0, [1, 1]], [1, [1, 0]], [2, [0, 1]], [3, [-2, -2]], [4, [5, 5]]).includes("The average arrow lies on shark's arrow."));
+	assert.ok(readsOf([0, [0, 1]], [1, [1, 0]], [2, [2, 0]], [3, [1, 3]], [4, [1, 1]]).includes('shark and the average are the same arrow.'));
+	// Three arrows on one line give a sentence for each pair, in arrow order.
+	assert.deepEqual(
+		rd.readoutLines(placed('three-scores', [1, [5, 0]])).slice(1, 4).map(({ visible }) => visible),
+		["q lies on x₁'s arrow.", "x₃ lies on q's arrow.", "x₃ lies on x₁'s arrow."],
+	);
+
+	// A lesson is told against Start, because a preset can follow any other one, and it goes once an arrow moves.
+	const lessonOf = (state) => rd.readoutLines(state).map(({ visible }) => visible).filter((text) => /Compared with Start|measures agree/.test(text));
+	const { presets } = RANK_SETUPS['three-scores'];
+	for (const first of presets) {
+		for (const second of presets.filter(({ id }) => id !== first.id)) {
+			const shown = run(STATES.start, preset(first.id), preset(second.id));
+			assert.deepEqual(rd.readoutLines(shown), rd.readoutLines(run(STATES.start, preset(second.id))));
+			assert.equal(lessonOf(shown).length, second.lesson ? 1 : 0, second.id);
+			assert.deepEqual(lessonOf(run(shown, { type: 'move', index: 1, to: [-4, -4] })), []);
+		}
+	}
+
+	// Board label, status line and table sentence after Check.
+	const afterCheck = (state, label, status) => {
+		same(rd.boardLabel(state), label);
+		same(rd.statusLine(state), status);
+	};
+	afterCheck(STATES.start, 'A query arrow q and three stored arrows. Drag any tip, or choose an arrow under Move and use its step buttons; or try a preset.', 'Move any arrow, or try a preset.');
+	afterCheck(STATES.animals, 'Five animals as arrows. Drag any tip, or choose an animal under Move and use its step buttons.', "Move any animal's arrow.");
+	afterCheck(shared, 'Five animals as arrows, every one moved by the same amount. Drag any tip, choose an animal under Move, or subtract the average.', "Move any animal's arrow, or subtract the average.");
+	afterCheck(goldfish, 'Five animals as arrows. Drag any tip, choose an animal under Move, or subtract the average.', "Move any animal's arrow, or subtract the average.");
+	for (const state of [STATES.centered, STATES.goldfishCentered]) {
+		afterCheck(state, 'Five animals as arrows, every one moved back by the average. Turn off Subtract the average to move the arrows.', 'Turn off Subtract the average to move the arrows.');
+	}
+	const SCORES_TABLE = "It has a row for each stored arrow, with its coordinates, length, dot product with q, cosine similarity and distance to q's tip.";
+	const ANIMALS_TABLE = 'It has a row for each animal, with its vector, length, cosine with cat and distance from cat.';
+	const NOTE = [' Values with ≈ are rounded to 4 decimal places.', ' Values said with about are rounded to 4 decimal places.'];
+	assert.deepEqual(ROUNDED_VALUES_NOTE, pairOf(NOTE));
+	for (const [state, body] of [[STATES.start, SCORES_TABLE], [STATES.animals, ANIMALS_TABLE], [shared, ANIMALS_TABLE], [STATES.centered, ANIMALS_TABLE]]) same(rd.tableBody(state), NOTE.map((note) => body + note));
+	same(rd.tableBody(allAtOrigin), SCORES_TABLE, 'no rounded cell, no note');
+
+	// The table: coordinates only before Check, every score after it, and the arrows as drawn.
+	const ARROW_HEADERS = ['Arrow', 'Coordinates', 'Length', { visible: 'q · x', spoken: 'q dot x' }, 'Cosine', 'Distance to q'];
+	const ANIMAL_HEADERS = ['Animal', 'Vector', 'Length', 'Cosine with cat', 'Distance from cat'];
+	const cellsOf = (pin) => {
+		const { visible, spoken } = pairOf(pin);
+		return visible.split(' | ').map((text, at) => ({ visible: text, spoken: spoken.split(' | ')[at] }));
+	};
+	const table = (state, caption, headers, rows) => assert.deepEqual(rd.tableFor(state), { caption, headers, rows: rows.map(cellsOf), fit: true });
+	const [SCORES_CAPTION, ANIMALS_CAPTION] = ['Each stored arrow compared with q', 'Each animal compared with cat'];
+	const SCORES_ROWS = [
+		['x₁ | (3, 1) | √10 ≈ 3.1623 | 12 | ≈ 0.9487 | √2 ≈ 1.4142', 'x 1 | 3, 1 | the square root of 10, about 3.1623 | 12 | about 0.9487 | the square root of 2, about 1.4142'],
+		['x₂ | (4, 3) | 5 | 16 | 0.8 | 3', 'x 2 | 4, 3 | 5 | 16 | 0.8 | 3'],
+		['x₃ | (2, 0) | 2 | 8 | 1 | 2', 'x 3 | 2, 0 | 2 | 8 | 1 | 2'],
+	];
+	const ANIMALS_ROWS = [
+		['dog | (1, 1) | √2 ≈ 1.4142 | ≈ 0.9487 | 1', 'dog | 1, 1 | the square root of 2, about 1.4142 | about 0.9487 | 1'],
+		['lion | (−1, 1) | √2 ≈ 1.4142 | ≈ 0.3162 | √5 ≈ 2.2361', 'lion | minus 1, 1 | the square root of 2, about 1.4142 | about 0.3162 | the square root of 5, about 2.2361'],
+		['goldfish | (1, −3) | √10 ≈ 3.1623 | ≈ −0.7071 | 5', 'goldfish | 1, minus 3 | the square root of 10, about 3.1623 | about minus 0.7071 | 5'],
+		['shark | (−2, −1) | √5 ≈ 2.2361 | −0.8 | √18 ≈ 4.2426', 'shark | minus 2, minus 1 | the square root of 5, about 2.2361 | minus 0.8 | the square root of 18, about 4.2426'],
+	];
+	const SHARED_ROWS = [
+		['dog | (5, 3) | √34 ≈ 5.8310 | ≈ 0.9910 | 1', 'dog | 5, 3 | the square root of 34, about 5.8310 | about 0.9910 | 1'],
+		['lion | (3, 3) | √18 ≈ 4.2426 | ≈ 0.9939 | √5 ≈ 2.2361', 'lion | 3, 3 | the square root of 18, about 4.2426 | about 0.9939 | the square root of 5, about 2.2361'],
+		['goldfish | (5, −1) | √26 ≈ 5.0990 | ≈ 0.6432 | 5', 'goldfish | 5, minus 1 | the square root of 26, about 5.0990 | about 0.6432 | 5'],
+		['shark | (2, 1) | √5 ≈ 2.2361 | ≈ 0.9778 | √18 ≈ 4.2426', 'shark | 2, 1 | the square root of 5, about 2.2361 | about 0.9778 | the square root of 18, about 4.2426'],
+	];
+	table(STATES.start, SCORES_CAPTION, ARROW_HEADERS, SCORES_ROWS);
+	table(STATES.animals, ANIMALS_CAPTION, ANIMAL_HEADERS, ANIMALS_ROWS);
+	table(shared, ANIMALS_CAPTION, ANIMAL_HEADERS, SHARED_ROWS);
+	table(STATES.centered, ANIMALS_CAPTION, ANIMAL_HEADERS, ANIMALS_ROWS);
+	for (const [id, caption, headers, rows] of [['three-scores', SCORES_CAPTION, ARROW_HEADERS, SCORES_ROWS], ['animal-map', ANIMALS_CAPTION, ANIMAL_HEADERS, ANIMALS_ROWS], ['shared-offset', ANIMALS_CAPTION, ANIMAL_HEADERS, SHARED_ROWS]]) {
+		const covered = rows.map((pin) => cellsOf(pin).slice(0, 2));
+		assert.deepEqual(rd.tableFor(initialRankState(id)), { caption, headers: headers.slice(0, 2), rows: covered, fit: true });
+	}
+	assert.deepEqual(rd.tableFor(STATES.x3AtOrigin).rows[2], cellsOf(['x₃ | (0, 0) | 0 | 0 | none | 4', 'x 3 | 0, 0 | 0 | 0 | none | 4']));
+	assert.deepEqual(rd.tableFor(STATES.catAtOrigin).rows.map((row) => row[3].visible), ['none', 'none', 'none', 'none']);
+
+	// Handles, in drawing order: the query last, so the pointer takes it on a shared spot.
+	const handleOf = (name, at = name) => `Tip of ${at}. To move it with buttons, choose ${name} under Move`;
+	assert.deepEqual(rd.handlesFor(STATES.start), [[1, 'x 1'], [2, 'x 2'], [3, 'x 3'], [0, 'q']].map(([index, name]) => ({ index, label: handleOf(name) })));
+	for (const state of [STATES.animals, shared]) {
+		assert.deepEqual(rd.handlesFor(state), [[1, 'dog'], [2, 'lion'], [3, 'goldfish'], [4, 'shark'], [0, 'cat']].map(([index, name]) => ({ index, label: handleOf(name, `${name}'s arrow`) })));
+	}
+	assert.deepEqual(rd.handlesFor(STATES.centered), []);
+
+	// Controls, in reading order, by the name each is said with.
+	const controls = (state) => rd.controlsFor(state).map(({ kind, name, options }) => [kind, name.spoken, ...(options ? [options.map(({ spoken }) => spoken).join(', ')] : [])]);
+	const ANIMALS = 'dog, lion, goldfish, shark';
+	assert.deepEqual(controls(initialRankState('three-scores')), [['row', 'Largest dot product', 'x 1, x 2, x 3'], ['row', 'Largest cosine similarity', 'x 1, x 2, x 3'], ['row', 'Nearest tip', 'x 1, x 2, x 3'], ['check', 'Check'], ['table', 'Table view']]);
+	assert.deepEqual(controls(initialRankState('animal-map')), [['row', 'Most similar to cat', ANIMALS], ['row', 'Least similar to cat', ANIMALS], ['check', 'Check'], ['table', 'Table view']]);
+	assert.deepEqual(controls(initialRankState('shared-offset')), [['row', 'Largest cosine with cat', ANIMALS], ['check', 'Check'], ['table', 'Table view']]);
+	const stepsOf = (name) => ['west', 'east', 'south', 'north'].map((way) => ['step', `Move ${name} ${way}`]);
+	const byX2 = run(STATES.start, { type: 'mover', index: 2 });
+	const withoutSwitch = controls(byX2).filter(([kind]) => kind !== 'switch');
+	assert.deepEqual(withoutSwitch, [['move', 'Move', 'q, x 1, x 2, x 3'], ...stepsOf('x 2'), ['preset', 'Start'], ['preset', 'All three agree'], ['preset', 'Move the origin'], ['preset', 'Double x 3'], ['table', 'Table view']]);
+	assert.deepEqual(controls(run(STATES.animals, { type: 'mover', index: 1 })), [['move', 'Move', `cat, ${ANIMALS}`], ...stepsOf('dog'), ['table', 'Table view']]);
+	assert.deepEqual(controls(shared), [['move', 'Move', `cat, ${ANIMALS}`], ...stepsOf('cat'), ['switch', 'Subtract the average'], ['table', 'Table view']]);
+	assert.deepEqual(controls(STATES.centered), [['switch', 'Subtract the average'], ['table', 'Table view']]);
+	assert.deepEqual([rd.stepperGroupName(byX2, 'x'), rd.stepperGroupName(byX2, 'y')], ['Move x 2 east or west', 'Move x 2 north or south']);
+	assert.equal(rd.stepperGroupName(run(shared, { type: 'mover', index: 1 }), 'x'), 'Move dog east or west');
+	assert.deepEqual(rd.presetsFor(STATES.double).map(({ id, label, pressed }) => [id, label.visible, label.spoken, pressed]), [
+		['start', 'Start', 'Start', false],
+		['equal-lengths', 'All three agree', 'All three agree', false],
+		['move-origin', 'Move the origin', 'Move the origin', false],
+		['double-x3', 'Double x₃', 'Double x 3', true],
+	]);
+
+	// Refusals after Check.
+	const refusalOf = (state) => rd.refusalText(state, state.refusal);
+	const atEast = run(placed('three-scores', [2, [5, 3]]), step('x', 1));
+	const atWest = run(placed('three-scores', [2, [-5, 3]]), step('x', -1));
+	same(refusalOf(atEast), ["x₂ can't go further east: the board ends at 5.", "x 2 can't go further east: the board ends at 5."]);
+	same(refusalOf(atWest), ["x₂ can't go further west: the board ends at −5.", "x 2 can't go further west: the board ends at minus 5."]);
+	const noSwitch = run(offBoard, view('center'));
+	same(refusalOf(noSwitch), 'Moving back by the average would push an arrow off the board.');
+
+	// Announcements, spoken only.
+	const said = (state, action, text) => assert.equal(rd.announcementFor(state, action), text);
+	const afterMove = (id, index, to, text) => said(placed(id, [index, to]), { type: 'move', index, to }, text);
+	afterMove('three-scores', 2, [5, 3], 'x 2 at 5, 3. Dot product 20, cosine about 0.8575, distance about 3.1623. Largest dot product: x 2. Largest cosine similarity: x 3. Nearest tip: x 1. x 2 is at the right edge of the board.');
+	afterMove('three-scores', 0, [3, 0], 'q at 3, 0, length 3. Largest dot product: x 2. Largest cosine similarity: x 3. Nearest tip: x 1 and x 3, a tie.');
+	afterMove('three-scores', 0, [0, 0], 'q at 0, 0, the zero vector, so no arrow has a cosine similarity with it. Largest dot product: x 1, x 2 and x 3, a tie. Largest cosine similarity: none. Nearest tip: x 3.');
+	afterMove('three-scores', 3, [4, 0], 'x 3 at 4, 0. Dot product 16, cosine 1, distance 0. Largest dot product: x 2 and x 3, a tie. Largest cosine similarity: x 3. Nearest tip: x 3. x 3 and q both end at 4, 0.');
+	afterMove('three-scores', 3, [0, 0], 'x 3 at 0, 0, the zero vector, so no cosine similarity. Dot product 0, distance 4. Largest dot product: x 2. Largest cosine similarity: x 1. Nearest tip: x 1.');
+	said(STATES.start, preset('start'), 'Start. Largest dot product: x 2. Largest cosine similarity: x 3. Nearest tip: x 1.');
+	said(STATES.agree, preset('equal-lengths'), 'All three agree. Largest dot product: x 1. Largest cosine similarity: x 1. Nearest tip: x 1. Every stored arrow has length 5, so the three measures agree: x 1 wins all three.');
+	said(STATES.origin, preset('move-origin'), 'Move the origin. Largest dot product: x 2. Largest cosine similarity: x 2. Nearest tip: x 1. Compared with Start, every arrow moved 3 west. The distances are the same; the dot product and cosine changed, and cosine now picks x 2.');
+	said(STATES.double, preset('double-x3'), "Double x 3. Largest dot product: x 2 and x 3, a tie. Largest cosine similarity: x 3. Nearest tip: x 3. Compared with Start, x 3 now ends on q's tip: distance 0, cosine still 1, and its dot product, 16, ties x 2's.");
+	afterMove('animal-map', 1, [3, 3], 'dog at 3, 3. Cosine with cat about 0.9487, distance about 2.2361. By cosine with cat: dog, lion, goldfish, shark.');
+	afterMove('animal-map', 2, [0, 0], 'lion at 0, 0, the zero vector, so no cosine similarity. Distance from cat about 2.2361. By cosine with cat: dog, goldfish, shark. lion is the zero vector.');
+	afterMove('animal-map', 0, [2, 2], 'cat at 2, 2, length about 2.8284. By cosine with cat: dog, lion, goldfish, shark.');
+	afterMove('animal-map', 0, [0, 0], 'cat at 0, 0, the zero vector, so no animal has a cosine similarity with it.');
+	said(STATES.centered, view('center'), 'Average of the five vectors: 4, 2. Every arrow moved back by it. By cosine with cat: dog, lion, goldfish, shark.');
+	said(run(STATES.centered, view('arrows')), view('arrows'), 'Showing the moved arrows. By cosine with cat: lion, dog, shark, goldfish.');
+	said(byX2, { type: 'mover', index: 2 }, 'Moving x 2.');
+	said(run(STATES.animals, { type: 'mover', index: 1 }), { type: 'mover', index: 1 }, 'Moving dog.');
+	// A step to a place says what a drag there says; a refused one says why.
+	const stepped = run(STATES.start, { type: 'mover', index: 2 }, step('x', 1));
+	said(stepped, step('x', 1), rd.announcementFor(placed('three-scores', [2, [5, 3]]), { type: 'move', index: 2, to: [5, 3] }));
+	said(atWest, step('x', -1), "x 2 can't go further west: the board ends at minus 5.");
+	said(noSwitch, view('center'), 'Moving back by the average would push an arrow off the board.');
+	// Shared tips and corners.
+	const endingOf = (id, moves, index) => rd.announcementFor(placed(id, ...moves), { type: 'move', index, to: moves.at(-1)[1] }).split('. ').slice(-1)[0];
+	assert.equal(endingOf('three-scores', [[1, [2, 0]], [0, [2, 0]]], 0), 'q, x 1 and x 3 all end at 2, 0.');
+	assert.equal(endingOf('three-scores', [[1, [5, 5]]], 1), 'x 1 is at the top-right corner of the board.');
+	assert.equal(endingOf('animal-map', [[1, [-5, -5]]], 1), 'dog is at the bottom-left corner of the board.');
+	assert.equal(endingOf('animal-map', [[1, [0, 5]]], 1), 'dog is at the top edge of the board.');
+	assert.match(rd.announcementFor(placed('three-scores', [1, [5, 0]], [2, [5, 0]]), { type: 'move', index: 2, to: [5, 0] }), /x 2 and x 1 both end at 5, 0\. x 2 is at the right edge of the board\.$/);
+	// With cat at the origin nothing can be ranked, so both sides of the switch say why.
+	const catIsAverage = placed('shared-offset', [0, [1, 1]], [1, [1, 0]], [2, [1, 2]], [3, [2, 1]], [4, [0, 1]]);
+	said(run(catIsAverage, view('center')), view('center'), 'Average of the five vectors: 1, 1. Every arrow moved back by it. cat is the zero vector, so no animal has a cosine similarity with it.');
+	said(placed('shared-offset', [0, [0, 0]]), view('arrows'), 'Showing the moved arrows. cat is the zero vector, so no animal has a cosine similarity with it.');
+	// The rest: a pick, a refused Check, the table, Reset. An accepted Check says nothing, since focus goes to the verdict.
+	const fresh = initialRankState('three-scores');
+	said(run(fresh, { type: 'pick', row: 0, index: 2 }), { type: 'pick', row: 0, index: 2 }, 'Largest dot product: your pick is x 2.');
+	said(initialRankState('animal-map'), { type: 'pick', row: 0, index: 1 }, 'Most similar to cat: your pick is dog.');
+	said(initialRankState('shared-offset'), { type: 'pick', row: 0, index: 1 }, 'Largest cosine with cat: your pick is dog.');
+	said(run(fresh, { type: 'check' }), { type: 'check' }, 'Pick a winner in all three rows first.');
+	said(STATES.start, { type: 'check' }, null);
+	said(STATES.start, { type: 'pick', row: 0, index: 1 }, null);
+	said(STATES.centered, { type: 'move', index: 1, to: [0, 0] }, null);
+	said(run(fresh, { type: 'table', open: true }), { type: 'table', open: true }, 'Table shown under the switch. It has a row for each stored arrow, with its coordinates.');
+	said(STATES.start, { type: 'table', open: true }, `Table shown under the switch. ${SCORES_TABLE}${NOTE[1]}`);
+	said(STATES.start, { type: 'table', open: false }, 'Table hidden.');
+	said(fresh, { type: 'reset' }, `Board reset. ${rd.statusLine(fresh).spoken}`);
+
+	// The chalk note waits for Check, and "three rankings" shows only while there are three.
+	const chalkOf = (name) => rd.chalkNote(STATES[name])?.short ?? null;
+	assert.deepEqual(['start', 'agree', 'origin', 'double', 'qAtOrigin', 'animals', 'moved', 'centered'].map(chalkOf), ['three rankings', null, null, null, 'three rankings', 'point alike', 'shared shove', 'shared shove']);
+
+	// A view change keeps the preset the arrows came from: no arrow moved.
+	for (const [from, to] of [['arrows', 'center'], ['center', 'arrows']]) {
+		assert.equal(run({ ...shared, view: from, activePreset: 'kept' }, view(to)).activePreset, 'kept', `${from} to ${to}`);
+	}
+	assert.equal(run({ ...shared, activePreset: 'kept' }, { type: 'move', index: 1, to: [0, 0] }).activePreset, null);
+
+	// Every q and x on the board, both templates and both halves, against lines written here with plain arithmetic.
+	const greatest = (a, b) => (b === 0 ? a : greatest(b, a % b));
+	const signed = (value, digits) => [`${value < 0 ? '−' : ''}${digits}`, `${value < 0 ? 'minus ' : ''}${digits}`];
+	const int = (n) => signed(n, String(Math.abs(n)));
+	const rounded = (value) => signed(value, Math.abs(value).toFixed(4));
+	const isSquare = (n) => Number.isInteger(Math.sqrt(n));
+	const sizeOf = (n) => (isSquare(n) ? int(Math.sqrt(n)) : [`√${n} ≈ ${rounded(Math.sqrt(n))[0]}`, `the square root of ${n}, about ${rounded(Math.sqrt(n))[1]}`]);
+	const under = (n) => (isSquare(n) ? int(Math.sqrt(n)) : [`√${n}`, `the square root of ${n}`]);
+	const quotientOf = (top, squares) => {
+		if (!isSquare(squares)) return [` ≈ ${rounded(top / Math.sqrt(squares))[0]}`, `, about ${rounded(top / Math.sqrt(squares))[1]}`];
+		const bottom = Math.sqrt(squares);
+		const shared = greatest(Math.abs(top), bottom);
+		const [p, r] = [Math.abs(top) / shared, bottom / shared];
+		if (terminatesWithin(fraction(p, r), 9)) return signed(top, String(p / r)).map((text, half) => (half === 0 ? ` = ${text}` : `, which equals ${text}`));
+		const [ratio, value] = [signed(top, `${p}/${r}`)[0], rounded(top / bottom)];
+		return [` = ${ratio} ≈ ${value[0]}`, `, which equals ${signed(top, `${p} over ${r}`)[1]}, about ${value[1]}`];
+	};
+	const both = (make) => ({ visible: make(0), spoken: make(1) });
+	const point = ([x, y]) => [`(${int(x)[0]}, ${int(y)[0]})`, `${int(x)[1]}, ${int(y)[1]}`];
+	const factor = (n) => (n < 0 ? [`(${int(n)[0]})`, int(n)[1]] : int(n));
+	const facts = (q, x) => {
+		const [dot, qq, xx] = [q[0] * x[0] + q[1] * x[1], q[0] ** 2 + q[1] ** 2, x[0] ** 2 + x[1] ** 2];
+		const cosine = qq * xx === 0 ? null : quotientOf(dot, qq * xx);
+		const formula = cosine && [`${int(dot)[0]} ÷ (${under(qq)[0]} × ${under(xx)[0]})${cosine[0]}`, `${int(dot)[1]} divided by the product of ${under(qq)[1]} and ${under(xx)[1]}${cosine[1]}`];
+		return { dot: int(dot), xx, formula, distance: sizeOf((q[0] - x[0]) ** 2 + (q[1] - x[1]) ** 2) };
+	};
+	const arrowLine = (name, q, x) => {
+		const { dot, xx, formula, distance } = facts(q, x);
+		return both((h) => {
+			if (xx === 0) return `${name[h]} is the zero vector: no direction, so no cosine similarity. Its dot product with q is 0 and its distance to q's tip is ${distance[h]}.`;
+			const [eq, dotted, times, plus, then, colon] = [[' = ', ' · ', ' × ', ' + ', ' = ', ''], [' equals ', ' dot ', ' times ', ' plus ', ', which equals ', ':']][h];
+			const sum = `${factor(q[0])[h]}${times}${factor(x[0])[h]}${plus}${factor(q[1])[h]}${times}${factor(x[1])[h]}`;
+			return `${name[h]}${eq}${point(x)[h]}: q${dotted}${name[h]}${eq}${sum}${then}${dot[h]}.${formula ? ` Cosine${colon} ${formula[h]}.` : ''} Distance to q's tip${colon} ${distance[h]}.`;
+		});
+	};
+	const animalLine = (name, cat, x) => {
+		const { xx, formula, distance } = facts(cat, x);
+		return both((h) => {
+			if (xx === 0) return `${name} is the zero vector: no direction, so no cosine similarity with cat. Its distance from cat is ${distance[h]}.`;
+			const start = `${name}${['', ' at'][h]} ${point(x)[h]}: `;
+			if (!formula) return `${start}distance from cat${['', ','][h]} ${distance[h]}.`;
+			return `${start}cosine with cat${['', ','][h]} ${formula[h]}. Distance from cat${['', ':'][h]} ${distance[h]}.`;
+		});
+	};
+	const grid = Array.from({ length: 121 }, (_, at) => [(at % 11) - 5, Math.floor(at / 11) - 5]);
+	const X_NAMES = [['x₁', 'x 1'], ['x₂', 'x 2'], ['x₃', 'x 3']];
+	const ANIMAL_NAMES = ['dog', 'lion', 'goldfish', 'shark'];
+	let pairs = 0;
+	for (const [base, names, expected] of [[{ ...STATES.start, activePreset: null, feedback: null }, X_NAMES, arrowLine], [{ ...STATES.animals, feedback: null }, ANIMAL_NAMES, animalLine]]) {
+		for (const q of grid) {
+			for (let at = 0; at < grid.length; at += names.length) {
+				const xs = names.map((_, offset) => grid[(at + offset) % grid.length]);
+				const lines = rd.readoutLines({ ...base, arrows: [q, ...xs] }).slice(-names.length);
+				names.forEach((name, offset) => {
+					const wanted = expected(name, q, xs[offset]);
+					const got = lines[offset];
+					if (at + offset < grid.length) pairs += 1;
+					if (got.visible !== wanted.visible || got.spoken !== wanted.spoken) assert.deepEqual(got, wanted, `q (${q}), ${name} (${xs[offset]})`);
+					if (RANK_SYMBOLS.test(got.spoken)) assert.fail(`a symbol is spoken: "${got.spoken}"`);
+				});
+			}
+		}
+	}
+	assert.equal(pairs, 2 * 14641);
+
+	// Every state of the walk: nothing throws, no spoken text holds a symbol, and what each line claims is so.
+	const spokenOf = (state) => {
+		const setup = RANK_SETUPS[state.setupId];
+		const lines = [rd.boardLabel(state), rd.statusLine(state), ...rd.readoutLines(state), rd.feedbackLine(state), rd.tableBody(state), state.refusal && rd.refusalText(state, state.refusal), ...rd.tableFor(state).rows.flat(), ...rd.controlsFor(state).flatMap(({ name, options = [] }) => [name, ...options])];
+		const pressed = setup.presets.filter(({ id }) => id === state.activePreset).map(({ id }) => preset(id));
+		const actions = [{ type: 'move', index: state.mover, to: state.arrows[state.mover] }, ...pressed, view(state.view), { type: 'table', open: true }, { type: 'check' }];
+		return [...lines.filter(Boolean).map(({ spoken }) => spoken), ...rd.handlesFor(state).map(({ label }) => label), ...actions.map((action) => rd.announcementFor(state, action)).filter(Boolean)];
+	};
+	const known = new Set();
+	for (const id of IDS) {
+		const opening = initialRankState(id);
+		for (const state of allRankStates(id)) {
+			for (const text of spokenOf(state)) {
+				if (known.has(text)) continue;
+				known.add(text);
+				if (RANK_SYMBOLS.test(text) || /—|undefined|NaN|\s\s|\.\.|minus 0(?![.\d])/.test(text)) assert.fail(`${id}: "${text}"`);
+			}
+			// A view with lines of its own has a block of its own.
+			if (!state.checked || !['arrows', 'center'].includes(state.view)) continue;
+			const [first, second] = rd.readoutLines(state);
+			const noDirection = rd.drawnArrows(state)[0].every((entry) => entry.numerator === 0);
+			const places = state.view === 'center' ? second : first;
+			if (id === 'three-scores') assert.match(places.visible, /^Largest dot product: .+\. Largest cosine similarity: .+\. Nearest tip: .+\.$/);
+			else assert.equal(places.visible.startsWith('By cosine with cat: '), !noDirection, places.visible);
+			if (id === 'shared-offset') assert.equal(rd.boardLabel(state).visible.includes('moved by the same amount'), state.view === 'arrows' && state.arrows.every((v, at) => v.join() === opening.arrows[at].join()));
+		}
+	}
+}
+
+// ---- VectorRank (decision 0030): nothing before Check gives the answer away ----
+// Every pick combination, with the table folded and open and with Check refused, over everything shown or said. The rows'
+// legends and the reader's own pick are the question, so they are taken out by name; nothing else is.
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
+	const WORDS = ['about', 'picks', 'wins', 'tie', 'lies on', 'along', 'apart', 'length', 'average', 'most similar is', 'nearest is'].map((word) => new RegExp(`\\b${word}\\b`, 'i'));
+	const SIGNS = [/≈/, /√/, /‖/, / · /];
+	const COORDINATES = /\(−?\d+, −?\d+\)|(?:minus )?\d+, (?:minus )?\d+/g;
+
+	/** What a text gives away: a sign or word of an answer, a legend followed by one, or a number that isn't a coordinate. */
+	function leaksIn(text, setup) {
+		const legends = rd.rowLegends(setup);
+		const names = setup.names.stored.flatMap(({ visible, spoken }) => [visible, spoken]);
+		const answers = legends.filter((legend) => new RegExp(`${legend}: (?!your pick is )`).test(text));
+		const unnamed = [...legends, ...names].reduce((rest, name) => rest.replaceAll(name, ''), text).replace(COORDINATES, '');
+		return [...answers, ...[...SIGNS, ...WORDS].filter((leak) => leak.test(unnamed)).map(String), ...(/\d/.test(unnamed) ? ['a number'] : [])];
+	}
+	/** Everything the board shows or says in a state, by where it is. */
+	function textsOf(state) {
+		const setup = RANK_SETUPS[state.setupId];
+		const halves = (...lines) => lines.filter(Boolean).flatMap(({ visible, spoken }) => [visible, spoken]);
+		const { caption, headers, rows } = rd.tableFor(state);
+		const words = (cell) => (typeof cell === 'string' ? [cell] : halves(cell));
+		const actions = [
+			...setup.rows.flatMap((_, row) => setup.names.stored.map((_name, at) => ({ type: 'pick', row, index: at + 1 }))),
+			...state.arrows.map((to, index) => ({ type: 'move', index, to })),
+			...setup.presets.map(({ id }) => ({ type: 'preset', id })),
+			...[{ type: 'check' }, { type: 'step', axis: 'x', direction: 1 }, { type: 'mover', index: 1 }, { type: 'view', view: 'center' }, { type: 'reset' }],
+			...[true, false].map((open) => ({ type: 'table', open })),
+		];
+		return {
+			label: halves(rd.boardLabel(state)),
+			status: halves(rd.statusLine(state)),
+			readouts: halves(...rd.readoutLines(state)),
+			verdict: halves(rd.feedbackLine(state)),
+			refusal: state.refusal ? halves(rd.refusalText(state, state.refusal)) : [],
+			table: [...words(caption), ...headers.flatMap(words), ...rows.flat().flatMap(words), ...halves(rd.tableBody(state))],
+			controls: rd.controlsFor(state).flatMap(({ name, options = [] }) => halves(name, ...options)),
+			handles: rd.handlesFor(state).map(({ label }) => label),
+			plane: rd.planeLabels(state).map(({ text }) => text),
+			announcements: actions.map((action) => rd.announcementFor(state, action)).filter(Boolean),
+		};
+	}
+
+	const COMBINATIONS = { 'three-scores': 64, 'animal-map': 25, 'shared-offset': 5 };
+	for (const [id, combinations] of Object.entries(COMBINATIONS)) {
+		const setup = RANK_SETUPS[id];
+		const covered = allRankStates(id).filter(({ checked }) => !checked);
+		for (const open of [false, true]) assert.equal(new Set(covered.filter(({ tableOpen }) => tableOpen === open).map(({ picks }) => picks.join())).size, combinations);
+		for (const state of covered) {
+			for (const [where, texts] of Object.entries(textsOf(state))) {
+				for (const text of texts) assert.deepEqual(leaksIn(text, setup), [], `${id}, ${state.picks}, ${where}: "${text}"`);
+			}
+			assert.deepEqual(rd.controlsFor(state).map(({ kind }) => kind), [...setup.rows.map(() => 'row'), 'check', 'table']);
+			assert.deepEqual([rd.readoutLines(state), rd.feedbackLine(state), rd.handlesFor(state), rd.casedArrows(state), rd.chalkNote(state)], [[], null, [], [], null]);
+			assert.deepEqual(rd.ochreOf(state), { kind: 'arrow', index: 0 }, 'the query is the one ochre element');
+		}
+		// The scan bites: once the answer is out, it finds a leak in every place that tells it.
+		const revealed = textsOf(placed(id));
+		for (const where of ['readouts', 'verdict', 'table', 'announcements']) assert.ok(revealed[where].some((text) => leaksIn(text, setup).length > 0), `${id}: no leak found in the ${where}`);
+		assert.ok(rd.controlsFor(placed(id)).some(({ kind }) => kind === 'move'));
+	}
+	assert.deepEqual(leaksIn('Largest dot product: x₂.', RANK_SETUPS['three-scores']), ['Largest dot product']);
+	assert.deepEqual(leaksIn('Largest dot product: your pick is x 2.', RANK_SETUPS['three-scores']), []);
+
+	// What the plane marks after Check. A casing keeps a stored arrow's dashes visible on a query at least as long.
+	const preset = (id) => run(placed('three-scores'), { type: 'preset', id });
+	const centered = run(placed('shared-offset'), { type: 'view', view: 'center' });
+	assert.deepEqual(['start', 'equal-lengths', 'move-origin', 'double-x3'].map((id) => rd.casedArrows(preset(id))), [[3], [], [], [3]]);
+	for (const state of [placed('animal-map'), placed('shared-offset'), centered]) assert.deepEqual(rd.casedArrows(state), []);
+	assert.deepEqual(rd.casedArrows(placed('three-scores', [1, [5, 0]], [2, [5, 0]])), [3], 'x₁ and x₂ on each other, both longer than q');
+	assert.deepEqual(rd.casedArrows(placed('three-scores', [0, [0, 3]], [1, [4, 0]], [3, [4, 0]])), [], 'only the query counts, never another stored arrow');
+	assert.deepEqual(rd.casedArrows(placed('three-scores', [3, [-2, 0]])), [], 'the opposite way');
+	assert.deepEqual(rd.casedArrows(placed('three-scores', [3, [0, 0]])), [], 'a zero vector');
+	assert.deepEqual(rd.casedArrows(placed('animal-map', [0, [2, 2]])), [], 'dog is ochre there, which shows by itself');
+	assert.deepEqual(rd.casedArrows(placed('animal-map', [0, [2, 2]], [2, [1, 1]])), [1, 2], 'dog and lion tie, so both are ink');
+
+	assert.deepEqual(['start', 'equal-lengths', 'move-origin', 'double-x3'].map((id) => rd.ochreOf(preset(id))), [
+		{ kind: 'segment', from: [3, 1], to: [4, 0] },
+		{ kind: 'segment', from: [5, 0], to: [4, 0] },
+		{ kind: 'segment', from: [0, 1], to: [1, 0] },
+		null,
+	]);
+	assert.equal(rd.ochreOf(placed('three-scores', [1, [4, 2]])), null, 'x₁ and x₃ are equally near');
+	assert.deepEqual(rd.ochreOf(placed('animal-map')), { kind: 'arrow', index: 1 });
+	assert.equal(rd.ochreOf(placed('animal-map', [2, [3, 3]])), null, 'dog and lion tie');
+	assert.equal(rd.ochreOf(placed('animal-map', [0, [0, 0]])), null);
+	assert.deepEqual(rd.ochreOf(placed('shared-offset')), { kind: 'average', tip: [4, 2] });
+	assert.deepEqual(rd.ochreOf(placed('shared-offset', [3, [4, 0]])), { kind: 'average', tip: [3.8, 2.2] });
+	assert.equal(rd.ochreOf(placed('shared-offset', [0, [1, 2]], [1, [1, 1]], [2, [-1, 1]], [3, [1, -3]], [4, [-2, -1]])), null, 'an average of no length');
+	assert.deepEqual(rd.ochreOf(centered), { kind: 'arrow', index: 1 }, 'dog, as on the first map');
+
+	assert.deepEqual(rd.planeLabels(initialRankState('three-scores')), [[0, 'q', [4, 0]], [1, 'x₁', [3, 1]], [2, 'x₂', [4, 3]], [3, 'x₃', [2, 0]]].map(([index, text, tip]) => ({ index, text, tip })));
+	assert.deepEqual(rd.planeLabels(centered).map(({ text, tip }) => [text, tip]), [['cat', [1, 2]], ['dog', [1, 1]], ['lion', [-1, 1]], ['goldfish', [1, -3]], ['shark', [-2, -1]]]);
+}
+
 console.log('Board check passed.');

@@ -152,7 +152,8 @@ function setView(state: RankState, setup: RankSetup, view: RankView): RankState 
 	const offered = view === 'arrows' || view === setup.view;
 	if (!state.checked || !offered || view === state.view) return state;
 	if (view === 'center' && !fitsBoard(centeredOf(exactArrows(state.arrows)))) return refuse(state, 'off-board');
-	return withArrows(state, { view });
+	// No arrow moved, so the preset they came from is still the one in view.
+	return withArrows(state, { view, activePreset: state.activePreset });
 }
 
 function reset(state: RankState): RankState {
