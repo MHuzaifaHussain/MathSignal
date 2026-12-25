@@ -24973,4 +24973,90 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 	}
 }
 
+// ---- DistributionCurve (decision 0035): its styles stay inside its board, and every color has a forced one ----
+// The two scans above read a selector's start and a few color properties. These also refuse a rule that leaves the board
+// through a sibling selector or a nested rule, and read every property that can hold a color, in any token or keyword.
+{
+	const CURVE_CSS_ROOT = '.ms-dist-curve';
+	const SYSTEM_COLOR = /(?:^|\s)(?:CanvasText|Canvas|Highlight)$/;
+	const COLOR_PROPERTY = /^(?:color|background(?:-color|-image)?|border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?(?:-color)?|outline(?:-color)?|stroke|fill|(?:box|text)-shadow|text-decoration(?:-color)?)$/;
+	const NO_COLOR = /^(?:none|0|transparent|inherit)$/;
+
+	const curveCssBlock = (css, name) => {
+		const [opens, closes] = [`/* ---- ${name} (decision 0035) ---- */`, `/* ---- end ${name} ---- */`];
+		assert.deepEqual([css.split(opens).length, css.split(closes).length], [2, 2], `the block "${name}" is there once`);
+		return css.slice(css.indexOf(opens) + opens.length, css.indexOf(closes));
+	};
+	/** The rules of a block as { selectors, body, media }, stepping into @media and @container. A nested rule stays in its rule's body. */
+	const curveCssRules = (text, media = null) => {
+		const rules = [];
+		let rest = text.replace(/\/\*[\s\S]*?\*\//g, '');
+		for (let open = rest.indexOf('{'); open >= 0; open = rest.indexOf('{')) {
+			const prelude = rest.slice(0, open).trim();
+			let [depth, end] = [1, open + 1];
+			for (; depth > 0 && end < rest.length; end += 1) depth += rest[end] === '{' ? 1 : rest[end] === '}' ? -1 : 0;
+			assert.equal(depth, 0, `"${prelude}" is closed`);
+			const body = rest.slice(open + 1, end - 1);
+			if (/^@(?:media|container)\b/.test(prelude)) rules.push(...curveCssRules(body, prelude));
+			// A comma inside :is() or :not() separates no selectors.
+			else rules.push({ selectors: prelude.split(/,(?![^(]*\))/).map((selector) => selector.trim()), body, media });
+			rest = rest.slice(end);
+		}
+		return rules;
+	};
+	/** The first combinator after the root compound: ' ', '>', '~', '+', or null when the selector is the root alone. */
+	const combinatorAfterRoot = (selector) => {
+		let depth = 0;
+		for (let at = CURVE_CSS_ROOT.length; at < selector.length; at += 1) {
+			if ('(['.includes(selector[at])) depth += 1;
+			else if (')]'.includes(selector[at])) depth -= 1;
+			else if (depth === 0 && /[\s>~+]/.test(selector[at])) return selector.slice(at).match(/^\s*([>~+]?)/)[1] || ' ';
+		}
+		return null;
+	};
+	const leavesBoard = (selector) => !/^\.ms-dist-curve(?![\w-])/.test(selector) || ['~', '+'].includes(combinatorAfterRoot(selector));
+	const colorsIn = (body) => body.split(';').map((declaration) => declaration.split(/:([\s\S]*)/).map((part) => part.trim()))
+		.filter(([property, value]) => COLOR_PROPERTY.test(property) && !NO_COLOR.test(value));
+
+	/** What is wrong with the island's two blocks, one sentence each. */
+	const curveCssProblems = (main, forced) => {
+		const [mainRules, forcedRules] = [curveCssRules(main), curveCssRules(forced)];
+		const nested = [...mainRules, ...forcedRules].filter(({ body }) => body.includes('{')).map(({ selectors }) => `"${selectors.join(', ')}" holds a nested rule`);
+		const outside = [...mainRules, ...forcedRules].flatMap(({ selectors }) => selectors).filter(leavesBoard).map((selector) => `"${selector}" reaches outside the board`);
+		const forcedSelectors = new Set(forcedRules.flatMap(({ selectors }) => selectors));
+		const unforced = mainRules.filter(({ body }) => colorsIn(body).length > 0).flatMap(({ selectors }) => selectors).filter((selector) => !forcedSelectors.has(selector))
+			.map((selector) => `"${selector}" has a color and no forced-colors rule`);
+		const ownColor = forcedRules.flatMap(({ selectors, body }) => colorsIn(body).filter(([, value]) => !SYSTEM_COLOR.test(value)).map(([property, value]) => `forced colors: "${selectors.join(', ')}" sets ${property}: ${value}`));
+		return [...nested, ...outside, ...unforced, ...ownColor];
+	};
+
+	const styles = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	const [mainBlock, forcedBlock] = ['DistributionCurve', 'DistributionCurve forced colors'].map((name) => curveCssBlock(styles, name));
+	assert.ok(curveCssRules(mainBlock).length > 0 && curveCssRules(forcedBlock).length > 0, 'both blocks hold rules');
+	assert.deepEqual(curveCssProblems(mainBlock, forcedBlock), [], "DistributionCurve's styles");
+
+	// The scan catches each way it is there for, one fault at a time.
+	const FAULTS = [
+		['.ms-dist-curve ~ .ms-cols { gap: 0; }', '', /"\.ms-dist-curve ~ \.ms-cols" reaches outside/],
+		['.ms-dist-curve+.ms-cols { gap: 0; }', '', /reaches outside/],
+		['.ms-dist-curve:not(.a .b) ~ .ms-cols { gap: 0; }', '', /reaches outside/],
+		['@media print { .ms-cols { gap: 0; } }', '', /"\.ms-cols" reaches outside/],
+		['.ms-dist-curve .a { .ms-cols & { gap: 0; } }', '', /holds a nested rule/],
+		['.ms-dist-curve .new-mark { background-color: var(--ms-ink); }', '', /"\.ms-dist-curve \.new-mark" has a color and no forced/],
+		['.ms-dist-curve .new-mark { border: 1px solid var(--ms-gray); }', '', /has a color and no forced/],
+		['.ms-dist-curve .new-mark { fill: currentColor; }', '', /has a color and no forced/],
+		['', '.ms-dist-curve .ms-curve-dot { background: red; }', /sets background: red/],
+		['', '.ms-dist-curve .ms-curve-dot { border: 1px solid var(--ms-attention); }', /sets border: 1px solid var\(--ms-attention\)/],
+		['', '.ms-dist-curve .ms-curve-dot { fill: #fff; }', /sets fill: #fff/],
+	];
+	for (const [main, forced, expected] of FAULTS) {
+		const found = curveCssProblems(mainBlock + main, forcedBlock + forced);
+		assert.equal(found.length, 1, `one fault, one finding: ${main || forced}`);
+		assert.match(found[0], expected);
+	}
+	for (const inside of ['.ms-dist-curve { gap: 0; }', '.ms-dist-curve > .a ~ .b { gap: 0; }', '.ms-dist-curve:has(> .a + .b) .c { stroke-width: 1px; border: none; }']) {
+		assert.deepEqual(curveCssProblems(mainBlock + inside, forcedBlock), [], `allowed: ${inside}`);
+	}
+}
+
 console.log('Board check passed.');
