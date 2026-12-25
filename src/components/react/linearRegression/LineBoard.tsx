@@ -37,6 +37,22 @@ const sliderAction = (_state: LineState, side: LineSide, value: number): LineAct
 const sliderHolds = (state: LineState, side: LineSide, value: number): boolean => state[side] === value;
 const checkRefusal = ({ moved }: LineState): string | null => (moved ? null : refusalText);
 
+/** The end of an equation, from the name before the sign to the unit: "height − 2 cm". */
+const SIGNED_TERM = /(\S+ [+−] \S+ cm)/;
+
+/** The verdict's text with its equation's last part kept on one line: broken after the minus, it reads as "2 cm". */
+function VerdictText({ text }: { text: string }) {
+  return text.split(SIGNED_TERM).map((piece, index) =>
+    index % 2 === 1 ? (
+      <span key={index} className="ms-reg-term">
+        {piece}
+      </span>
+    ) : (
+      piece
+    ),
+  );
+}
+
 interface LineBoardProps {
   setup: LineSetupId;
   /** The island's Mafs plane, handed in because only LinearRegression.tsx may hold one. */
@@ -119,7 +135,7 @@ export default function LineBoard({ setup: setupId, Plane }: LineBoardProps) {
       <div className="ms-reg">
         {verdict && (
           <p ref={feedbackRef} className="ms-reg-verdict" tabIndex={-1}>
-            <SpokenText line={verdict} />
+            <SpokenText line={verdict} shown={<VerdictText text={verdict.visible} />} />
           </p>
         )}
         <p className="ms-reg-status">

@@ -26055,4 +26055,29 @@ const vectorSpeech = renderOnServer(`
 	assert.ok(checked.length >= 10, `${checked.length} boards pass the element around their plane`);
 }
 
+// ---- Regression board (decision 0032): the board's wiring ----
+// What the server's markup can't show: a drag marks itself so it is spoken, a button drops it, the refusal's room stays
+// until the reveal, and the verdict comes first. Read from the source, since a drag needs a browser.
+{
+	const board = readText('src/components/react/linearRegression/LineBoard.tsx');
+	const inOrder = (text, parts) => {
+		let from = 0;
+		for (const part of parts) {
+			const at = text.indexOf(part, from);
+			assert.ok(at >= 0, `LineBoard.tsx has "${part}", after what comes before it`);
+			from = at + part.length;
+		}
+	};
+	assert.ok(board.includes('onSend: handleMoves.drop,'), 'a button ends a drag that has not spoken');
+	inOrder(board, ['const moveHandle = useCallback(', 'if (next === stateRef.current) return;', 'stateRef.current = next;', 'sliderGuard.interrupt();', 'handleMoves.moved();', 'dispatchSilently(action);']);
+	inOrder(board, ['<GuessCheck', '{!state.checked && state.moved && <LiveLines type="note" lines={REFUSAL_ROOM} />}', '<TableFold']);
+	inOrder(board, ['<div className="ms-reg">', '{verdict && (', 'className="ms-reg-status"', '<PlaneFrame', 'constrain={constrain} onMove={moveHandle}', 'className="ms-reg-live"']);
+	assert.ok(board.includes('<SpokenText line={verdict} shown={<VerdictText text={verdict.visible} />} />') && board.includes('className="ms-reg-term"'), 'the verdict marks the part that stays on one line');
+	const frame = readText('src/components/react/linearRegression/PlaneFrame.tsx');
+	assert.ok(frame.includes('<Plane scene={scene} size={size} constrain={constrain} onMove={onMove} />'), "the plane gets the board's own rule and move");
+	assert.ok(frame.includes('const size = useSquarePlane(planeRef);') && frame.includes('<div ref={planeRef} className="ms-reg-plane">'), 'useSquarePlane gets the plane, so a finger on a handle drags it and does not scroll the page (useFingerDrags.ts)');
+	assert.ok(readText('src/styles/components.css').includes('.ms-reg-ticks.is-y .ms-reg-tick {\n\tright: 0.375rem;\n\ttransform: translateY(50%);'), 'a number is centered on its grid line');
+	assert.ok(readText('src/styles/components.css').includes('.ms-reg-term {\n\twhite-space: nowrap;'), 'the equation keeps its sign and number together');
+}
+
 console.log('Board check passed.');

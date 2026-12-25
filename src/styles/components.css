@@ -3032,6 +3032,10 @@
 	font-weight: 600;
 }
 
+.ms-reg-term {
+	white-space: nowrap;
+}
+
 /* Above the plane, not on it, where it would cover dots at some width or text size. */
 .ms-reg .ms-chalk-note {
 	position: static;
