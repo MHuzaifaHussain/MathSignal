@@ -25336,4 +25336,145 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 	assert.throws(() => validateForecastSetup(FORECAST_SETUP, {}), { message: 'FunctionCurve setup "honest-forecast": has no log curve "expected-log-7" for its opening chance' });
 }
 
+// ---- FunctionCurve forecast: reducer (decision 0036) ----
+// What waits for Check, how long a miss stays, what the log rule does to a forecast of 0 or 1, and every state a reader
+// can reach. The states here are the ones at a 0.7 chance of rain.
+{
+	const State = await import('../src/components/react/functionCurveForecast/forecastState.ts');
+	const { FORECAST_SETUP } = await import('../src/components/react/functionCurveForecast/forecastSetups.ts');
+	const { allForecastStates, allowedForecasts, chanceOf, forecastCovered, forecastOf, forecastReducer, guessOf, initialForecastState } = State;
+	const RULES = ['absolute', 'squared', 'log'];
+	const ANSWER = 10;
+	const check = { type: 'check' };
+	const showAnswer = { type: 'show-answer' };
+	const reset = { type: 'reset' };
+	const guessTo = (index) => ({ type: 'guess', index });
+	const forecastTo = (index) => ({ type: 'forecast', index });
+	const ruleTo = (rule) => ({ type: 'rule', rule });
+	const tangentTo = (on) => ({ type: 'tangent', on });
+	const tableTo = (open) => ({ type: 'table', open });
+	const run = (state, ...actions) => actions.reduce(forecastReducer, state);
+
+	// ---- The opening ----
+	const opening = initialForecastState();
+	for (const [field, value] of Object.entries({
+		setupId: 'honest-forecast', checked: false, failedChecks: 0, rule: 'absolute', forecastIndex: 10, guessIndex: 5, tangentOn: false,
+		tableOpen: false, missedGuess: null, answerShown: false, notice: null,
+	})) assert.equal(opening[field], value, `the opening ${field}`);
+	assert.deepEqual([forecastOf(opening), guessOf(opening), chanceOf(opening)], [fraction(1, 2), fraction(1, 2), fraction(7, 10)]);
+
+	// ---- Before Check: four forecasts, one rule, no tangent ----
+	assert.equal(forecastCovered(opening), true);
+	assert.deepEqual(allowedForecasts(opening), [10, 12, 14, 16]);
+	for (let index = 0; index <= 20; index += 1) {
+		const next = forecastReducer(opening, forecastTo(index));
+		if ([12, 14, 16].includes(index)) assert.deepEqual(next, { ...opening, forecastIndex: index });
+		else assert.equal(next, opening, `forecast ${index} is refused or already on`);
+	}
+	for (const refused of [...RULES.map(ruleTo), tangentTo(true), tangentTo(false), showAnswer]) assert.equal(forecastReducer(opening, refused), opening, `${JSON.stringify(refused)} waits`);
+
+	// ---- A miss names the guess it is about, so it stays while the reader looks around ----
+	const missed = run(opening, forecastTo(16), guessTo(9), check);
+	assert.deepEqual(missed, { ...opening, forecastIndex: 16, guessIndex: 9, failedChecks: 1, missedGuess: 9 }, 'Check moves nothing');
+	const lookedAround = run(missed, forecastTo(12), guessTo(3), tableTo(true));
+	assert.deepEqual(lookedAround, { ...missed, forecastIndex: 12, guessIndex: 3, tableOpen: true }, 'the miss survives slider moves and the table');
+	assert.equal(forecastReducer(missed, showAnswer), missed, 'one miss does not offer the answer');
+	const missedAgain = forecastReducer(lookedAround, check);
+	assert.deepEqual(missedAgain, { ...lookedAround, failedChecks: 2, missedGuess: 3 }, 'the next Check replaces the miss');
+	assert.deepEqual(forecastReducer(missedAgain, reset), opening, 'Reset clears the miss and folds the table');
+	const passed = run(missedAgain, guessTo(ANSWER), check);
+	assert.deepEqual(passed, { ...missedAgain, guessIndex: ANSWER, checked: true, missedGuess: null }, 'a pass clears the miss and leaves the forecast');
+	assert.deepEqual(forecastReducer(missedAgain, showAnswer), { ...missedAgain, guessIndex: ANSWER, checked: true, answerShown: true, missedGuess: null });
+
+	// ---- After Check ----
+	const answered = run(opening, guessTo(ANSWER), check);
+	assert.deepEqual(answered, { ...opening, guessIndex: ANSWER, checked: true });
+	assert.equal(forecastCovered(answered), false);
+	for (const done of [guessTo(3), guessTo(ANSWER), check, showAnswer]) assert.equal(forecastReducer(answered, done), answered, `${done.type} is over`);
+	const everyForecast = Array.from({ length: 21 }, (_, index) => index);
+	assert.deepEqual(RULES.map((rule) => allowedForecasts({ ...answered, rule })), [everyForecast, everyForecast, everyForecast.slice(1, -1)]);
+	const explored = run(answered, forecastTo(13), tangentTo(true), ruleTo('squared'), tableTo(true));
+	assert.deepEqual(explored, { ...answered, forecastIndex: 13, tangentOn: true, rule: 'squared', tableOpen: true });
+	assert.deepEqual(forecastReducer(explored, ruleTo('log')), { ...explored, rule: 'log' }, 'a rule keeps the forecast and the switch');
+	assert.deepEqual(forecastReducer(explored, reset), opening);
+
+	// ---- The log rule has no 0 or 1, so it moves the forecast and says so once ----
+	for (const [from, to, notice] of [[0, 1, 'from-0'], [20, 19, 'from-1']]) {
+		for (const rule of ['absolute', 'squared']) {
+			const atEnd = run(answered, ruleTo(rule), tangentTo(true), forecastTo(from));
+			const moved = forecastReducer(atEnd, ruleTo('log'));
+			assert.deepEqual(moved, { ...atEnd, rule: 'log', forecastIndex: to, notice });
+			assert.equal(forecastReducer(moved, ruleTo('log')), moved, 'the rule already on keeps the notice');
+			assert.deepEqual(forecastReducer(moved, forecastTo(from)), { ...moved, notice: null }, 'the end itself stays refused');
+			for (const [action, changes] of [
+				[forecastTo(to), {}], [forecastTo(8), { forecastIndex: 8 }], [tangentTo(true), {}], [tangentTo(false), { tangentOn: false }],
+				[tableTo(true), { tableOpen: true }], [tableTo(false), {}], [ruleTo('absolute'), { rule: 'absolute' }], [ruleTo('squared'), { rule: 'squared' }],
+			]) assert.deepEqual(forecastReducer(moved, action), { ...moved, ...changes, notice: null }, `${JSON.stringify(action)} clears the notice`);
+		}
+	}
+	for (const index of [1, 10, 19]) assert.equal(run(answered, forecastTo(index), ruleTo('log')).notice, null, 'no notice when nothing moved');
+
+	// ---- A value off its grid is a bug in the caller, so it throws, covered or not ----
+	for (const state of [opening, answered]) {
+		for (const index of [-1, 21, 2.5, NaN]) assert.throws(() => forecastReducer(state, forecastTo(index)), { message: `FunctionCurveForecast: forecast index ${index} is outside 0 to 20` });
+		for (const index of [-1, 11, 2.5, NaN]) assert.throws(() => forecastReducer(state, guessTo(index)), { message: `FunctionCurveForecast: guess index ${index} is outside 0 to 10` });
+		assert.throws(() => forecastReducer(state, ruleTo('brier')), { message: 'FunctionCurveForecast: no rule "brier"' });
+	}
+
+	// ---- Every reachable state, and every action from each ----
+	const keyOf = (state) => JSON.stringify(state);
+	const FIELDS = Object.keys(opening);
+	const actions = [
+		...Array.from({ length: 11 }, (_, index) => guessTo(index)), ...everyForecast.map(forecastTo), ...RULES.map(ruleTo),
+		tangentTo(true), tangentTo(false), check, showAnswer, tableTo(true), tableTo(false), reset,
+	];
+	/** The fields an action may change besides the notice. */
+	const MAY_CHANGE = {
+		guess: ['guessIndex'], forecast: ['forecastIndex'], rule: ['rule', 'forecastIndex'], tangent: ['tangentOn'], table: ['tableOpen'],
+		check: ['checked', 'failedChecks', 'missedGuess'], 'show-answer': ['checked', 'guessIndex', 'answerShown', 'missedGuess'], reset: FIELDS,
+	};
+	// Misses have no end, but nothing on the board depends on more than two.
+	const capped = (state) => (state.failedChecks <= 2 ? state : { ...state, failedChecks: 2 });
+	const reached = new Map([[keyOf(opening), opening]]);
+	for (const state of reached.values()) {
+		// Frozen, so a reducer that changed its input would throw. A Map's loop also visits what is added during it.
+		Object.freeze(state);
+		for (const action of actions) {
+			const next = forecastReducer(state, action);
+			const where = () => `${JSON.stringify(action)} from ${keyOf(state)}`;
+			if (keyOf(next) === keyOf(state)) assert.ok(next === state, `${where()}: a no-op returns the same object`);
+			assert.deepEqual(Object.keys(next), FIELDS, where());
+			for (const field of FIELDS) assert.ok(next[field] === state[field] || field === 'notice' || MAY_CHANGE[action.type].includes(field), `${where()} changed ${field}`);
+			if (next.notice !== null) assert.ok(action.type === 'rule' && action.rule === 'log', `${where()}: only a press on Log leaves a notice`);
+			assert.ok(allowedForecasts(next).includes(next.forecastIndex), `${where()}: the forecast is one the slider offers`);
+			if (!reached.has(keyOf(capped(next)))) reached.set(keyOf(capped(next)), capped(next));
+		}
+		if (state.failedChecks !== 2) continue;
+		// The cap loses nothing: after five misses every action does the same, and the count alone differs.
+		for (const action of actions) assert.equal(keyOf(capped(forecastReducer({ ...state, failedChecks: 5 }, action))), keyOf(capped(forecastReducer(state, action))));
+	}
+	const states = allForecastStates().filter((state) => compareFractions(chanceOf(state), fraction(7, 10)) === 0);
+	assert.equal(new Set(states.map(keyOf)).size, states.length, 'no state is listed twice');
+	assert.deepEqual(states.map(keyOf).sort(), [...reached.keys()].sort(), 'the list is exactly what the reducer reaches');
+
+	// Before Check: 4 forecasts × 11 guesses × 0, 1 or 2 misses × the table open or folded.
+	const covered = states.filter(forecastCovered);
+	const preCheckKey = ({ forecastIndex, guessIndex, failedChecks, tableOpen }) => [forecastIndex, guessIndex, failedChecks, tableOpen].join('|');
+	assert.equal(new Set(covered.map(preCheckKey)).size, 264, 'the pre-Check states');
+	// With the guess the miss on show is about, one of 10 wrong ones, that is 4 × 11 × (1 + 10 + 10) × 2.
+	assert.equal(covered.length, 1848, 'the pre-Check states, told apart by their miss');
+	for (const state of covered) {
+		assert.deepEqual([state.rule, state.tangentOn, state.notice, state.answerShown], ['absolute', false, null, false]);
+		assert.equal(state.missedGuess === null, state.failedChecks === 0, 'a miss is on show from the first wrong Check on');
+		assert.notEqual(state.missedGuess, ANSWER);
+	}
+	// After: (21 + 21 + 19 forecasts, and 2 with a notice) × the switch × the table × passed after 0, 1 or 2 misses, or shown.
+	const uncovered = states.filter((state) => !forecastCovered(state));
+	assert.equal(uncovered.length, (21 + 21 + 19 + 2) * 2 * 2 * 4);
+	for (const state of uncovered) {
+		assert.deepEqual([state.guessIndex, state.missedGuess], [FORECAST_SETUP.guess.answerIndex, null]);
+		if (state.notice !== null) assert.deepEqual([state.rule, state.forecastIndex], ['log', state.notice === 'from-0' ? 1 : 19]);
+	}
+}
+
 console.log('Board check passed.');
