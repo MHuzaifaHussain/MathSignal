@@ -913,7 +913,7 @@ export const NOTATION = [
 		key: 'exponential-distribution',
 		tex: 'T \\sim \\operatorname{Exp}(\\lambda)',
 		say: '"T has an exponential distribution with rate lambda"',
-		meaning: 'T is the wait until the next event when events happen independently at a steady rate λ; its density is λe^{−λt} for t ≥ 0',
+		meaning: 'T is the wait until the next event when events happen independently at a steady rate λ; its density is λe^(−λt) for t ≥ 0',
 		note: 'Some books and libraries describe it by its mean 1/λ, called the scale, instead of the rate: NumPy writes exponential(scale), Python expovariate(lambd) and PyTorch Exponential(rate). Check which one a function takes.',
 	},
 	{
