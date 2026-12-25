@@ -1972,7 +1972,7 @@ export const REFERENCES = [
 		title: 'Anisotropy is inherent to self-attention in transformers',
 		venue: 'EACL 2024',
 		url: 'https://arxiv.org/abs/2401.12143',
-		note: 'Abstract: argues that the narrow cone of hidden vectors is inherent to transformers, and ties it to self-attention.',
+		note: 'Abstract: argues that the narrow cone of hidden vectors is inherent to transformers. The title and Section 1, p. 1, tie it to self-attention.',
 		checked: '2026-12-25',
 	},
 	{
