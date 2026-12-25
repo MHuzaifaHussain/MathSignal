@@ -1,7 +1,7 @@
 // The line family's state and every transition, as a pure reducer: the reveal waits until the line has moved once, and
 // Reset returns to the opening. React only stores the result, so scripts/check-boards.mjs checks it. Design and
 // reasoning: decision 0032.
-import { recordCheck, type CheckProgress } from '../guided/guided.ts';
+import type { CheckProgress } from '../guided/guided.ts';
 import { LINE_SETUPS, LINE_SIDES, type LineSetup, type LineSide, type LineValues } from './lineSetups.ts';
 import { clampToRange, type PlanePoint } from './scene.ts';
 import type { LineSetupId } from './setupIds.ts';
@@ -48,7 +48,8 @@ function step(state: LineState, action: LineAction): LineState {
 		case 'check':
 			if (state.checked) return state;
 			if (!state.moved) return { ...state, refused: true };
-			return { ...state, ...recordCheck(state, true, 'once') };
+			// Set here, not by guided.ts's recordCheck: importing it would give 14 published pages one more file to load.
+			return { ...state, checked: true };
 		case 'table':
 			return { ...state, tableOpen: action.open };
 		case 'reset':
