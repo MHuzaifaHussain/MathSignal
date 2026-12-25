@@ -9,7 +9,7 @@ import { assertsByBlock, compareAsserts, findProblems, readChecks, runChecks } f
 import { chooseProcessCount } from './lib/process-count.mjs';
 
 const STALL_MS = 60_000;
-const SHORT_STALL_MS = 3_000;
+const SHORT_STALL_MS = 10_000;
 const NAME = 'made-up-checks.mjs';
 const FIRST_LINES = "import assert from 'node:assert/strict';\nimport { limits, countCalls } from './shared.mjs';\n";
 const LAST_LINE = "\nconsole.log('Board check passed.');\n";
@@ -92,6 +92,7 @@ assert.deepEqual(tiedHeadings(`const box = { a: 1 };\n${user('A', '[box.a] = [2]
 assert.deepEqual(tiedHeadings(`const box = { a: 1 };\n${user('A', 'Object.assign(box, { a: 2 });')}${user('B', 'assert.ok(box);')}`), [['A', 'B']]);
 assert.deepEqual(tiedHeadings(`const make = () => { let n = 0; return () => (n += 1); };\nconst next = make();\n${user('A', 'next();')}${user('B', 'next();')}`), [['A', 'B']], 'a made function may count its calls');
 assert.deepEqual(tiedHeadings(`const LETTER = /a/g;\n${user('A', "LETTER.test('a');")}${user('B', "LETTER.test('a');")}`), [['A', 'B']], 'a stepping expression');
+assert.deepEqual(tiedHeadings(`const make = () => { const all = []; return { note: (s) => all.push(s), all: () => all }; };\nconst notes = make();\n${user('A', "notes.note('a');")}${user('B', 'assert.ok(notes.all());')}`), [['A', 'B']], 'a made object may collect behind its methods');
 // A local of the same name is not the shared one, and reading alone ties nothing.
 assert.deepEqual(tiedHeadings(`const list = [1];\n${user('A', 'const list = []; list.push(1);')}${user('B', 'assert.ok(list);')}${user('C', 'assert.ok(list);')}`), []);
 
@@ -116,7 +117,7 @@ assert.match(outputOf(unexplained), /assert\.ok\(1 > 2\)/);
 await mustFail('// ---- Leaves ----\n{\n\tassert.ok(true);\n\tprocess.exit(0);\n}\n', [/left before its last line, in "Leaves" \(line 11\)/]);
 await mustFail('// ---- Killed ----\n{\n\tprocess.kill(process.pid, "SIGKILL");\n\tawait new Promise(() => setInterval(() => {}, 1000));\n}\n', [/ended with (?:SIGKILL|exit code \d+) in "Killed" \(line 11\)/]);
 await mustFail('// ---- Never settles ----\n{\n\tawait new Promise(() => {});\n}\n', [/ended with exit code 13 in "Never settles" \(line 11\)/]);
-await mustFail('// ---- Hangs ----\n{\n\tawait new Promise(() => setInterval(() => {}, 1000));\n}\n', [/was stopped: no progress for 3 s in "Hangs" \(line 11\)/], { stallMs: SHORT_STALL_MS });
+await mustFail('// ---- Hangs ----\n{\n\tawait new Promise(() => setInterval(() => {}, 1000));\n}\n', [/was stopped: no progress for 10 s in "Hangs" \(line 11\)/], { stallMs: SHORT_STALL_MS });
 await mustFail('// ---- Rejects ----\n{\n\tassert.ok(true);\n\tPromise.reject(new Error("nobody listens"));\n\tawait new Promise((resolve) => setTimeout(resolve, 50));\n}\n', [/ended with exit code 1 in "Rejects" \(line 11\)/]);
 await mustFail('// ---- Rejects late ----\n{\n\tassert.ok(true);\n\tsetTimeout(() => Promise.reject(new Error("too late")), 50);\n}\n', [/ended with exit code 1 after its last line, at made-up-checks\.mjs:13/]);
 await mustFail('// ---- With an unused constant ----\nassert.ok(true);\nconst unused = JSON.parse("{");\n', [/ended with exit code 1 in "With an unused constant" \(line 12\)/]);
@@ -130,6 +131,8 @@ await mustFail(hiddenFill, [/"Fills by another name" .* left shared changed\. Bl
 await mustFail(user('Changes a module', 'const { steps } = limits; steps.push(3);'), [/"Changes a module" .* left an export of shared\.mjs changed/]);
 await mustFail(user('Sets a variable', "process.env.MADE_UP = '1';"), [/"Sets a variable" .* left process\.env \(MADE_UP\) changed/]);
 await mustFail(user('Leaves a stub', 'globalThis.document = {};'), [/"Leaves a stub" .* left globalThis \(document\) changed/]);
+await mustFail(user('Stubs a built-in', 'Math.random = () => 0;'), [/"Stubs a built-in" .* left a built-in \(Math\.random\) changed/]);
+await mustFail(`class Tally { static count = 0; static raise() { this.count += 1; } }\n${user('Counts', 'Tally.raise();')}${user('Reads the count', 'assert.ok(Tally);')}`, [/"Counts" .* left Tally changed/]);
 await mustFail(user('Swallows errors', "process.on('uncaughtException', () => {});"), [/"Swallows errors" .* left the process's listeners \(uncaughtException\) changed/]);
 await mustFail('// ---- Empty loop ----\nfor (const step of limits.steps.filter((n) => n > 5)) assert.ok(step);\n', [/got through a check without one assert, in "Empty loop" \(line 11\)/]);
 

@@ -19,7 +19,8 @@ const RANDOM_NAME_DIGITS = 36;
 const PROJECT_MODULE = /\.(?:mjs|js|ts)$/;
 
 function followPlan({ record, units }) {
-	const note = (...entry) => appendFileSync(record, `${JSON.stringify(entry)}\n`);
+	const { stringify } = JSON;
+	const note = (...entry) => appendFileSync(record, `${stringify(entry)}\n`);
 	const mainUrl = pathToFileURL(process.argv[1]).href;
 	const asserts = countAsserts();
 	const shared = watchSharedValues();
@@ -151,16 +152,26 @@ function firstDifference(before, now) {
 	return -1;
 }
 
+/** The own properties of an object as [name, value] pairs, without running a getter. */
+const partsOf = (object) => Reflect.ownKeys(object).flatMap((name) => {
+	const { value, get, set } = Object.getOwnPropertyDescriptor(object, name);
+	return [[name, value], [name, get], [name, set]];
+});
+const BUILT_INS = [
+	...Object.entries({ Math, JSON, Reflect, Intl, performance }),
+	...[Object, Function, Array, String, Number, Boolean, BigInt, Symbol, Date, RegExp, Map, Set, WeakMap, Promise, Error].flatMap((type) => [[type.name, type], [`${type.name}.prototype`, type.prototype]]),
+];
+
 /** What the process itself offers to every block, as [name, value] pairs. Blocks may stub these, and must put them back. */
 const PROCESS_PARTS = {
 	'process.env': () => Object.entries(process.env),
 	'the working directory': () => [['', process.cwd()]],
 	"the process's listeners": () => process.eventNames().flatMap((name) => process.rawListeners(name).map((listener) => [name, listener])),
 	console: () => Object.entries(console),
-	globalThis: () => Reflect.ownKeys(globalThis).flatMap((name) => {
-		const { value, get, set } = Object.getOwnPropertyDescriptor(globalThis, name);
-		return [[name, value], [name, get], [name, set]];
-	}),
+	'process output': () => [['stdout.write', process.stdout.write], ['stderr.write', process.stderr.write]],
+	globalThis: () => partsOf(globalThis),
+	// Math.random, Date.now, Array.prototype.at and the like: a stub there leaves the global itself the same object.
+	'a built-in': () => BUILT_INS.flatMap(([name, value]) => partsOf(value).map(([key, part]) => [`${name}.${String(key)}`, part])),
 };
 
 /** Watches values that more than one process can hold a copy of: a change made in one of them is missing in the others. */

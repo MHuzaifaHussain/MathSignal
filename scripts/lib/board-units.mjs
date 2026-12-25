@@ -171,7 +171,9 @@ export function readUnits(name, source) {
 			changedBy(node).forEach((identifier) => noteChange(unit, identifier));
 			if (ts.isCallExpression(node)) {
 				// `const next = makeCounter()`: a function that a call returned may count its own calls.
-				if (ts.isIdentifier(node.expression) && starts.get(node.expression.text)?.made) noteChange(unit, node.expression);
+				// The same goes for a method of an object that a call returned.
+				const called = rootOf(node.expression);
+				if (called && starts.get(called.text)?.made) noteChange(unit, called);
 				if (ts.isPropertyAccessExpression(node.expression) && STEPPING_METHODS.has(node.expression.name.text)) {
 					const root = rootOf(node.expression.expression);
 					if (root && starts.get(root.text)?.stepping) noteChange(unit, root);

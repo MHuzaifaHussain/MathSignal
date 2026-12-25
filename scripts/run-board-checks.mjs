@@ -7,8 +7,9 @@
 //
 // A new block needs no change here. Blocks that share something they change run together, in the order of the file, when
 // the change is written out: a top-level `let`, a list that starts empty, `shared.push(…)`. A block that changes shared
-// data in any other way fails the run, by name. What no check can see is state hidden inside a module of src/ (a counter
-// it doesn't export). --compare is the test for that: run it after adding something that blocks share.
+// data in any other way fails the run, by name. What no check can see is state that nothing shows: a counter a module of
+// src/ doesn't export, a private field, a value kept by a function inside a list, a file on disk. --compare is the test
+// for that: run it after adding something that blocks share.
 import { spawnSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
@@ -75,6 +76,7 @@ async function compare(checks, options) {
 	const serial = await runAndReport(checks, { ...options, count: 1 });
 	console.log(`\nIn ${options.count} processes:`);
 	const parallel = await runAndReport(checks, options);
+	if (parallel.results.length < 2) fail(['the chosen blocks all share one process, so there is nothing to compare: choose more']);
 	const differences = compareAsserts(checks, serial, parallel);
 	if (differences.length > 0) fail(differences);
 	const counts = assertsByBlock(checks, parallel);

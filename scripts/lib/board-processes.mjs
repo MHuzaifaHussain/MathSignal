@@ -40,7 +40,7 @@ export function readChecks(file, { knownSeconds = {}, costlyNames = [] } = {}) {
 		...Object.keys(knownSeconds).filter((heading) => !blocks.some((block) => block.heading === heading)).map((heading) => `no block has the heading "${heading}"`),
 		...costlyNames.filter((costly) => !units.some((unit) => unit.names.includes(costly))).map((costly) => `nothing declares ${costly}`),
 	];
-	if (missing.length > 0) throw new Error(`${name}: ${missing.join('; ')}, but the runner's lists name it. Was it renamed or removed?`);
+	if (missing.length > 0) throw new Error(`${name}: ${missing.join('; ')}, but the lists in scripts/run-board-checks.mjs name it. Was it renamed or removed?`);
 
 	const groupOf = new Map(blocks.map((block) => [block, [block]]));
 	for (const shared of [...changeable, ...costlyNames]) {
@@ -54,7 +54,7 @@ export function readChecks(file, { knownSeconds = {}, costlyNames = [] } = {}) {
 
 /** Sets unit.watched: the constants it declares that several groups read. The parser saw no change; the run looks again. */
 function watchWhatGroupsShare(units, groups) {
-	for (const unit of units) unit.watched = unit.isData ? unit.names.filter((name) => groups.filter((group) => group.some((block) => block.names.has(name))).length > 1) : [];
+	for (const unit of units) unit.watched = !unit.isImport ? unit.names.filter((name) => groups.filter((group) => group.some((block) => block.names.has(name))).length > 1) : [];
 }
 
 /** Heaviest group first, each to the process with the least to do so far. */
@@ -134,11 +134,18 @@ function runProcess(file, units, plan, folder, number, { stallMs, root }) {
 	const stop = () => child.kill('SIGKILL');
 	process.once('exit', stop);
 	let stalled = false;
+	// Counted in looks, not by the clock: a computer that slept for an hour made no progress, but nothing is stuck.
+	const lookMs = Math.min(STALL_LOOK_MS, stallMs);
+	let idleMs = 0;
+	let lastChange = 0;
 	const watchdog = setInterval(() => {
-		if (Date.now() - statSync(recordFile).mtimeMs < stallMs) return;
+		const { mtimeMs } = statSync(recordFile);
+		idleMs = mtimeMs === lastChange ? idleMs + lookMs : 0;
+		lastChange = mtimeMs;
+		if (idleMs < stallMs) return;
 		stalled = true;
 		stop();
-	}, Math.min(STALL_LOOK_MS, stallMs));
+	}, lookMs);
 	let output = '';
 	for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (chunk) => (output += chunk));
 	return new Promise((resolve) => {
@@ -181,14 +188,14 @@ export function findProblems(checks, results, expected, stallMs) {
 		const last = record.reached.at(-1);
 		const lineInFile = output.match(new RegExp(`${RegExp.escape(name)}:(\\d+)`))?.[1];
 		if (stalled) problems.push(`process ${number} was stopped: no progress for ${stallMs / MS_PER_SECOND} s ${placeOf(last)}`);
-		else if (code !== 0) problems.push(`process ${number} ended with ${signal ?? `exit code ${code}`} ${record.finished ? 'after its last line' : placeOf(last)}${lineInFile ? `, at ${name}:${lineInFile}` : ''}`);
+		else if (code !== 0) problems.push(`process ${number} ended with ${signal ?? `exit code ${code}`} ${record.finished ? 'after its last line' : placeOf(last)}${lineInFile ? `, at ${name}:${lineInFile}` : ''}${signal === 'SIGKILL' ? '. If memory ran out, set BOARD_CHECK_WORKERS to 2 or 1' : ''}`);
 		else if (!record.finished || record.seconds === null) problems.push(`process ${number} left before its last line, ${placeOf(last)}`);
 		if (record.text !== null && record.text !== sha256(text)) problems.push(`process ${number} read another ${name}: the file changed during the run`);
 		for (const { unit, what } of record.changed) problems.push(`"${units[unit].heading}" (it ends on line ${units[unit].line}) left ${what} changed. Blocks in other processes don't see that. Change a copy, or put it back`);
 		if (code !== 0 || !record.finished) continue;
 		const planned = units.filter((unit) => plan.has(unit.index) && !unit.isImport).map((unit) => unit.index);
 		if (planned.join() !== record.reached.join()) problems.push(`process ${number} did not run its units once each and in order`);
-		for (const index of record.reached) if (isCheck(units[index]) && record.ended.get(index) === 0 && mayAssert(units[index])) problems.push(`process ${number} got through a check without one assert, ${placeOf(index)}`);
+		for (const index of record.reached) if (isCheck(units[index]) && record.ended.get(index) === 0 && mayAssert(units[index])) problems.push(`process ${number} got through a check without one assert, ${placeOf(index)}. Its list is empty, its condition is false, or it calls assert(…), which isn't counted: write assert.ok(…)`);
 		if (!record.reached.some((index) => isCheck(units[index]))) problems.push(`process ${number} had nothing to check`);
 	}
 	// After a crash, what was still to come in that process is missing as well: only the crash is worth reading.
