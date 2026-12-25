@@ -1,0 +1,669 @@
+---
+title: "Vector norms: L1, L2 and L-infinity length"
+description: "Measure a vector three ways: city blocks (L1), a straight line (L2) and its biggest entry (L-infinity), and see where each norm shows up in machine learning."
+sidebar:
+  order: 3
+topic: linear-algebra/vector-norms
+type: A
+draft: true
+objectives:
+  - "Compute the L1, L2 and L-infinity norms of a vector with any number of entries, and say what each one measures."
+  - "Check whether a measure of size is a norm using its three rules, and explain why the count of nonzero entries and the squared L2 length are not norms."
+  - "Measure the distance between two vectors as the norm of their difference, and show that two norms can disagree about which point is nearer."
+  - "Explain how norms set the size of a weight penalty, a clipped gradient and an adversarial change in machine learning."
+takeaways:
+  - "A norm turns a vector into one length. For (3, 4) the L1 norm (walk the grid) is 7, the L2 norm (fly straight) is 5 and the L-infinity norm (the biggest entry) is 4."
+  - "The points at length 4 from the origin make a diamond under L1, a circle under L2 and a square under L-infinity. The diamond sits inside the circle and the circle inside the square, because ‖v‖∞ ≤ ‖v‖₂ ≤ ‖v‖₁."
+  - "A norm follows three rules: it is 0 only for the zero vector, scaling the vector by c scales it by |c|, and the norm of a sum is at most the sum of the norms. The count of nonzero entries breaks the second rule."
+  - "The distance between two vectors is the norm of their difference, and the choice of norm matters: from home, (5, 0) is nearer than (3, 3) by walking (5 against 6) but farther by flying (5 against about 4.2426)."
+  - "L2 penalties shrink weights, and L1 penalties can set them to exactly 0. Clipping by the L2 norm keeps a gradient's direction. If no input entry may move by more than ε, w · x can still change by ε‖w‖₁."
+references:
+  - deisenroth2020
+  - goodfellow2016linalg
+  - goodfellow2016reg
+  - goodfellow2016rnn
+  - goodfellow2014adversarial
+  - numpy-linalg-norm
+  - bartlett2017
+  - nagarajan2019
+  - jiang2019
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-12-25
+aiAssisted: true
+primaryQuery: vector norm l1 l2
+searchIntent: learn
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import Simpler from "../../../components/Simpler.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import VectorBoard2D from "../../../components/react/VectorBoard2D.tsx";
+
+<ConceptHeader
+  oneLiner="A vector norm is a single number that measures how long a vector is. The L1 norm adds the sizes of the entries, the L2 norm is the straight-line length, and the L-infinity norm takes the largest entry's size."
+  difficulty="beginner"
+/>
+
+## In everyday terms
+
+<Analogy breaks="Real streets bend and some run one way, so the walk is only a model. The rulers can also disagree about which place is nearer. A friend 5 blocks east is a shorter walk than one 3 east and 3 north (5 blocks against 6), yet the pigeon reaches the second one sooner. And a vector with 768 entries has no streets at all, only the same three formulas.">
+
+Your friend lives 3 blocks east and 4 blocks north of you, in a city where every street runs east–west or north–south. You have to stay on the streets, so however you turn, the shortest walk is 3 + 4 = 7 blocks.
+
+A pigeon on your roof doesn't care about streets. It flies straight to your friend's roof, and by Pythagoras that is 5 blocks, since 3 × 3 + 4 × 4 = 25 = 5 × 5.
+
+Both answers are right. They measure the same trip with two different rulers, and the ruler you need depends on how you are allowed to move.
+
+There are more than two sensible rulers. Put a chess king on your street corner. In one move it steps to any of the eight corners around it, diagonals included. To get 3 blocks east and 4 north, it steps diagonally 3 times and then north once: 4 moves. Only the bigger of the two numbers counts, because the diagonal steps cover the smaller one along the way.
+
+In symbols, the trip is the vector (3, 4). The walk is its L1 norm, 7. The pigeon's flight is its L2 norm, 5. The king's count is its L-infinity norm, 4.
+
+</Analogy>
+
+<WhyThisMatters>
+Machine learning measures the size of vectors all the time, and each time someone has to pick a ruler. Training often adds a penalty on the size of the weights to keep them small, and different norms can lead to different models (§7.1) <Cite id="goodfellow2016reg" />. Gradient clipping caps a gradient's length, so that one huge gradient can't throw the weights far away (§10.11.1) <Cite id="goodfellow2016rnn" />. An adversarial example can change every pixel of an image as long as no pixel changes by much, which is a limit on the L-infinity norm (§3) <Cite id="goodfellow2014adversarial" />. And a nearest-neighbor search ranks examples by distance, which is often the norm of a difference.
+</WhyThisMatters>
+
+## Walk, fly or move like a king
+
+Before you touch anything: mark every street corner whose shortest walk from home is exactly 4 blocks. What shape do the marks make? Going further: at the same length, 4, picture every point the pigeon reaches after exactly 4 blocks, and every corner the king reaches in 4 moves but no fewer. How do the three outlines sit relative to each other?
+
+On the board, home is the origin, and your pin starts 3 blocks east and 4 north. The ochre dotted line is the walk, east first and then north. Drag the pin; it snaps to street corners. From the keyboard, use the − and + buttons under the plane; a screen reader names each one, such as "Move your pin 1 east". Your task: move the pin to a few corners and count their walks, then pick the shape the 4-block corners make and press Check.
+
+<div class="not-content">
+  <VectorBoard2D client:visible setup="city-walk" />
+</div>
+
+They make a diamond. If you picked Diamond, Check says "Yes. The 16 corners 4 blocks from home by the shortest walk make a diamond, with its tips on the four streets through home, 4 blocks out." In the top-right quarter, the corners with x + y = 4 all lie on one straight line from (4, 0) to (0, 4). The other three quarters are mirror images of it.
+
+After Check you can choose which shape to see, set its length r, and press a preset:
+
+- **Friend's house** shows the pigeon's shape, which the board calls Bird. The points exactly 5 blocks away in a straight line make a circle, and (3, 4) is on it.
+- **Straight street** puts the pin at (4, 0): "On a straight street all three agree: 4. The three shapes touch here."
+- **Diagonal** puts it at (2, 2). The walk is 4 blocks, the flight about 2.8284 and the king's count 2, only half the walk.
+- **Nested shapes** answers the second question: "At length 4 the diamond sits inside the circle, and the circle inside the square". The square belongs to the king.
+
+Now press Friend's house again and switch Show as to Numbers. The same three lengths appear as formulas. There, v is the vector from home to your pin, ‖v‖₁ is read "the L1 norm of v", and |3| is the size of 3, which drops any minus sign: "‖v‖₁ = |3| + |4| = 7.", "‖v‖₂ = √(3² + 4²) = √25 = 5." and "‖v‖∞ = max(|3|, |4|) = 4."
+
+You can also see the rulers disagree. Choose All three and set Length r to 5. At (5, 0) the board says "Your pin is on all three." At (3, 3) it says "Your pin is outside the diamond but inside the circle and the square." So (3, 3) is a longer walk than (5, 0) but a shorter flight.
+
+## Three ways to measure a vector
+
+A norm measures a vector's length as one number. The three common norms differ in how they combine the entries. All of them use the size of an entry, its absolute value |x|, which drops a minus sign: |−3| = 3.
+
+### Add the sizes: the L1 norm
+
+The L1 norm adds the sizes of the entries: ‖**v**‖₁ = |v₁| + |v₂| for two entries. For (3, 4) it is 3 + 4 = 7. For (−3, 4) it is also 7, because 3 blocks west is as long a walk as 3 blocks east. It is also called the Manhattan norm (Example 3.1, p. 71) <Cite id="deisenroth2020" />.
+
+Move any entry away from 0 by some amount, and the L1 norm grows by exactly that amount. That makes it useful when the difference between zero and nonzero entries matters (§2.5, p. 38) <Cite id="goodfellow2016linalg" />.
+
+### Fly straight: the L2 norm
+
+The L2 norm is the straight-line length: square the entries, add them and take the square root. For (3, 4) it is √(9 + 16) = 5. It is the length from the dot product page, [√(**v** · **v**)](/linear-algebra/dot-product/#a-vectors-length-from-a--a), and it is also called the Euclidean norm.
+
+This norm is so common that the 2 is often left out, so ‖**v**‖ with no subscript means the L2 norm (§2.5, p. 37) <Cite id="goodfellow2016linalg" />. This site does the same.
+
+### Keep the biggest: the L-infinity norm
+
+The L-infinity norm is the size of the largest entry, ignoring signs: ‖**v**‖∞ = max(|v₁|, |v₂|) for two entries. For (3, 4) it is 4, and for (−7, 2) it is 7. It is also called the max norm (§2.5, p. 38) <Cite id="goodfellow2016linalg" />. The fold on p-norms below explains the ∞.
+
+### Any number of entries
+
+The same three recipes work for any number of entries. Take (1, −2, 2, 4):
+
+- L1: 1 + 2 + 2 + 4 = 9.
+- L2: √(1 + 4 + 4 + 16) = √25 = 5.
+- L-infinity: 4.
+
+A word embedding with 768 entries is measured the same way, though nobody can draw it.
+
+<Simpler label="three rulers on a shorter trip" id="three-rulers">
+
+Your friend moves to a house 2 blocks east and 1 block north, the vector (2, 1).
+
+| Ruler | How to measure | Length |
+| --- | --- | --- |
+| Walk (L1) | 2 + 1 | 3 blocks |
+| Pigeon (L2) | √(4 + 1) = √5 | about 2.2361 blocks |
+| King (L-infinity) | one diagonal step, then one east | 2 moves |
+
+The walk is the longest and the king's count the smallest. That order never flips for any trip, though the numbers can be equal.
+
+</Simpler>
+
+## Why the shapes look the way they do
+
+The vectors of length r make a diamond for L1, a circle for L2 and a square for L-infinity, and each shape follows from its formula. The board's walk and king use whole blocks, but entries can be any numbers, so points between the corners count too and fill in the sides. Take length 4 and a vector (x, y):
+
+- **L1, a diamond.** In the top-right quarter, |x| + |y| = 4 is x + y = 4, a straight side from (4, 0) to (0, 4). Flipping the signs of x and y gives the other three sides.
+- **L2, a circle.** √(x² + y²) = 4 says that the point is 4 away from the origin in a straight line.
+- **L-infinity, a square.** max(|x|, |y|) = 4 says that one entry is 4 or −4 and the other is no bigger in size. That gives four sides, at x = 4, x = −4, y = 4 and y = −4.
+
+Deisenroth and coauthors draw the diamond and the circle for length 1 (Figure 3.3, p. 71) <Cite id="deisenroth2020" />.
+
+<Simpler label="find the 4-block corners by hand" id="four-block-corners">
+
+In the top-right quarter, the corners with a 4-block walk are (4, 0), (3, 1), (2, 2), (1, 3) and (0, 4). To get from each one to the next, go 1 block west and 1 north. The step is always the same, so the corners sit on one straight line.
+
+Do the same in the other three quarters, without counting the four tips twice. You get four straight sides and 16 corners, the number in the board's verdict.
+
+</Simpler>
+
+### Three shapes at one length
+
+At the same length, the diamond sits inside the circle and the circle inside the square, because every vector satisfies
+
+$$
+\lVert \mathbf{v} \rVert_\infty \le \lVert \mathbf{v} \rVert_2 \le \lVert \mathbf{v} \rVert_1.
+$$
+
+For (3, 4) that is 4 ≤ 5 ≤ 7. A point whose walk is 4 has a flight of at most 4, so it can't be outside the circle.
+
+The norms can't drift apart without limit either. With n entries, ‖**v**‖₁ is at most √n times ‖**v**‖₂, and ‖**v**‖₂ is at most √n times ‖**v**‖∞. For (3, 4), 7 is just under √2 × 5 ≈ 7.0711. All three norms agree on a straight street, where only one entry is nonzero. They reach the √n limits on the diagonal, where all entries have the same size. The formal definition proves both facts.
+
+<GoDeeper label="the family of p-norms, and where the ∞ comes from" id="p-norms">
+
+L1 and L2 belong to one family. For any number $p \ge 1$,
+
+$$
+\lVert \mathbf{v} \rVert_p = \big( \lvert v_1 \rvert^p + \dots + \lvert v_n \rvert^p \big)^{1/p},
+$$
+
+which is equation (2.30) in Goodfellow, Bengio and Courville <Cite id="goodfellow2016linalg" />. For (3, 4), $p = 1$ gives 7 and $p = 2$ gives 5. Then $p = 3$ gives about 4.4979, $p = 4$ about 4.2846 and $p = 10$ about 4.0220.
+
+The values close in on 4, the largest entry, because a high power makes the largest entry swamp the other. With two entries, $\lVert \mathbf{v} \rVert_p$ always lies between $\lVert \mathbf{v} \rVert_\infty$ and $2^{1/p}$ times $\lVert \mathbf{v} \rVert_\infty$, and $2^{1/p}$ goes to 1 as $p$ grows. That limit, as $p$ goes to infinity, is the L-infinity norm.
+
+Below $p = 1$ the formula is not a norm. With $p = 1/2$, the vectors (1, 0) and (0, 1) each get size 1, but their sum (1, 1) gets $(1 + 1)^2 = 4$. A norm may give a sum at most 1 + 1 = 2.
+
+</GoDeeper>
+
+## What makes a measure a norm
+
+A norm is any measure of size that follows three rules (Definition 3.1, p. 71) <Cite id="deisenroth2020" />:
+
+1. It is never negative, and it is 0 only for the zero vector.
+2. Multiplying a vector by c multiplies its norm by |c|.
+3. The norm of a sum is at most the sum of the norms. This is the triangle inequality: a detour is never shorter.
+
+Test the third rule on (3, 0) + (0, 4) = (3, 4). The two pieces have lengths 3 and 4 under every norm, so the sum may measure at most 7. L1 gives exactly 7, L2 gives 5 and L-infinity gives 4. This is why [lengths of vectors don't simply add](/linear-algebra/vectors/#common-mistakes). For the second rule, double (3, 4) to (6, 8): the three norms double to 14, 10 and 8.
+
+### Counting nonzero entries is not a norm
+
+The number of nonzero entries breaks the second rule. The vector (3, 0, 4) has two nonzero entries, and so does 10 times it, (30, 0, 40), while a norm would have to grow 10 times. Some authors call this count the "L0 norm", which Goodfellow and coauthors call "incorrect terminology". They add that the L1 norm often stands in for it (§2.5, p. 38) <Cite id="goodfellow2016linalg" />.
+
+The squared L2 length breaks the same rule. Doubling (3, 4) takes it from 25 to 100, which is 4 times as much.
+
+### Distance is the norm of a difference
+
+The distance between two vectors is the norm of their difference: d(**a**, **b**) = ‖**a** − **b**‖ (Definition 3.6, p. 75) <Cite id="deisenroth2020" />. Any norm will do (p. 76), so say which one you mean.
+
+Take **a** = (1, 2) and **b** = (4, 6). Subtract either way, since a minus sign doesn't change a norm: **b** − **a** = (3, 4), so they are 7 apart by walking, 5 by flying and 4 by king moves.
+
+The choice of norm can change which point is nearer. From home, (5, 0) beats (3, 3) by L1, 5 against 6. By L2, (3, 3) wins, about 4.2426 against 5. By L-infinity it wins again, 3 against 5.
+
+<GoDeeper label="which change of x moves w · x the most?" id="dual-norms">
+
+Take a weight vector $\mathbf{w}$ and change the input $\mathbf{x}$ by a small vector $\boldsymbol{\eta}$ ("eta"). The score $\mathbf{w} \cdot \mathbf{x}$ changes by $\mathbf{w} \cdot \boldsymbol{\eta}$. How large can that be if no entry may move by more than $\epsilon$, that is, if $\lVert \boldsymbol{\eta} \rVert_\infty \le \epsilon$?
+
+Each product $w_i \eta_i$ is at most $\epsilon \lvert w_i \rvert$, so the total is at most $\epsilon \lVert \mathbf{w} \rVert_1$. To reach it, move every entry by $\epsilon$ in the direction of its weight's sign. For $\mathbf{w} = (2, -1, 3)$ and $\epsilon = 0.1$, take $\boldsymbol{\eta} = (0.1, -0.1, 0.1)$. The score rises by $0.2 + 0.1 + 0.3 = 0.6$, which is $0.1 \times 6$.
+
+Limit the L2 norm of the change to 0.1 instead, and [Cauchy–Schwarz](/linear-algebra/dot-product/#cauchy-schwarz) allows at most $0.1 \times \lVert \mathbf{w} \rVert_2 = 0.1 \times \sqrt{14} \approx 0.3742$. So a limit on one norm of the change brings in a partner norm of the weights: L-infinity pairs with L1, and L2 with itself. Such pairs are called dual norms.
+
+</GoDeeper>
+
+## Notation
+
+<NotationKey symbols={["vector", "vector-entry", "real-space", "absolute-value", "sum", "norm", "l1-norm", "l2-norm", "linf-norm", "p-norm", "distance", "dot-product", "zero-vector", "scalar", "weight-vector", "feature-vector", "penalty-strength", "clip-threshold", "epsilon"]} />
+
+<PreciseStatement>
+
+For $\mathbf{v} = (v_1, \dots, v_n) \in \mathbb{R}^n$ and a real number $p \ge 1$,
+
+$$
+\lVert \mathbf{v} \rVert_1 = \sum_{i=1}^{n} \lvert v_i \rvert, \qquad
+\lVert \mathbf{v} \rVert_2 = \sqrt{\sum_{i=1}^{n} v_i^2},
+$$
+
+$$
+\lVert \mathbf{v} \rVert_\infty = \max_i \lvert v_i \rvert, \qquad
+\lVert \mathbf{v} \rVert_p = \Big( \sum_{i=1}^{n} \lvert v_i \rvert^p \Big)^{1/p}.
+$$
+
+A norm on $\mathbb{R}^n$ is a function $\lVert \cdot \rVert : \mathbb{R}^n \to \mathbb{R}$ such that, for all $\mathbf{u}, \mathbf{v} \in \mathbb{R}^n$ and every real $c$:
+
+- $\lVert \mathbf{v} \rVert \ge 0$, with equality only for $\mathbf{v} = \mathbf{0}$;
+- $\lVert c\,\mathbf{v} \rVert = \lvert c \rvert\,\lVert \mathbf{v} \rVert$;
+- $\lVert \mathbf{u} + \mathbf{v} \rVert \le \lVert \mathbf{u} \rVert + \lVert \mathbf{v} \rVert$.
+
+Every p-norm with $p \ge 1$ and the L-infinity norm satisfy all three. The distance that belongs to a norm is $d(\mathbf{a}, \mathbf{b}) = \lVert \mathbf{a} - \mathbf{b} \rVert$.
+
+Boundary cases. Every norm gives $\lVert \mathbf{0} \rVert = 0$. With one entry ($n = 1$), all the p-norms equal $\lvert v_1 \rvert$. With two or more entries and $0 < p < 1$, the p-norm formula breaks the triangle inequality. The number of nonzero entries and the squared length $\lVert \mathbf{v} \rVert_2^2$ break the scaling rule; the squared length is multiplied by $c^2$.
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="How far apart the three norms can be" rigor="full">
+
+1. The claim, for $\mathbf{v} \in \mathbb{R}^n$, has two parts: $\lVert \mathbf{v} \rVert_\infty \le \lVert \mathbf{v} \rVert_2 \le \lVert \mathbf{v} \rVert_1$, and $\lVert \mathbf{v} \rVert_1 \le \sqrt{n}\,\lVert \mathbf{v} \rVert_2 \le n\,\lVert \mathbf{v} \rVert_\infty$.
+2. Let $v_k$ be an entry of the largest size. Then $\lVert \mathbf{v} \rVert_\infty^2 = v_k^2 \le \sum_i v_i^2 = \lVert \mathbf{v} \rVert_2^2$, because the other squares are at least 0. Both norms are at least 0, so taking square roots keeps the order.
+3. Multiply out the square of the L1 norm: $\lVert \mathbf{v} \rVert_1^2 = \sum_i v_i^2 + \sum_{i \ne j} \lvert v_i \rvert \lvert v_j \rvert$. The second sum is at least 0, so $\lVert \mathbf{v} \rVert_1^2 \ge \lVert \mathbf{v} \rVert_2^2$. The two are equal exactly when at most one entry is nonzero.
+4. Write the L1 norm as a dot product: $\lVert \mathbf{v} \rVert_1 = (1, \dots, 1) \cdot (\lvert v_1 \rvert, \dots, \lvert v_n \rvert)$. By [Cauchy–Schwarz](/linear-algebra/dot-product/#cauchy-schwarz) it is at most the product of the two L2 norms, $\sqrt{n}\,\lVert \mathbf{v} \rVert_2$. The two are equal exactly when all entries have the same size.
+5. Each of the $n$ squares is at most $\lVert \mathbf{v} \rVert_\infty^2$, so $\lVert \mathbf{v} \rVert_2^2 \le n\,\lVert \mathbf{v} \rVert_\infty^2$ and $\lVert \mathbf{v} \rVert_2 \le \sqrt{n}\,\lVert \mathbf{v} \rVert_\infty$. Multiply by $\sqrt{n}$ to finish the claim.
+6. Check with $(3, 4)$ and $n = 2$: $4 \le 5 \le 7$, and $7 \le \sqrt{2} \times 5 \approx 7.0711 \le 2 \times 4 = 8$.
+
+</StepThrough>
+
+<StepThrough title="The triangle inequality for the three norms" rigor="full">
+
+1. For two numbers, $\lvert a + b \rvert \le \lvert a \rvert + \lvert b \rvert$. They are equal unless one number is positive and the other negative.
+2. L1: use step 1 on every entry and add. $\lVert \mathbf{u} + \mathbf{v} \rVert_1 = \sum_i \lvert u_i + v_i \rvert \le \sum_i \lvert u_i \rvert + \sum_i \lvert v_i \rvert = \lVert \mathbf{u} \rVert_1 + \lVert \mathbf{v} \rVert_1$.
+3. L-infinity: for every $i$, $\lvert u_i + v_i \rvert \le \lvert u_i \rvert + \lvert v_i \rvert \le \lVert \mathbf{u} \rVert_\infty + \lVert \mathbf{v} \rVert_\infty$. This holds for the largest left side too, which is $\lVert \mathbf{u} + \mathbf{v} \rVert_\infty$.
+4. L2: $\lVert \mathbf{u} + \mathbf{v} \rVert_2^2 = \lVert \mathbf{u} \rVert_2^2 + 2\,\mathbf{u} \cdot \mathbf{v} + \lVert \mathbf{v} \rVert_2^2$. By Cauchy–Schwarz, $\mathbf{u} \cdot \mathbf{v} \le \lVert \mathbf{u} \rVert_2 \lVert \mathbf{v} \rVert_2$, so the right side is at most $(\lVert \mathbf{u} \rVert_2 + \lVert \mathbf{v} \rVert_2)^2$. Take square roots.
+
+</StepThrough>
+
+For the other p-norms with $p \ge 1$, the triangle inequality is called Minkowski's inequality. It is not proved here.
+
+| Measure | Formula | $(3, 4)$ | $(2, 2)$ | Vectors of length $r$ in the plane |
+| --- | --- | --- | --- | --- |
+| L1, Manhattan | $\sum_i \lvert v_i \rvert$ | 7 | 4 | diamond, tips at $(\pm r, 0)$ and $(0, \pm r)$ |
+| L2, Euclidean | $\sqrt{\sum_i v_i^2}$ | 5 | $\sqrt{8} \approx 2.8284$ | circle of radius $r$ |
+| L-infinity, max | $\max_i \lvert v_i \rvert$ | 4 | 2 | square, corners at $(\pm r, \pm r)$ |
+| Count of nonzero entries | not a norm | 2 | 2 | not a length, so not compared here |
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="Three lengths with a negative entry">
+
+Measure $\mathbf{v} = (-2, 5)$. The sizes of its entries are 2 and 5.
+
+- L1: $2 + 5 = 7$.
+- L2: $\sqrt{4 + 25} = \sqrt{29} \approx 5.3852$.
+- L-infinity: the larger of 2 and 5, which is 5.
+
+Check the order: $5 \le 5.3852 \le 7$.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="How far apart are two examples?">
+
+Two examples have three features each, already on the same scale: $\mathbf{a} = (2, 7, 1)$ and $\mathbf{b} = (5, 3, 1)$. Subtract first: $\mathbf{b} - \mathbf{a} = (3, -4, 0)$. Then measure the difference.
+
+- L1: $3 + 4 + 0 = 7$.
+- L2: $\sqrt{9 + 16 + 0} = 5$.
+- L-infinity: 4.
+
+The third feature is the same in both, so it adds nothing. With three entries, L1 can be at most $\sqrt{3} \times 5 \approx 8.6603$, and 7 is below that. If the features had different units, the one with the biggest numbers could decide the distance on its own, so [standardize the features](/statistics/standardization-vs-min-max-scaling/#distances-let-the-biggest-unit-win) first.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="Scale (3, 4) to length 1 in each norm" faded>
+
+Divide a vector by its norm and the result has length 1 in that norm, by the scaling rule. For L1, divide by 7: $(3/7, 4/7)$, and $3/7 + 4/7 = 1$. For L2, divide by 5: $(0.6, 0.8)$, and $0.36 + 0.64 = 1$. Your turn: do it for L-infinity. Is the result the same point as one of the others?
+
+<div slot="solution">
+
+Divide by 4: $(3/4, 1)$, whose largest entry is 1. It is a third point. All three lie on the same line from the origin, each on its own shape of length 1. The L1 result $(3/7, 4/7)$ has L2 length only $5/7 \approx 0.7143$, so it lies inside the circle of radius 1, as the diamond does.
+
+</div>
+
+</WorkedExample>
+
+## Norms in machine learning
+
+### Penalties that keep the weights small
+
+Training can add a penalty built from a norm of the weights to the loss, so that large weights cost something. The model then makes the loss plus α times a penalty as small as possible, where α ≥ 0 sets how much the penalty counts (§7.1, p. 226) <Cite id="goodfellow2016reg" />. Half the squared L2 norm gives weight decay, also called ridge regression (p. 227). The L1 norm gives L1 regularization, used in the lasso (pp. 230–233) <Cite id="goodfellow2016reg" />.
+
+The two act differently. Take a small loss with two weights:
+
+$$
+\tfrac{1}{2}(w_1 - 4)^2 + (w_2 - 1)^2.
+$$
+
+Without a penalty the best weights are (4, 1), where the loss is 0. Now set α = 2.
+
+- **L2 penalty:** the best weights are (4/3, 1/2). Both shrink, and neither is 0.
+- **L1 penalty:** the best weights are (2, 0). The second weight is exactly 0, so the input it multiplies no longer counts.
+
+The L2 penalty pulls less and less as a weight gets close to 0. The L1 penalty pulls equally hard all the way, so it can finish the job if α is large enough. At α = 1 the best weights are (3, 1/2), and neither is 0 (pp. 231–232) <Cite id="goodfellow2016reg" />.
+
+A penalty also acts like a limit. It keeps the weights inside a region of limited L2 or L1 norm (§7.2, p. 234) <Cite id="goodfellow2016reg" />, which with two weights is the circle or the diamond from the board, filled in.
+
+<GoDeeper label="where (4/3, 1/2) and (2, 0) come from" id="penalty-closed-forms">
+
+Write the loss as $\tfrac{1}{2} \sum_i h_i (w_i - c_i)^2$, with best fit $\mathbf{c} = (4, 1)$ and curvatures $h = (1, 2)$. No term mixes two weights, so each weight can be solved on its own. Goodfellow and coauthors give both answers (p. 232) <Cite id="goodfellow2016reg" />:
+
+- With the penalty $\tfrac{\alpha}{2} \lVert \mathbf{w} \rVert_2^2$, $w_i = h_i c_i / (h_i + \alpha)$. That is $4/3$ and $2/4 = 1/2$.
+- With the penalty $\alpha \lVert \mathbf{w} \rVert_1$ and $c_i > 0$, $w_i = \max(c_i - \alpha / h_i,\ 0)$. That is $4 - 2 = 2$ and $1 - 1 = 0$.
+
+As a check on the L1 answer, keeping the weights at (4, 1) costs $0 + 2 \times 5 = 10$, while (2, 0) costs $3 + 2 \times 2 = 7$. Libraries scale α in different ways, so read the formula before you compare values.
+
+</GoDeeper>
+
+### Clipping a gradient by its length
+
+Gradient clipping shortens a gradient that is too long before the training step uses it. If ‖**g**‖ is more than a threshold τ, replace the gradient **g** by **g** × τ ÷ ‖**g**‖ (§10.11.1, equations 10.48–10.49, p. 410) <Cite id="goodfellow2016rnn" />. For **g** = (3, 4) and τ = 1, that gives (0.6, 0.8), which has length 1 and points the same way.
+
+The other form cuts each entry to between −τ and τ. It turns (3, 4) into (1, 1), which has L-infinity norm 1 but L2 length √2 ≈ 1.4142, and points in a new direction. Experiments suggest that the two forms work about equally well (p. 410) <Cite id="goodfellow2016rnn" />.
+
+### Many tiny changes add up
+
+An adversarial example is an input changed slightly on purpose to fool a model. Goodfellow, Shlens and Szegedy measure "slightly" with the L-infinity norm: no pixel may move by more than ε. A linear score **w** · **x** can then rise by as much as ε‖**w**‖₁, by nudging each pixel in the direction of its weight's sign (§3, p. 2; §5, p. 4) <Cite id="goodfellow2014adversarial" />.
+
+That adds up. Give every weight the size 0.01 and let ε = 0.25. With 4 inputs the score can rise by 0.01. With 784 inputs, a 28 × 28 image, it can rise by 1.96, though no pixel moves further than before.
+
+The same idea works on deep networks, with the slope of the loss for each pixel in place of its weight. With ε = 0.007, a change too small to see turned a "panda" (57.7% confidence) into a "gibbon" (99.3%) (Figure 1, p. 3) <Cite id="goodfellow2014adversarial" />.
+
+### Nearest neighbors depend on the ruler
+
+A nearest-neighbor search returns the stored vectors at the smallest distance, so changing the norm can change the neighbors. For a query at the origin, (5, 0) is nearer than (3, 3) under L1, and (3, 3) is nearer under L2. Two pages take this further: [dot product vs cosine vs Euclidean distance](/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance/) and [embeddings](/ml/embeddings/).
+
+## Compute norms in code
+
+This runs in your browser and stops with an error if a computed number on this page is off. It measures the vectors above, finds the corners of each shape by trying them all, and checks both penalty answers.
+
+<PyRunner
+  title="vector_norms.py"
+  code={`
+import math
+from fractions import Fraction as F
+from itertools import product
+
+
+def l1(v):
+    """Walk the streets: add the sizes of the entries."""
+    return sum(abs(x) for x in v)
+
+
+def l2_squared(v):
+    return sum(x * x for x in v)
+
+
+def l2(v):
+    """Fly straight: exact when the root is a fraction, else a float."""
+    total = F(l2_squared(v))
+    top, bottom = math.isqrt(total.numerator), math.isqrt(total.denominator)
+    if top * top == total.numerator and bottom * bottom == total.denominator:
+        return F(top, bottom)
+    return math.sqrt(total)
+
+
+def linf(v):
+    """King moves: the size of the largest entry."""
+    if len(v) == 0:
+        raise ValueError("a vector needs at least one entry")
+    return max(abs(x) for x in v)
+
+
+def p_norm(v, p):
+    if p < 1:
+        raise ValueError(f"p = {p} is below 1, so the formula is not a norm")
+    return sum(abs(x) ** p for x in v) ** (1 / p)
+
+
+def subtract(a, b):
+    if len(a) != len(b):
+        raise ValueError(f"a has {len(a)} entries and b has {len(b)}")
+    return tuple(x - y for x, y in zip(a, b))
+
+
+def times(c, v):
+    return tuple(c * x for x in v)
+
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def four(x):
+    return f"{float(x):.4f}"
+
+
+# Three lengths for some of this page's vectors.
+v = (3, 4)
+for u in [v, (-3, 4), (-2, 5), (1, -2, 2, 4), (0, -6, 8)]:
+    print(u, " L1 =", l1(u), " L2 =", four(l2(u)), " L-infinity =", linf(u))
+assert (l1(v), l2(v), linf(v)) == (7, 5, 4)
+assert l1((-3, 4)) == 7 and -3 + 4 == 1  # forgetting the bars gives 1
+assert linf((-7, 2)) == 7
+assert (l1((1, -2, 2, 4)), l2((1, -2, 2, 4)), linf((1, -2, 2, 4))) == (9, 5, 4)
+assert (l1((2, 1)), l2_squared((2, 1)), linf((2, 1))) == (3, 5, 2) and four(l2((2, 1))) == "2.2361"
+assert l1((0, 0)) == l2((0, 0)) == linf((0, 0)) == 0
+
+# The board's pins.
+assert (l1((2, 2)), l2_squared((2, 2)), linf((2, 2))) == (4, 8, 2) and four(l2((2, 2))) == "2.8284"
+assert (l1((3, 3)), l2_squared((3, 3)), linf((3, 3))) == (6, 18, 3) and four(l2((3, 3))) == "4.2426"
+assert l1((4, 0)) == l2((4, 0)) == linf((4, 0)) == 4
+assert l1((5, 0)) == l2((5, 0)) == linf((5, 0)) == 5
+
+# Every whole-number corner on each shape, by trying them all.
+grid = [(x, y) for x in range(-5, 6) for y in range(-5, 6)]
+diamond = [u for u in grid if l1(u) == 4]
+circle = [u for u in grid if l2_squared(u) == 25]
+square = [u for u in grid if linf(u) == 4]
+assert (len(diamond), len(circle), len(square)) == (16, 12, 32)
+assert [u for u in diamond if min(u) >= 0] == [(0, 4), (1, 3), (2, 2), (3, 1), (4, 0)]
+assert v in circle and l1((4, 4)) == 8
+
+# (3, 3) against the three shapes at length 4, then at length 5.
+assert l1((3, 3)) > 4 and l2_squared((3, 3)) > 4 ** 2 and linf((3, 3)) < 4
+assert l1((3, 3)) > 5 and l2_squared((3, 3)) < 5 ** 2 and linf((3, 3)) < 5
+
+# The chain on every pin of the board: linf <= l2 <= l1 <= sqrt(n) l2 <= n linf, squared, with n = 2.
+for u in grid:
+    assert linf(u) ** 2 <= l2_squared(u) <= l1(u) ** 2 <= 2 * l2_squared(u) <= 4 * linf(u) ** 2
+assert four(math.sqrt(2) * 5) == "7.0711" and four(math.sqrt(2) * 4) == "5.6569"
+assert l1((2, 2)) ** 2 == 2 * l2_squared((2, 2)) and l2_squared((2, 2)) == 2 * linf((2, 2)) ** 2
+
+# p-norms of (3, 4) close in on 4.
+powers = (1, 2, 3, 4, 10)
+print("p-norms of (3, 4) for p =", powers, ":", [four(p_norm(v, p)) for p in powers])
+assert [four(p_norm(v, p)) for p in powers] == ["7.0000", "5.0000", "4.4979", "4.2846", "4.0220"]
+for p in powers + (50,):
+    assert 4 <= p_norm(v, p) <= 2 ** (1 / p) * 4 + 1e-12
+assert [(math.sqrt(x) + math.sqrt(y)) ** 2 for x, y in [(1, 0), (0, 1), (1, 1)]] == [1, 1, 4]  # p = 1/2 fails
+for bad_call in (lambda: p_norm(v, 0.5), lambda: linf(())):
+    try:
+        bad_call()
+    except ValueError as error:
+        print("refused:", error)
+    else:
+        raise AssertionError("this call should be refused")
+
+# The three rules on (3, 0) + (0, 4) = (3, 4), and scaling.
+east, north = (3, 0), (0, 4)
+assert l1(v) == 7 == l1(east) + l1(north)
+assert l2(v) == 5 < 7 == l2(east) + l2(north)
+assert linf(v) == 4 < 7 == linf(east) + linf(north)
+for c in (-2, -1, 0, F(1, 2), 2, 3):
+    for norm in (l1, l2, linf):
+        assert norm(times(c, v)) == abs(c) * norm(v)
+assert (l1(times(2, v)), l2(times(2, v)), linf(times(2, v))) == (14, 10, 8)
+assert l2_squared(v) == 25 and l2_squared(times(2, v)) == 100 == 4 * 25  # not a norm
+
+
+def count_nonzero(u):
+    return sum(1 for x in u if x != 0)
+
+
+assert count_nonzero((3, 0, 4)) == 2 == count_nonzero((30, 0, 40))  # not a norm
+assert count_nonzero(v) == 2 == count_nonzero((2, 2))
+
+# Distance is the norm of a difference, and the nearer point depends on the norm.
+gap = subtract((4, 6), (1, 2))
+assert gap == v and (l1(gap), l2(gap), linf(gap)) == (7, 5, 4)
+assert l1((5, 0)) < l1((3, 3)) and l2((5, 0)) > l2((3, 3)) and linf((5, 0)) > linf((3, 3))
+
+# Worked examples.
+assert (l1((-2, 5)), l2_squared((-2, 5)), linf((-2, 5))) == (7, 29, 5) and four(l2((-2, 5))) == "5.3852"
+example_gap = subtract((5, 3, 1), (2, 7, 1))
+assert example_gap == (3, -4, 0) and (l1(example_gap), l2(example_gap), linf(example_gap)) == (7, 5, 4)
+assert l1(example_gap) ** 2 <= 3 * l2_squared(example_gap) and four(math.sqrt(3) * 5) == "8.6603"
+by_l1, by_l2, by_linf = times(F(1, 7), v), times(F(1, 5), v), times(F(1, 4), v)
+assert by_l1 == (F(3, 7), F(4, 7)) and l1(by_l1) == 1
+assert by_l2 == (F(6, 10), F(8, 10)) and l2(by_l2) == 1 == F(36, 100) + F(64, 100)
+assert by_linf == (F(3, 4), 1) and linf(by_linf) == 1
+assert l2(by_l1) == F(5, 7) and four(5 / 7) == "0.7143"
+
+# Check yourself.
+assert (l1((4, 0)), l1((3, 2))) == (4, 5) and l2_squared((3, 2)) == 13 and four(l2((3, 2))) == "3.6056"
+assert linf((3, 2)) == 3
+assert (l1((0, -6, 8)), l2((0, -6, 8)), linf((0, -6, 8))) == (14, 10, 8)
+assert abs((0, 5)[0]) == 0  # the first entry alone gives a nonzero vector the size 0
+
+# Penalties: the best weights for loss + penalty, with alpha = 2.
+alpha = F(2)
+best_fit, curvature = (F(4), F(1)), (F(1), F(2))
+
+
+def loss(w):
+    return sum(h * (x - c) ** 2 for h, x, c in zip(curvature, w, best_fit)) / 2
+
+
+def with_l2(w):
+    return loss(w) + alpha / 2 * l2_squared(w)
+
+
+def with_l1(w):
+    return loss(w) + alpha * l1(w)
+
+
+ridge = tuple(h * c / (h + alpha) for h, c in zip(curvature, best_fit))
+lasso = tuple(max(c - alpha / h, F(0)) for h, c in zip(curvature, best_fit))  # both best fits are positive
+assert ridge == (F(4, 3), F(1, 2)) and four(4 / 3) == "1.3333"
+assert lasso == (2, 0)
+assert loss(best_fit) == 0 and loss(lasso) == 3 and with_l1(best_fit) == 10 and with_l1(lasso) == 7
+step = F(1, 1000)
+for total, best in ((with_l2, ridge), (with_l1, lasso)):
+    for move in ((step, 0), (-step, 0), (0, step), (0, -step)):
+        assert total((best[0] + move[0], best[1] + move[1])) > total(best)  # moving either weight costs more
+print("L2 penalty:", [str(x) for x in ridge], " L1 penalty:", [str(x) for x in lasso])
+weaker = tuple(max(c - 1 / h, F(0)) for h, c in zip(curvature, best_fit))
+assert weaker == (3, F(1, 2))  # at alpha = 1 the L1 penalty sets no weight to 0
+
+# Clipping g = (3, 4) at 1: by its norm, then entry by entry.
+g, tau = (3, 4), F(1)
+by_norm = times(tau / l2(g), g)
+by_entry = tuple(max(-tau, min(tau, x)) for x in g)
+assert by_norm == (F(3, 5), F(4, 5)) and l2(by_norm) == 1
+assert by_norm[0] * g[1] == by_norm[1] * g[0]  # same direction as g
+assert by_entry == (1, 1) and linf(by_entry) == 1 and four(l2(by_entry)) == "1.4142"
+assert by_entry[0] * g[1] != by_entry[1] * g[0]  # the direction changed
+
+# The change of x that moves w . x the most when no entry moves by more than epsilon.
+w, epsilon = (2, -1, 3), F(1, 10)
+eta = tuple(epsilon if x > 0 else -epsilon for x in w)
+assert eta == (F(1, 10), F(-1, 10), F(1, 10)) and linf(eta) == epsilon
+assert dot(w, eta) == F(6, 10) == epsilon * l1(w)
+for move in product((-epsilon, 0, epsilon), repeat=3):
+    assert dot(w, move) <= epsilon * l1(w)  # no other choice of signs does better
+assert four(dot(w, times(0.1 / math.sqrt(14), w))) == "0.3742"  # a change of L2 length 0.1 along w
+assert l2_squared(w) == 14 and four(0.1 * math.sqrt(14)) == "0.3742"  # the best with an L2 limit of 0.1
+for entries, gain in ((4, F(1, 100)), (28 * 28, F(196, 100))):
+    assert F(1, 4) * l1([F(1, 100)] * entries) == gain
+assert 28 * 28 == 784
+print("Every computed number on this page checks out.")
+`}
+/>
+
+In NumPy, one function computes all of them for a 1-D array. Its `ord` argument picks the norm, and the default is L2. For a table with one vector per row, add `axis=1` <Cite id="numpy-linalg-norm" />.
+
+```python title="vector_norms_numpy.py"
+import numpy as np
+
+v = np.array([3, 4])
+np.linalg.norm(v)              # 5.0, the L2 norm
+np.linalg.norm(v, ord=1)       # 7.0
+np.linalg.norm(v, ord=np.inf)  # 4.0
+
+# ord=0 counts the nonzero entries. NumPy's documentation says that
+# for ord < 1 the result is not, strictly speaking, a norm.
+np.linalg.norm(np.array([3, 0, 4]), ord=0)  # 2.0
+```
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-12-25">
+
+**Can the size of the weights explain why large networks work on new data?** One way to study this is a generalization bound: a proof that, for all but a few unlucky training sets, the error on new data is at most the training error plus some extra term. In many bounds that term grows with a norm of the weights, so smaller weights give a smaller limit on the gap.
+
+**A bound built from norms.** Bartlett, Foster and Telgarsky proved one for deep networks. It uses the spectral norm of each layer's weight matrix, the largest factor by which the matrix can stretch a vector's L2 length. The bound multiplies these factors over the layers, adds a correction factor and divides by the margin, a measure of how confident the network is. While one image network was being trained on CIFAR-10, the product of spectral norms tracked the gap between test and training error. It kept growing after the gap leveled off, and dividing by the margin removed that growth. The plain L2 norm of the weights did not track the gap (Figure 1, p. 1; §1, p. 2) <Cite id="bartlett2017" />.
+
+**How loose such bounds are.** Nagarajan and Kolter note that many bounds are numerically large. They also found that, when training uses small batches, some grow with the number of training examples while the test error falls. For some models trained by gradient descent, they prove that uniform convergence, the method behind these bounds, can promise almost nothing (abstract; §1, p. 2) <Cite id="nagarajan2019" />.
+
+**A large test.** In the arXiv version of their study, Jiang and coauthors trained more than 10,000 convolutional networks with different settings and compared 40 measures of complexity across them. Many norm-based measures did badly, and when training involved randomness they even pointed the wrong way. The bound from the product of spectral norms did so very strongly. Measures of sharpness, which ask how fast the loss rises when the weights are nudged, did best overall (§1, p. 2) <Cite id="jiang2019" />.
+
+**What is open.** It is unsettled whether any measure of a network's size can predict how well it generalizes across architectures and training choices. Penalties still change which weights a model learns, as the machine learning section shows. But the size of the weights alone has not explained why large networks work on new data.
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="intuition" question="From home, which is nearer, (4, 0) or (3, 2), if you walk the streets? And if you fly?">
+Walking, $(4, 0)$ is nearer: 4 blocks against $3 + 2 = 5$. Flying, $(3, 2)$ is nearer: $\sqrt{13} \approx 3.6056$ blocks against 4. The trip to $(3, 2)$ turns a corner, which costs a walker extra and costs a bird nothing. So two norms can put the same two points in a different order.
+</CheckYourself>
+
+<CheckYourself level="standard" question="Find the L1, L2 and L-infinity norms of (0, −6, 8).">
+L1 is $0 + 6 + 8 = 14$. L2 is $\sqrt{0 + 36 + 64} = \sqrt{100} = 10$. L-infinity is 8. The 0 adds nothing, and every norm drops the minus sign.
+</CheckYourself>
+
+<CheckYourself level="standard" question="Measure a vector (v₁, v₂) by the size of its first entry only, |v₁|. Is that a norm?">
+No. The vector $(0, 5)$ is not the zero vector, yet this measure gives it 0, so the first rule fails. The other two rules hold, which shows why you have to check all three.
+</CheckYourself>
+
+<CheckYourself level="proof" question="Show that ‖v‖∞ ≤ ‖v‖₂ ≤ ‖v‖₁ for every vector v.">
+Compare squares, since all three norms are at least 0. The largest square $\lVert \mathbf{v} \rVert_\infty^2$ is one term of the sum $\sum_i v_i^2 = \lVert \mathbf{v} \rVert_2^2$, and the other terms are at least 0. That gives the first inequality. For the second, multiply out $\lVert \mathbf{v} \rVert_1^2 = (\lvert v_1 \rvert + \dots + \lvert v_n \rvert)^2$. It contains every $v_i^2$, plus products $\lvert v_i \rvert \lvert v_j \rvert$ that are at least 0, so it is at least $\lVert \mathbf{v} \rVert_2^2$.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="The L1 norm is just the entries added.">
+    It adds their sizes. For $(-3, 4)$ the L1 norm is $3 + 4 = 7$, while the plain sum is $-3 + 4 = 1$.
+  </Mistake>
+  <Mistake wrong="‖v‖ always means the L2 norm.">
+    It does on this site, and usually elsewhere. A paper or a library can choose another default, so check its definition or the `ord` argument.
+  </Mistake>
+  <Mistake wrong="The squared L2 length is a norm too.">
+    Doubling $(3, 4)$ takes the squared length from 25 to 100, which is 4 times as much, so it breaks the scaling rule. It is still a useful penalty.
+  </Mistake>
+  <Mistake wrong="L1 gives the biggest numbers, so its shape is the biggest.">
+    Its shape is the smallest. The L1 norm of $(3, 3)$ is already 6, while its L-infinity norm is 3. So at length 4 that point is outside the diamond but inside the square.
+  </Mistake>
+  <Mistake wrong="The norm of a sum is the sum of the norms.">
+    It is at most that. $(3, 0) + (0, 4) = (3, 4)$ has L2 norm 5, not $3 + 4 = 7$. The L1 norm does give 7 here, but not always: $(3, 0) + (-3, 0)$ is the zero vector, with norm 0.
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
