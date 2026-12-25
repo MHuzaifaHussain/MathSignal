@@ -7,8 +7,8 @@
 //   d  every other symbol of a spoken text is said in words
 //   e  city-walk's L∞ option has a spoken name
 //   f  a Length cell with "≈" has a spoken half
-//   g  a city-walk edge note with "−" has a spoken half
-// Part (a) of the change brings a, b, c and f; part (b) brings d, e and g on city-walk; part (c) brings d everywhere.
+//   g  an edge note with a symbol has a spoken half
+// Part (a) of the change brings a, b, c and f; part (b) brings d, e and g on city-walk; part (c) brings d and g everywhere.
 // The words below are this file's own, written from the decision, so a compare checks the board instead of repeating it.
 import { existsSync } from 'node:fs';
 
@@ -44,7 +44,7 @@ export function expectedClasses(setupId, parts = partsInForce()) {
 		d: saysWords(setupId, parts),
 		e: setupId === NORMS_SETUP && parts.includes('b'),
 		f: parts.includes('a'),
-		g: setupId === NORMS_SETUP && parts.includes('b'),
+		g: saysWords(setupId, parts),
 	};
 	return { some: CLASS_NAMES.filter((name) => found[name]), none: CLASS_NAMES.filter((name) => !found[name]) };
 }
@@ -143,6 +143,15 @@ const NORMS_SENTENCES = [
 	['the block walk', /is a (\d) \+ (\d) = (\d) block walk/g, 'is a walk of $1 plus $2, or $3, blocks'],
 ];
 
+/**
+ * span-shape's one sentence that uses two formulas as nouns, whole, with one verb per clause. Any other text of any
+ * setup takes the words below symbol by symbol.
+ */
+const SPAN_SHAPE_SENTENCE = [
+	/^Not quite\. b = (−?\d+) × a (points exactly opposite a|points the same way as a), so every c a \+ d b = \(c ([−+]) (\d+)d\) × a stays on the line through a\. The span is that line\.$/,
+	'Not quite. b, which equals $1 times a, $2, so every c a + d b, which equals c $3 $4d, all times a, stays on the line through a. The span is that line.',
+];
+
 /** Each symbol's word, longest form first. */
 const SYMBOL_WORDS = [
 	[/√(\d+)/g, 'the square root of $1'],
@@ -158,10 +167,14 @@ const SYMBOL_LEFT = /[=√²≤+×−∞≈]/;
 
 const applyRules = (rules, text) => rules.reduce((line, [pattern, words]) => line.replace(pattern, words), text);
 
+function sentenceRules(setupId) {
+	if (setupId === NORMS_SETUP) return NORMS_SENTENCES.map(([, ...rule]) => rule);
+	return setupId === 'span-shape' ? [SPAN_SHAPE_SENTENCE] : [];
+}
+
 /** A spoken text (after "about") with its symbols in words. */
 function inWords(text, setupId) {
-	const sentences = setupId === NORMS_SETUP ? applyRules(NORMS_SENTENCES.map(([, ...rule]) => rule), text) : text;
-	const said = applyRules(SYMBOL_WORDS, sentences);
+	const said = applyRules(SYMBOL_WORDS, applyRules(sentenceRules(setupId), text));
 	if (SYMBOL_LEFT.test(said)) throw new Error(`no words for a symbol in "${said}"`);
 	return said;
 }
@@ -192,7 +205,8 @@ function spokenAfter(old, setupId, parts, vector, counts) {
  *   line    a sentence, caption or row name, said through the board's spoken form
  *   heard   a text only a screen reader gets, already in spoken form (an announcement, the board's name)
  *   length  a Length cell; `vector` is its row's vector
- *   option  a choice's option, note: an edge note; both change on city-walk only
+ *   option  a choice's option, which changes on city-walk only
+ *   note    an edge note, which changes wherever the setup says its symbols in words
  *   fixed   everything else, which no part of 0029 touches
  * `vector` on city-walk is the pin. Counts what changed into `counts`; throws, naming `where`, on any other difference.
  */
@@ -234,8 +248,8 @@ function expectedText({ kind, old, found, setupId, parts, vector, counts }) {
 		}
 		case 'option':
 		case 'note': {
-			const symbol = kind === 'option' ? '∞' : '−';
-			if (!city || !parts.includes('b') || !old.visible.includes(symbol)) return old;
+			const changes = kind === 'option' ? city && parts.includes('b') && old.visible.includes('∞') : saysWords(setupId, parts) && /[−+]/.test(old.visible);
+			if (!changes) return old;
 			counts[kind === 'option' ? 'e' : 'g'] += 1;
 			return { visible: old.visible, spoken: inWords(old.visible, setupId) };
 		}
