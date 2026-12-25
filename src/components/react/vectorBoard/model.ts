@@ -5,8 +5,9 @@
 // Every constraint is "round to the grid, then clamp each component to an interval" (a box). Never write one that
 // rejects grid points inside the box, such as leaving out the zero vector: Mafs' keyboard loop tries larger and
 // larger steps until the constrained point moves, so a hole makes one arrow press jump several units.
-import { divideFractions, fraction, isPerfectSquare, type Fraction } from '../boardMath.ts';
+import { divideFractions, fraction, type Fraction } from '../boardMath.ts';
 import { formatNumber } from '../plotColors.ts';
+import { halfStepLengthText, rootValueText } from './vectorNumbers.ts';
 
 export type Vec2 = readonly [number, number];
 
@@ -81,39 +82,21 @@ export function shadowTip(onto: Vec2, v: Vec2): Vec2 | null {
 	return isZero(onto) ? null : scale(dot(onto, v) / lengthSquared(onto), onto);
 }
 
-function requireWholeSquare(n: number): void {
-	if (!Number.isInteger(n) || n < 0) throw new Error(`VectorBoard2D: rootText needs a whole number at least 0, got ${n}.`);
-}
+/** "5" for 25, "√13 ≈ 3.6056" for 13, "0" for 0. Square roots aren't simplified. */
+export const rootText = (n: number): string => rootValueText(n);
 
-/** "5" for 25, "√13" for 13: the exact root, unsimplified. */
-export function rootSymbol(n: number): string {
-	requireWholeSquare(n);
-	return isPerfectSquare(n) ? String(Math.sqrt(n)) : `√${n}`;
-}
-
-/** "5" for 25, "√13 ≈ 3.61" for 13, "0" for 0. Square roots aren't simplified. */
-export function rootText(n: number): string {
-	requireWholeSquare(n);
-	return isPerfectSquare(n) ? String(Math.sqrt(n)) : `√${n} ≈ ${formatNumber(Math.sqrt(n))}`;
-}
-
-/** A vector's length: rootText for whole-number vectors, "≈ 1.12" for half steps (c = 0.5 on the scale setup). */
+/** A vector's length: rootText for whole-number vectors, "2.5" or "≈ 1.1180" for half steps (c = 0.5 on the scale setup). */
 export function lengthText(v: Vec2): string {
 	const squared = lengthSquared(v);
-	if (Number.isInteger(squared)) return rootText(squared);
-	const length = Math.sqrt(squared);
-	return Number.isInteger(length) ? String(length) : `≈ ${formatNumber(length)}`;
+	return Number.isInteger(squared) ? rootText(squared) : halfStepLengthText(v);
 }
 
-/** A number with a real minus sign and no trailing zeros: "−1.5", "4", "0.5". */
+/**
+ * A coordinate, weight or whole number with a real minus sign and no trailing zeros: "−1.5", "4", "0.5". These are whole
+ * or half steps, so 2 places always show them exactly. Any other number goes through vectorNumbers.ts.
+ */
 export function numberText(n: number): string {
 	return formatNumber(n, 2).replace(/\.?0+$/, '');
-}
-
-/** "4.8" when two decimals show n exactly, "≈ 0.33" when they round it. */
-export function decimalText(n: number): string {
-	const rounded = Math.abs(Math.round(n * 100) / 100 - n) > 1e-9;
-	return rounded ? `≈ ${numberText(n)}` : numberText(n);
 }
 
 export type TripGuess = 'match' | 'swapped' | 'first-trip' | 'second-trip' | 'difference' | 'product' | 'start' | 'other';

@@ -1,15 +1,18 @@
 // Every string of VectorBoard2D's `city-walk` setup (kind `norms`): one pin measured three ways, walking the streets
 // (L1), flying straight (L2) and a chess king's moves (L∞), and the shape of every point one length from home.
 // describe.ts calls these for the norms kind, so the board's own switches stay the single entry points. Plain Unicode,
-// never KaTeX (decision 0007). PROVISIONAL: the vector norms page spec doesn't exist yet, so this copy is re-pinned
-// when it is written. Design and reasoning: decision 0021.
+// never KaTeX (decision 0007). Design and reasoning: decisions 0021 and 0029.
+//
+// A line a reader can browse to is built as a SpokenLine, its shown and said halves side by side, because reading a
+// formula symbol by symbol garbles it. An announcement is one string; describe.ts' normsSpoken words it the same way.
 import { fraction, isPerfectSquare } from '../boardMath.ts';
 import { joinWords, plural } from '../boardText.ts';
-import { formatNumber } from '../plotColors.ts';
+import type { SpokenLine } from '../guided/spokenLine.ts';
 import { VIEW_LIMIT, numberText, rootText, type Vec2 } from './model.ts';
 import { MEASURES, ballSide, exactPoint, latticeOnBall, normParts, type BallSide, type Measure } from './norms.ts';
 import type { MeasureChoice, Setup, Stage } from './setups.ts';
 import type { ShapeGuess, VectorState } from './state.ts';
+import { aboutText, rootEquation, rootSymbol, spokenNumbers, spokenSymbols } from './vectorNumbers.ts';
 
 /** The Blocks stage (id `trips`) speaks in blocks and words; the Numbers stage (id `arrows`) in coordinates and ‖v‖. */
 export const NORMS_STAGE_LABELS: Readonly<Partial<Record<Stage, string>>> = { trips: 'Blocks', arrows: 'Numbers' };
@@ -29,7 +32,8 @@ export const SHAPE_OPTIONS: readonly { value: ShapeGuess; label: string }[] = [
 ];
 
 const SHAPE_NAMES: Readonly<Record<Measure, string>> = { l1: 'diamond', l2: 'circle', linf: 'square' };
-const NORM_SYMBOLS: Readonly<Record<Measure, string>> = { l1: '‖v‖₁', l2: '‖v‖₂', linf: '‖v‖∞' };
+export const NORM_SYMBOLS: Readonly<Record<Measure, string>> = { l1: '‖v‖₁', l2: '‖v‖₂', linf: '‖v‖∞' };
+export const NORM_NAMES: Readonly<Record<Measure, string>> = { l1: 'L1 norm', l2: 'L2 norm', linf: 'L-infinity norm' };
 const BLOCKS_MEASURE_LABELS: Readonly<Record<MeasureChoice, string>> = { l1: 'Walk', l2: 'Bird', linf: 'King', all: 'All three' };
 const NUMBERS_MEASURE_LABELS: Readonly<Record<MeasureChoice, string>> = { l1: 'L1', l2: 'L2', linf: 'L∞', all: 'All three' };
 /** The dash pattern that tells the three shapes apart when they are drawn together. */
@@ -42,9 +46,33 @@ const SHAPE_GUESS_WORDS: Readonly<Record<ShapeGuess, string>> = { diamond: 'a di
 
 const isBlocks = (state: VectorState) => state.stage === 'trips';
 
+// ---- Lines shown one way and said another ----
+
+const pair = (visible: string, spoken: string): SpokenLine => ({ visible, spoken });
+/** A text whose symbols can be said one by one: "3 + 4 = 7", "√8 ≈ 2.8284", "−1", "King (L∞)". */
+const said = (text: string): SpokenLine => pair(text, spokenNumbers(spokenSymbols(text)));
+
+/** A sentence with SpokenLines among its values: each half takes its own half of them. */
+function sentence(texts: TemplateStringsArray, ...values: readonly (string | number | SpokenLine)[]): SpokenLine {
+	const half = (name: keyof SpokenLine) => String.raw({ raw: texts }, ...values.map((value) => (typeof value === 'object' ? value[name] : value)));
+	return pair(half('visible'), half('spoken'));
+}
+
+/** The "=" of a formula, and the one before its result, where the ear needs a pause. */
+const EQUALS = pair(' = ', ' equals ');
+const WHICH_EQUALS = pair(' = ', ', which equals ');
+
 export function measureOptions(state: VectorState): readonly { value: MeasureChoice; label: string }[] {
 	const labels = isBlocks(state) ? BLOCKS_MEASURE_LABELS : NUMBERS_MEASURE_LABELS;
 	return (['l1', 'l2', 'linf', 'all'] as const).map((value) => ({ value, label: labels[value] }));
+}
+
+/** The same options for the choice itself: "L∞" gets a spoken name, and a label with no symbol stays plain text. */
+export function measureChoiceOptions(state: VectorState): readonly { value: MeasureChoice; label: string | SpokenLine }[] {
+	return measureOptions(state).map(({ value, label }) => {
+		const line = said(label);
+		return { value, label: line.spoken === label ? label : line };
+	});
 }
 
 export const radiusDescription = (value: number) => `length r, ${numberText(value)}`;
@@ -67,7 +95,7 @@ const kingOf = (v: Vec2) => wholeOf(parts(v).linf);
 const birdSquaredOf = (v: Vec2) => wholeOf(parts(v).l2Squared);
 
 /** "3 + 4 = 7": the two street legs and their total, as whole blocks. */
-const walkSum = (v: Vec2) => `${Math.abs(v[0])} + ${Math.abs(v[1])} = ${walkOf(v)}`;
+const walkSum = (v: Vec2) => said(`${Math.abs(v[0])} + ${Math.abs(v[1])} = ${walkOf(v)}`);
 
 function legWords(count: number, positive: string, negative: string): string | null {
 	return count === 0 ? null : `${blocks(Math.abs(count))} ${count < 0 ? negative : positive}`;
@@ -79,17 +107,17 @@ export function pinSentence(v: Vec2): string {
 	return legs.length === 0 ? 'Your pin is at home.' : `Your pin: ${legs.join(', ')}.`;
 }
 
-const walkingTotal = (v: Vec2, lead: string) => (walkOf(v) === 0 ? `${lead}: 0 blocks.` : `${lead}: ${walkSum(v)} ${walkOf(v) === 1 ? 'block' : 'blocks'}.`);
+const walkingTotal = (v: Vec2, lead: string) => (walkOf(v) === 0 ? sentence`${lead}: 0 blocks.` : sentence`${lead}: ${walkSum(v)} ${walkOf(v) === 1 ? 'block' : 'blocks'}.`);
 
-/** "5" or "about 2.83": the bird's distance in words, for the Blocks stage. */
+/** "5" or "about 2.8284": the bird's distance in words, for the Blocks stage. */
 function birdWords(v: Vec2): string {
 	const squared = birdSquaredOf(v);
-	return isPerfectSquare(squared) ? numberText(Math.sqrt(squared)) : `about ${formatNumber(Math.sqrt(squared))}`;
+	return isPerfectSquare(squared) ? numberText(Math.sqrt(squared)) : aboutText(Math.sqrt(squared));
 }
 
 const birdBlocks = (v: Vec2) => {
 	const squared = birdSquaredOf(v);
-	return isPerfectSquare(squared) ? blocks(Math.sqrt(squared)) : `about ${formatNumber(Math.sqrt(squared))} blocks`;
+	return isPerfectSquare(squared) ? blocks(Math.sqrt(squared)) : `${aboutText(Math.sqrt(squared))} blocks`;
 };
 
 function kingLine(v: Vec2): string {
@@ -100,34 +128,60 @@ function kingLine(v: Vec2): string {
 	return `A chess king: ${moves}, the bigger of ${x} and ${y}.`;
 }
 
-/** A factor inside a formula: negative numbers get parentheses, "(−1)²". */
-const squared = (n: number) => `${n < 0 ? `(${numberText(n)})` : numberText(n)}²`;
+/** A factor inside a formula: negative numbers get parentheses, "(−1)²", said "the square of minus 1". */
+const squared = (n: number) => said(`${n < 0 ? `(${numberText(n)})` : numberText(n)}²`);
+/** "|−1|", said "the size of minus 1": bars are skipped, and the size is what they mean. */
+const size = (n: number) => pair(`|${numberText(n)}|`, `the size of ${said(numberText(n)).spoken}`);
 
-function normLine(v: Vec2, measure: Measure): string {
-	const [x, y] = v.map(numberText);
+/** How each norm is worked out from v, before the result: "|3| + |4|", "√(3² + 4²)", "max(|3|, |4|)". */
+function normFormula(v: Vec2, measure: Measure): SpokenLine {
 	switch (measure) {
 		case 'l1':
-			return `‖v‖₁ = |${x}| + |${y}| = ${walkOf(v)}.`;
+			return sentence`${size(v[0])}${pair(' + ', ' plus ')}${size(v[1])}`;
 		case 'l2': {
-			const n = birdSquaredOf(v);
-			return `‖v‖₂ = √(${squared(v[0])} + ${squared(v[1])}) = √${n} ${isPerfectSquare(n) ? `= ${Math.sqrt(n)}` : `≈ ${formatNumber(Math.sqrt(n))}`}.`;
+			const [x, y] = v.map(squared);
+			return pair(`√(${x.visible} + ${y.visible})`, `the square root of the sum of ${x.spoken} and ${y.spoken}`);
 		}
-		case 'linf':
-			return `‖v‖∞ = max(|${x}|, |${y}|) = ${kingOf(v)}.`;
+		case 'linf': {
+			const [x, y] = v.map(size);
+			return pair(`max(${x.visible}, ${y.visible})`, `the larger of ${x.spoken} and ${y.spoken}`);
+		}
 	}
 }
 
-/** A norm's value as text: "7", "5", "√8 ≈ 2.83". */
-function normValue(v: Vec2, measure: Measure): string {
+/** The formula's result: "7", "√8 ≈ 2.8284", or "√25 = 5", said "the square root of 25, or 5". */
+function normResult(v: Vec2, measure: Measure): SpokenLine {
+	if (measure !== 'l2') return normValue(v, measure);
+	const n = birdSquaredOf(v);
+	const shown = `√${n} ${rootEquation(n)}`;
+	return isPerfectSquare(n) ? pair(shown, `the square root of ${n}, or ${rootSymbol(n)}`) : said(shown);
+}
+
+const normLine = (v: Vec2, measure: Measure) => sentence`${pair(NORM_SYMBOLS[measure], `The ${NORM_NAMES[measure]} of v`)}${EQUALS}${normFormula(v, measure)}${WHICH_EQUALS}${normResult(v, measure)}.`;
+
+/** A norm's value: "7", "5", "√8 ≈ 2.8284". */
+function normValue(v: Vec2, measure: Measure): SpokenLine {
 	switch (measure) {
 		case 'l1':
-			return String(walkOf(v));
+			return said(String(walkOf(v)));
 		case 'l2':
-			return rootText(birdSquaredOf(v));
+			return said(rootText(birdSquaredOf(v)));
 		case 'linf':
-			return String(kingOf(v));
+			return said(String(kingOf(v)));
 	}
 }
+
+/** The three norms in order of size: "‖v‖∞ = 3 ≤ ‖v‖₂ = √18 ≈ 4.2426 ≤ ‖v‖₁ = 6". */
+function nestedNorms(v: Vec2): SpokenLine {
+	const [walk, bird, king] = MEASURES.map((measure) => normValue(v, measure));
+	return pair(
+		`‖v‖∞ = ${king.visible} ≤ ‖v‖₂ = ${bird.visible} ≤ ‖v‖₁ = ${walk.visible}`,
+		`the L-infinity norm, ${king.spoken}, is at most the L2 norm, ${bird.spoken}, which is at most the L1 norm, ${walk.spoken}`,
+	);
+}
+
+/** "‖v‖₁ = 4, ‖v‖₂ = √8 ≈ 2.8284, ‖v‖∞ = 2", for the announcements. */
+const normValues = (v: Vec2) => MEASURES.map((measure) => `${NORM_SYMBOLS[measure]} = ${normValue(v, measure).visible}`).join(', ');
 
 // ---- Shapes and where the pin is ----
 
@@ -157,36 +211,37 @@ const BLOCKS_SIDE_ENDINGS: Readonly<Record<BallSide, string>> = { inside: 'Your 
 const NUMBERS_SIDE_ENDINGS: Readonly<Record<BallSide, string>> = { inside: 'so it is inside.', on: 'so it is on it.', outside: 'so it is outside.' };
 
 /** What one shape is, without "The ochre": "diamond: every corner 4 blocks from home by the shortest walk". */
-function shapeWhat(state: VectorState, measure: Measure): string {
+function shapeWhat(state: VectorState, measure: Measure): SpokenLine {
 	const r = state.radius;
-	if (!isBlocks(state)) return `${SHAPE_NAMES[measure]}: every point with ${NORM_SYMBOLS[measure]} = ${r}`;
+	if (!isBlocks(state)) return sentence`${SHAPE_NAMES[measure]}: every point ${pair(`with ${NORM_SYMBOLS[measure]} = ${r}`, `whose ${NORM_NAMES[measure]} is ${r}`)}`;
 	switch (measure) {
 		case 'l1':
-			return `diamond: every corner ${blocks(r)} from home by the shortest walk`;
+			return sentence`diamond: every corner ${blocks(r)} from home by the shortest walk`;
 		case 'l2':
-			return `circle: every point exactly ${blocks(r)} from home, flying straight`;
+			return sentence`circle: every point exactly ${blocks(r)} from home, flying straight`;
 		case 'linf':
-			return `square: every corner ${plural(r, 'king move', 'king moves')} from home at the fewest`;
+			return sentence`square: every corner ${plural(r, 'king move', 'king moves')} from home at the fewest`;
 	}
 }
 
-function allShapesLine(state: VectorState): string {
+function allShapesLine(state: VectorState): SpokenLine {
 	const r = state.radius;
-	const shapes = MEASURES.map((measure) =>
-		isBlocks(state)
-			? `the ${SHAPE_NAMES[measure]} for ${BLOCKS_SHAPE_OWNERS[measure]} (${LINE_STYLE_WORDS[measure]})`
-			: `the ${SHAPE_NAMES[measure]} ${NORM_SYMBOLS[measure]} = ${r} (${LINE_STYLE_WORDS[measure]})`,
-	);
-	return `The three shapes at length ${r}: ${joinWords(shapes)}. ${allRelation(state)}`;
+	const shapes = MEASURES.map((measure) => {
+		const which = isBlocks(state) ? `for ${BLOCKS_SHAPE_OWNERS[measure]}` : pair(`${NORM_SYMBOLS[measure]} = ${r}`, `where the ${NORM_NAMES[measure]} is ${r}`);
+		return sentence`the ${SHAPE_NAMES[measure]} ${which} (${LINE_STYLE_WORDS[measure]})`;
+	});
+	const listed = pair(joinWords(shapes.map((shape) => shape.visible)), joinWords(shapes.map((shape) => shape.spoken)));
+	return sentence`The three shapes at length ${r}: ${listed}. ${allRelation(state)}`;
 }
 
 /** The shape line under the readouts after Check. */
-export function shapeLine(state: VectorState): string {
+function shapeLine(state: VectorState): SpokenLine {
 	if (state.measure === 'all') return allShapesLine(state);
 	const measure = state.measure;
 	const side = sideOf(state, measure);
-	if (isBlocks(state)) return `The ochre ${shapeWhat(state, measure)}. ${BLOCKS_SIDE_ENDINGS[side]}`;
-	return `The ochre ${shapeWhat(state, measure)}. Your pin has ${NORM_SYMBOLS[measure]} = ${normValue(state.a, measure)}, ${NUMBERS_SIDE_ENDINGS[side]}`;
+	if (isBlocks(state)) return sentence`The ochre ${shapeWhat(state, measure)}. ${BLOCKS_SIDE_ENDINGS[side]}`;
+	const pinHas = pair(`Your pin has ${NORM_SYMBOLS[measure]} =`, `Your pin's ${NORM_NAMES[measure]} is`);
+	return sentence`The ochre ${shapeWhat(state, measure)}. ${pinHas} ${normValue(state.a, measure)}, ${NUMBERS_SIDE_ENDINGS[side]}`;
 }
 
 // ---- Presets ----
@@ -195,18 +250,18 @@ export function shapeLine(state: VectorState): string {
  * Each preset's lesson, shown under the shape line while the preset's values are untouched (activePreset). It leaves
  * out the numbers and the pin's side, which the readouts above it already say.
  */
-function presetLesson(state: VectorState): string | null {
+function presetLesson(state: VectorState): SpokenLine | null {
 	const v = state.a;
 	const blocksStage = isBlocks(state);
 	switch (state.activePreset) {
 		case 'straight-street':
-			return `On a straight street all three ${blocksStage ? '' : 'norms '}agree: ${walkOf(v)}. The three shapes touch here.`;
+			return sentence`On a straight street all three ${blocksStage ? '' : 'norms '}agree: ${walkOf(v)}. The three shapes touch here.`;
 		case 'diagonal':
-			return `On the diagonal the three ${blocksStage ? 'measures' : 'norms'} differ most.`;
+			return sentence`On the diagonal the three ${blocksStage ? 'measures' : 'norms'} differ most.`;
 		case 'nested-shapes': {
 			const head = `At length ${state.radius} the diamond sits inside the circle, and the circle inside the square`;
-			if (!blocksStage) return `${head}: ‖v‖∞ = ${kingOf(v)} ≤ ‖v‖₂ = ${normValue(v, 'l2')} ≤ ‖v‖₁ = ${walkOf(v)}.`;
-			return `${head}: the king's count is never more than the bird's, and the bird's never more than the walk.`;
+			if (!blocksStage) return sentence`${head}: ${nestedNorms(v)}.`;
+			return sentence`${head}: the king's count is never more than the bird's, and the bird's never more than the walk.`;
 		}
 		default:
 			return null;
@@ -217,20 +272,20 @@ function presetLesson(state: VectorState): string | null {
 function presetSentence(state: VectorState): string | null {
 	const v = state.a;
 	const blocksStage = isBlocks(state);
-	const numbers = `‖v‖₁ = ${walkOf(v)}, ‖v‖₂ = ${normValue(v, 'l2')}, ‖v‖∞ = ${kingOf(v)}`;
+	const lesson = presetLesson(state)?.visible;
 	const words = `Walking ${blocks(walkOf(v))}, flying ${birdWords(v)}, king ${plural(kingOf(v), 'move', 'moves')}`;
 	switch (state.activePreset) {
 		case 'friends-house':
-			return `${blocksStage ? words : numbers}. ${pinRelation(state)}`;
+			return `${blocksStage ? words : normValues(v)}. ${pinRelation(state)}`;
 		case 'straight-street':
-			return presetLesson(state);
+			return lesson ?? null;
 		case 'diagonal':
 			return blocksStage
-				? `Walking ${walkSum(v)} blocks, flying ${birdWords(v)} blocks, king ${plural(kingOf(v), 'move', 'moves')}. ${presetLesson(state)} ${pinRelation(state)}`
-				: `${numbers}. ${presetLesson(state)} ${pinRelation(state)}`;
+				? `Walking ${walkSum(v).visible} blocks, flying ${birdWords(v)} blocks, king ${plural(kingOf(v), 'move', 'moves')}. ${lesson} ${pinRelation(state)}`
+				: `${normValues(v)}. ${lesson} ${pinRelation(state)}`;
 		case 'nested-shapes': {
 			const head = `At length ${state.radius} the diamond sits inside the circle, and the circle inside the square. ${pinRelation(state).slice(0, -1)}`;
-			if (!blocksStage) return `${head}: ‖v‖∞ = ${kingOf(v)} ≤ ‖v‖₂ = ${normValue(v, 'l2')} ≤ ‖v‖₁ = ${walkOf(v)}.`;
+			if (!blocksStage) return `${head}: ${nestedNorms(v).visible}.`;
 			return `${head}. King ${kingOf(v)}, bird ${birdWords(v)}, walk ${walkOf(v)}: the king's count is never more than the bird's, and the bird's never more than the walk.`;
 		}
 		default:
@@ -245,61 +300,61 @@ export function normsBoardLabel(state: VectorState): string {
 	return 'A street grid with your pin and the shape of every point one length from home. Move the pin, change the shape or the length r, or use the buttons under the plane.';
 }
 
-export function normsStatusLine(state: VectorState, setup: Setup): string {
-	if (state.checked) return 'Move your pin, change the shape or the length r, or try a preset.';
+export function normsStatusLine(state: VectorState, setup: Setup): SpokenLine {
+	if (state.checked) return said('Move your pin, change the shape or the length r, or try a preset.');
 	const r = requireGuessBall(setup).radius;
-	return `${pinSentence(state.a)} ${walkingTotal(state.a, 'Walking the streets')} Which corners are ${blocks(r)} from home by the shortest walk? Pick a shape, then press Check.`;
+	return sentence`${pinSentence(state.a)} ${walkingTotal(state.a, 'Walking the streets')} Which corners are ${blocks(r)} from home by the shortest walk? Pick a shape, then press Check.`;
 }
 
-/** Nothing before Check: the status line already says the pin and its walk, the only measure the reader may see. */
-export function normsReadouts(state: VectorState): string[] {
+/** The readouts under the plane. Nothing before Check: the status line already says the pin and its walk, the only measure the reader may see. */
+export function normsLines(state: VectorState): SpokenLine[] {
 	if (!state.checked) return [];
 	const v = state.a;
 	const measures = isBlocks(state)
-		? [walkingTotal(v, 'Walking the streets'), `Flying straight: ${birdBlocks(v)}.`, kingLine(v)]
+		? [walkingTotal(v, 'Walking the streets'), said(`Flying straight: ${birdBlocks(v)}.`), said(kingLine(v))]
 		: MEASURES.map((measure) => normLine(v, measure));
 	const lesson = presetLesson(state);
 	return [...measures, shapeLine(state), ...(lesson ? [lesson] : [])];
 }
 
+const TURNED_SQUARE = 'A diamond is a square turned on its corner. The walking corners make that one, with its tips on the streets, not the one with its sides along them.';
+
 /** The one-shot verdict. validateSetup keeps the question to the walking diamond at an even length r. */
-export function shapeVerdict(setup: Setup, guess: ShapeGuess): string {
+export function shapeVerdict(setup: Setup, guess: ShapeGuess): SpokenLine {
 	const r = requireGuessBall(setup).radius;
 	const half = r / 2;
 	const corners = latticeOnBall('l1', r, VIEW_LIMIT).length;
-	const sameWalk = `The corner ${half} east and ${half} north is a ${half} + ${half} = ${r} block walk, the same as ${r} east`;
+	const blockWalk = (leg: number) => pair(`a ${leg} + ${leg} = ${2 * leg} block walk`, `a walk of ${leg} plus ${leg}, or ${2 * leg}, blocks`);
+	const sameWalk = sentence`The corner ${half} east and ${half} north is ${blockWalk(half)}, the same as ${r} east`;
 	switch (guess) {
 		case 'diamond':
-			return `Yes. The ${corners} corners ${blocks(r)} from home by the shortest walk make a diamond, with its tips on the four streets through home, ${blocks(r)} out. ${sameWalk}.`;
+			return sentence`Yes. The ${corners} corners ${blocks(r)} from home by the shortest walk make a diamond, with its tips on the four streets through home, ${blocks(r)} out. ${sameWalk}.`;
 		case 'circle':
-			return `Not quite. A circle is what the bird gets. ${sameWalk}, yet it sits closer in. The walking corners make a diamond.`;
+			return sentence`Not quite. A circle is what the bird gets. ${sameWalk}, yet it sits closer in. The walking corners make a diamond.`;
 		case 'square':
-			return (
-				`Not quite. The corner ${r} east and ${r} north is a ${r} + ${r} = ${2 * r} block walk, not ${r}. ` +
-				'A diamond is a square turned on its corner. The walking corners make that one, with its tips on the streets, not the one with its sides along them.'
-			);
+			return sentence`Not quite. The corner ${r} east and ${r} north is ${blockWalk(r)}, not ${r}. ${TURNED_SQUARE}`;
 	}
 }
 
 /** What a pin move says when it ends. Before Check only the walk; after it every measure and where the pin is. */
 export function normsPosition(state: VectorState): string {
 	const v = state.a;
-	if (!state.checked) return `${pinSentence(v)} ${walkingTotal(v, 'Walking')}`;
+	if (!state.checked) return `${pinSentence(v)} ${walkingTotal(v, 'Walking').visible}`;
 	if (isBlocks(state)) return `${pinSentence(v)} Walking ${blocks(walkOf(v))}, flying ${birdWords(v)}, king ${plural(kingOf(v), 'move', 'moves')}. ${pinRelation(state)}`;
-	return `Your pin: (${numberText(v[0])}, ${numberText(v[1])}). ‖v‖₁ = ${walkOf(v)}, ‖v‖₂ = ${normValue(v, 'l2')}, ‖v‖∞ = ${kingOf(v)}. ${pinRelation(state)}`;
+	return `Your pin: (${numberText(v[0])}, ${numberText(v[1])}). ${normValues(v)}. ${pinRelation(state)}`;
 }
 
 export const radiusAnnouncement = (state: VectorState) => `Length r = ${state.radius}. ${pinRelation(state)}`;
 
 export function measureAnnouncement(state: VectorState): string {
 	if (state.measure === 'all') return `Showing all three shapes at length ${state.radius}.`;
-	return `Showing the ${shapeWhat(state, state.measure)}.`;
+	return `Showing the ${shapeWhat(state, state.measure).visible}.`;
 }
 
 export const shapeGuessAnnouncement = (guess: ShapeGuess) => `Your guess: ${SHAPE_GUESS_WORDS[guess]}.`;
 
 /** The preset's own sentence, or the readouts when it has none. */
-export const normsPresetAnnouncement = (state: VectorState) => presetSentence(state) ?? normsReadouts(state).join(' ');
+export const normsPresetAnnouncement = (state: VectorState) => presetSentence(state) ?? normsLines(state).map((line) => line.visible).join(' ');
 
 export const normsChalkNote = { long: 'same length, three shapes', short: 'three rulers' } as const;
 
@@ -352,17 +407,22 @@ export interface NormRow {
 	length: string;
 }
 
+/** A row with the spoken half of each cell. */
+export type NormTableLine = { measure: Measure } & Readonly<Record<'name' | 'how' | 'length', SpokenLine>>;
+
 const ROW_NAMES: Readonly<Record<Measure, string>> = { l1: 'Walk (L1)', l2: 'Bird (L2)', linf: 'King (L∞)' };
 
 export const NORM_TABLE_HEADERS = { caption: 'Your pin measured three ways', measure: 'Measure', how: 'How', length: 'Length' } as const;
 
 /** Before Check only the walk, which the status line already says; the bird and the king are the answer. */
-export function normRows(state: VectorState): readonly NormRow[] {
-	const v = state.a;
-	const [x, y] = v.map(numberText);
-	const how: Readonly<Record<Measure, string>> = { l1: `|${x}| + |${y}|`, l2: `√(${squared(v[0])} + ${squared(v[1])})`, linf: `max(|${x}|, |${y}|)` };
+export function normTableLines(state: VectorState): readonly NormTableLine[] {
 	const shown = state.checked ? MEASURES : (['l1'] as const);
-	return shown.map((measure) => ({ measure, name: ROW_NAMES[measure], how: how[measure], length: normValue(v, measure) }));
+	return shown.map((measure) => ({ measure, name: said(ROW_NAMES[measure]), how: normFormula(state.a, measure), length: normValue(state.a, measure) }));
+}
+
+/** The table's rows as shown. */
+export function normRows(state: VectorState): readonly NormRow[] {
+	return normTableLines(state).map(({ measure, name, how, length }) => ({ measure, name: name.visible, how: how.visible, length: length.visible }));
 }
 
 /** The body said after "Table shown under the switch.". */

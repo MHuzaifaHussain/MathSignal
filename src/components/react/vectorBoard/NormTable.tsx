@@ -1,12 +1,11 @@
 import SpokenText from "../guided/SpokenText.tsx";
-import { spokenLine } from "./describe.ts";
-import { NORM_TABLE_HEADERS, normRows } from "./normsDescribe.ts";
+import { NORM_TABLE_HEADERS, normTableLines } from "./normsDescribe.ts";
 import type { VectorState } from "./state.ts";
 
 /**
  * city-walk's folded table: the pin measured three ways (Measure, How, Length). Before Check it has only the walk,
  * which the status line already says. Read-only, inside the board's TableFold, which always prints it; it reuses the
- * coordinate table's styles, so print and forced colors treat it the same. Design and reasoning: decision 0021.
+ * coordinate table's styles, so print and forced colors treat it the same. Design and reasoning: decisions 0021 and 0029.
  */
 export default function NormTable({ state }: { state: VectorState }) {
   return (
@@ -21,15 +20,17 @@ export default function NormTable({ state }: { state: VectorState }) {
           </tr>
         </thead>
         <tbody>
-          {normRows(state).map((row) => (
+          {normTableLines(state).map((row) => (
             <tr key={row.measure}>
               <th scope="row">
-                <SpokenText line={spokenLine(row.name)} />
+                <SpokenText line={row.name} />
               </th>
               <td>
-                <SpokenText line={spokenLine(row.how)} />
+                <SpokenText line={row.how} />
               </td>
-              <td>{row.length}</td>
+              <td>
+                <SpokenText line={row.length} />
+              </td>
             </tr>
           ))}
         </tbody>

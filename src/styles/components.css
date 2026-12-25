@@ -2580,6 +2580,23 @@
 	gap: 0.35rem;
 }
 
+/* ---- VectorBoard2D tables (decision 0029) ---- */
+/* A length such as "√5000 ≈ 70.7107" can make a row wider than a phone's tray: it scrolls inside this box, never the
+ * page (as .ms-dist-table-fit does), and focusableScrollBoxes.ts gives the box a tab stop and a name while it does.
+ * Positioned, so the cells' screen-reader text (.sr-only, absolute) stays inside it. Print shows it whole. */
+.ms-vec-table-wrap {
+	position: relative;
+	contain: inline-size;
+	overflow-x: auto;
+}
+
+@media print {
+	.ms-vec-table-wrap {
+		overflow-x: visible;
+	}
+}
+/* ---- end VectorBoard2D tables ---- */
+
 /* Lists stage: column vectors with bracket sides. The brackets are notation, not a decorative rule. */
 .ms-vec-columns {
 	display: flex;

@@ -207,7 +207,6 @@ const SETUP_LIST: readonly Setup[] = [
 		openingStage: 'arrows',
 		waitsForCheck: [],
 	},
-	// PROVISIONAL: the vector norms page spec doesn't exist yet. Re-pin this copy and these presets when it does.
 	{
 		id: 'city-walk',
 		kind: 'norms',

@@ -3974,12 +3974,12 @@ const labelsOverlap = (first, second, size) => {
 
 	// Lengths: exact when the square is a perfect square, otherwise "√n ≈ value". Square roots aren't simplified.
 	assert.equal(vm.rootText(25), '5');
-	assert.equal(vm.rootText(13), '√13 ≈ 3.61');
+	assert.equal(vm.rootText(13), '√13 ≈ 3.6056');
 	assert.equal(vm.rootText(0), '0');
-	assert.equal(vm.rootText(20), '√20 ≈ 4.47');
+	assert.equal(vm.rootText(20), '√20 ≈ 4.4721');
 	assert.throws(() => vm.rootText(1.25), /whole number/);
 	assert.equal(vm.lengthText([3, 4]), '5');
-	assert.equal(vm.lengthText([1, 0.5]), '≈ 1.12');
+	assert.equal(vm.lengthText([1, 0.5]), '≈ 1.1180');
 	assert.equal(vm.numberText(-1.5), '−1.5');
 	assert.equal(vm.numberText(4), '4');
 	assert.equal(vm.numberText(0.5), '0.5');
@@ -4213,7 +4213,7 @@ const labelsOverlap = (first, second, size) => {
 	assert.deepEqual(vd.chalkNote(tripsDone), { long: "the trips add, the lengths don't", short: "trips add, lengths don't" });
 	assert.equal(vd.chalkNote(tripsOpen), null);
 	const tripsArrows = vst.reducer(tripsDone, { type: 'stage', stage: 'arrows' });
-	assert.deepEqual(vd.readoutLines(tripsArrows), ['a = (3, 2), b = (1, 3), a + b = (4, 5).', 'Length of a + b: √41 ≈ 6.40. The two trips\' lengths add to √13 + √10 ≈ 6.77.']);
+	assert.deepEqual(vd.readoutLines(tripsArrows), ['a = (3, 2), b = (1, 3), a + b = (4, 5).', 'Length of a + b: √41 ≈ 6.4031. The two trips\' lengths add to √13 + √10 ≈ 6.7678.']);
 	const tripsLists = vst.reducer(tripsDone, { type: 'stage', stage: 'lists' });
 	assert.equal(tripsLists.stage, 'lists');
 	assert.equal(vd.listsLine(tripsLists), 'a + b = (3 + 1, 2 + 3) = (4, 5)');
@@ -4221,12 +4221,12 @@ const labelsOverlap = (first, second, size) => {
 	// Dragging a keeps b: the sum handle follows. Dragging the sum changes b.
 	const aMoved = vst.reducer(tripsArrows, moveTo('a', [2, 2]));
 	assert.deepEqual([aMoved.a, aMoved.b], [[2, 2], [1, 3]]);
-	assert.equal(vd.announcementFor(aMoved, moveTo('a', [2, 2])), 'a = (2, 2). a + b = (3, 5). a + b is at the top edge of the board.');
+	assert.equal(vd.announcementFor(aMoved, moveTo('a', [2, 2])), 'a equals (2, 2). a plus b equals (3, 5). a plus b is at the top edge of the board.');
 	const sumMoved = vst.reducer(tripsArrows, moveTo('sum', [5, 5]));
 	assert.deepEqual([sumMoved.a, sumMoved.b], [[3, 2], [2, 3]]);
-	assert.equal(vd.announcementFor(sumMoved, moveTo('sum', [5, 5])), 'b = (2, 3). a + b = (5, 5). a + b is at the top-right corner of the board.');
+	assert.equal(vd.announcementFor(sumMoved, moveTo('sum', [5, 5])), 'b equals (2, 3). a plus b equals (5, 5). a plus b is at the top-right corner of the board.');
 	// A corner is one sentence, named for what reaches it: moving a can put a + b in the corner.
-	assert.equal(vd.handleAnnouncement(vst.reducer(sumMoved, moveTo('a', [3, 2])), 'a'), 'a = (3, 2). a + b = (5, 5). a + b is at the top-right corner of the board.');
+	assert.equal(vd.handleAnnouncement(vst.reducer(sumMoved, moveTo('a', [3, 2])), 'a'), 'a equals (3, 2). a plus b equals (5, 5). a plus b is at the top-right corner of the board.');
 	assert.equal(vd.announcementFor(guessAt([-5, -5]), moveTo('guess', [-5, -5])), 'Your guess: 5 steps west, 5 steps south. Your guess is at the bottom-left corner of the board.');
 	// a moves only where a + b stays on the board, and b (drawn from the origin in "b first") stays on it too.
 	assert.deepEqual(vst.handleBox(tripsArrows, 'a'), { min: [-5, -5], max: [4, 2] });
@@ -4298,13 +4298,13 @@ const labelsOverlap = (first, second, size) => {
 	const backLabels = vd.planeLabels(tripPreset('there-and-back'));
 	const labelAt = (labels, id) => labels.find((label) => label.id === id).at;
 	assert.ok(vm.cross([3, 2], labelAt(backLabels, 'a')) * vm.cross([3, 2], labelAt(backLabels, 'b')) < 0);
-	assert.deepEqual(vd.readoutLines(tripPreset('same-direction')), ['a = (2, 1), b = (2, 1), a + b = (4, 2).', 'Both trips point the same way, so here the lengths do add: √5 + √5 = √20 ≈ 4.47.']);
+	assert.deepEqual(vd.readoutLines(tripPreset('same-direction')), ['a = (2, 1), b = (2, 1), a + b = (4, 2).', 'Both trips point the same way, so here the lengths do add: √5 + √5 = √20 ≈ 4.4721.']);
 	assert.deepEqual(vd.readoutLines(tripPreset('square-corner')), ['a = (3, 0), b = (0, 4), a + b = (3, 4).', "Length of a + b: 5. The two trips' lengths add to 3 + 4 = 7."]);
 	assert.deepEqual(vd.readoutLines(vst.reducer(tripPreset('there-and-back'), { type: 'stage', stage: 'trips' })).at(-1), 'Both trips: you end where you started.');
 	// Overlapping handles are named in the end-of-interaction sentence.
 	const stacked = vst.reducer(tripsArrows, moveTo('sum', [3, 2]));
 	assert.deepEqual(stacked.b, [0, 0]);
-	assert.equal(vd.handleAnnouncement(stacked, 'sum'), 'b = (0, 0). a + b = (3, 2). Both handles are at (3, 2).');
+	assert.equal(vd.handleAnnouncement(stacked, 'sum'), 'b equals (0, 0). a plus b equals (3, 2). Both handles are at (3, 2).');
 	// The same handles keep the same array, so the plane's memoized move handlers survive a drag.
 	assert.equal(vst.handleIds(aMoved), vst.handleIds(tripsArrows));
 	// Reset covers the answer again.
@@ -4327,7 +4327,7 @@ const labelsOverlap = (first, second, size) => {
 		assertNone(answerFreeText(state), ['opposite', 'same length', 'same direction', 'times as long', 'half as long', 'no direction'], `trips-scale c = ${c}`);
 		assertNone([vd.announcementFor(state, { type: 'scalar', weight: 'c', value: c })], ['opposite', 'same length'], `trips-scale commit c = ${c}`);
 	}
-	assert.equal(vd.announcementFor(runVec('trips-scale', { type: 'scalar', weight: 'c', value: -1 }), { type: 'scalar', weight: 'c', value: -1 }), 'c = −1. c a = (−2, −1).');
+	assert.equal(vd.announcementFor(runVec('trips-scale', { type: 'scalar', weight: 'c', value: -1 }), { type: 'scalar', weight: 'c', value: -1 }), 'c equals minus 1. c a equals (minus 2, minus 1).');
 	assert.throws(() => vst.reducer(scaleOpen, { type: 'scalar', weight: 'c', value: 0.3 }), (error) => error.message === "VectorBoard2D: c = 0.3 isn't a step of 0.5.");
 	assert.throws(() => vst.reducer(scaleOpen, { type: 'scalar', weight: 'c', value: 9 }), (error) => error.message === 'VectorBoard2D: c = 9 is outside −2 to 2.');
 	// trips-scale has one slider, so a weight d action changes nothing.
@@ -4348,16 +4348,16 @@ const labelsOverlap = (first, second, size) => {
 	const scaleDone = scaleCheck(-1);
 	assert.deepEqual(vd.presetsFor(scaleDone).map((preset) => preset.label), ['Double', 'Half', 'Turn around', 'Zero']);
 	const scalePreset = (id) => vd.readoutLines(vst.reducer(scaleDone, { type: 'preset', id }));
-	assert.deepEqual(scalePreset('double'), ['2 × a = (4, 2): same direction as a, 2 times as long. Length 2 × √5 ≈ 4.47.']);
+	assert.deepEqual(scalePreset('double'), ['2 × a = (4, 2): same direction as a, 2 times as long. Length 2 × √5 ≈ 4.4721.']);
 	assert.deepEqual(scalePreset('half'), ['0.5 × a = (1, 0.5): same direction as a, half as long.']);
 	assert.deepEqual(scalePreset('turn-around'), ['−1 × a = (−2, −1): opposite direction, same length.']);
 	assert.deepEqual(scalePreset('zero'), ['0 × a = (0, 0): the zero vector. It has no direction.']);
 	assert.equal(vd.ochreElement(vst.reducer(scaleDone, { type: 'preset', id: 'zero' })), null);
 	assert.deepEqual(vd.readoutLines(runVec('trips-scale', { type: 'check' }, { type: 'check' }, { type: 'show-answer' }, { type: 'scalar', weight: 'c', value: 1 })), ['1 × a = (2, 1): the same as a.']);
-	assert.deepEqual(vd.readoutLines(vst.reducer(scaleDone, { type: 'scalar', weight: 'c', value: -1.5 })), ['−1.5 × a = (−3, −1.5): opposite direction, 1.5 times as long. Length 1.5 × √5 ≈ 3.35.']);
+	assert.deepEqual(vd.readoutLines(vst.reducer(scaleDone, { type: 'scalar', weight: 'c', value: -1.5 })), ['−1.5 × a = (−3, −1.5): opposite direction, 1.5 times as long. Length 1.5 × √5 ≈ 3.3541.']);
 	assert.deepEqual(vd.tableRows(vst.reducer(scaleDone, { type: 'preset', id: 'half' })).map((row) => [row.name, row.x, row.y, row.length]), [
-		['a', '2', '1', '√5 ≈ 2.24'],
-		['c a', '1', '0.5', '≈ 1.12'],
+		['a', '2', '1', '√5 ≈ 2.2361'],
+		['c a', '1', '0.5', '≈ 1.1180'],
 	]);
 	// a stays within ±2, so c a never leaves the board.
 	assert.deepEqual(runVec('trips-scale', ...steps('a', 'x', 1, 3)).a, [2, 1]);
@@ -4381,7 +4381,7 @@ const labelsOverlap = (first, second, size) => {
 	const cartCheck = (push) => runVec('cart-push', moveTo('a', push), { type: 'check' });
 	assert.equal(vd.feedbackLine(cartCheck([3, 4])), 'Yes. (3, 4) has length 5, since 3 × 3 + 4 × 4 = 25, and 3 of it points along the track.');
 	assert.equal(vd.feedbackLine(cartCheck([3, -4])), 'Yes. (3, −4) has length 5, since 3 × 3 + (−4) × (−4) = 25, and 3 of it points along the track.');
-	assert.equal(vd.feedbackLine(cartCheck([4, 4])), 'Not quite. Your push (4, 4) has length √32 ≈ 5.66, not 5. Stay on the dotted circle.');
+	assert.equal(vd.feedbackLine(cartCheck([4, 4])), 'Not quite. Your push (4, 4) has length √32 ≈ 5.6569, not 5. Stay on the dotted circle.');
 	assert.equal(vd.feedbackLine(cartCheck([4, 3])), 'Not quite. (4, 3) has length 5, but 4 of it points along the track. Tilt it further from the track.');
 	assert.equal(vd.feedbackLine(cartCheck([0, 5])), 'Not quite. (0, 5) has length 5, but 0 of it points along the track. Tilt it back toward the track.');
 	assert.equal(vd.feedbackLine(cartCheck([-3, 4])), 'Not quite. (−3, 4) has length 5, but its part along the track is −3: it rolls the cart backward. Point it forward.');
@@ -4430,7 +4430,7 @@ const labelsOverlap = (first, second, size) => {
 	assert.deepEqual(vd.cartShadow(cartDone), { tip: [3, 0], onBoard: true });
 	assert.equal(vd.cartShadow(cartOpen), null);
 	assert.equal(vd.handleAnnouncement(cartDone, 'a'), 'Your push: (3, 4), length 5. The cart gets 3 of it.');
-	assert.equal(vd.handleAnnouncement(vst.reducer(cartDone, moveTo('a', [-3, 4])), 'a'), 'Your push: (−3, 4), length 5. Its part along the track is −3: the cart rolls backward.');
+	assert.equal(vd.handleAnnouncement(vst.reducer(cartDone, moveTo('a', [-3, 4])), 'a'), 'Your push: (minus 3, 4), length 5. Its part along the track is minus 3: the cart rolls backward.');
 
 	// ---- align ----
 	const alignOpen = vst.initialState('align');
@@ -4459,7 +4459,7 @@ const labelsOverlap = (first, second, size) => {
 	const alignDone = signCheck('negative');
 	assert.deepEqual(vd.handlesFor(alignDone).map((handle) => handle.label), ['Tip of vector a. It also moves with the buttons under the plane', 'Tip of vector b. It also moves with the buttons under the plane']);
 	assert.equal(vd.ochreElement(alignDone), 'shadow');
-	assert.deepEqual(vd.readoutLines(alignDone), ['a · b = 4 × (−1) + 1 × 3 = −1.', 'Angle: about 94.4°.', 'Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.24.']);
+	assert.deepEqual(vd.readoutLines(alignDone), ['a · b = 4 × (−1) + 1 × 3 = −1.', 'Angle: about 94.4°.', 'Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.2425.']);
 	assert.ok(vd.planeLabels(alignDone).some((label) => label.text === 'θ'));
 	assert.deepEqual(vd.chalkNote(alignDone), { long: 'wider than a right angle: negative', short: 'past a right angle: negative' });
 	// The note follows the current a and b, so a preset or a drag never leaves a stale "negative" next to the readouts.
@@ -4482,10 +4482,10 @@ const labelsOverlap = (first, second, size) => {
 	// Announcements say the symbols the way the notation registry does, so a screen reader can't drop ‖ or ·; the
 	// visible readouts keep the symbols.
 	const spokenPreset = vd.announcementFor(vst.reducer(alignDone, { type: 'preset', id: 'short-b' }), { type: 'preset', id: 'short-b' });
-	assert.ok(spokenPreset.includes('Shadow of b along a: a dot b divided by the length of a = 5 divided by √10 ≈ 1.58.'), spokenPreset);
+	assert.ok(spokenPreset.includes('Shadow of b along a: a dot b divided by the length of a equals 5 divided by the square root of 10, about 1.5811.'), spokenPreset);
 	assert.ok(!/[‖·θû÷]/.test(spokenPreset));
 	assert.equal(vd.announcementFor(alignOpen, { type: 'sign', sign: 'zero' }), 'Your guess: a dot b is zero.');
-	assert.equal(vd.spoken('Along the track: a · û = 3. θ'), 'Along the track: a dot u hat = 3. theta');
+	assert.equal(vd.spoken('Along the track: a · û = 3. θ'), 'Along the track: a dot u hat equals 3. theta');
 	for (const id of Object.keys(vs.SETUPS)) {
 		for (const action of [{ type: 'check' }, { type: 'reset' }, { type: 'stage', stage: 'arrows' }]) {
 			assert.ok(!/[‖·θû]/.test(vd.announcementFor(runVec(id, action), action)), `${id} ${action.type}`);
@@ -4495,16 +4495,16 @@ const labelsOverlap = (first, second, size) => {
 	const fromZero = vst.reducer({ ...alignDone, activePreset: 'perpendicular', b: [0, 0] }, { type: 'preset', id: 'long-b' });
 	assert.equal(vd.readoutLines(fromZero).at(-1), 'Before: a · b = 0, with no angle.');
 	// The shadow readout uses ‖a‖ for a length and keeps exact roots exact.
-	assert.equal(alignPreset('short-b')[2], 'Shadow of b along a: a · b ÷ ‖a‖ = 5 ÷ √10 ≈ 1.58.');
+	assert.equal(alignPreset('short-b')[2], 'Shadow of b along a: a · b ÷ ‖a‖ = 5 ÷ √10 ≈ 1.5811.');
 	// A zero vector: a · b is 0 and the angle is undefined, never 0° or 90°.
 	const zeroB = runVec('align', { type: 'sign', sign: 'zero' }, { type: 'check' }, moveTo('b', [0, 0]));
 	assert.deepEqual(vd.readoutLines(zeroB), ['a · b = 0 because b is the zero vector. The angle is undefined: b has no direction.']);
 	assertNone(allText(zeroB), ['0°', '90°'], 'align with a zero b');
-	assert.equal(vd.handleAnnouncement(zeroB, 'b'), 'a = (4, 1), b = (0, 0). a dot b = 0. The angle is undefined: b has no direction.');
+	assert.equal(vd.handleAnnouncement(zeroB, 'b'), 'a equals (4, 1), b equals (0, 0). a dot b equals 0. The angle is undefined: b has no direction.');
 	assert.equal(vd.ochreElement(zeroB), null);
 	assert.equal(vd.chalkNote(zeroB), null);
-	assert.equal(vd.handleAnnouncement(vst.reducer(alignDone, { type: 'preset', id: 'perpendicular' }), 'a'), 'a = (3, 1), b = (−1, 3). a dot b = 0. Exactly 90°: perpendicular.');
-	assert.equal(vd.handleAnnouncement(vst.reducer(alignDone, moveTo('b', [4, 1])), 'b'), "a = (4, 1), b = (4, 1). a dot b = 17. Exactly 0°: same direction. b can't go further east: its entries stay between −4 and 4. Both handles are at (4, 1).");
+	assert.equal(vd.handleAnnouncement(vst.reducer(alignDone, { type: 'preset', id: 'perpendicular' }), 'a'), 'a equals (3, 1), b equals (minus 1, 3). a dot b equals 0. Exactly 90°: perpendicular.');
+	assert.equal(vd.handleAnnouncement(vst.reducer(alignDone, moveTo('b', [4, 1])), 'b'), "a equals (4, 1), b equals (4, 1). a dot b equals 17. Exactly 0°: same direction. b can't go further east: its entries stay between minus 4 and 4. Both handles are at (4, 1).");
 	// b stays within ±4, so its shadow along a never leaves the board.
 	assert.deepEqual(vst.reducer(alignDone, moveTo('b', [5, 5])).b, [4, 4]);
 	assert.equal(vd.refusalText(alignDone, { kind: 'limit', id: 'b', axis: 'y', direction: 1 }), "b can't go further north: its entries stay between −4 and 4.");
@@ -4708,11 +4708,11 @@ const labelsOverlap = (first, second, size) => {
 		'The flag is 1 × a + 2 × b.',
 	]);
 	// A slider commit says only the reader's values and the edge: the span and flag don't change with c or d.
-	assert.equal(vd.announcementFor(reachMoved, { type: 'scalar', weight: 'c', value: 1.5 }), 'c = 1.5, d = 2. c a + d b = (5, 5.5). The flag is at (4, 5). c a + d b = (5, 5.5) is past the edge of the board, so the drawing stops at the edge.');
-	assert.equal(vd.announcementFor(reachAt(2, 2), { type: 'scalar', weight: 'd', value: 2 }), 'c = 2, d = 2. c a + d b = (6, 6). The flag is at (4, 5). c a + d b = (6, 6) is past the edge of the board, so the drawing stops at the edge.');
+	assert.equal(vd.announcementFor(reachMoved, { type: 'scalar', weight: 'c', value: 1.5 }), 'c equals 1.5, d equals 2. c a plus d b equals (5, 5.5). The flag is at (4, 5). c a plus d b equals (5, 5.5) is past the edge of the board, so the drawing stops at the edge.');
+	assert.equal(vd.announcementFor(reachAt(2, 2), { type: 'scalar', weight: 'd', value: 2 }), 'c equals 2, d equals 2. c a plus d b equals (6, 6). The flag is at (4, 5). c a plus d b equals (6, 6) is past the edge of the board, so the drawing stops at the edge.');
 	assert.deepEqual(vd.handlesFor(reachDone).map((handle) => handle.label), ['Tip of vector a. It also moves with the buttons under the plane', 'Tip of vector b. It also moves with the buttons under the plane']);
-	assert.equal(vd.handleAnnouncement(reachDone, 'a'), 'a = (2, 1), b = (1, 2). c a + d b = (4, 5). a and b point along different lines, so their span is the whole plane.');
-	assert.equal(vd.handleAnnouncement(vst.reducer(reachOpen, { type: 'table', open: false }), 'a'), 'a = (2, 1), b = (1, 2). c a + d b = (3, 3).');
+	assert.equal(vd.handleAnnouncement(reachDone, 'a'), 'a equals (2, 1), b equals (1, 2). c a plus d b equals (4, 5). a and b point along different lines, so their span is the whole plane.');
+	assert.equal(vd.handleAnnouncement(vst.reducer(reachOpen, { type: 'table', open: false }), 'a'), 'a equals (2, 1), b equals (1, 2). c a plus d b equals (3, 3).');
 	// Steppers after Check run to ±5 and refuse at the edge with the shared sentence.
 	const reachEast = vst.reducer(reachDone, step('a', 'x', 1));
 	assert.deepEqual(reachEast.a, [3, 1]);
@@ -4783,7 +4783,7 @@ const labelsOverlap = (first, second, size) => {
 	assert.deepEqual(vd.readoutLines(reachPreset('east-north')), ['c = 4, d = 5. c a + d b = (4, 5). The flag is at (4, 5).', 'a and b point along different lines, so their span is the whole plane.', 'The flag is 4 × a + 5 × b.']);
 	assert.equal(
 		vd.announcementFor(reachPreset('same-line'), { type: 'preset', id: 'same-line' }),
-		'c = 1, d = 0.5. c a + d b = (4, 2). The flag is at (4, 5). b = 2 × a, so a and b lie on one line through the origin, and every c a + d b stays on it. The span is that line. The flag is off that line, so no c and d reach it.',
+		'c equals 1, d equals 0.5. c a plus d b equals (4, 2). The flag is at (4, 5). b equals 2 times a, so a and b lie on one line through the origin, and every c a plus d b stays on it. The span is that line. The flag is off that line, so no c and d reach it.',
 	);
 	assert.equal(vd.ochreElement(reachMiss), 'flag');
 	assert.equal(vd.ochreElement(reachDone), 'flag');
@@ -4796,13 +4796,13 @@ const labelsOverlap = (first, second, size) => {
 	assert.equal(vd.listsLine(reachOpen), null);
 	// The table: a, b, c a, d b and c a + d b; only a and b have steppers.
 	assert.deepEqual(vd.tableRows(reachOpen).map((tableRow) => [tableRow.name, tableRow.x, tableRow.y, tableRow.length, tableRow.stepId]), [
-		['a', '2', '1', '√5 ≈ 2.24', 'a'],
-		['b', '1', '2', '√5 ≈ 2.24', 'b'],
-		['c a', '2', '1', '√5 ≈ 2.24', null],
-		['d b', '1', '2', '√5 ≈ 2.24', null],
-		['c a + d b', '3', '3', '√18 ≈ 4.24', null],
+		['a', '2', '1', '√5 ≈ 2.2361', 'a'],
+		['b', '1', '2', '√5 ≈ 2.2361', 'b'],
+		['c a', '2', '1', '√5 ≈ 2.2361', null],
+		['d b', '1', '2', '√5 ≈ 2.2361', null],
+		['c a + d b', '3', '3', '√18 ≈ 4.2426', null],
 	]);
-	assert.equal(vd.tableFoldSentence(reachOpen), 'It has a row each for a, b, c a, d b and c a + d b, with x, y and length.');
+	assert.equal(vd.tableFoldSentence(reachOpen), 'It has a row each for a, b, c a, d b and c a plus d b, with x, y and length.');
 	// The plane: no c a at c = 0 (not even a zero ring), one label for two zero vectors, and the flag's label clear of
 	// its ring at every plane size.
 	const labelTexts = (state) => vd.planeLabels(state).map((label) => label.text);
@@ -5136,7 +5136,7 @@ const labelsOverlap = (first, second, size) => {
 	const shapeLabels = vd.planeLabels(shapeDone);
 	assert.ok(vm.cross([2, 1], labelAt(shapeLabels, 'a')) * vm.cross([2, 1], labelAt(shapeLabels, 'b')) < 0);
 	assert.equal(vd.tableFoldSentence(shapeDone), 'It has a row each for a and b, with x, y and length.');
-	assert.equal(vd.handleAnnouncement(vst.reducer(shapeDone, moveTo('b', [1, 2])), 'b'), 'a = (2, 1), b = (1, 2). a and b point along different lines, so their span is the whole plane.');
+	assert.equal(vd.handleAnnouncement(vst.reducer(shapeDone, moveTo('b', [1, 2])), 'b'), 'a equals (2, 1), b equals (1, 2). a and b point along different lines, so their span is the whole plane.');
 	// Presets, after Check: the same plane sentence for nearly lined up is the lesson.
 	assert.deepEqual(vd.presetsFor(shapeDone).map((preset) => preset.label), ['Different lines', 'Nearly lined up', 'One zero vector', 'Both zero']);
 	const shapePreset = (id) => vst.reducer(shapeDone, { type: 'preset', id });
@@ -5231,7 +5231,7 @@ const labelsOverlap = (first, second, size) => {
 	const vecBody = (state) => vd.tableFoldSentence(state);
 	assert.equal(vecBody(vst.initialState('trips-add')), 'It has a row each for your guess, trip a and trip b, with steps east, steps north and length.');
 	assert.equal(vecBody(revealVec('trips-add')), 'It has a row each for trip a, trip b and both trips, with steps east, steps north and length.');
-	assert.equal(vecBody(vst.reducer(revealVec('trips-add'), { type: 'stage', stage: 'arrows' })), 'It has a row each for a, b and a + b, with x, y and length.');
+	assert.equal(vecBody(vst.reducer(revealVec('trips-add'), { type: 'stage', stage: 'arrows' })), 'It has a row each for a, b and a plus b, with x, y and length.');
 	assert.equal(vecBody(vst.initialState('trips-scale')), 'It has a row each for a and c a, with x, y and length.');
 	assert.equal(vecBody(vst.initialState('cart-push')), 'It has a row each for a and u hat, with x, y and length.');
 	assert.equal(vecBody(vst.reducer(revealVec('cart-push'), { type: 'preset', id: 'longer-track' })), 'It has a row each for a and b, with x, y and length.');
@@ -5351,13 +5351,13 @@ const labelsOverlap = (first, second, size) => {
 	assert.equal(vd.announcementFor(walk({ type: 'shape-guess', guess: 'square' }), { type: 'shape-guess', guess: 'square' }), 'Your guess: a square.');
 
 	// Pin announcements before Check: the walk only.
-	assert.equal(vd.announcementFor(walk(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking: 2 + 2 = 4 blocks.');
-	assert.equal(vd.announcementFor(walk(pinAt([-1, -3])), pinAt([-1, -3])), 'Your pin: 1 block west, 3 blocks south. Walking: 1 + 3 = 4 blocks.');
+	assert.equal(vd.announcementFor(walk(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking: 2 plus 2 equals 4 blocks.');
+	assert.equal(vd.announcementFor(walk(pinAt([-1, -3])), pinAt([-1, -3])), 'Your pin: 1 block west, 3 blocks south. Walking: 1 plus 3 equals 4 blocks.');
 	assert.equal(vd.announcementFor(walk(pinAt([0, 0])), pinAt([0, 0])), 'Your pin is at home. Walking: 0 blocks.');
-	assert.equal(vd.announcementFor(walk(pinAt([4, 0])), pinAt([4, 0])), 'Your pin: 4 blocks east. Walking: 4 + 0 = 4 blocks.');
-	assert.equal(vd.announcementFor(walk(pinAt([0, 1])), pinAt([0, 1])), 'Your pin: 1 block north. Walking: 0 + 1 = 1 block.');
+	assert.equal(vd.announcementFor(walk(pinAt([4, 0])), pinAt([4, 0])), 'Your pin: 4 blocks east. Walking: 4 plus 0 equals 4 blocks.');
+	assert.equal(vd.announcementFor(walk(pinAt([0, 1])), pinAt([0, 1])), 'Your pin: 1 block north. Walking: 0 plus 1 equals 1 block.');
 	const atEdge = walk(...Array.from({ length: 2 }, () => ({ type: 'step', id: 'a', axis: 'x', direction: 1 })));
-	assert.equal(vd.announcementFor(atEdge, { type: 'step', id: 'a', axis: 'x', direction: 1 }), 'Your pin: 5 blocks east, 4 blocks north. Walking: 5 + 4 = 9 blocks. Your pin is at the right edge of the board.');
+	assert.equal(vd.announcementFor(atEdge, { type: 'step', id: 'a', axis: 'x', direction: 1 }), 'Your pin: 5 blocks east, 4 blocks north. Walking: 5 plus 4 equals 9 blocks. Your pin is at the right edge of the board.');
 	const pastEdge = vst.reducer(atEdge, { type: 'step', id: 'a', axis: 'x', direction: 1 });
 	assert.equal(vd.announcementFor(pastEdge, { type: 'step', id: 'a', axis: 'x', direction: 1 }), "Your pin can't go further east: the board ends at 5.");
 
@@ -5424,7 +5424,7 @@ const labelsOverlap = (first, second, size) => {
 	assert.deepEqual(vd.readoutLines(checked({ type: 'measure', measure: 'l2' })).slice(-1), ['The ochre circle: every point exactly 4 blocks from home, flying straight. Your pin is outside it.']);
 	assert.deepEqual(vd.readoutLines(checked({ type: 'measure', measure: 'linf' })).slice(-1), ['The ochre square: every corner 4 king moves from home at the fewest. Your pin is on it.']);
 	assert.deepEqual(vd.readoutLines(checked(pinAt([1, 1]))).slice(-1), ['The ochre diamond: every corner 4 blocks from home by the shortest walk. Your pin is inside it.']);
-	assert.deepEqual(vd.readoutLines(checked(pinAt([2, 2]))).slice(1, 3), ['Flying straight: about 2.83 blocks.', 'A chess king: 2 moves, all diagonal.']);
+	assert.deepEqual(vd.readoutLines(checked(pinAt([2, 2]))).slice(1, 3), ['Flying straight: about 2.8284 blocks.', 'A chess king: 2 moves, all diagonal.']);
 	assert.deepEqual(vd.readoutLines(checked(pinAt([0, 0]))).slice(0, 3), ['Walking the streets: 0 blocks.', 'Flying straight: 0 blocks.', 'A chess king: 0 moves.']);
 	assert.deepEqual(vd.readoutLines(checked(pinAt([0, 1]))).slice(0, 3), ['Walking the streets: 0 + 1 = 1 block.', 'Flying straight: 1 block.', 'A chess king: 1 move, the bigger of 0 and 1.']);
 	// After Check: Numbers.
@@ -5436,23 +5436,23 @@ const labelsOverlap = (first, second, size) => {
 		'The ochre diamond: every point with ‖v‖₁ = 4. Your pin has ‖v‖₁ = 7, so it is outside.',
 	]);
 	assert.deepEqual(nd.measureOptions(afterNumbers).map((option) => option.label), ['L1', 'L2', 'L∞', 'All three']);
-	assert.deepEqual(vd.readoutLines(checked(numbers, pinAt([-1, 3]))).slice(0, 2), ['‖v‖₁ = |−1| + |3| = 4.', '‖v‖₂ = √((−1)² + 3²) = √10 ≈ 3.16.']);
+	assert.deepEqual(vd.readoutLines(checked(numbers, pinAt([-1, 3]))).slice(0, 2), ['‖v‖₁ = |−1| + |3| = 4.', '‖v‖₂ = √((−1)² + 3²) = √10 ≈ 3.1623.']);
 	assert.deepEqual(vd.readoutLines(checked(numbers, pinAt([2, 2]), { type: 'measure', measure: 'l2' })).slice(1), [
-		'‖v‖₂ = √(2² + 2²) = √8 ≈ 2.83.',
+		'‖v‖₂ = √(2² + 2²) = √8 ≈ 2.8284.',
 		'‖v‖∞ = max(|2|, |2|) = 2.',
-		'The ochre circle: every point with ‖v‖₂ = 4. Your pin has ‖v‖₂ = √8 ≈ 2.83, so it is inside.',
+		'The ochre circle: every point with ‖v‖₂ = 4. Your pin has ‖v‖₂ = √8 ≈ 2.8284, so it is inside.',
 	]);
 	assert.deepEqual(vd.planeLabels(afterNumbers).map((label) => label.text), ['v', 'L1']);
 	assert.equal(vd.announcementFor(afterNumbers, numbers), 'Showing numbers.');
-	assert.equal(vd.announcementFor(checked(numbers, pinAt([2, 2])), pinAt([2, 2])), 'Your pin: (2, 2). The L1 norm of v = 4, the L2 norm of v = √8 ≈ 2.83, the L-infinity norm of v = 2. Your pin is on the diamond.');
-	assert.equal(vd.announcementFor(checked(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking 4 blocks, flying about 2.83, king 2 moves. Your pin is on the diamond.');
+	assert.equal(vd.announcementFor(checked(numbers, pinAt([2, 2])), pinAt([2, 2])), 'Your pin: (2, 2). The L1 norm of v equals 4, the L2 norm of v equals the square root of 8, about 2.8284, the L-infinity norm of v equals 2. Your pin is on the diamond.');
+	assert.equal(vd.announcementFor(checked(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking 4 blocks, flying about 2.8284, king 2 moves. Your pin is on the diamond.');
 	// The length and the shape.
-	assert.equal(vd.announcementFor(checked({ type: 'radius', value: 3 }), { type: 'radius', value: 3 }), 'Length r = 3. Your pin is outside the diamond.');
+	assert.equal(vd.announcementFor(checked({ type: 'radius', value: 3 }), { type: 'radius', value: 3 }), 'Length r equals 3. Your pin is outside the diamond.');
 	assert.throws(() => checked({ type: 'radius', value: 2.5 }), /isn't on the slider/);
 	assert.throws(() => checked({ type: 'radius', value: 6 }), /isn't on the slider/);
 	assert.equal(nd.radiusDescription(4), 'length r, 4');
 	assert.equal(vd.announcementFor(checked({ type: 'measure', measure: 'l2' }), { type: 'measure', measure: 'l2' }), 'Showing the circle: every point exactly 4 blocks from home, flying straight.');
-	assert.equal(vd.announcementFor(checked(numbers, { type: 'measure', measure: 'l2' }), { type: 'measure', measure: 'l2' }), 'Showing the circle: every point with the L2 norm of v = 4.');
+	assert.equal(vd.announcementFor(checked(numbers, { type: 'measure', measure: 'l2' }), { type: 'measure', measure: 'l2' }), 'Showing the circle: every point whose L2 norm is 4.');
 	assert.equal(vd.announcementFor(checked({ type: 'measure', measure: 'all' }), { type: 'measure', measure: 'all' }), 'Showing all three shapes at length 4.');
 	// Changing the shape clears the verdict, as every value change does.
 	assert.equal(vd.feedbackLine(checked({ type: 'measure', measure: 'l2' })), null);
@@ -5502,14 +5502,14 @@ const labelsOverlap = (first, second, size) => {
 		['straight-street', 'On a straight street all three agree: 4. The three shapes touch here.', 'On a straight street all three norms agree: 4. The three shapes touch here.', 'On a straight street all three agree: 4. The three shapes touch here.'],
 		[
 			'diagonal',
-			'Walking 2 + 2 = 4 blocks, flying about 2.83 blocks, king 2 moves. On the diagonal the three measures differ most. Your pin is on the diamond.',
-			'‖v‖₁ = 4, ‖v‖₂ = √8 ≈ 2.83, ‖v‖∞ = 2. On the diagonal the three norms differ most. Your pin is on the diamond.',
+			'Walking 2 plus 2 equals 4 blocks, flying about 2.8284 blocks, king 2 moves. On the diagonal the three measures differ most. Your pin is on the diamond.',
+			'‖v‖₁ = 4, ‖v‖₂ = √8 ≈ 2.8284, ‖v‖∞ = 2. On the diagonal the three norms differ most. Your pin is on the diamond.',
 			'On the diagonal the three measures differ most.',
 		],
 		[
 			'nested-shapes',
-			"At length 4 the diamond sits inside the circle, and the circle inside the square. Your pin is outside the diamond and the circle but inside the square. King 3, bird about 4.24, walk 6: the king's count is never more than the bird's, and the bird's never more than the walk.",
-			'At length 4 the diamond sits inside the circle, and the circle inside the square. Your pin is outside the diamond and the circle but inside the square: ‖v‖∞ = 3 ≤ ‖v‖₂ = √18 ≈ 4.24 ≤ ‖v‖₁ = 6.',
+			"At length 4 the diamond sits inside the circle, and the circle inside the square. Your pin is outside the diamond and the circle but inside the square. King 3, bird about 4.2426, walk 6: the king's count is never more than the bird's, and the bird's never more than the walk.",
+			'At length 4 the diamond sits inside the circle, and the circle inside the square. Your pin is outside the diamond and the circle but inside the square: ‖v‖∞ = 3 ≤ ‖v‖₂ = √18 ≈ 4.2426 ≤ ‖v‖₁ = 6.',
 			"At length 4 the diamond sits inside the circle, and the circle inside the square: the king's count is never more than the bird's, and the bird's never more than the walk.",
 		],
 	];
@@ -5518,7 +5518,7 @@ const labelsOverlap = (first, second, size) => {
 		const blocksState = checked(preset);
 		assert.equal(blocksState.activePreset, id);
 		assert.equal(vd.announcementFor(blocksState, preset), blocksSentence);
-		assert.equal(vd.announcementFor(checked(numbers, preset), preset), vd.spoken(numbersSentence));
+		assert.equal(vd.announcementFor(checked(numbers, preset), preset), vd.normsSpoken(numbersSentence));
 		assert.equal(vd.readoutLines(blocksState).length, lesson ? 5 : 4, id);
 		if (lesson) assert.equal(vd.readoutLines(blocksState)[4], lesson);
 		// Moving the pin, or changing the shape or its length, leaves the preset and its lesson.
@@ -5533,11 +5533,11 @@ const labelsOverlap = (first, second, size) => {
 		[[[3, 4], 'l2', 5]],
 	);
 	// The nesting preset's Numbers lesson.
-	assert.equal(vd.readoutLines(checked(numbers, { type: 'preset', id: 'nested-shapes' }))[4], 'At length 4 the diamond sits inside the circle, and the circle inside the square: ‖v‖∞ = 3 ≤ ‖v‖₂ = √18 ≈ 4.24 ≤ ‖v‖₁ = 6.');
+	assert.equal(vd.readoutLines(checked(numbers, { type: 'preset', id: 'nested-shapes' }))[4], 'At length 4 the diamond sits inside the circle, and the circle inside the square: ‖v‖∞ = 3 ≤ ‖v‖₂ = √18 ≈ 4.2426 ≤ ‖v‖₁ = 6.');
 	// Spoken names for the norms, before the generic "the length of".
-	assert.equal(vd.spoken('‖v‖₁ = 4, ‖v‖₂ = √8, ‖v‖∞ = 2, ‖a‖'), 'The L1 norm of v = 4, the L2 norm of v = √8, the L-infinity norm of v = 2, the length of a');
+	assert.equal(vd.spoken('‖v‖₁ = 4, ‖v‖₂ = √8, ‖v‖∞ = 2, ‖a‖'), 'The L1 norm of v equals 4, the L2 norm of v equals the square root of 8, the L-infinity norm of v equals 2, the length of a');
 	// A sentence that starts with a spoken name is capitalized; vector names keep their lowercase.
-	assert.equal(vd.spoken('a = (1, 2), b = (3, 4). a · b = 11. ‖a‖ = √5.'), 'a = (1, 2), b = (3, 4). a dot b = 11. The length of a = √5.');
+	assert.equal(vd.spoken('a = (1, 2), b = (3, 4). a · b = 11. ‖a‖ = √5.'), 'a equals (1, 2), b equals (3, 4). a dot b equals 11. The length of a equals the square root of 5.');
 	// Reset folds the table and covers the answer again.
 	assert.deepEqual(vst.reducer(checked({ type: 'table', open: true }, { type: 'preset', id: 'diagonal' }), { type: 'reset' }), open);
 	// Every reachable sentence: no em dash, never the banned word, American spelling.
@@ -8136,10 +8136,10 @@ const zModel = await import('../src/components/react/normalDistribution/model.ts
 	}
 	assert.deepEqual(vecSay.spokenLine('Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.24.'), {
 		visible: 'Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.24.',
-		spoken: 'Shadow of b along a: a dot b divided by the length of a = −1 divided by √17 ≈ −0.24.',
+		spoken: 'Shadow of b along a: a dot b divided by the length of a equals minus 1 divided by the square root of 17, about minus 0.24.',
 	});
 	assert.equal(vecSay.spoken(vecSay.CONTROL_LABELS.signLegend), 'Your guess: a dot b is');
-	assert.equal(vecSay.spoken('‖v‖₁ = |−3| + |4| = 7. ‖v‖∞ = max(|−3|, |4|) = 4.'), 'The L1 norm of v = the size of −3 + the size of 4 = 7. The L-infinity norm of v = the larger of the size of −3, the size of 4 = 4.');
+	assert.equal(vecSay.spoken('‖v‖₁ = |−3| + |4| = 7. ‖v‖∞ = max(|−3|, |4|) = 4.'), 'The L1 norm of v equals the size of minus 3 plus the size of 4 equals 7. The L-infinity norm of v equals the larger of the size of minus 3, the size of 4 equals 4.');
 }
 
 // ---- DistributionBoard: every line a screen reader can reach says its notation in words ----
@@ -20176,7 +20176,7 @@ const logitPreCheckBans = [
 	assert.deepEqual(expectedClasses('trips-scale', ['a']), { some: ['a', 'b', 'c', 'f'], none: ['d', 'e', 'g'] });
 	assert.deepEqual(expectedClasses('align', ['a', 'b']), { some: ['a', 'c', 'f'], none: ['b', 'd', 'e', 'g'] });
 	assert.deepEqual(expectedClasses('city-walk', ['a', 'b']), { some: ['a', 'c', 'd', 'e', 'f', 'g'], none: ['b'] });
-	assert.deepEqual(expectedClasses('span-reach', ['a', 'b', 'c']), { some: ['a', 'b', 'c', 'd', 'f'], none: ['e', 'g'] });
+	assert.deepEqual(expectedClasses('span-reach', ['a', 'b', 'c']), { some: ['a', 'b', 'c', 'd', 'f', 'g'], none: ['e'] });
 	assert.throws(() => expectedClasses('align', ['b']), /can't be in force together/);
 
 	// The compare itself, class by class: the right change passes and is counted, each wrong one is refused.
@@ -20227,10 +20227,10 @@ const logitPreCheckBans = [
 	// (f): a rounded Length cell gets a spoken half; an exact one stays plain.
 	assertClass('length', 'trips-add', ALL_PARTS, both('√13 ≈ 3.61'), { vector: [3, 2], right: pair('√13 ≈ 3.6056', 'the square root of 13, about 3.6056'), brings: 'acdf', wrong: [both('√13 ≈ 3.6056'), pair('√13 ≈ 3.6056', '√13, about 3.6056'), pair('√13 ≈ 3.6056', 'about 3.6056')] });
 	assert.throws(() => classesOf('length', 'trips-add', ALL_PARTS, both('5'), pair('5', 'exactly 5'), [3, 4]), /expected unchanged/);
-	// (g): an edge note with a minus sign gets a spoken half on city-walk only.
+	// (g): an edge note with a symbol gets a spoken half, on city-walk with part (b) and elsewhere with part (c).
 	const EDGE_NOTE = "Your pin can't go further west: the board ends at −5.";
 	assertClass('note', 'city-walk', CITY, both(EDGE_NOTE), { right: pair(EDGE_NOTE, "Your pin can't go further west: the board ends at minus 5."), brings: 'g', wrong: [both(EDGE_NOTE), pair(EDGE_NOTE, "Your pin can't go further west: the board ends at 5.")] });
-	assert.throws(() => classesOf('note', 'align', ALL_PARTS, both('b ends at −4.'), pair('b ends at −4.', 'b ends at minus 4.')), /expected unchanged/);
+	assert.equal(classesOf('note', 'align', ALL_PARTS, both('b ends at −4.'), pair('b ends at −4.', 'b ends at minus 4.')), 'g');
 
 	// Markup: only texts, the board's name and the island's uid, a hash of them, may change; no other tag or attribute.
 	const boardMarkup = ({ uid, name, readout, cell, coordinate = '−2', rowClass = 'ms-vec-table', client = 'visible' }) =>
@@ -25057,6 +25057,645 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 	for (const inside of ['.ms-dist-curve { gap: 0; }', '.ms-dist-curve > .a ~ .b { gap: 0; }', '.ms-dist-curve:has(> .a + .b) .c { stroke-width: 1px; border: none; }']) {
 		assert.deepEqual(curveCssProblems(mainBlock + inside, forcedBlock), [], `allowed: ${inside}`);
 	}
+}
+
+// ---- VectorBoard2D batch 4: numbers (decision 0029) ----
+// The board prints rounded numbers to 4 places through FunctionCurve's formatter, reached through vectorNumbers.ts:
+// "≈" marks every rounded number and nothing else, an exact value prints exact, angles keep 1 place, and "≈" is said
+// "about". The board's sentences are pinned in the blocks above; this one holds the rules behind them.
+
+/** A symbol that a screen reader skips or misnames, so a spoken text says it in words instead. */
+const VECTOR_SPOKEN_SYMBOL = /[=≈√²≤+×−∞]/;
+
+/**
+ * Every text the seven setups speak that still holds one of those symbols, over every state of the snapshot fixtures, and
+ * every number `numberText` was given on the way. Announcements are read in every state; the island's own markup, which
+ * holds the lines, the Length cells and both halves of a SpokenText, in the states a page walks through. Worked out once,
+ * in a child process, because the island is .tsx.
+ */
+const vectorSpeech = renderOnServer(`
+	const { registerHooks } = await import('node:module');
+	const numbers = (globalThis.vectorNumbersSeen = new Set());
+	// numberText is wrapped where the board's modules import it, so the sweep sees what each caller passes.
+	registerHooks({
+		resolve(specifier, context, nextResolve) {
+			const found = nextResolve(specifier, context);
+			const wrapped = found.url.endsWith('/vectorBoard/model.ts') && !context.parentURL?.endsWith('?counted');
+			return wrapped ? { ...found, url: found.url + '?counted', format: 'module', shortCircuit: true } : found;
+		},
+		load(url, context, nextLoad) {
+			if (!url.endsWith('?counted')) return nextLoad(url, context);
+			const real = JSON.stringify(url.slice(0, -'?counted'.length));
+			return { format: 'module', shortCircuit: true, source: 'import { numberText as real } from ' + real + '; export * from ' + real + '; export const numberText = (n) => (globalThis.vectorNumbersSeen.add(n), real(n));' };
+		},
+	});
+	const load = (path) => import('./' + path);
+	const { VECTOR_SETUPS, loadIsland, loadModules, statesOf } = await load('scripts/fixtures/make-vector-board-published.mjs');
+	const { vst, vd } = await loadModules();
+	const render = await loadIsland();
+	const SYMBOL = ${VECTOR_SPOKEN_SYMBOL};
+	const HIDDEN = /<span aria-hidden="true">[^<]*<\\/span>/g;
+	const TEXT = /<([a-z]+)([^>]*)>([^<]+)/g;
+	const classOf = (attributes) => attributes.match(/class="([^"]*)"/)?.[1] ?? '';
+	const result = VECTOR_SETUPS.map((setupId) => {
+		const symbols = new Map();
+		const hear = (where, text) => {
+			if (SYMBOL.test(text)) symbols.set(where + ': ' + text, [where, text]);
+		};
+		let islands = 0;
+		let announced = 0;
+		for (const { state, actions, page } of statesOf(setupId)) {
+			for (const handle of vst.handleIds(state)) hear('announcement', vd.handleAnnouncement(state, handle));
+			for (const action of actions.values()) hear('announcement', vd.announcementFor(state, action));
+			hear('table', vd.tableFoldSentence(state));
+			announced += 1;
+			if (!page) continue;
+			islands += 1;
+			const markup = render(state).replace(HIDDEN, '');
+			hear('name', markup.match(/<figure[^>]* aria-label="([^"]*)"/)[1]);
+			for (const [, tag, attributes, text] of markup.matchAll(TEXT)) hear(classOf(attributes) || tag, text);
+		}
+		return { setupId, islands, announced, symbols: [...symbols.values()] };
+	});
+	process.stdout.write(JSON.stringify({ numbers: [...numbers], setups: result }));
+`);
+
+{
+	const vn = await import('../src/components/react/vectorBoard/vectorNumbers.ts');
+	const vm = await import('../src/components/react/vectorBoard/model.ts');
+	const vd = await import('../src/components/react/vectorBoard/describe.ts');
+	const vst = await import('../src/components/react/vectorBoard/state.ts');
+	const f = fraction;
+
+	// Each function on chosen values.
+	assert.equal(vn.floatText(Math.sqrt(13)), '≈ 3.6056');
+	assert.equal(vn.floatText(-1 / Math.sqrt(17)), '≈ −0.2425');
+	assert.equal(vn.aboutText(Math.sqrt(8)), 'about 2.8284');
+	assert.deepEqual([f(24, 5), f(4, 5), f(-3, 1), f(0, 1), f(5, 2)].map(vn.exactText), ['4.8', '0.8', '−3', '0', '2.5']);
+	assert.equal(vn.exactText(f(9, 41)), '9/41 ≈ 0.2195');
+	assert.deepEqual([13, 25, 0, 8, 18].map(vn.rootValueText), ['√13 ≈ 3.6056', '5', '0', '√8 ≈ 2.8284', '√18 ≈ 4.2426'], 'roots are never simplified');
+	assert.deepEqual([13, 25, 0].map(vn.rootEquation), ['≈ 3.6056', '= 5', '= 0']);
+	assert.equal(vn.halfStepLengthText([1.5, 2]), '2.5');
+	assert.equal(vn.halfStepLengthText([-1.5, -2]), '2.5');
+	assert.equal(vn.halfStepLengthText([1, 0.5]), '≈ 1.1180');
+	assert.equal(vm.lengthText([1.5, 2]), '2.5', 'the table prints it exact too');
+	assert.equal(vn.ANGLE_PLACES, 1);
+	assert.equal(vn.angleText((Math.atan2(13, -1) * 180) / Math.PI), '94.4');
+	assert.equal(vn.spokenNumbers('√13 ≈ 3.6056'), '√13, about 3.6056');
+	assert.equal(vn.spokenNumbers('≈ 1.1180'), 'about 1.1180');
+	assert.equal(vn.spokenNumbers('Angle: about 94.4°.'), 'Angle: about 94.4°.');
+
+	// What can't be printed honestly throws instead.
+	assert.throws(() => vn.floatText(0.00005), /rounding boundary/);
+	assert.throws(() => vn.floatText(0.00001), /rounds to 0/);
+	assert.throws(() => vn.floatText(NaN), /not a finite number/);
+	for (const n of [1.25, -1, NaN]) for (const print of [vn.rootValueText, vn.rootEquation, vn.rootSymbol]) assert.throws(() => print(n), /whole number/);
+	assert.throws(() => vn.halfStepLengthText([0.25, 0]), /whole number/, 'a quarter step is no half step');
+	assert.throws(() => vn.angleText(94.35), /1-place rounding boundary/);
+	for (const degrees of [-1, 180.5, NaN]) assert.throws(() => vn.angleText(degrees), /an angle is from 0° to 180°/);
+
+	// No float the seven setups can print sits on a rounding boundary or rounds to 0: every one of them prints.
+	const whole = (limit) => Array.from({ length: 2 * limit + 1 }, (_, index) => index - limit);
+	const vectors = (limit) => whole(limit).flatMap((x) => whole(limit).map((y) => [x, y]));
+	const isSquare = (n) => Number.isInteger(Math.sqrt(n));
+	const VIEW = vm.VIEW_LIMIT;
+	const squares = [...new Set(vectors(VIEW).map(vm.lengthSquared))];
+	const rounded = (value) => `≈ ${value < 0 ? '−' : ''}${Math.abs(value).toFixed(4)}`;
+	let printed = 0;
+	const prints = (text, value) => {
+		assert.equal(text, rounded(value));
+		printed += 1;
+	};
+	// Lengths: c a + d b with c and d up to 5 in half steps reaches 50 in each entry.
+	const FARTHEST_HALF_STEPS = 2 * VIEW * 2 * VIEW;
+	for (let x = 0; x <= FARTHEST_HALF_STEPS; x += 1) {
+		for (let y = x; y <= FARTHEST_HALF_STEPS; y += 1) {
+			const text = vn.halfStepLengthText([x / 2, y / 2]);
+			if (isSquare(x * x + y * y)) assert.equal(text, String(Math.sqrt(x * x + y * y) / 2), `(${x / 2}, ${y / 2}) has an exact length`);
+			else prints(text, Math.sqrt(x * x + y * y) / 2);
+		}
+	}
+	// trips-add: the sum of two lengths. trips-scale: a stretched length.
+	for (const one of squares) for (const two of squares) if (one && two && !(isSquare(one) && isSquare(two))) prints(vn.floatText(Math.sqrt(one) + Math.sqrt(two)), Math.sqrt(one) + Math.sqrt(two));
+	for (const stretch of [1.5, 2]) for (const n of squares) if (!isSquare(n)) prints(vn.floatText(stretch * Math.sqrt(n)), stretch * Math.sqrt(n));
+	// align: the shadow of b along a, and the angle between them.
+	const ALIGN_LIMIT_B = 4;
+	let angles = 0;
+	for (const a of vectors(VIEW)) {
+		for (const b of vectors(ALIGN_LIMIT_B)) {
+			const along = vm.dot(a, b);
+			const squared = vm.lengthSquared(a);
+			if (along !== 0 && !isSquare(squared)) prints(vn.floatText(along / Math.sqrt(squared)), along / Math.sqrt(squared));
+			const angle = vm.angleOf(a, b);
+			if (!angle || 'exact' in angle) continue;
+			assert.equal(vn.angleText(angle.approx), angle.approx.toFixed(1));
+			angles += 1;
+		}
+	}
+	assert.ok(printed > 10000 && angles > 5000, `the sweep printed ${printed} numbers and ${angles} angles`);
+
+	// numberText rounds to 2 places without a sign of it, so it may only get whole and half steps.
+	assert.ok(vectorSpeech.numbers.includes(0.5) && vectorSpeech.numbers.includes(-3.5) && vectorSpeech.numbers.length > 50, `the sweep saw ${vectorSpeech.numbers.length} numbers`);
+	for (const n of vectorSpeech.numbers) assert.ok(Number.isInteger(2 * n), `numberText was given ${n}, which isn't a whole or half step`);
+
+	// No other module of the board formats a number: comments aside, only vectorNumbers.ts and numberText may.
+	const { readdirSync } = await import('node:fs');
+	const FORMATTERS = /\bformatNumber\b|\btoFixed\b|\bdecimalText\s*\(/g;
+	const codeOf = (path) => readText(path).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+	const VECTOR_FOLDER = 'src/components/react/vectorBoard';
+	const vectorSources = readdirSync(VECTOR_FOLDER).filter((name) => /\.tsx?$/.test(name));
+	assert.ok(vectorSources.includes('vectorNumbers.ts') && vectorSources.length >= 13, 'the scan found the board');
+	for (const name of vectorSources) {
+		const found = codeOf(`${VECTOR_FOLDER}/${name}`).match(FORMATTERS) ?? [];
+		const allowed = { 'model.ts': ['formatNumber', 'formatNumber'], 'vectorNumbers.ts': ['toFixed'] }[name] ?? [];
+		assert.deepEqual(found, allowed, `${name} formats numbers itself`);
+	}
+	assert.match(codeOf(`${VECTOR_FOLDER}/model.ts`), /export function numberText\(n: number\): string \{\s*return formatNumber\(n, 2\)/, "model.ts' one call is numberText's");
+	assert.match(codeOf(`${VECTOR_FOLDER}/vectorNumbers.ts`), /return degrees\.toFixed\(ANGLE_PLACES\);/, "vectorNumbers.ts' one call is angleText's");
+	assert.ok(!FORMATTERS.test(codeOf('src/components/react/VectorBoard2D.tsx')), 'nor does the island');
+	assert.equal(vm.decimalText, undefined);
+
+	// "≈" is said "about" in every line, announcement, Length cell and spoken half.
+	assert.deepEqual(vectorSpeech.setups.map(({ setupId }) => setupId), ['trips-add', 'trips-scale', 'cart-push', 'align', 'span-reach', 'span-shape', 'city-walk']);
+	for (const { setupId, islands, announced, symbols } of vectorSpeech.setups) {
+		assert.ok(islands > 100 && announced > 1000, `${setupId}: ${islands} islands and ${announced} states were read`);
+		for (const [where, text] of symbols) assert.ok(!text.includes('≈'), `${setupId}, ${where}: "${text}" is read "almost equal to"`);
+	}
+
+	// The numbers the published pages quote, as the board prints them.
+	const run = (setupId, ...actions) => actions.reduce(vst.reducer, vst.initialState(setupId));
+	const answered = (setupId, guess) => run(setupId, guess, { type: 'check' });
+	const trips = answered('trips-add', { type: 'move', id: 'guess', to: [4, 5] });
+	assert.equal(vd.readoutLines(vst.reducer(trips, { type: 'stage', stage: 'arrows' }))[1], "Length of a + b: √41 ≈ 6.4031. The two trips' lengths add to √13 + √10 ≈ 6.7678.");
+	const scaled = answered('trips-scale', { type: 'scalar', weight: 'c', value: -1 });
+	assert.deepEqual(vd.readoutLines(vst.reducer(scaled, { type: 'preset', id: 'double' })), ['2 × a = (4, 2): same direction as a, 2 times as long. Length 2 × √5 ≈ 4.4721.']);
+	const aligned = answered('align', { type: 'sign', sign: 'negative' });
+	assert.deepEqual(vd.readoutLines(aligned).slice(1, 3), ['Angle: about 94.4°.', 'Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.2425.']);
+	assert.equal(vd.readoutLines([{ type: 'move', id: 'a', to: [3, 4] }, { type: 'move', id: 'b', to: [4, 3] }].reduce(vst.reducer, aligned))[1], 'Angle: about 16.3°.');
+	assert.ok(vd.spokenLine(vd.readoutLines(aligned)[2]).spoken.endsWith(', about −0.2425.') || vd.spokenLine(vd.readoutLines(aligned)[2]).spoken.endsWith(', about minus 0.2425.'));
+}
+
+// ---- VectorBoard2D batch 4: city-walk in words (decision 0029) ----
+// The copy the vector norms page quotes, shown and said. No symbol of it is left to a screen reader, and the sentences
+// that would come out garbled symbol by symbol are worded for the ear. The lines a reader browses to are built from parts
+// in normsDescribe.ts and the announcements go through normsSpoken(): the two must say every sentence the same way.
+{
+	const vs = await import('../src/components/react/vectorBoard/setups.ts');
+	const vst = await import('../src/components/react/vectorBoard/state.ts');
+	const vd = await import('../src/components/react/vectorBoard/describe.ts');
+	const nd = await import('../src/components/react/vectorBoard/normsDescribe.ts');
+	const vn = await import('../src/components/react/vectorBoard/vectorNumbers.ts');
+	const walk = (...actions) => actions.reduce(vst.reducer, vst.initialState('city-walk'));
+	const checked = (...actions) => walk({ type: 'shape-guess', guess: 'diamond' }, { type: 'check' }, ...actions);
+	const numbers = { type: 'stage', stage: 'arrows' };
+	const pinAt = (to) => ({ type: 'move', id: 'a', to });
+	const shape = (measure) => ({ type: 'measure', measure });
+	const line = (visible, spoken = visible) => ({ visible, spoken });
+	const announced = (state, action) => vd.announcementFor(state, action);
+
+	// Before Check: the walk only.
+	const ASKED = 'Which corners are 4 blocks from home by the shortest walk? Pick a shape, then press Check.';
+	for (const [pin, shown, said] of [
+		[[3, 4], 'Your pin: 3 blocks east, 4 blocks north. Walking the streets: 3 + 4 = 7 blocks.', 'Your pin: 3 blocks east, 4 blocks north. Walking the streets: 3 plus 4 equals 7 blocks.'],
+		[[2, 2], 'Your pin: 2 blocks east, 2 blocks north. Walking the streets: 2 + 2 = 4 blocks.', 'Your pin: 2 blocks east, 2 blocks north. Walking the streets: 2 plus 2 equals 4 blocks.'],
+		[[4, 0], 'Your pin: 4 blocks east. Walking the streets: 4 + 0 = 4 blocks.', 'Your pin: 4 blocks east. Walking the streets: 4 plus 0 equals 4 blocks.'],
+	]) assert.deepEqual(vd.statusSpokenLine(walk(pinAt(pin))), line(`${shown} ${ASKED}`, `${said} ${ASKED}`));
+	assert.equal(announced(walk(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking: 2 plus 2 equals 4 blocks.');
+	assert.deepEqual(vd.feedbackSpokenLine(walk()), null);
+
+	// The verdicts.
+	const verdict = (guess) => vd.feedbackSpokenLine(walk({ type: 'shape-guess', guess }, { type: 'check' }));
+	assert.deepEqual(verdict('diamond'), line(
+		'Yes. The 16 corners 4 blocks from home by the shortest walk make a diamond, with its tips on the four streets through home, 4 blocks out. The corner 2 east and 2 north is a 2 + 2 = 4 block walk, the same as 4 east.',
+		'Yes. The 16 corners 4 blocks from home by the shortest walk make a diamond, with its tips on the four streets through home, 4 blocks out. The corner 2 east and 2 north is a walk of 2 plus 2, or 4, blocks, the same as 4 east.',
+	));
+	assert.deepEqual(verdict('circle'), line(
+		'Not quite. A circle is what the bird gets. The corner 2 east and 2 north is a 2 + 2 = 4 block walk, the same as 4 east, yet it sits closer in. The walking corners make a diamond.',
+		'Not quite. A circle is what the bird gets. The corner 2 east and 2 north is a walk of 2 plus 2, or 4, blocks, the same as 4 east, yet it sits closer in. The walking corners make a diamond.',
+	));
+	assert.deepEqual(verdict('square'), line(
+		'Not quite. The corner 4 east and 4 north is a 4 + 4 = 8 block walk, not 4. A diamond is a square turned on its corner. The walking corners make that one, with its tips on the streets, not the one with its sides along them.',
+		'Not quite. The corner 4 east and 4 north is a walk of 4 plus 4, or 8, blocks, not 4. A diamond is a square turned on its corner. The walking corners make that one, with its tips on the streets, not the one with its sides along them.',
+	));
+
+	// An edge note, and the words the board says when the step is refused.
+	const west = { type: 'step', id: 'a', axis: 'x', direction: -1 };
+	const refused = walk(pinAt([-5, 4]), west);
+	const [note] = vd.refusalNotes(refused);
+	assert.deepEqual(vd.refusalSpokenLine(refused, note.text), line("Your pin can't go further west: the board ends at −5.", "Your pin can't go further west: the board ends at minus 5."));
+	assert.equal(announced(refused, west), "Your pin can't go further west: the board ends at minus 5.");
+
+	// The Blocks readouts.
+	const readouts = (...actions) => vd.readoutSpokenLines(checked(...actions));
+	assert.deepEqual(readouts(pinAt([2, 2])).slice(0, 3), [
+		line('Walking the streets: 2 + 2 = 4 blocks.', 'Walking the streets: 2 plus 2 equals 4 blocks.'),
+		line('Flying straight: about 2.8284 blocks.'),
+		line('A chess king: 2 moves, all diagonal.'),
+	]);
+	assert.deepEqual(readouts(pinAt([3, 3]))[1], line('Flying straight: about 4.2426 blocks.'));
+
+	// The Numbers readouts.
+	assert.deepEqual(readouts(numbers, pinAt([3, 4])).slice(0, 3), [
+		line('‖v‖₁ = |3| + |4| = 7.', 'The L1 norm of v equals the size of 3 plus the size of 4, which equals 7.'),
+		line('‖v‖₂ = √(3² + 4²) = √25 = 5.', 'The L2 norm of v equals the square root of the sum of 3 squared and 4 squared, which equals the square root of 25, or 5.'),
+		line('‖v‖∞ = max(|3|, |4|) = 4.', 'The L-infinity norm of v equals the larger of the size of 3 and the size of 4, which equals 4.'),
+	]);
+	assert.deepEqual(readouts(numbers, pinAt([2, 2])).slice(0, 3), [
+		line('‖v‖₁ = |2| + |2| = 4.', 'The L1 norm of v equals the size of 2 plus the size of 2, which equals 4.'),
+		line('‖v‖₂ = √(2² + 2²) = √8 ≈ 2.8284.', 'The L2 norm of v equals the square root of the sum of 2 squared and 2 squared, which equals the square root of 8, about 2.8284.'),
+		line('‖v‖∞ = max(|2|, |2|) = 2.', 'The L-infinity norm of v equals the larger of the size of 2 and the size of 2, which equals 2.'),
+	]);
+	assert.deepEqual(readouts(numbers, pinAt([3, 3]))[1], line('‖v‖₂ = √(3² + 3²) = √18 ≈ 4.2426.', 'The L2 norm of v equals the square root of the sum of 3 squared and 3 squared, which equals the square root of 18, about 4.2426.'));
+	assert.deepEqual(readouts(numbers, pinAt([-1, 3])).slice(0, 3), [
+		line('‖v‖₁ = |−1| + |3| = 4.', 'The L1 norm of v equals the size of minus 1 plus the size of 3, which equals 4.'),
+		line('‖v‖₂ = √((−1)² + 3²) = √10 ≈ 3.1623.', 'The L2 norm of v equals the square root of the sum of the square of minus 1 and 3 squared, which equals the square root of 10, about 3.1623.'),
+		line('‖v‖∞ = max(|−1|, |3|) = 3.', 'The L-infinity norm of v equals the larger of the size of minus 1 and the size of 3, which equals 3.'),
+	]);
+
+	// The shapes.
+	assert.deepEqual(['l1', 'l2', 'linf'].map((measure) => readouts(numbers, pinAt([2, 2]), shape(measure))[3]), [
+		line('The ochre diamond: every point with ‖v‖₁ = 4. Your pin has ‖v‖₁ = 4, so it is on it.', "The ochre diamond: every point whose L1 norm is 4. Your pin's L1 norm is 4, so it is on it."),
+		line('The ochre circle: every point with ‖v‖₂ = 4. Your pin has ‖v‖₂ = √8 ≈ 2.8284, so it is inside.', "The ochre circle: every point whose L2 norm is 4. Your pin's L2 norm is the square root of 8, about 2.8284, so it is inside."),
+		line('The ochre square: every point with ‖v‖∞ = 4. Your pin has ‖v‖∞ = 2, so it is inside.', "The ochre square: every point whose L-infinity norm is 4. Your pin's L-infinity norm is 2, so it is inside."),
+	]);
+	assert.deepEqual(readouts(numbers, pinAt([3, 3]), shape('all'))[3], line(
+		'The three shapes at length 4: the diamond ‖v‖₁ = 4 (solid), the circle ‖v‖₂ = 4 (dashed) and the square ‖v‖∞ = 4 (dotted). Your pin is outside the diamond and the circle but inside the square.',
+		'The three shapes at length 4: the diamond where the L1 norm is 4 (solid), the circle where the L2 norm is 4 (dashed) and the square where the L-infinity norm is 4 (dotted). Your pin is outside the diamond and the circle but inside the square.',
+	));
+	assert.deepEqual(['l1', 'l2', 'linf'].map((measure) => announced(checked(numbers, shape(measure)), shape(measure))), [
+		'Showing the diamond: every point whose L1 norm is 4.',
+		'Showing the circle: every point whose L2 norm is 4.',
+		'Showing the square: every point whose L-infinity norm is 4.',
+	]);
+	// The two pins the page sends the reader to, at length 5 with all three shapes.
+	const LENGTH_5 = { type: 'radius', value: 5 };
+	for (const stage of [[], [numbers]]) {
+		for (const [pin, sentence] of [[[5, 0], 'Your pin is on all three.'], [[3, 3], 'Your pin is outside the diamond but inside the circle and the square.']]) {
+			const { visible, spoken } = readouts(...stage, shape('all'), LENGTH_5, pinAt(pin))[3];
+			assert.ok(visible.endsWith(`. ${sentence}`) && spoken.endsWith(`. ${sentence}`), visible);
+		}
+	}
+
+	// The presets: what a press says, and the lesson under the readouts.
+	const pressed = (id, ...stage) => {
+		const preset = { type: 'preset', id };
+		const state = checked(...stage, preset);
+		return { said: announced(state, preset), lesson: vd.readoutSpokenLines(state)[4] };
+	};
+	const NESTED = 'At length 4 the diamond sits inside the circle, and the circle inside the square';
+	const NESTED_PIN = 'Your pin is outside the diamond and the circle but inside the square';
+	const NESTED_NORMS = 'the L-infinity norm, 3, is at most the L2 norm, the square root of 18, about 4.2426, which is at most the L1 norm, 6.';
+	const COUNTS = "the king's count is never more than the bird's, and the bird's never more than the walk.";
+	assert.deepEqual(pressed('friends-house'), { said: 'Walking 7 blocks, flying 5, king 4 moves. Your pin is on the circle.', lesson: undefined });
+	const STRAIGHT = 'On a straight street all three agree: 4. The three shapes touch here.';
+	assert.deepEqual(pressed('straight-street'), { said: STRAIGHT, lesson: line(STRAIGHT) });
+	assert.deepEqual(pressed('diagonal'), {
+		said: 'Walking 2 plus 2 equals 4 blocks, flying about 2.8284 blocks, king 2 moves. On the diagonal the three measures differ most. Your pin is on the diamond.',
+		lesson: line('On the diagonal the three measures differ most.'),
+	});
+	assert.deepEqual(pressed('diagonal', numbers), {
+		said: 'The L1 norm of v equals 4, the L2 norm of v equals the square root of 8, about 2.8284, the L-infinity norm of v equals 2. On the diagonal the three norms differ most. Your pin is on the diamond.',
+		lesson: line('On the diagonal the three norms differ most.'),
+	});
+	assert.deepEqual(pressed('nested-shapes'), { said: `${NESTED}. ${NESTED_PIN}. King 3, bird about 4.2426, walk 6: ${COUNTS}`, lesson: line(`${NESTED}: ${COUNTS}`) });
+	assert.deepEqual(pressed('nested-shapes', numbers), { said: `${NESTED}. ${NESTED_PIN}: ${NESTED_NORMS}`, lesson: line(`${NESTED}: ‖v‖∞ = 3 ≤ ‖v‖₂ = √18 ≈ 4.2426 ≤ ‖v‖₁ = 6.`, `${NESTED}: ${NESTED_NORMS}`) });
+	assert.equal(announced(checked(pinAt([2, 2])), pinAt([2, 2])), 'Your pin: 2 blocks east, 2 blocks north. Walking 4 blocks, flying about 2.8284, king 2 moves. Your pin is on the diamond.');
+	assert.equal(announced(checked(numbers, pinAt([2, 2])), pinAt([2, 2])), 'Your pin: (2, 2). The L1 norm of v equals 4, the L2 norm of v equals the square root of 8, about 2.8284, the L-infinity norm of v equals 2. Your pin is on the diamond.');
+
+	// The table.
+	assert.deepEqual(nd.normTableLines(checked(pinAt([2, 2]))), [
+		{ measure: 'l1', name: line('Walk (L1)'), how: line('|2| + |2|', 'the size of 2 plus the size of 2'), length: line('4') },
+		{ measure: 'l2', name: line('Bird (L2)'), how: line('√(2² + 2²)', 'the square root of the sum of 2 squared and 2 squared'), length: line('√8 ≈ 2.8284', 'the square root of 8, about 2.8284') },
+		{ measure: 'linf', name: line('King (L∞)', 'King (L infinity)'), how: line('max(|2|, |2|)', 'the larger of the size of 2 and the size of 2'), length: line('2') },
+	]);
+
+	// The shape choice: L∞ alone needs a spoken name, and the island uses these options.
+	assert.deepEqual(nd.measureChoiceOptions(checked(numbers)), [
+		{ value: 'l1', label: 'L1' },
+		{ value: 'l2', label: 'L2' },
+		{ value: 'linf', label: line('L∞', 'L infinity') },
+		{ value: 'all', label: 'All three' },
+	]);
+	assert.deepEqual(nd.measureChoiceOptions(checked()), nd.measureOptions(checked()), 'the Blocks options have no symbol');
+	assert.ok(readText('src/components/react/VectorBoard2D.tsx').includes('options={measureChoiceOptions(state)}'));
+
+	// The symbols, one by one.
+	for (const [shown, said] of [['(−1)²', 'the square of minus 1'], ['2²', '2 squared'], ['√(2)', 'the square root of 2'], ['√8', 'the square root of 8'], ['3 ≤ 4', '3, at most 4'], ['a = b', 'a equals b'], ['a + b', 'a plus b'], ['2 × a', '2 times a'], ['c − 2d', 'c minus 2d'], ['(−1, −0.5)', '(minus 1, minus 0.5)'], ['L∞', 'L infinity'], ['A 4-block walk.', 'A 4-block walk.']]) assert.equal(vn.spokenSymbols(shown), said);
+
+	// Every pin, in both stages, with every shape and length: both routes say each sentence alike, and no symbol is left.
+	const WHOLE = Array.from({ length: 11 }, (_, index) => index - 5);
+	const pins = WHOLE.flatMap((x) => WHOLE.map((y) => [x, y]));
+	const silent = (text, where) => assert.ok(!VECTOR_SPOKEN_SYMBOL.test(text) && !/[‖|·÷]|max\(/.test(text), `${where}: "${text}" has a symbol a screen reader skips`);
+	let compared = 0;
+	const agrees = ({ visible, spoken }, where) => {
+		silent(spoken, where);
+		assert.equal(spoken, vd.normsSpoken(visible), `${where}: "${visible}" is said two ways`);
+		compared += 1;
+	};
+	const tableLines = (state) => nd.normTableLines(state).flatMap(({ name, how, length }) => [name, how, length]);
+	const after = checked();
+	for (const stage of ['trips', 'arrows']) {
+		for (const measure of ['l1', 'l2', 'linf', 'all']) {
+			for (let radius = 1; radius <= 5; radius += 1) {
+				for (const a of pins) {
+					const state = { ...after, a, stage, measure, radius };
+					const where = `${stage}, ${measure}, length ${radius}, pin (${a})`;
+					assert.deepEqual(vd.readoutSpokenLines(state).map(({ visible }) => visible), vd.readoutLines(state));
+					for (const said of [vd.statusSpokenLine(state), ...vd.readoutSpokenLines(state), ...tableLines(state)]) agrees(said, where);
+					for (const action of [pinAt(a), shape(measure), { type: 'radius', value: radius }]) silent(announced(state, action), where);
+				}
+			}
+		}
+	}
+	for (const stage of [[], [numbers]]) for (const { id } of vs.getSetup('city-walk').presets) for (const said of vd.readoutSpokenLines(checked(...stage, { type: 'preset', id }))) agrees(said, id);
+
+	// Before Check, at every pin with every guess: the same, and nothing said names the answer, in words either.
+	const ANSWER = /\b(?:diamond|circle|square|squared|bird|flying|king|norm|infinity|root)\b/i;
+	for (const a of pins) {
+		for (const guess of [null, 'diamond', 'circle', 'square']) {
+			const state = walk(pinAt(a), ...(guess ? [{ type: 'shape-guess', guess }] : []));
+			const where = `before Check, pin (${a}), guess ${guess}`;
+			const lines = [vd.statusSpokenLine(state), ...tableLines(state), ...vd.refusalNotes(state).map(({ text }) => vd.refusalSpokenLine(state, text))];
+			for (const said of lines) agrees(said, where);
+			for (const direction of [1, -1]) {
+				for (const axis of ['x', 'y']) {
+					const step = { type: 'step', id: 'a', axis, direction };
+					lines.push(line(announced(vst.reducer(state, step), step)));
+				}
+			}
+			lines.push(line(announced(state, pinAt(a))), line(vd.spoken(vd.boardLabel(state))), line(vd.tableFoldSentence(state)));
+			for (const { visible, spoken } of lines) {
+				silent(spoken, where);
+				for (const text of [visible, spoken]) assert.ok(!ANSWER.test(text), `${where}: "${text}" gives the answer away`);
+			}
+			assert.deepEqual(vd.readoutSpokenLines(state), [], where);
+			if (guess) agrees(vd.feedbackSpokenLine(vst.reducer(state, { type: 'check' })), where);
+		}
+	}
+	assert.ok(compared > 40000, `${compared} sentences compared`);
+
+	// The island itself, over the states of the snapshot: only bare coordinates ("−2") are left as written.
+	const heard = vectorSpeech.setups.find(({ setupId }) => setupId === 'city-walk').symbols;
+	for (const [where, text] of heard) assert.match(text, /^−\d$/, `${where}: "${text}"`);
+
+	for (const file of ['setups.ts', 'normsDescribe.ts']) assert.ok(!/provisional/i.test(readText(`src/components/react/vectorBoard/${file}`)), `${file} no longer calls its copy provisional`);
+}
+
+// ---- VectorBoard2D batch 4: the published setups in words (decision 0029) ----
+// The vectors, dot product and span boards say their symbols in words too. Two kinds of text stay as they are, because
+// they never pass through spoken(): the column names of the Lists stage and the slider values. A bare coordinate is
+// plain visible text, read as written.
+{
+	const vst = await import('../src/components/react/vectorBoard/state.ts');
+	const vd = await import('../src/components/react/vectorBoard/describe.ts');
+	const { VECTOR_SETUPS, statesOf } = await import('./fixtures/make-vector-board-published.mjs');
+
+	// What each kind of text sounds like, from a state a page walks through.
+	const run = (setupId, ...actions) => actions.reduce(vst.reducer, vst.initialState(setupId));
+	const check = { type: 'check' };
+	const moveTo = (id, to) => ({ type: 'move', id, to });
+	const trips = run('trips-add', moveTo('guess', [4, 5]), check);
+	const arrows = vst.reducer(trips, { type: 'stage', stage: 'arrows' });
+	const lists = vst.reducer(trips, { type: 'stage', stage: 'lists' });
+	const aligned = run('align', { type: 'sign', sign: 'negative' }, check);
+	const reached = run('span-reach', { type: 'scalar', weight: 'd', value: 2 }, check);
+	assert.deepEqual(vd.readoutSpokenLines(arrows), [
+		{ visible: 'a = (3, 2), b = (1, 3), a + b = (4, 5).', spoken: 'a equals (3, 2), b equals (1, 3), a plus b equals (4, 5).' },
+		{
+			visible: "Length of a + b: √41 ≈ 6.4031. The two trips' lengths add to √13 + √10 ≈ 6.7678.",
+			spoken: "Length of a plus b: the square root of 41, about 6.4031. The two trips' lengths add to the square root of 13 plus the square root of 10, about 6.7678.",
+		},
+	]);
+	assert.deepEqual(vd.spokenLine(vd.listsLine(lists)), { visible: 'a + b = (3 + 1, 2 + 3) = (4, 5)', spoken: 'a plus b equals (3 plus 1, 2 plus 3) equals (4, 5)' });
+	assert.deepEqual(vd.readoutSpokenLines(aligned).map(({ spoken }) => spoken), [
+		'a dot b equals 4 times (minus 1) plus 1 times 3 equals minus 1.',
+		'Angle: about 94.4°.',
+		'Shadow of b along a: a dot b divided by the length of a equals minus 1 divided by the square root of 17, about minus 0.2425.',
+	]);
+	assert.equal(vd.feedbackSpokenLine(aligned).spoken, vd.spoken(vd.feedbackLine(aligned)));
+	assert.deepEqual(vd.tableRows(arrows).map(({ name, length }) => [vd.spokenLine(name).spoken, vd.spokenLine(length).spoken]), [
+		['a', 'the square root of 13, about 3.6056'],
+		['b', 'the square root of 10, about 3.1623'],
+		['a plus b', 'the square root of 41, about 6.4031'],
+	]);
+	assert.equal(vd.spokenLine(vd.feedbackLine(reached)).spoken, 'Yes. 1 times a plus 2 times b equals (2, 1) plus (2, 4) equals (4, 5), the flag.');
+	assert.equal(vd.spoken('c a + d b = (c − 2d) × a'), 'c a plus d b equals (c minus 2d) times a');
+
+	// The two kinds of text that stay.
+	assert.equal(vd.columnVectors(lists).at(-1).spoken, 'a + b is the column 4, 5');
+	assert.deepEqual([vd.weightDescription('d')(-0.5), vd.scalarDescription(1)], ['scale d, −0.5', 'scale c, 1']);
+
+	// Every state of the snapshots: no line, caption, row name or Length cell leaves a symbol to the screen reader.
+	const seen = new Set();
+	for (const setupId of VECTOR_SETUPS.filter((id) => id !== 'city-walk')) {
+		for (const { state } of statesOf(setupId)) {
+			const rows = vd.tableRows(state);
+			for (const text of [vd.boardLabel(state), vd.statusLine(state), ...vd.readoutLines(state), vd.feedbackLine(state), vd.listsLine(state), vd.tableHeaders(state).caption, ...rows.map(({ name }) => name), ...rows.map(({ length }) => length)]) if (text) seen.add(text);
+		}
+	}
+	assert.ok(seen.size > 50000, `${seen.size} different texts`);
+	for (const text of seen) {
+		const { visible, spoken } = vd.spokenLine(text);
+		assert.equal(visible, text);
+		assert.ok(!VECTOR_SPOKEN_SYMBOL.test(spoken), `"${text}" is said "${spoken}"`);
+	}
+
+	// What the island and the live region really say, but for the texts named above.
+	const LEFT_AS_WRITTEN = [
+		{ where: /^sr-only$/, text: /^(?:a \+ b|c a \+ d b|[abû]|c a) is the column −?[\d.]+, −?[\d.]+$/ },
+		{ where: /^(?:td|span|ms-vec-value|ms-slider-readout)$/, text: /^−\d+(?:\.\d+)?$/ },
+	];
+	// A column's drawing ("a + b =" and its two numbers) is hidden from screen readers, which hear its spoken name.
+	const HIDDEN_COLUMN_NAME = /^ms-vec-column-name$/;
+	const columnSource = readText('src/components/react/vectorBoard/ColumnVector.tsx');
+	for (const hidden of ['ms-vec-column-name', 'ms-vec-column-body']) assert.ok(columnSource.includes(`className="${hidden}" aria-hidden="true"`), `${hidden} is hidden from screen readers`);
+	const usedRules = new Set();
+	for (const { setupId, symbols } of vectorSpeech.setups) {
+		for (const [where, text] of symbols) {
+			if (HIDDEN_COLUMN_NAME.test(where)) continue;
+			const rule = LEFT_AS_WRITTEN.find((left) => left.where.test(where) && left.text.test(text));
+			assert.ok(rule, `${setupId}, ${where}: "${text}" leaves a symbol to a screen reader`);
+			usedRules.add(rule);
+		}
+	}
+	assert.equal(usedRules.size, LEFT_AS_WRITTEN.length, 'each exception is still needed');
+}
+
+// ---- VectorBoard2D batch 4: edge notes and the span verdict in words (decision 0029) ----
+// The note under a refused step describes the button it refuses, so it is said as the announcement of that step is. The
+// span-shape verdict that uses two formulas as nouns gets one verb per clause. The shown texts stay.
+{
+	const vst = await import('../src/components/react/vectorBoard/state.ts');
+	const vd = await import('../src/components/react/vectorBoard/describe.ts');
+	const { VECTOR_SETUPS, statesOf } = await import('./fixtures/make-vector-board-published.mjs');
+	const { compareText, expectedClasses, noClasses } = await import('./fixtures/vector-board-classes.mjs');
+
+	// The three kinds of note with a symbol, and what each says.
+	const run = (setupId, ...actions) => actions.reduce(vst.reducer, vst.initialState(setupId));
+	const noteAfter = (state) => vd.refusalNotes(state).map(({ text }) => vd.refusalSpokenLine(state, text));
+	const move = (id, to) => ({ type: 'move', id, to });
+	const check = { type: 'check' };
+	const trips = run('trips-add', move('guess', [4, 5]), check);
+	assert.deepEqual(noteAfter(trips), [{ visible: "a can't go further north: a + b would leave the board.", spoken: "a can't go further north: a plus b would leave the board." }, { visible: "b can't go further north: a + b would leave the board.", spoken: "b can't go further north: a plus b would leave the board." }]);
+	const aligned = run('align', { type: 'sign', sign: 'negative' }, check, move('b', [-4, 1]));
+	assert.deepEqual(noteAfter(aligned), [{ visible: "b can't go further west: its entries stay between −4 and 4.", spoken: "b can't go further west: its entries stay between minus 4 and 4." }]);
+	assert.deepEqual(noteAfter(run('cart-push', move('a', [-5, 0]))), [{ visible: "Your push can't go further west: the board ends at −5.", spoken: "Your push can't go further west: the board ends at minus 5." }]);
+
+	// In every state of the snapshots a note is said exactly as the refused step announces it, with no symbol left.
+	const steps = vst.AXES.flatMap((axis) => vst.DIRECTIONS.map((direction) => ({ axis, direction })));
+	const NOTED = new Set();
+	for (const setupId of VECTOR_SETUPS) {
+		for (const { state } of statesOf(setupId)) {
+			const notes = vd.refusalNotes(state);
+			if (notes.length === 0) continue;
+			const key = `${setupId} ${JSON.stringify([state.checked, notes])}`;
+			if (NOTED.has(key)) continue;
+			NOTED.add(key);
+			const announced = vst.steppableVectors(state).flatMap((id) => steps.filter(({ axis, direction }) => vst.stepRefusal(state, id, axis, direction)).map((step) => {
+				const action = { type: 'step', id, ...step };
+				return vd.announcementFor(vst.reducer(state, action), action);
+			}));
+			for (const { text } of notes) {
+				const { visible, spoken } = vd.refusalSpokenLine(state, text);
+				assert.equal(visible, text);
+				assert.ok(!VECTOR_SPOKEN_SYMBOL.test(spoken), `${setupId}: the note "${text}" is said "${spoken}"`);
+				assert.ok(announced.includes(spoken), `${setupId}: the note says "${spoken}", the step ${JSON.stringify(announced)}`);
+			}
+		}
+	}
+	assert.ok(NOTED.size > 100, `${NOTED.size} different sets of notes`);
+	for (const { setupId, symbols } of vectorSpeech.setups) assert.deepEqual(symbols.filter(([where]) => where === 'ms-board-refusal'), [], `${setupId}: the island's notes are in words`);
+
+	// The span-shape verdict, for the multiple the page has and for one that points the same way.
+	const missed = run('span-shape', { type: 'span-guess', guess: 'plane' }, check);
+	assert.deepEqual(vd.feedbackSpokenLine(missed), {
+		visible: 'Not quite. b = −2 × a points exactly opposite a, so every c a + d b = (c − 2d) × a stays on the line through a. The span is that line.',
+		spoken: 'Not quite. b, which equals minus 2 times a, points exactly opposite a, so every c a plus d b, which equals c minus 2d, all times a, stays on the line through a. The span is that line.',
+	});
+	assert.equal(
+		vd.feedbackSpokenLine({ ...missed, b: [6, 3] }).spoken,
+		'Not quite. b, which equals 3 times a, points the same way as a, so every c a plus d b, which equals c plus 3d, all times a, stays on the line through a. The span is that line.',
+	);
+
+	// The comparator, with every part in force: the words pass, and a note or a verdict left as it was is refused.
+	const ALL_PARTS = ['a', 'b', 'c'];
+	const compare = (kind, setupId, parts, old, spoken) => {
+		const counts = noClasses();
+		compareText({ kind, old: { visible: old, spoken: old }, found: { visible: old, spoken }, setupId, parts, counts, where: 'sample' });
+		return counts;
+	};
+	for (const setupId of VECTOR_SETUPS) assert.ok(expectedClasses(setupId, ALL_PARTS).some.includes('g'), `${setupId} must have a note in words`);
+	const EDGE = "a can't go further east: a + b would leave the board.";
+	assert.equal(compare('note', 'trips-add', ALL_PARTS, EDGE, "a can't go further east: a plus b would leave the board.").g, 1);
+	assert.throws(() => compare('note', 'trips-add', ALL_PARTS, EDGE, EDGE), /found .* expected/, 'a published note left in symbols');
+	assert.throws(() => compare('note', 'trips-add', ['a', 'b'], EDGE, "a can't go further east: a plus b would leave the board."), /expected unchanged/, 'part (b) leaves the published notes');
+	const { visible: verdict, spoken: verdictWords } = vd.feedbackSpokenLine(missed);
+	assert.equal(compare('line', 'span-shape', ALL_PARTS, verdict, verdictWords).d, 1);
+	const symbolBySymbol = 'Not quite. b equals minus 2 times a points exactly opposite a, so every c a plus d b equals (c minus 2d) times a stays on the line through a. The span is that line.';
+	assert.throws(() => compare('line', 'span-shape', ALL_PARTS, verdict, symbolBySymbol), /found .* expected/);
+	assert.equal(compare('line', 'span-reach', ALL_PARTS, verdict, symbolBySymbol).d, 1, 'the reworded sentence is span-shape\'s alone');
+}
+
+// ---- VectorBoard2D batch 4: the table box (decision 0029) ----
+// Four-place lengths can make the coordinate table and city-walk's table wider than a phone's tray. Their box scrolls
+// inside the tray, takes a tab stop and its caption as a name only while it overflows (decision 0024), and prints whole.
+// That the page itself never scrolls sideways is for the browser pass: no check here measures CSS.
+{
+	const css = readText('src/styles/components.css');
+	const [open, close] = ['/* ---- VectorBoard2D tables (decision 0029) ---- */', '/* ---- end VectorBoard2D tables ---- */'];
+	for (const marker of [open, close]) assert.equal(css.split(marker).length, 2, `${marker} is there once`);
+	const rules = css.slice(css.indexOf(open) + open.length, css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '').trim();
+	assert.match(rules, /^\.ms-vec-table-wrap \{\s*position: relative;\s*contain: inline-size;\s*overflow-x: auto;\s*\}\s*@media print \{\s*\.ms-vec-table-wrap \{\s*overflow-x: visible;\s*\}\s*\}$/);
+	assert.ok(css.indexOf('.ms-vec-table-wrap {') < css.indexOf(open), "after the box's own rule, which stays");
+
+	const script = readText('src/components/scrollBoxes/focusableScrollBoxes.ts');
+	assert.ok(script.includes("const VECTOR_TABLE_SELECTOR = '.ms-vec-table-wrap';") && script.includes('const BOARD_TABLES = `${BOARD_TABLE_SELECTOR}, ${VECTOR_TABLE_SELECTOR}`;'), 'the script knows both kinds of box');
+	assert.equal(script.match(/(?:matches|querySelectorAll<HTMLElement>)\(BOARD_TABLES\)/g)?.length, 4, 'and uses both wherever it matches or finds one');
+	assert.ok(!/(?:matches|querySelectorAll<HTMLElement>)\((?:BOARD|VECTOR)_TABLE_SELECTOR\)/.test(script), 'never one of them alone');
+	for (const file of ['CoordinateTable.tsx', 'NormTable.tsx']) {
+		const table = readText(`src/components/react/vectorBoard/${file}`);
+		assert.match(table, /<div className="ms-vec-table-wrap">\s*<table className="ms-vec-table">\s*<caption>/, `${file}: the box holds a table with a caption`);
+		assert.ok(!/tabIndex|aria-label|role=/.test(table), `${file} adds no tab stop or name of its own`);
+	}
+
+	// The script itself, on a stub page whose one island holds a vector table.
+	const SCRIPT = '../src/components/scrollBoxes/focusableScrollBoxes.ts';
+	class StubElement {
+		attributes = new Map();
+		constructor(selector, fields = {}) {
+			Object.assign(this, { selector, scrollWidth: 0, clientWidth: 0, isConnected: true }, fields);
+		}
+		set tabIndex(value) {
+			this.attributes.set('tabindex', String(value));
+		}
+		matches(selectors) {
+			return selectors.split(', ').includes(this.selector);
+		}
+		hasAttribute(name) {
+			return this.attributes.has(name);
+		}
+		getAttribute(name) {
+			return this.attributes.get(name) ?? null;
+		}
+		setAttribute(name, value) {
+			this.attributes.set(name, String(value));
+		}
+		removeAttribute(name) {
+			this.attributes.delete(name);
+		}
+	}
+	/** A caption with a shown and a said half, as SpokenText draws it: removing the shown half leaves the other. */
+	const captionOf = (shown, said) => ({
+		cloneNode() {
+			const halves = [shown, said];
+			return { querySelectorAll: () => [{ remove: () => halves.shift() }], get textContent() { return halves.join(''); } };
+		},
+	});
+	const watchers = [];
+	class StubObserver {
+		constructor(notify) {
+			this.notify = notify;
+			this.targets = [];
+			watchers.push(this);
+		}
+		observe(target) {
+			this.targets.push(target);
+		}
+		unobserve() {}
+		disconnect() {}
+	}
+	const runOnBox = async (caseName, box) => {
+		const island = new StubElement('astro-island', { querySelectorAll: (selectors) => (box.matches(selectors) ? [box] : []) });
+		const stubs = {
+			Element: StubElement,
+			ResizeObserver: StubObserver,
+			MutationObserver: StubObserver,
+			document: { querySelectorAll: (selector) => (selector === 'astro-island' ? [island] : []), querySelector: () => null, fonts: { ready: Promise.resolve() } },
+		};
+		const saved = Object.keys(stubs).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+		Object.assign(globalThis, stubs);
+		try {
+			await import(`${SCRIPT}?${caseName}`);
+			await new Promise((resolve) => setImmediate(resolve));
+		} finally {
+			for (const [name, descriptor] of saved) {
+				if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+				else delete globalThis[name];
+			}
+		}
+	};
+	const box = new StubElement('.ms-vec-table-wrap', { scrollWidth: 300, clientWidth: 230, querySelector: () => box.caption, caption: captionOf('Your push a and the track û', 'Your push a and the track u hat') });
+	await runOnBox('vector-table-wide', box);
+	const added = () => Object.fromEntries(box.attributes);
+	assert.deepEqual(added(), { tabindex: '0', 'aria-label': 'Your push a and the track u hat, scrolls sideways', role: 'group', 'data-ms-scroll-box': 'tabindex aria-label role' });
+	// Its own text is watched: a new caption renames it, and once the table fits again nothing is left on it.
+	assert.equal(watchers.filter(({ targets }) => targets.includes(box)).length, 2, 'its size and its text');
+	box.caption = captionOf('', 'The vectors on the board');
+	watchers.filter(({ targets }) => targets.includes(box)).forEach(({ notify }) => notify([{ target: box }]));
+	assert.equal(box.getAttribute('aria-label'), 'The vectors on the board, scrolls sideways');
+	box.scrollWidth = box.clientWidth;
+	watchers.filter(({ targets }) => targets.includes(box)).forEach(({ notify }) => notify([{ target: box }]));
+	assert.deepEqual(added(), {}, 'no tab stop when the table fits');
 }
 
 console.log('Board check passed.');

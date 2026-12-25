@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { RefusalNote, refusedBy } from "../guided/refusal.tsx";
-import { refusalKey, refusalNotes, stepperGroupName, stepperHeaders, stepperName, stepperRows, type TableRow } from "./describe.ts";
+import SpokenText from "../guided/SpokenText.tsx";
+import { refusalKey, refusalNotes, refusalSpokenLine, stepperGroupName, stepperHeaders, stepperName, stepperRows, type TableRow } from "./describe.ts";
 import { stepRefusal, type Action, type Axis, type Direction, type VectorId, type VectorState } from "./state.ts";
 
 const STEP_SYMBOLS: Readonly<Record<Direction, string>> = { [-1]: "−", 1: "+" };
@@ -78,7 +79,7 @@ export default function VectorSteppers({ state, linkedId, onLink, send }: Vector
       ))}
       {notes.map((note) => (
         <RefusalNote key={note.key} id={noteId(note.key)}>
-          {note.text}
+          <SpokenText line={refusalSpokenLine(state, note.text)} />
         </RefusalNote>
       ))}
     </div>
