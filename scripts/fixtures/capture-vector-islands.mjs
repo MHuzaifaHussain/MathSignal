@@ -465,12 +465,15 @@ export function compareByClass(expected, actual, parts, found) {
 	});
 }
 
+/** On these setups the steps only pass an edge whose note holds no symbol ("the board ends at 5."), so no class (g) shows. */
+const NO_SYMBOL_IN_NOTES = ['cart-push', 'span-reach'];
+
 /** Prints the counts and says whether each setup shows every class its parts bring, and no other. */
 function reportClasses(found, parts) {
 	let right = true;
 	for (const [setupId, counts] of Object.entries(found)) {
 		const { some, none } = expectedClasses(setupId, parts);
-		const wrong = [...some.filter((name) => counts[name] === 0), ...none.filter((name) => counts[name] > 0)];
+		const wrong = [...some.filter((name) => counts[name] === 0 && !(name === 'g' && NO_SYMBOL_IN_NOTES.includes(setupId))), ...none.filter((name) => counts[name] > 0)];
 		console.log(`${setupId}: ${Object.entries(counts).map(([name, count]) => `${name} ${count}`).join(', ')}`);
 		if (wrong.length === 0) continue;
 		right = false;
