@@ -25059,4 +25059,38 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 	}
 }
 
+// ---- FunctionCurve forecast: the sigmoid-logit board is unchanged (decision 0036) ----
+// The forecast board changes marks.ts and planeModel.ts, and the sigmoid board draws through both. Its drawing, the axis
+// numbers kept and the labels placed at 270, 325 and 400 px, and its table were frozen before that.
+{
+	const { compareLogitRecord, logitDrawingData, logitRecordKey, readLogitFixture } = await import('./fixtures/make-function-curve-logit.mjs');
+	const { allLogitStates } = await import('../src/components/react/functionCurveLogit/logitState.ts');
+	const { logitDrawing } = await import('../src/components/react/functionCurveLogit/logitMarks.ts');
+	const { logitTable } = await import('../src/components/react/functionCurveLogit/logitDescribe.ts');
+	// 9 probabilities × 12 rulers × 4 stages × 2 outcomes, and the 6 long rulers offered before Check.
+	const [FORECAST_LOGIT_AFTER, FORECAST_LOGIT_BEFORE] = [9 * 12 * 4 * 2, 6];
+	const fixture = readLogitFixture();
+	const recordsWhere = (checked) => fixture.filter((record) => JSON.parse(record.key).checked === checked);
+	assert.equal(fixture.length, 870, 'the records of the sigmoid board');
+	assert.equal(recordsWhere(true).length, FORECAST_LOGIT_AFTER, 'its records after Check');
+	assert.equal(recordsWhere(false).length, FORECAST_LOGIT_BEFORE, 'its records before Check');
+	// A ruler or an outcome doesn't show on every stage, so far fewer drawings differ. No state is missing.
+	const differentDrawings = (records) => new Set(records.map(({ drawing }) => JSON.stringify(drawing))).size;
+	assert.equal(differentDrawings(recordsWhere(true)), 243, 'different drawings after Check');
+	assert.equal(differentDrawings(recordsWhere(false)), 6, 'different drawings before Check');
+	assert.equal(compareLogitRecord(fixture), 870, 'the records compared');
+
+	// One record stands for every state with its key: the guess, the misses and the table switch change neither part.
+	const byKey = new Map(fixture.map((record) => [record.key, JSON.stringify([record.drawing, record.table])]));
+	for (const state of allLogitStates()) {
+		const shown = JSON.stringify([logitDrawingData(logitDrawing(state)), logitTable(state)]);
+		assert.ok(shown === byKey.get(logitRecordKey(state)), `one record for every state with the key ${logitRecordKey(state)}`);
+	}
+	// The compare names the record and the field that moved.
+	const moved = structuredClone(fixture);
+	moved[0].drawing.marks[0].weight += 1;
+	assert.throws(() => compareLogitRecord(moved), /record 0 .* \(first field: drawing\)/);
+	assert.throws(() => compareLogitRecord(fixture.slice(1)), /870 records, the fixture has 869/);
+}
+
 console.log('Board check passed.');
