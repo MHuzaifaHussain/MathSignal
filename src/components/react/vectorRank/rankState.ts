@@ -2,7 +2,7 @@
 // an arrow may go and what clears the verdict are all here, so scripts/check-boards.mjs checks them. Design and
 // reasoning: decision 0030.
 import { recordCheck, type CheckProgress } from '../guided/guided.ts';
-import { VIEW_LIMIT, add, equals, snapInto, symmetricBox, withinView, type Vec2 } from '../vectorBoard/model.ts';
+import { VIEW_LIMIT, add, equals, isZero, snapInto, symmetricBox, withinView, type Vec2 } from '../vectorBoard/model.ts';
 import type { Axis, Direction } from '../vectorBoard/state.ts';
 import { centeredOf, exactArrows, fitsBoard, winnersOf } from './rankModel.ts';
 import { getRankSetup, type RankPreset, type RankSetup, type RankSetupId } from './rankSetups.ts';
@@ -126,9 +126,9 @@ function move(state: RankState, index: number, to: Vec2): RankState {
 
 const stepped = (state: RankState, axis: Axis, direction: Direction): Vec2 => add(state.arrows[state.mover], axis === 'x' ? [direction, 0] : [0, direction]);
 
-/** Why this step button would do nothing, or null, so the board can say it before the press. */
+/** Why this step button would do nothing, or null, so the board can say it before the press. A view without the buttons has no refusal. */
 export const stepRefusal = (state: RankState, axis: Axis, direction: Direction): RankRefusal | null =>
-	withinView(stepped(state, axis, direction)) ? null : { edge: { axis, direction } };
+	!canMove(state) || withinView(stepped(state, axis, direction)) ? null : { edge: { axis, direction } };
 
 function step(state: RankState, axis: Axis, direction: Direction): RankState {
 	if (!canMove(state)) return state;
@@ -158,6 +158,7 @@ function setView(state: RankState, setup: RankSetup, view: RankView): RankState 
 	const offered = view === 'arrows' || view === setup.view;
 	if (!state.checked || !offered || view === state.view) return state;
 	if (view === 'center' && !fitsBoard(centeredOf(exactArrows(state.arrows)))) return refuse(state, 'off-board');
+	if (view === 'unit' && isZero(state.arrows[QUERY])) return refuse(state, 'no-direction');
 	// No arrow moved, so the preset they came from is still the one in view.
 	return withArrows(state, { view, activePreset: state.activePreset });
 }

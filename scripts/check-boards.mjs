@@ -27888,7 +27888,7 @@ async function rankWords() {
 		if (setupId === 'three-scores' ? best === 0 : isTiny(query)) return true;
 		return scores.filter((score) => best - score < 1e-9).length !== 1;
 	}
-	const answered = (id, from) => allRankStates(id, from ? { from } : {}).filter(({ tableOpen }) => !tableOpen);
+	const answered = (id, from) => allRankStates(id, from ? { from } : {}).filter(({ tableOpen, view }) => !tableOpen && view !== 'unit');
 	const sweeps = [...RANK_SETUPS['three-scores'].presets.map(({ id }) => ['three-scores', id]), ['animal-map'], ['shared-offset']];
 	for (const [id, from] of sweeps) {
 		// One state for each way the arrows can look: picks and the verdict change nothing on the plane.
@@ -27942,7 +27942,7 @@ async function rankWords() {
 		assert.throws(() => scan('sample.tsx', broken), assert.AssertionError, `the scan catches ${broken}`);
 	}
 	const plane = readText(`${REACT}/vectorRank/RankPlane.tsx`);
-	assert.equal(plane.match(/\bweight=\{/g).length, 3, 'the segment, the line under an arrow, and the arrow');
+	assert.equal(plane.match(/\bweight=\{/g).length, 4, 'the segment, the circle, the line under an arrow, and the arrow');
 	assert.ok(plane.includes('layoutPlaneSize(size, boardScale)'), "names are placed at the plane's base size");
 	assert.ok(/import \{ Arrow, PlaneFrame \} from "\.\.\/vectorBoard\/VectorPlane\.tsx"/.test(plane));
 
@@ -28252,6 +28252,224 @@ async function rankWords() {
 	for (const state of allRankStates('three-scores').filter(({ checked, tableOpen }) => checked && !tableOpen)) {
 		for (const axis of ['x', 'y']) for (const direction of [-1, 1]) assert.deepEqual(rankReducer(state, { type: 'step', axis, direction }).refusal, stepRefusal(state, axis, direction));
 	}
+}
+
+// ---- VectorRank (decision 0030): the length-1 view ----
+// Three-scores' switch after Check. Every arrow becomes its copy of length 1, on one dotted circle, and there the nearest
+// copy to q's belongs to the largest cosine. Every line word for word, both halves; the exact numbers behind them; what is
+// drawn, and that the names keep clear of it and stay at their own tips. No copy's coordinates are ever printed.
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
+	const { exactArrows, unitCopiesOf } = await import('../src/components/react/vectorRank/rankModel.ts');
+	const { axisNumberText, rankLayout, struckNumbers } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const { rankMarks } = await import('../src/components/react/vectorRank/rankMarks.ts');
+	const ll = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { labelReach } = await import('../src/components/react/vectorBoard/model.ts');
+	const on = { type: 'view', view: 'unit' };
+	const off = { type: 'view', view: 'arrows' };
+	const preset = (id) => ({ type: 'preset', id });
+	const copies = (...moves) => run(placed('three-scores', ...moves), on);
+	const shown = (id) => run(copies(), preset('move-origin'), preset(id));
+	assert.equal(RANK_SETUPS['three-scores'].view, 'unit');
+	assert.equal(rd.UNIT_LENGTH, 4);
+
+	// ---- The numbers ----
+	const gaps = (...arrows) => unitCopiesOf(exactArrows(arrows));
+	const exact = (numerator, denominator = 1) => ({ kind: 'exact', value: { numerator, denominator } });
+	const [first, second, third] = gaps([4, 0], [3, 1], [4, 3], [2, 0]);
+	assert.deepEqual([second.squared, third.squared, third.apart], [exact(2, 5), exact(0), exact(0)]);
+	assert.equal(first.squared.kind, 'float');
+	assert.ok(Math.abs(first.squared.value - (2 - 6 / Math.sqrt(10))) < 1e-12 && Math.abs(first.apart.value ** 2 - first.squared.value) < 1e-12);
+	assert.deepEqual([gaps([1, 0], [-1, 0])[0].squared, gaps([1, 0], [-1, 0])[0].apart], [exact(4), exact(2)], 'opposite ways');
+	assert.deepEqual(gaps([5, 4], [5, -4])[0].squared, exact(64, 41));
+	assert.deepEqual(gaps([4, 0], [0, 0]), [null]);
+	assert.throws(() => gaps([0, 0], [1, 0]), /VectorRank: the zero vector has no length-1 copy/);
+
+	// ---- The lines ----
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const nearest = (visible, spoken) => pair(`Every copy has length 1, so the nearest copy to q's belongs to the arrow with the largest cosine similarity: ${visible}.`, `Every copy has length 1, so the nearest copy to q's belongs to the arrow with the largest cosine similarity: ${spoken}.`);
+	const gap = (n, apart, visible, spoken) => pair(`${'x₁ x₂ x₃'.split(' ')[n - 1]}: the length-1 copies are ${apart} apart. That distance squared is 2 − 2 × ${visible}.`, `x ${n}: the length 1 copies are ${apart} apart. That distance squared is 2 minus 2 times ${spoken}.`);
+	const X1 = gap(1, 'about 0.3204', 'cosine ≈ 0.1026', 'the cosine, about 0.1026');
+	const X2 = gap(2, 'about 0.6325', '0.8 = 0.4', '0.8, which equals 0.4');
+	const X3 = gap(3, '0', '1 = 0', '1, which equals 0');
+	const LINES = [
+		[copies(), [nearest('x₃', 'x 3'), X1, X2, X3]],
+		[shown('start'), [nearest('x₃', 'x 3'), X1, X2, X3]],
+		[shown('equal-lengths'), [nearest('x₁', 'x 1'), gap(1, '0', '1 = 0', '1, which equals 0'), X2, gap(3, 'about 0.8944', '0.6 = 0.8', '0.6, which equals 0.8')]],
+		[shown('move-origin'), [nearest('x₂', 'x 2'), gap(1, 'about 1.4142', '0 = 2', '0, which equals 2'), gap(2, 'about 1.1694', 'cosine ≈ 1.3675', 'the cosine, about 1.3675'), gap(3, '2', '(−1) = 4', 'minus 1, which equals 4')]],
+		[shown('double-x3'), [nearest('x₃', 'x 3'), X1, X2, X3]],
+		[copies([3, [0, 0]]), [nearest('x₁', 'x 1'), X1, X2, pair('x₃ is the zero vector, so it has no length-1 copy.', 'x 3 is the zero vector, so it has no length 1 copy.')]],
+		[copies([1, [0, 0]], [2, [0, 0]], [3, [0, 0]]), [pair('No stored arrow has a length-1 copy: every one is the zero vector.', 'No stored arrow has a length 1 copy: every one is the zero vector.')]],
+		[copies([0, [5, 4]], [1, [5, -4]], [2, [1, 0]], [3, [2, 0]]), [
+			pair("Every copy has length 1, so the nearest copies to q's belong to the arrows with the largest cosine similarity: x₂ and x₃ (tie).", "Every copy has length 1, so the nearest copies to q's belong to the arrows with the largest cosine similarity: x 2 and x 3, a tie."),
+			gap(1, 'about 1.2494', '(9/41) = 64/41 ≈ 1.5610', '9 over 41, which equals 64 over 41, about 1.5610'),
+			gap(2, 'about 0.6620', 'cosine ≈ 0.4383', 'the cosine, about 0.4383'),
+			gap(3, 'about 0.6620', 'cosine ≈ 0.4383', 'the cosine, about 0.4383'),
+		]],
+	];
+	for (const [state, lines] of LINES) assert.deepEqual(rd.readoutLines(state), lines);
+	assert.equal(rd.readoutLines(copies([0, [-5, 4]], [1, [5, 4]]))[1].visible, 'x₁: the length-1 copies are about 1.5617 apart. That distance squared is 2 − 2 × (−9/41) = 100/41 ≈ 2.4390.');
+
+	const START = copies();
+	assert.deepEqual(rd.boardLabel(START), pair('The length-1 copies of q and the three stored arrows, on the circle of radius 1. Turn off Scale to length 1 to move the arrows.', 'The length 1 copies of q and the three stored arrows, on the circle of radius 1. Turn off Scale to length 1 to move the arrows.'));
+	assert.deepEqual(rd.statusLine(START), pair('Turn off Scale to length 1 to move the arrows.'));
+	assert.deepEqual([initialRankState('three-scores'), placed('three-scores'), START, placed('animal-map')].map(rd.viewSwitchLabel), [null, 'Scale to length 1', 'Scale to length 1', null]);
+	assert.deepEqual(rd.controlsFor(START).map(({ kind }) => kind), ['switch', 'preset', 'preset', 'preset', 'preset', 'table'], 'Move and its buttons leave');
+	assert.deepEqual([rd.handlesFor(START), rd.chalkNote(START)], [[], null], 'no handle, and no "three rankings" over copies that all rank alike');
+	assert.deepEqual(rd.tableFor(START), rd.tableFor(placed('three-scores')), 'the table still lists the arrows');
+
+	// ---- The switch, its refusal and the presets ----
+	const arrows = placed('three-scores');
+	assert.deepEqual([START.view, START.activePreset, START.feedback, START.arrows], ['unit', 'start', null, arrows.arrows], 'no arrow moves, so the preset stays');
+	assert.equal(run(START, { type: 'move', index: 1, to: [0, 0] }), START);
+	assert.equal(run(START, off).view, 'arrows');
+	const agree = shown('equal-lengths');
+	assert.deepEqual([agree.view, agree.activePreset], ['unit', 'equal-lengths'], 'a preset works in the view');
+	assert.match(rd.readoutLines(run(agree, off))[1].visible, /^Every stored arrow has length 5/, 'its lesson is back with the arrows');
+	const refused = copies([0, [0, 0]]);
+	assert.deepEqual([refused.view, refused.refusal], ['arrows', 'no-direction']);
+	assert.deepEqual(rd.refusalText(refused, 'no-direction'), pair('Scale to length 1 needs q to have a direction.'));
+	assert.equal(run(refused, { type: 'move', index: 0, to: [1, 0] }).refusal, null);
+
+	const spokenOf = (state) => rd.readoutLines(state).map(({ spoken }) => spoken).join(' ');
+	assert.equal(rd.announcementFor(START, on), spokenOf(START));
+	assert.equal(rd.announcementFor(agree, preset('equal-lengths')), `All three agree. ${spokenOf(agree)}`);
+	assert.equal(rd.announcementFor(run(START, off), off), 'Showing the arrows. Largest dot product: x 2. Largest cosine similarity: x 3. Nearest tip: x 1.');
+	assert.equal(rd.announcementFor(refused, on), 'Scale to length 1 needs q to have a direction.');
+
+	// ---- What is drawn, over every single-arrow move from the opening and from each preset ----
+	const casedOn = (id) => rd.casedArrows(shown(id));
+	assert.deepEqual(['start', 'equal-lengths', 'move-origin', 'double-x3'].map(casedOn), [[3], [1], [], [3]], 'every copy is equally long, so one along q always needs a casing');
+	assert.deepEqual([-5, -4, -1, 1, 3, 4, 5].map((n) => axisNumberText(START, n)), ['', '−1', '', '', '', '1', '']);
+	assert.deepEqual([axisNumberText(arrows, 3), axisNumberText(arrows, -4)], ['3', '−4']);
+
+	// How much of the dotted circle shows on a plane `size` px wide, in px². Shafts count with their gaps, and casings,
+	// heads (20 px long and wide) and handle dots (none in this view) cover it too. A dot is 1 px long with round ends.
+	const DASH_PX = 1;
+	const DASH_AND_GAP_PX = 6;
+	const HANDLE_DOT_PX = 6;
+	const SAMPLE_PX = 0.5;
+	function circleArea(state, size, marks = rankMarks(state)) {
+		const px = size / 11;
+		const from = marks.findIndex(({ kind }) => kind === 'circle');
+		const { radius, weight } = marks[from];
+		const covers = marks.slice(from + 1).map(({ tip, weight: ink, under }) => {
+			const reach = Math.hypot(...tip) * px;
+			const way = tip.map((entry) => (entry * px) / reach);
+			const half = Math.max(ink, under?.weight ?? 0) / 2;
+			return (x, y) => {
+				const along = x * way[0] + y * way[1];
+				const aside = Math.abs(way[0] * y - way[1] * x);
+				const back = reach - along;
+				return back >= 0 && ((along >= 0 && aside <= half) || (back <= 8 * ink && aside <= back / 2));
+			};
+		});
+		covers.push(...rd.handlesFor(state).map(({ index }) => (x, y) => Math.hypot(x - state.arrows[index][0] * px, y - state.arrows[index][1] * px) <= HANDLE_DOT_PX));
+		let area = 0;
+		for (let along = SAMPLE_PX / 2; along < 2 * Math.PI * radius * px; along += SAMPLE_PX) {
+			const angle = along / (radius * px);
+			// From the middle of the nearest dot, along the circle.
+			const place = Math.abs(((along + DASH_AND_GAP_PX / 2 - DASH_PX / 2) % DASH_AND_GAP_PX) - DASH_AND_GAP_PX / 2);
+			for (let out = SAMPLE_PX / 2 - weight / 2; out < weight / 2; out += SAMPLE_PX) {
+				if (Math.hypot(Math.max(place - DASH_PX / 2, 0), out) > weight / 2) continue;
+				const [x, y] = [Math.cos(angle) * (radius * px + out), Math.sin(angle) * (radius * px + out)];
+				if (!covers.some((cover) => cover(x, y))) area += SAMPLE_PX * SAMPLE_PX;
+			}
+		}
+		return area;
+	}
+	const ENOUGH_PX2 = 10;
+	const FULL_SWEEP_PX = 270;
+	// The measure bites: a casing as wide as the plane hides half of the circle, and two opposite ones hide it all.
+	const [CIRCLE, query] = rankMarks(START);
+	const covering = [1, -1].map((side) => ({ ...query, tip: [side * 5, 0], under: { tone: 'board', weight: 2 * FULL_SWEEP_PX } }));
+	const whole = circleArea(START, FULL_SWEEP_PX);
+	assert.ok(whole > 700);
+	assert.ok(Math.abs(circleArea(START, FULL_SWEEP_PX, [CIRCLE, covering[0]]) / whole - 0.5) < 0.1);
+	assert.equal(circleArea(START, FULL_SWEEP_PX, [CIRCLE, ...covering]), 0);
+
+	// This sweep and the one in "what shows on the plane", which leaves this view out, hold every answered state between them.
+	const inOldSweep = ({ view }) => view !== 'unit';
+	const looks = new Map();
+	for (const [setupId, { presets }] of Object.entries(RANK_SETUPS)) {
+		for (const from of presets.length > 0 ? presets.map(({ id }) => id) : [undefined]) {
+			const answered = allRankStates(setupId, { from }).filter(({ checked, tableOpen }) => checked && !tableOpen);
+			const here = answered.filter(({ view }) => view === 'unit');
+			for (const state of here) looks.set(state.arrows.join(' | '), state);
+			assert.equal(here.length + answered.filter(inOldSweep).length, answered.length, `${setupId} from ${from}: no state falls between the sweeps`);
+			assert.equal(here.length > 400, setupId === 'three-scores', `${setupId} from ${from}: ${here.length} states in this view`);
+			assert.deepEqual([...new Set(answered.map(({ view }) => view))].sort(), ['arrows', RANK_SETUPS[setupId].view].filter(Boolean).sort());
+		}
+	}
+	assert.ok(looks.size > 1700, `${looks.size} looks`);
+	assert.deepEqual(CIRCLE, { kind: 'circle', id: 'circle', layer: 'ochre-under', radius: 4, tone: 'ochre', weight: 3 });
+	let at = 0;
+	for (const [where, state] of looks) {
+		const [circle, ...drawn] = rankMarks(state);
+		assert.deepEqual(circle, CIRCLE, `${where}: the circle, at the bottom`);
+		assert.ok(drawn.every(({ tone }) => tone === 'ink'), `${where}: nothing else is ochre`);
+		assert.deepEqual(drawn.map(({ id }) => Number(id.at(-1))), state.arrows.flatMap((tip, index) => (tip.join() === '0,0' ? [] : [index])), `${where}: a copy for every arrow but a zero vector`);
+		for (const { tip } of drawn) assert.ok(Math.abs(Math.hypot(...tip) - 4) < 1e-12, `${where}: every copy ends on the circle`);
+		for (const size of [FULL_SWEEP_PX, 325]) assert.ok(circleArea(state, size) >= ENOUGH_PX2, `${where} at ${size} px: the circle shows`);
+
+		const tips = rd.planeLabels(state).map(({ tip }) => tip);
+		for (const size of at++ % 4 === 0 ? [FULL_SWEEP_PX, 325, 400, 440] : [FULL_SWEEP_PX]) {
+			const { labels, crowded } = rankLayout(state, size);
+			assert.equal(crowded, false, `${where} at ${size} px: every name is clear`);
+			const reach = labelReach(size) + 1e-9;
+			labels.forEach((label, own) => {
+				const box = ll.fittedBox(label, label.text, size);
+				assert.ok(Math.min(box.left, box.bottom) >= -reach && Math.max(box.right, box.top) <= reach, `${where}: ${label.text} is on the plane`);
+				const distances = tips.map((tip) => ll.segmentToBox(tip, tip, box) / ll.unitsPerPixel(size));
+				assert.ok(distances[own] <= Math.min(...distances) + 4.5, `${where} at ${size} px: ${label.text} stands at its own tip`);
+			});
+		}
+		for (const line of [...rd.readoutLines(state), rd.boardLabel(state), rd.statusLine(state)]) {
+			assert.ok(!RANK_SYMBOLS.test(line.spoken), line.spoken);
+			assert.ok(!/\(−?[\d.]+, −?[\d.]+\)/.test(line.visible), `no coordinates: ${line.visible}`);
+		}
+	}
+	// Arrows of one direction get one tip, to the last digit, so neither name counts the other's as a rival.
+	for (const [a, b] of [[[1, 1], [3, 3]], [[1, 2], [2, 4]], [[-1, 0], [-5, 0]], [[0, -2], [0, -5]], [[-2, 1], [-4, 2]]]) {
+		const [, one, two] = rd.planeLabels(copies([1, a], [2, b])).map(({ tip }) => tip);
+		assert.deepEqual(one, two);
+	}
+	// The unit is still marked on both axes where names cover two of its four numbers.
+	const lost = [START, shown('equal-lengths'), shown('move-origin'), shown('double-x3')].map((state) => struckNumbers(state, 270).filter(({ n }) => axisNumberText(state, n) !== '').map(({ axis, n }) => `${axis}${n}`));
+	assert.deepEqual(lost, [[], [], ['x-4', 'y4'], []]);
+
+	// ---- On the page ----
+	const pages = renderOnServer(`
+		const { registerHooks } = await import('node:module');
+		registerHooks({
+			resolve(specifier, context, nextResolve) {
+				const found = nextResolve(specifier, context);
+				if (specifier === 'mafs' && !context.parentURL?.includes('?sized')) return { ...found, url: found.url + '?sized', format: 'module', shortCircuit: true };
+				return context.parentURL?.endsWith('/VectorRank.tsx') && specifier.includes('/rankState') ? { ...found, url: found.url + '?shown', format: 'module', shortCircuit: true } : found;
+			},
+			load(url, context, nextLoad) {
+				if (url.endsWith('?sized')) return { format: 'module', shortCircuit: true, source: 'import { createElement } from "react"; import { Mafs as Real } from "mafs"; export * from "mafs"; export const Mafs = (props) => createElement(Real, { ...props, width: props.height });' };
+				return url.endsWith('?shown') ? { format: 'module', shortCircuit: true, source: 'export * from ' + JSON.stringify(url.slice(0, -6)) + '; export const initialRankState = () => globalThis.shownState;' } : nextLoad(url, context);
+			},
+		});
+		const { createElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+		const { default: VectorRank } = await import('./src/components/react/VectorRank.tsx');
+		process.stdout.write(JSON.stringify(${JSON.stringify([START, refused])}.map((state) => {
+			globalThis.shownState = state;
+			return renderToString(createElement(VectorRank, { setup: 'three-scores' }));
+		})));
+	`).map((html) => html.replace(/<!-- -->/g, ''));
+	const [unitPage, refusedPage] = pages;
+	for (const [at, html] of pages.entries()) assertIdsResolve(html, `page ${at}`);
+	assert.match(unitPage, /role="switch" aria-checked="true"[^>]*>Scale to length 1<\/button>/);
+	assert.match(refusedPage, /role="switch" aria-checked="false"[^>]*aria-disabled="true" aria-describedby="([^"]+)"[^>]*>Scale to length 1<\/button><p id="\1" class="ms-board-refusal">Scale to length 1 needs q to have a direction\.<\/p>/);
+	assert.ok(!/ms-vec-steppers|mafs-movable-point|ms-vec-feedback|>Move</.test(unitPage), 'nothing to move, and no verdict');
+	const circles = [...unitPage.matchAll(/<ellipse\b[^>]*>/g)].map(([tag]) => tag).filter((tag) => tag.includes('var(--ms-attention)'));
+	assert.equal(circles.length, 1, 'the one ochre element');
+	assert.ok(circles[0].includes('var(--ms-plot-dotted-dash)') && circles[0].includes('stroke-width="3"'), circles[0]);
+	const texts = [...unitPage.matchAll(/<text\b[^>]*>([^<]+)</g)].map(([, text]) => text);
+	assert.deepEqual(texts.sort(), ['1', '1', 'q', 'x₁', 'x₂', 'x₃', '−1', '−1'].sort(), 'the axes are numbered in lengths');
 }
 
 console.log('Board check passed.');

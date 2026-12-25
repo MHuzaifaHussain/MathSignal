@@ -22,6 +22,7 @@ export type ExactVec = readonly [Fraction, Fraction];
 
 const ZERO = fraction(0, 1);
 const ONE = fraction(1, 1);
+const TWO = fraction(2, 1);
 
 /** Whole-number arrows, as the state holds them, for the exact functions below. */
 export const exactArrows = (vectors: readonly Vec2[]): readonly ExactVec[] => vectors.map(([x, y]) => [fraction(x, 1), fraction(y, 1)]);
@@ -71,6 +72,32 @@ export function distanceOf(q: ExactVec, x: ExactVec): { squared: Fraction; value
 	const squared = squaredDistanceOf(q, x);
 	const root = squareRoot(squared);
 	return { squared, value: root.exact ? exactNumber(root.value) : floatNumber(root.value) };
+}
+
+/** How far a stored arrow's length-1 copy ends from the query's: 2 − 2 × cosine is the square of that distance. */
+export interface UnitCopy {
+	readonly cosine: BoardNumber;
+	readonly squared: BoardNumber;
+	readonly apart: BoardNumber;
+}
+
+/**
+ * The stored arrows' copies of length 1, in order; null for the zero vector, which has none. The query needs a direction.
+ * No copy's tip is given: it is rarely exact, and the board never prints one.
+ */
+export function unitCopiesOf([query, ...stored]: readonly ExactVec[]): readonly (UnitCopy | null)[] {
+	if (isZeroVec(query)) throw new Error('VectorRank: the zero vector has no length-1 copy to compare with.');
+	return stored.map((x) => {
+		const cosine = cosineOf(query, x);
+		if (!cosine) return null;
+		if (cosine.kind === 'float') {
+			const squared = 2 - 2 * cosine.value;
+			return { cosine, squared: floatNumber(squared), apart: floatNumber(Math.sqrt(squared)) };
+		}
+		const squared = subtractFractions(TWO, multiplyFractions(TWO, cosine.value));
+		const root = squareRoot(squared);
+		return { cosine, squared: exactNumber(squared), apart: root.exact ? exactNumber(root.value) : floatNumber(root.value) };
+	});
 }
 
 /** A Fraction that orders arrows exactly as the measure does, or null when the measure isn't defined. */

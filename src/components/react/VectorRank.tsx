@@ -125,7 +125,7 @@ export default function VectorRank({ setup: setupId }: VectorRankProps) {
   const presets = presetsFor(state);
   const switchLabel = viewSwitchLabel(state);
   const otherViewOn = state.view !== "arrows";
-  const switchRefused = state.refusal === "off-board";
+  const switchRefusal = state.refusal === "off-board" || state.refusal === "no-direction" ? state.refusal : null;
 
   const tray = (
     <>
@@ -155,15 +155,15 @@ export default function VectorRank({ setup: setupId }: VectorRankProps) {
           role="switch"
           aria-checked={otherViewOn}
           className="ms-board-button ms-board-switch"
-          {...refusedBy(switchRefused ? switchReasonId : null)}
+          {...refusedBy(switchRefusal ? switchReasonId : null)}
           onClick={() => send({ type: "view", view: otherViewOn || !setup.view ? "arrows" : setup.view })}
         >
           {switchLabel}
         </button>
       )}
-      {switchRefused && (
+      {switchRefusal && (
         <RefusalNote id={switchReasonId}>
-          <SpokenText line={refusalText(state, "off-board")} />
+          <SpokenText line={refusalText(state, switchRefusal)} />
         </RefusalNote>
       )}
       {presets.length > 0 && (

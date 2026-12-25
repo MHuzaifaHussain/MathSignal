@@ -37,7 +37,16 @@ export interface SegmentMark {
 	tone: MarkTone;
 	weight: number;
 }
-export type RankMark = ArrowMark | SegmentMark;
+/** A dotted circle around the origin. */
+export interface CircleMark {
+	kind: 'circle';
+	id: string;
+	layer: RankLayer;
+	radius: number;
+	tone: MarkTone;
+	weight: number;
+}
+export type RankMark = ArrowMark | SegmentMark | CircleMark;
 
 const QUERY = 0;
 /** Centered tips are fifths written as floats, so "on one line" allows for their last digits. */
@@ -60,9 +69,10 @@ function runsAlong(query: Vec2, from: Vec2, to: Vec2): boolean {
 	return onLine && Math.max(one, two) > 0 && Math.min(one, two) < reach;
 }
 
-/** The segment to the nearest tip, or the average's arrow. An ochre arrow of the board's own is drawn in its own place. */
+/** The segment to the nearest tip, the average's arrow or the length-1 circle. An ochre arrow of the board's own is drawn in its own place. */
 function ochreMarks(ochre: OchreMark | null, query: Vec2, place: 'under' | 'over'): readonly RankMark[] {
 	if (!ochre || ochre.kind === 'arrow') return [];
+	if (ochre.kind === 'circle') return [{ kind: 'circle', id: 'circle', layer: 'ochre-under', radius: ochre.radius, tone: 'ochre', weight: OCHRE_WEIGHT }];
 	if (ochre.kind === 'segment') {
 		const { from, to } = ochre;
 		const weight = place === 'under' && runsAlong(query, from, to) ? OCHRE_UNDER_WEIGHT : OCHRE_WEIGHT;

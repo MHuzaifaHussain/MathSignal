@@ -3,7 +3,7 @@
 // is never worked out from the visible one, and every number comes from FunctionCurve's numbers.ts, the site's one
 // rounding engine. Nothing here names an answer before Check. Pure, so scripts/check-boards.mjs pins the copy. Design
 // and reasoning: decision 0030.
-import { compareFractions, fraction, fractionSign, multiplyFractions, squareRoot, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
+import { compareFractions, divideFractions, fraction, fractionSign, multiplyFractions, squareRoot, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import { capitalize, joinWords } from '../boardText.ts';
 import { EQUALS, PLUS, line, spokenSentences, type LinePart } from '../distributionBoard/spokenParts.ts';
 import type { ValueTableData } from '../distributionBoard/ValueTable.tsx';
@@ -11,10 +11,10 @@ import { ROUNDED_VALUES_NOTE } from '../functionCurve/curveTable.ts';
 import { exactNumber, numberLine, type BoardNumber } from '../functionCurve/numbers.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { TABLE_FOLD_LABEL, tableFoldAnnouncement } from '../guided/tableFold.ts';
-import { VIEW_LIMIT, equals, type Vec2 } from '../vectorBoard/model.ts';
+import { VIEW_LIMIT, equals, lengthSquared, scale, type Vec2 } from '../vectorBoard/model.ts';
 import type { Axis, Direction } from '../vectorBoard/state.ts';
 import { rootSymbol } from '../vectorBoard/vectorNumbers.ts';
-import { averageOf, centeredOf, cosineOf, distanceOf, dotOf, exactArrows, isZeroVec, outsideCrowd, rankingOf, squaredLengthOf, winnersOf, type ExactVec } from './rankModel.ts';
+import { averageOf, centeredOf, cosineOf, distanceOf, dotOf, exactArrows, isZeroVec, outsideCrowd, rankingOf, squaredLengthOf, unitCopiesOf, winnersOf, type ExactVec, type UnitCopy } from './rankModel.ts';
 import { getRankSetup, type ArrowName, type GuessRow, type LessonId, type Measure, type RankSetup, type RankSetupId } from './rankSetups.ts';
 import { canMove, initialRankState, type RankAction, type RankRefusal, type RankState } from './rankState.ts';
 
@@ -87,7 +87,10 @@ function cosineFormula(q: ExactVec, x: ExactVec, cosine: BoardNumber): SpokenLin
 
 // ---- What the plane draws ----
 
-/** The arrows as the current view draws them, the query first. Whole numbers, or fifths once the average is subtracted. */
+/**
+ * The arrows the current view is about, the query first: whole numbers, or fifths once the average is subtracted. The
+ * length-1 view draws copies instead (planeLabels), but its table still lists these.
+ */
 export function drawnArrows(state: RankState): readonly ExactVec[] {
 	const arrows = exactArrows(state.arrows);
 	return state.view === 'center' ? centeredOf(arrows) : arrows;
@@ -95,22 +98,34 @@ export function drawnArrows(state: RankState): readonly ExactVec[] {
 
 const planePoint = ([x, y]: ExactVec): Vec2 => [toNumber(x), toNumber(y)];
 
+/** A length of 1 is drawn 4 grid squares long, so the copies fill the plane and share its grid, labels and frame. */
+export const UNIT_LENGTH = 4;
+
+/** Where the length-1 copy of an arrow ends. Worked out from its slope, so that arrows of one direction get one tip. */
+function unitTip([x, y]: ExactVec): Vec2 {
+	const way = fractionSign(x) || 1;
+	const slope = fractionSign(x) === 0 ? null : divideFractions(y, x);
+	const direction: Vec2 = slope ? [way * slope.denominator, way * slope.numerator] : [0, fractionSign(y)];
+	return scale(UNIT_LENGTH / Math.sqrt(lengthSquared(direction)), direction);
+}
+
 /** The average's arrow is drawn while its switch is off. With the switch on, the average is the origin. */
 const averageDrawn = (state: RankState): ExactVec | null => (state.checked && setupOf(state).view === 'center' && state.view === 'arrows' ? averageOf(drawnArrows(state)) : null);
 
 const onlyOne = (indices: readonly number[]): number | null => (indices.length === 1 ? indices[0] : null);
 
 /** The one ochre element, "look here". */
-export type OchreMark = { kind: 'arrow'; index: number } | { kind: 'segment'; from: Vec2; to: Vec2 } | { kind: 'average'; tip: Vec2 };
+export type OchreMark = { kind: 'arrow'; index: number } | { kind: 'segment'; from: Vec2; to: Vec2 } | { kind: 'average'; tip: Vec2 } | { kind: 'circle'; radius: number };
 
 /**
- * Before Check, the query. After it: the segment from the nearest tip to the query's, the average while its switch is
- * off, else the most similar arrow. Null when that is a tie, has no size, or isn't defined.
+ * Before Check, the query. After it: the segment from the nearest tip to the query's, the circle the length-1 copies end
+ * on, the average while its switch is off, else the most similar arrow. Null when that is a tie, has no size, or isn't defined.
  */
 export function ochreOf(state: RankState): OchreMark | null {
 	const setup = setupOf(state);
 	const arrows = drawnArrows(state);
 	if (!state.checked) return isZeroVec(arrows[QUERY]) ? null : { kind: 'arrow', index: QUERY };
+	if (state.view === 'unit') return { kind: 'circle', radius: UNIT_LENGTH };
 	if (!comparesAnimals(setup)) {
 		const nearest = onlyOne(winnersOf(arrows, { measure: 'distance', best: 'smallest' }));
 		if (nearest === null || equals(state.arrows[nearest], state.arrows[QUERY])) return null;
@@ -131,7 +146,8 @@ const compareLengths = (a: ExactVec, b: ExactVec): -1 | 0 | 1 => compareFraction
 
 /**
  * The stored arrows that need a plane-colored casing under their dashes, because they lie on the query and are no longer
- * than it: dashed ink over solid ink would vanish. Another stored arrow never counts, and an ochre one shows by itself.
+ * than it: dashed ink over solid ink would vanish. Length-1 copies are all equally long. Another stored arrow never
+ * counts, and an ochre one shows by itself.
  */
 export function casedArrows(state: RankState): readonly number[] {
 	if (!state.checked) return [];
@@ -139,7 +155,7 @@ export function casedArrows(state: RankState): readonly number[] {
 	const ochre = ochreOf(state);
 	return storedIndices(setupOf(state)).filter((index) => {
 		if (ochre?.kind === 'arrow' && ochre.index === index) return false;
-		return pointAlike(arrows[index], arrows[QUERY]) && compareLengths(arrows[index], arrows[QUERY]) <= 0;
+		return pointAlike(arrows[index], arrows[QUERY]) && (state.view === 'unit' || compareLengths(arrows[index], arrows[QUERY]) <= 0);
 	});
 }
 
@@ -150,10 +166,11 @@ export interface TipLabel {
 	tip: Vec2;
 }
 
-/** One label per arrow, named at its tip. rankLayout.ts finds each a place. */
+/** One label per drawn arrow, named at its tip. rankLayout.ts finds each a place. A zero vector has no length-1 copy. */
 export function planeLabels(state: RankState): readonly TipLabel[] {
 	const setup = setupOf(state);
-	return drawnArrows(state).map((v, index) => ({ index, text: nameOf(setup, index).visible, tip: planePoint(v) }));
+	const isUnit = state.view === 'unit';
+	return drawnArrows(state).flatMap((v, index) => (isUnit && isZeroVec(v) ? [] : [{ index, text: nameOf(setup, index).visible, tip: isUnit ? unitTip(v) : planePoint(v) }]));
 }
 
 /** The handles in drawing order, stored arrows first, so on a shared spot the pointer takes the query's. Spoken only. */
@@ -166,10 +183,10 @@ export function handlesFor(state: RankState): readonly { index: number; label: s
 	});
 }
 
-/** After Check. "Three rankings" is left out while one of them is empty, or two put the arrows in the same order. */
+/** After Check. "Three rankings" is left out over the length-1 copies, whose three rankings are one, and while one of them is empty, or two put the arrows in the same order. */
 export function chalkNote(state: RankState): RankSetup['chalk'] | null {
 	const setup = setupOf(state);
-	if (!state.checked) return null;
+	if (!state.checked || state.view === 'unit') return null;
 	if (comparesAnimals(setup)) return setup.chalk;
 	const rankings = setup.readout.map((measure) => rankingOf(drawnArrows(state), measure));
 	const orders = new Set(rankings.map((ranking) => JSON.stringify(ranking)));
@@ -178,8 +195,10 @@ export function chalkNote(state: RankState): RankSetup['chalk'] | null {
 
 // ---- Board label and status line ----
 
-const CENTER_LABEL = 'Subtract the average';
-const TURN_OFF_CENTER = `Turn off ${CENTER_LABEL} to move the arrows.`;
+const VIEW_LABELS: Readonly<Record<NonNullable<RankSetup['view']>, string>> = { unit: 'Scale to length 1', center: 'Subtract the average' };
+const turnOff = (view: NonNullable<RankSetup['view']>): string => `Turn off ${VIEW_LABELS[view]} to move the arrows.`;
+/** A hyphen can be read out as "dash" or "minus". */
+const LENGTH_1: SpokenLine = { visible: 'length-1', spoken: 'length 1' };
 
 interface SetupWords {
 	/** What the plane shows and asks before Check, in the board's label. */
@@ -211,8 +230,9 @@ const WORDS: Readonly<Record<RankSetupId, SetupWords>> = {
 export function boardLabel(state: RankState): SpokenLine {
 	const setup = setupOf(state);
 	if (!state.checked) return WORDS[setup.id].label(setup);
+	if (state.view === 'unit') return line('The ', LENGTH_1, ` copies of q and the three stored arrows, on the circle of radius 1. ${turnOff('unit')}`);
 	if (!comparesAnimals(setup)) return line('A query arrow q and three stored arrows. Drag any tip, or choose an arrow under Move and use its step buttons; or try a preset.');
-	if (state.view === 'center') return line(`Five animals as arrows, every one moved back by the average. ${TURN_OFF_CENTER}`);
+	if (state.view === 'center') return line(`Five animals as arrows, every one moved back by the average. ${turnOff('center')}`);
 	if (setup.view !== 'center') return line('Five animals as arrows. Drag any tip, or choose an animal under Move and use its step buttons.');
 	// Once the reader has moved one arrow, they no longer share the setup's move.
 	const shared = state.arrows.every((v, index) => equals(v, initialRankState(setup.id).arrows[index]));
@@ -225,7 +245,7 @@ export function statusLine(state: RankState): SpokenLine {
 		const [query, ...stored] = drawnArrows(state).map((v, index) => line(nameOf(setup, index), EQUALS, pairLine(v)));
 		return line(query, '. ', joined(stored, ', ', '; '), `. ${WORDS[setup.id].question}`);
 	}
-	if (state.view === 'center') return line(TURN_OFF_CENTER);
+	if (state.view !== 'arrows') return line(turnOff(state.view));
 	if (!comparesAnimals(setup)) return line('Move any arrow, or try a preset.');
 	return line(setup.view === 'center' ? "Move any animal's arrow, or subtract the average." : "Move any animal's arrow.");
 }
@@ -365,6 +385,34 @@ function animalLine(name: ArrowName, cat: ExactVec, x: ExactVec, formula: boolea
 	return line(start, { visible: 'cosine with cat ', spoken: 'cosine with cat, ' }, value, { visible: '. Distance from cat ', spoken: '. Distance from cat: ' }, distance, '.');
 }
 
+/** An exact cosine inside a formula: "0.8", "(−1)", or "(9/41)" where the decimals never end. */
+function cosineFactor(cosine: Fraction): SpokenLine {
+	if (!exactLine(cosine).visible.includes('≈')) return factorLine(cosine);
+	const { numerator, denominator } = cosine;
+	return { visible: `(${numerator < 0 ? '−' : ''}${Math.abs(numerator)}/${denominator})`, spoken: `${numerator < 0 ? 'minus ' : ''}${Math.abs(numerator)} over ${denominator}` };
+}
+
+/**
+ * "x₂: the length-1 copies are about 0.6325 apart. That distance squared is 2 − 2 × 0.8 = 0.4." A rounded cosine is
+ * named and not printed, so that no rounded number stands in an equation.
+ */
+function unitCopyLine(name: ArrowName, copy: UnitCopy | null): SpokenLine {
+	if (!copy) return line(name, ' is the zero vector, so it has no ', LENGTH_1, ' copy.');
+	const { cosine, squared, apart } = copy;
+	const distance = apart.kind === 'exact' ? numberLine(apart) : numberLine(apart).spoken;
+	const factor = cosine.kind === 'exact' ? cosineFactor(cosine.value) : { visible: 'cosine', spoken: 'the cosine' };
+	const formula = line({ visible: '2 − 2', spoken: '2 minus 2' }, TIMES, factor, squared.kind === 'exact' ? WHICH_EQUALS : PAUSE_BEFORE_ABOUT, numberLine(squared));
+	return line(name, ': the ', LENGTH_1, ' copies are ', distance, ' apart. That distance squared is ', formula, '.');
+}
+
+/** What the length-1 view says: the order of the distances there is the order of the cosines. A preset's lesson is about the arrows, so it isn't here. */
+function unitReadouts(setup: RankSetup, arrows: readonly ExactVec[]): readonly SpokenLine[] {
+	const winners = winnersOf(arrows, { measure: 'cosine', best: 'largest' });
+	if (winners.length === 0) return [line('No stored arrow has a ', LENGTH_1, ' copy: every one is the zero vector.')];
+	const nearest = winners.length === 1 ? "nearest copy to q's belongs to the arrow" : "nearest copies to q's belong to the arrows";
+	return [line(`Every copy has length 1, so the ${nearest} with the largest cosine similarity: `, tied(setup, winners), '.'), ...unitCopiesOf(arrows).map((copy, at) => unitCopyLine(nameOf(setup, at + 1), copy))];
+}
+
 /**
  * The lines under the plane, none before Check. Who comes first opens them, because once the verdict is gone it is the
  * only line that says so; the arithmetic comes last.
@@ -373,6 +421,7 @@ export function readoutLines(state: RankState): readonly SpokenLine[] {
 	if (!state.checked) return [];
 	const setup = setupOf(state);
 	const arrows = drawnArrows(state);
+	if (state.view === 'unit') return unitReadouts(setup, arrows);
 	const [query, ...stored] = arrows;
 	const places = placesLine(setup, arrows);
 	const lesson = presetLesson(state);
@@ -530,7 +579,10 @@ export function presetsFor(state: RankState): readonly PresetControl[] {
 }
 
 /** The view switch's name, or null where there is no switch: before Check, and on a setup with one view. */
-export const viewSwitchLabel = (state: RankState): string | null => (state.checked && setupOf(state).view === 'center' ? CENTER_LABEL : null);
+export function viewSwitchLabel(state: RankState): string | null {
+	const { view } = setupOf(state);
+	return state.checked && view ? VIEW_LABELS[view] : null;
+}
 
 /** Over the step buttons, for the eye only: "x (east)" and "y (north)". */
 export const STEPPER_HEADERS: Readonly<Record<Axis, string>> = { x: `x (${DIRECTION_WORDS.x[1]})`, y: `y (${DIRECTION_WORDS.y[1]})` };
@@ -577,7 +629,7 @@ export function refusalText(state: RankState, refusal: RankRefusal): SpokenLine 
 		case 'off-board':
 			return line('Moving back by the average would push an arrow off the board.');
 		case 'no-direction':
-			throw new Error(`VectorRank: setup "${setup.id}" has no view that needs a direction.`);
+			return line(`${VIEW_LABELS.unit} needs q to have a direction.`);
 	}
 }
 
@@ -694,7 +746,8 @@ function placesOrReason(state: RankState): SpokenLine {
 
 function viewAnnouncement(state: RankState): string {
 	if (state.refusal) return refusalText(state, state.refusal).spoken;
-	const opening = state.view === 'center' ? movedBackLine(state) : line('Showing the moved arrows.');
+	if (state.view === 'unit') return spokenSentences(...readoutLines(state));
+	const opening = state.view === 'center' ? movedBackLine(state) : line(setupOf(state).view === 'unit' ? 'Showing the arrows.' : 'Showing the moved arrows.');
 	return spokenSentences(opening, placesOrReason(state));
 }
 
@@ -716,7 +769,9 @@ export function announcementFor(state: RankState, action: RankAction): string | 
 			return canMove(state) ? `Moving ${moverName(state)}.` : null;
 		case 'preset': {
 			const pressed = presetsFor(state).find(({ id }) => id === action.id);
-			return pressed ? spokenSentences(line(pressed.label, '.'), placesOrReason(state), presetLesson(state)) : null;
+			if (!pressed) return null;
+			const results = state.view === 'unit' ? readoutLines(state) : [placesOrReason(state), presetLesson(state)];
+			return spokenSentences(line(pressed.label, '.'), ...results);
 		}
 		case 'view':
 			return viewSwitchLabel(state) ? viewAnnouncement(state) : null;

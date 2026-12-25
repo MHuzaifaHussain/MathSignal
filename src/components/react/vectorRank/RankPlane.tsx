@@ -1,14 +1,14 @@
 import { useMemo } from "react";
-import type { vec } from "mafs";
+import { Circle, type vec } from "mafs";
 import { layoutPlaneSize } from "../boardScale.ts";
-import { Segment } from "../planeLines";
+import { DOTTED, Segment } from "../planeLines";
 import { plotColors } from "../plotColors";
 import useBoardScale from "../useBoardScale.ts";
 import { Arrow, PlaneFrame } from "../vectorBoard/VectorPlane.tsx";
-import { VIEW_LIMIT, numberText, snapInto, symmetricBox, type Vec2 } from "../vectorBoard/model.ts";
+import { VIEW_LIMIT, snapInto, symmetricBox, type Vec2 } from "../vectorBoard/model.ts";
 import type { Axis } from "../vectorBoard/state.ts";
 import { handlesFor } from "./rankDescribe.ts";
-import { numbersUnder, rankLabels } from "./rankLayout.ts";
+import { axisNumberText, numbersUnder, rankLabels } from "./rankLayout.ts";
 import { rankMarks, type MarkTone, type RankMark } from "./rankMarks.ts";
 import type { RankState } from "./rankState.ts";
 
@@ -25,6 +25,7 @@ function snapToBoard(point: vec.Vector2): vec.Vector2 {
 function Mark({ mark }: { mark: RankMark }) {
   const boardScale = useBoardScale();
   if (mark.kind === "segment") return <Segment from={mark.from} to={mark.to} color={COLORS[mark.tone]} weight={mark.weight * boardScale} />;
+  if (mark.kind === "circle") return <Circle center={[0, 0]} radius={mark.radius} color={COLORS[mark.tone]} fillOpacity={0} weight={mark.weight * boardScale} svgEllipseProps={{ style: DOTTED }} />;
   const { tip, tone, weight, dashed, under } = mark;
   return (
     <>
@@ -55,7 +56,7 @@ export default function RankPlane({ state, size, onMove }: RankPlaneProps) {
   const struck = numbersUnder(labels, baseSize);
   const arrowCount = state.arrows.length;
   const moveHandlers = useMemo(() => Array.from({ length: arrowCount }, (_, index) => (to: vec.Vector2) => onMove(index, to)), [arrowCount, onMove]);
-  const numberAt = (axis: Axis, n: number) => (struck.some((number) => number.axis === axis && number.n === n) ? "" : numberText(n));
+  const numberAt = (axis: Axis, n: number) => (struck.some((number) => number.axis === axis && number.n === n) ? "" : axisNumberText(state, n));
   const handles = handlesFor(state).map(({ index }) => ({ id: String(index), point: state.arrows[index], constrain: snapToBoard, onMove: moveHandlers[index] }));
 
   return (

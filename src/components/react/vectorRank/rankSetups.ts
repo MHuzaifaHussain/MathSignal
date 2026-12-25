@@ -93,7 +93,7 @@ const SETUP_LIST: readonly RankSetup[] = [
 			{ id: 'move-origin', label: 'Move the origin', query: [1, 0], stored: [[0, 1], [1, 3], [-1, 0]], lesson: 'move-origin' },
 			{ id: 'double-x3', label: 'Double x₃', query: [4, 0], stored: [[3, 1], [4, 3], [4, 0]], lesson: 'double-x3' },
 		],
-		view: null,
+		view: 'unit',
 		winnersDiffer: true,
 		crowd: null,
 		chalk: { long: 'same arrows, three rankings', short: 'three rankings' },

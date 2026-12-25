@@ -3,7 +3,7 @@
 // tries 24 places around its tip, outward first, on each of four rings, and labelLayout.ts' search picks among them. An axis
 // number under a name gives way: every coordinate is also in the status line, the readouts or the table. These spots
 // belong to this board alone; the published vector setups keep theirs. Pure. Design and reasoning: decision 0030.
-import { VIEW_LIMIT, add, dot, equals, isZero, labelHalfSize, labelReach, lengthSquared, scale, type Vec2 } from '../vectorBoard/model.ts';
+import { VIEW_LIMIT, add, dot, equals, isZero, labelHalfSize, labelReach, lengthSquared, numberText, scale, type Vec2 } from '../vectorBoard/model.ts';
 import {
 	ARROW_WEIGHT,
 	OCHRE_WEIGHT,
@@ -22,7 +22,7 @@ import {
 	type PlacedLabel,
 } from '../vectorBoard/labelLayout.ts';
 import type { Axis } from '../vectorBoard/state.ts';
-import { handlesFor, ochreOf, planeLabels, type TipLabel } from './rankDescribe.ts';
+import { UNIT_LENGTH, handlesFor, ochreOf, planeLabels, type TipLabel } from './rankDescribe.ts';
 import type { RankState } from './rankState.ts';
 
 const ORIGIN: Vec2 = [0, 0];
@@ -99,7 +99,15 @@ const headId = (index: number): string => `head ${index}`;
 const arrowParts = ({ index, tip }: TipLabel, planeSize: number): readonly Obstacle[] =>
 	arrowObstacles(arrowId(index), ORIGIN, tip, ARROW_WEIGHT, planeSize).map((part, at) => (at === 0 ? part : { ...part, id: headId(index) }));
 
-/** Everything a name must not cover: each arrow or its ring, the handles, and the ochre segment or average. */
+/** Enough straight pieces for a circle that none strays a tenth of a pixel from it. */
+const CIRCLE_PIECES = 72;
+
+function circleObstacles(radius: number, planeSize: number): readonly Obstacle[] {
+	const at = (piece: number): Vec2 => scale(radius, [Math.cos((2 * Math.PI * piece) / CIRCLE_PIECES), Math.sin((2 * Math.PI * piece) / CIRCLE_PIECES)]);
+	return Array.from({ length: CIRCLE_PIECES }, (_, piece) => lineObstacle('circle', at(piece), at(piece + 1), OCHRE_WEIGHT, planeSize)).flat();
+}
+
+/** Everything a name must not cover: each arrow or its ring, the handles, and the ochre segment, average or circle. */
 function rankObstacles(state: RankState, labels: readonly TipLabel[], planeSize: number): readonly Obstacle[] {
 	const ochre = ochreOf(state);
 	return [
@@ -107,6 +115,7 @@ function rankObstacles(state: RankState, labels: readonly TipLabel[], planeSize:
 		...handlesFor(state).map(({ index }) => handleObstacle(String(index), labels[index].tip, planeSize)),
 		...(ochre?.kind === 'segment' ? lineObstacle('segment', ochre.from, ochre.to, OCHRE_WEIGHT, planeSize) : []),
 		...(ochre?.kind === 'average' ? arrowObstacles('average', ORIGIN, ochre.tip, OCHRE_WEIGHT, planeSize) : []),
+		...(ochre?.kind === 'circle' ? circleObstacles(ochre.radius, planeSize) : []),
 	];
 }
 
@@ -170,6 +179,12 @@ export interface AxisNumber {
 const AXIS_NUMBERS: readonly AxisNumber[] = Array.from({ length: 2 * VIEW_LIMIT + 1 }, (_, at) => at - VIEW_LIMIT)
 	.filter((n) => n !== 0)
 	.flatMap((n): AxisNumber[] => [{ axis: 'x', n }, { axis: 'y', n }]);
+
+/** What an axis prints at `n`. In the length-1 view the circle's radius is the unit, so only it is numbered: 1 and −1. */
+export function axisNumberText(state: RankState, n: number): string {
+	if (state.view !== 'unit') return numberText(n);
+	return Math.abs(n) === UNIT_LENGTH ? numberText(n / UNIT_LENGTH) : '';
+}
 
 /** The axis numbers these names cover, which the plane leaves out. */
 export function numbersUnder(labels: readonly PlacedLabel[], planeSize: number): readonly AxisNumber[] {
