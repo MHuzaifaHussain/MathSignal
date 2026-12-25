@@ -25940,4 +25940,186 @@ async function rankPrinter() {
 	assert.deepEqual(rm.rankingOf(farthest, 'distance'), [[4], [1, 2, 3]]);
 }
 
+// ---- VectorRank (decision 0030): reducer ----
+// Before Check the arrows are the question: only the picks, Check and the table switch do anything. After it the arrows
+// move, and the verdict goes as soon as they are no longer the ones it judged.
+
+/** The states with one arrow moved away from `from`, the one the step buttons follow, in the arrows view. */
+const rankDrags = (states, from) =>
+	states.filter((state) => state.checked && state.view === 'arrows' && !state.refusal && state.arrows.every((v, at) => (at === state.mover) !== (v.join() === from[at].join())));
+
+{
+	const { RANK_SETUPS } = await import('../src/components/react/vectorRank/rankSetups.ts');
+	const { allRankStates, initialRankState, rankReducer } = await import('../src/components/react/vectorRank/rankState.ts');
+	const run = (state, ...actions) => actions.reduce(rankReducer, state);
+	const pick = (row, index) => ({ type: 'pick', row, index });
+	const move = (index, to) => ({ type: 'move', index, to });
+	const step = (axis, direction) => ({ type: 'step', axis, direction });
+	const mover = (index) => ({ type: 'mover', index });
+	const preset = (id) => ({ type: 'preset', id });
+	const view = (name) => ({ type: 'view', view: name });
+	const table = (open) => ({ type: 'table', open });
+	const [CHECK, RESET] = [{ type: 'check' }, { type: 'reset' }];
+	const same = (state, action, why) => assert.equal(rankReducer(state, action), state, why ?? JSON.stringify(action));
+
+	// The openings. Start is the preset three-scores opens on.
+	const [scores, animals, shared] = ['three-scores', 'animal-map', 'shared-offset'].map(initialRankState);
+	assert.deepEqual(scores, {
+		setupId: 'three-scores',
+		arrows: [[4, 0], [3, 1], [4, 3], [2, 0]],
+		picks: [null, null, null],
+		mover: 0,
+		view: 'arrows',
+		activePreset: 'start',
+		checked: false,
+		failedChecks: 0,
+		feedback: null,
+		refusal: null,
+		refused: false,
+		tableOpen: false,
+	});
+	assert.deepEqual([animals.arrows, animals.picks, animals.activePreset], [[[1, 2], [1, 1], [-1, 1], [1, -3], [-2, -1]], [null, null], null]);
+	assert.deepEqual([shared.arrows, shared.picks, shared.activePreset], [[[5, 4], [5, 3], [3, 3], [5, -1], [2, 1]], [null], null]);
+
+	// Before Check: what waits for it, and the picks.
+	for (const covered of [scores, animals, shared, run(scores, CHECK), run(shared, pick(0, 1))]) {
+		for (const action of [move(1, [0, 0]), step('x', 1), mover(1), preset('double-x3'), view('center'), view('arrows')]) same(covered, action);
+	}
+	const onePick = run(scores, pick(1, 3));
+	assert.deepEqual(onePick, { ...scores, picks: [null, 3, null] });
+	same(onePick, pick(1, 3), 'the pick already made');
+	assert.deepEqual(run(onePick, pick(1, 2)).picks, [null, 2, null], 'a pick can be changed');
+	assert.throws(() => run(scores, pick(3, 1)), /^Error: VectorRank: setup "three-scores" has no guess row 3\.$/);
+	for (const index of [0, 4, 1.5]) assert.throws(() => run(scores, pick(0, index)), /has no stored arrow/, `pick ${index}`);
+
+	// Check is refused until every row is picked. A repeated press returns the same object: the island then says the
+	// reason itself, once per press.
+	const refused = run(onePick, CHECK);
+	assert.deepEqual(refused, { ...onePick, refusal: 'no-pick', refused: true });
+	same(refused, CHECK);
+	assert.deepEqual(run(refused, pick(0, 2)), { ...scores, picks: [2, 3, null] }, 'a pick takes the refusal away');
+	assert.deepEqual(run(refused, pick(1, 3)), onePick, 'so does the same pick again');
+
+	// Once it is accepted, any answer opens the board, and Check is over.
+	const answered = (setup, ...picks) => run(setup, ...picks.map((index, row) => pick(row, index)), CHECK);
+	for (const [setup, picks, matched] of [[scores, [2, 3, 1], 3], [scores, [2, 3, 2], 2], [scores, [1, 3, 2], 1], [scores, [1, 1, 2], 0], [animals, [1, 4], 2], [animals, [2, 4], 1], [animals, [4, 1], 0], [shared, [2], 1], [shared, [1], 0]]) {
+		const state = answered(setup, ...picks);
+		assert.deepEqual(state, { ...setup, picks, checked: true, failedChecks: matched === picks.length ? 0 : 1, feedback: { matched } }, `${setup.setupId} ${picks}`);
+		for (const action of [CHECK, pick(0, 1), pick(0, 3)]) same(state, action);
+	}
+
+	// Moving an arrow.
+	const checked = answered(scores, 2, 3, 1);
+	const moved = run(checked, move(2, [5, 3]));
+	assert.deepEqual(moved, { ...checked, arrows: [[4, 0], [3, 1], [5, 3], [2, 0]], mover: 2, activePreset: null, feedback: null }, 'the verdict and the preset go, the step buttons follow');
+	for (const [to, kept] of [[[1.4, -2.6], [1, -3]], [[9, -9], [5, -5]], [[-5.4, 5.4], [-5, 5]], [[-0.4, 0.2], [0, 0]]]) {
+		const { arrows } = run(checked, move(3, to));
+		assert.deepEqual(arrows[3], kept, `x₃ dragged to (${to})`);
+	}
+	same(checked, move(2, [4, 3]), 'an arrow put back where it is');
+	same(checked, move(2, [4.3, 2.8]), 'or dragged by less than half a square');
+	assert.throws(() => run(checked, move(4, [0, 0])), /has no arrow 4/);
+	assert.throws(() => run(checked, move(1, [NaN, 0])), /VectorRank: \(NaN, 0\) is not a place for an arrow/);
+
+	// The Move choice and its step buttons.
+	const byX2 = run(checked, mover(2));
+	assert.deepEqual(byX2, { ...checked, mover: 2 }, 'choosing an arrow keeps the verdict');
+	same(byX2, mover(2));
+	assert.throws(() => run(checked, mover(4)), /has no arrow 4/);
+	assert.deepEqual(run(byX2, step('x', 1)), moved, 'a step and a drag to the same place agree');
+	assert.deepEqual([step('x', 1), step('x', -1), step('y', 1), step('y', -1)].map((action) => run(byX2, action).arrows[2]), [[5, 3], [3, 3], [4, 4], [4, 2]]);
+	assert.deepEqual(run(checked, step('y', 1)).arrows[0], [4, 1], 'the query moves until another arrow is chosen');
+	for (const [at, axis, direction] of [[[5, 3], 'x', 1], [[-5, 3], 'x', -1], [[0, 5], 'y', 1], [[0, -5], 'y', -1]]) {
+		const atEdge = run(checked, move(2, at));
+		const stopped = run(atEdge, step(axis, direction));
+		assert.deepEqual(stopped, { ...atEdge, refusal: { edge: { axis, direction } } }, `${axis} ${direction} from (${at})`);
+		assert.notEqual(run(stopped, step(axis, direction)), stopped, 'a new object each time, so every refused press is said');
+		for (const action of [step(axis, -direction), mover(1), move(1, [0, 0]), preset('start')]) assert.equal(run(stopped, action).refusal, null, `${action.type} takes the note away`);
+	}
+
+	// Presets.
+	for (const { id, query, stored } of RANK_SETUPS['three-scores'].presets.slice(1)) {
+		const shown = run(checked, preset(id));
+		assert.deepEqual(shown, { ...checked, arrows: [query, ...stored], activePreset: id, feedback: null }, id);
+		same(shown, preset(id));
+		assert.deepEqual(run(shown, preset('start')), { ...checked, feedback: null }, 'back to Start, with no verdict');
+		assert.equal(run(shown, move(1, [-4, -4])).activePreset, null);
+		const atEdge = run(shown, mover(1), move(1, [5, 5]), preset(id));
+		assert.deepEqual([atEdge.activePreset, atEdge.arrows], [id, shown.arrows], 'pressed again after a move, it comes back');
+	}
+	same(checked, preset('start'), 'the verdict stays: the arrows are still the ones it judged');
+	const noted = run(checked, preset('equal-lengths'), mover(1), step('x', 1));
+	assert.deepEqual(noted.refusal, { edge: { axis: 'x', direction: 1 } });
+	assert.deepEqual(run(noted, preset('equal-lengths')), { ...noted, refusal: null }, 'the same preset still takes a note away');
+	const byHand = run(checked, move(3, [4, 0]));
+	assert.deepEqual(run(byHand, preset('double-x3')), { ...byHand, activePreset: 'double-x3' }, 'arrows moved there by hand become the preset');
+	assert.throws(() => run(checked, preset('nope')), /VectorRank: setup "three-scores" has no preset "nope"\./);
+
+	// Subtract the average.
+	const seen = answered(shared, 1);
+	const centered = run(seen, view('center'));
+	assert.deepEqual(centered, { ...seen, view: 'center', feedback: null }, 'the arrows stay in whole numbers; only the view changes');
+	for (const action of [view('center'), move(1, [0, 0]), step('x', -1), mover(2), CHECK, pick(0, 2)]) same(centered, action);
+	assert.deepEqual(run(centered, view('arrows')), { ...seen, feedback: null });
+	same(seen, view('arrows'));
+	same(answered(animals, 1, 4), view('center'), 'a view the setup has no switch for');
+	same(checked, view('center'));
+	const tooFar = run(seen, move(1, [-5, -5]));
+	const stopped = run(tooFar, view('center'));
+	assert.deepEqual(stopped, { ...tooFar, refusal: 'off-board' });
+	assert.notEqual(run(stopped, view('center')), stopped, 'said again on the next press');
+	assert.equal(run(stopped, move(1, [5, 3])).refusal, null);
+
+	// The table switch changes nothing else, and Reset folds it.
+	for (const state of [scores, refused, checked, moved, centered, stopped]) {
+		const open = run(state, table(true));
+		assert.deepEqual(open, { ...state, tableOpen: true });
+		same(open, table(true));
+		same(state, table(false));
+		const opening = initialRankState(state.setupId);
+		assert.deepEqual(run(open, RESET), opening);
+		assert.deepEqual(run(state, RESET), opening);
+	}
+	same(scores, RESET);
+	same(run(scores, table(true), table(false)), RESET, 'nothing to reset');
+
+	// The walk that later blocks read their states from. Numbers per view, so a view added later leaves them standing.
+	const WALK = {
+		'three-scores': { picks: 64, unanswered: 37, verdicts: 27, presets: 4, movedTo: 480 },
+		'animal-map': { picks: 25, unanswered: 9, verdicts: 16, presets: 0, movedTo: 600 },
+		'shared-offset': { picks: 5, unanswered: 1, verdicts: 4, presets: 0, movedTo: 600 },
+	};
+	for (const [id, expected] of Object.entries(WALK)) {
+		const states = allRankStates(id);
+		assert.equal(new Set(states.map((state) => JSON.stringify(state))).size, states.length, `${id}: each state once`);
+		const picksOf = (some) => new Set(some.map(({ picks }) => picks.join())).size;
+		const before = states.filter((state) => !state.checked);
+		assert.equal(picksOf(before), expected.picks, `${id}: pick combinations`);
+		assert.equal(before.length, 2 * (expected.picks + expected.unanswered), `${id}: folded and open, with Check refused where a row is empty`);
+		assert.equal(before.filter(({ refusal }) => refusal === 'no-pick').length, 2 * expected.unanswered);
+		assert.ok(before.every(({ arrows, view: shown }) => arrows === initialRankState(id).arrows && shown === 'arrows'), `${id}: the question never changes`);
+		const verdicts = states.filter(({ feedback }) => feedback);
+		assert.equal(picksOf(verdicts), expected.verdicts, `${id}: a verdict on every answer`);
+		assert.equal(verdicts.length, 2 * expected.verdicts);
+		assert.deepEqual([...new Set(verdicts.map(({ feedback }) => feedback.matched))].sort(), RANK_SETUPS[id].rows.length === 1 ? [0, 1] : [...Array(RANK_SETUPS[id].rows.length + 1).keys()]);
+		const presetStates = states.filter(({ checked: done, feedback, activePreset }) => done && !feedback && activePreset);
+		assert.equal(presetStates.filter(({ view: shown }) => shown === 'arrows').length, 2 * expected.presets, `${id}: each preset, folded and open`);
+		assert.equal(rankDrags(states, initialRankState(id).arrows).length, expected.movedTo, `${id}: every arrow at each of its 120 other places`);
+		for (const state of states) {
+			assert.ok(state.arrows.every((v) => v.every((entry) => Number.isInteger(entry) && Math.abs(entry) <= 5 && !Object.is(entry, -0))), `${id}: whole numbers on the board`);
+			assert.equal(rankReducer(state, RESET).arrows, initialRankState(id).arrows);
+		}
+	}
+	// 382 of the 605 drags of shared-offset can be centered. The opening counts once per arrow there, and once here.
+	const sharedStates = allRankStates('shared-offset').filter(({ tableOpen }) => !tableOpen);
+	assert.equal(sharedStates.filter((state) => state.view === 'center').length, 382 - 4);
+	assert.equal(sharedStates.filter(({ refusal }) => refusal === 'off-board').length, 605 - 382);
+	assert.ok(sharedStates.some((state) => state.view === 'arrows' && state.checked && !state.feedback && state.arrows === shared.arrows), 'the switch turned off again');
+	// From a preset, the drags start at that preset's arrows.
+	for (const { id, query, stored } of RANK_SETUPS['three-scores'].presets) {
+		assert.equal(rankDrags(allRankStates('three-scores', { from: id }), [query, ...stored]).length, 480, id);
+	}
+	assert.throws(() => allRankStates('animal-map', { from: 'start' }), /VectorRank: setup "animal-map" has no preset "start"\./);
+}
+
 console.log('Board check passed.');
