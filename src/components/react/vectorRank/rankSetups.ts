@@ -6,7 +6,7 @@ import { joinWords } from '../boardText.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { VIEW_LIMIT, withinView, type Vec2 } from '../vectorBoard/model.ts';
 import { MAX_PRESETS } from '../vectorBoard/setups.ts';
-import { centeredOf, exactArrows, fitsBoard, isZeroVec, lessonHolds, outsideCrowd, winnersOf, type ExactVec } from './rankModel.ts';
+import { centeredOf, exactArrows, fitsBoard, isZeroVec, lessonHolds, outsideCrowd, rankingOf, winnersOf, type ExactVec } from './rankModel.ts';
 
 export const RANK_SETUP_IDS = ['three-scores', 'animal-map', 'shared-offset'] as const;
 export type RankSetupId = (typeof RANK_SETUP_IDS)[number];
@@ -142,8 +142,9 @@ const nameAt = (setup: RankSetup, index: number): string => setup.names.stored[i
 const namesAt = (setup: RankSetup, indices: readonly number[]): string => joinWords(indices.map((index) => nameAt(setup, index)));
 
 function checkNames(setup: RankSetup): void {
-	const names = [setup.names.query, ...setup.names.stored].map(({ visible }) => visible);
-	const repeated = firstRepeat(names);
+	const arrows = [setup.names.query, ...setup.names.stored];
+	const names = arrows.map(({ visible }) => visible);
+	const repeated = firstRepeat(names) ?? firstRepeat(arrows.map(({ spoken }) => spoken));
 	if (repeated !== undefined) throw setupError(setup, `names two arrows "${repeated}".`);
 	const long = names.find((name) => Array.from(name).length > MAX_NAME_LENGTH);
 	if (long !== undefined) throw setupError(setup, `name "${long}" is longer than ${MAX_NAME_LENGTH} characters.`);
@@ -186,8 +187,17 @@ function openingWinner(setup: RankSetup, row: GuessRow): number {
 	return winner;
 }
 
+/** "Just ahead of dog" names one arrow, so exactly one must come second. */
+function checkRunnerUp(setup: RankSetup): void {
+	const row = setup.rows.find(({ clause }) => clause === 'runner-up');
+	if (!row) return;
+	const second = rankingOf(arrowsOf(setup.opening), row.measure)[1] ?? [];
+	if (second.length !== 1) throw setupError(setup, `row "${row.legend}" needs exactly one arrow in second place at the opening, and has ${second.length}.`);
+}
+
 function checkRows(setup: RankSetup): void {
 	const winners = setup.rows.map((row) => openingWinner(setup, row));
+	checkRunnerUp(setup);
 	if (!setup.winnersDiffer) return;
 	const second = winners.findIndex((winner, at) => winners.indexOf(winner) !== at);
 	if (second < 0) return;

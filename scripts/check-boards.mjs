@@ -26122,4 +26122,31 @@ const rankDrags = (states, from) =>
 	assert.throws(() => allRankStates('animal-map', { from: 'start' }), /VectorRank: setup "animal-map" has no preset "start"\./);
 }
 
+// ---- VectorRank (decision 0030): one runner-up, and names that sound different ----
+// "Just ahead of dog" names one arrow, so exactly one must come second. And two arrows that are said alike can't be told
+// apart in the guess rows or under Move, however they look.
+{
+	const { RANK_SETUPS, validateRankSetup } = await import('../src/components/react/vectorRank/rankSetups.ts');
+	const { 'three-scores': scores, 'animal-map': animals, 'shared-offset': shared } = RANK_SETUPS;
+	const refuses = (setup, change, detail) =>
+		assert.throws(() => validateRankSetup({ ...setup, ...change }), (error) => error.message === `VectorRank: setup "${setup.id}" ${detail}`, detail);
+
+	// Dog and goldfish on one spot share second place behind lion; a setup with one stored arrow has no second place.
+	refuses(shared, { opening: { query: [5, 4], stored: [[5, 3], [3, 3], [5, 3], [2, -1]] } }, 'row "Largest cosine with cat" needs exactly one arrow in second place at the opening, and has 2.');
+	refuses(
+		shared,
+		{ names: { ...shared.names, stored: shared.names.stored.slice(0, 1) }, opening: { query: [5, 4], stored: [[5, 3]] } },
+		'row "Largest cosine with cat" needs exactly one arrow in second place at the opening, and has 0.',
+	);
+	// A tie for second is fine where no sentence names the runner-up.
+	const tiedSecond = { ...animals, opening: { query: [1, 2], stored: [[1, 2], [-1, 1], [-1, 1], [-2, -1]] } };
+	assert.equal(validateRankSetup(tiedSecond), tiedSecond);
+
+	const saidAs = (setup, index, spoken) => ({ names: { ...setup.names, stored: setup.names.stored.map((name, at) => (at === index ? { ...name, spoken } : name)) } });
+	refuses(animals, saidAs(animals, 1, 'dog'), 'names two arrows "dog".');
+	refuses(animals, saidAs(animals, 3, 'cat'), 'names two arrows "cat".');
+	refuses(scores, saidAs(scores, 2, 'x 1'), 'names two arrows "x 1".');
+	for (const setup of [scores, animals, shared]) assert.equal(validateRankSetup(setup), setup);
+}
+
 console.log('Board check passed.');
