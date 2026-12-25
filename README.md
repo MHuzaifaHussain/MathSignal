@@ -93,7 +93,7 @@ The development server runs at http://localhost:4321.
 | `npm run check` | Type-checks `.astro`, `.ts` and `.tsx` files |
 | `npm run check:design` | Checks color contrast and color-blindness rules, and that generated files are up to date |
 | `npm run check:content` | Checks the topic, notation and reference registries, page metadata, SEO rules and spelling |
-| `npm run check:boards` | Checks the interactive boards' math, wording and state rules |
+| `npm run check:boards` | Checks the interactive boards' math, wording and state rules, in up to four processes |
 | `npm run check:links` | Checks every internal link and anchor in the built site |
 | `npm run check:code` | Runs every runnable Python example and checks its assertions |
 | `npm run tokens` | Regenerates the CSS tokens, favicon, logos and web manifest from `src/design/palette.mjs` |

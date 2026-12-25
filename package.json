@@ -18,7 +18,7 @@
     "check:content": "node scripts/check-content.mjs",
     "check:code": "node scripts/check-code.mjs",
     "check:links": "node scripts/check-links.mjs",
-    "check:boards": "node scripts/check-boards.mjs",
+    "check:boards": "node scripts/check-board-runner.mjs && node scripts/run-board-checks.mjs",
     "check:indexnow": "node scripts/check-indexnow.mjs"
   },
   "dependencies": {
