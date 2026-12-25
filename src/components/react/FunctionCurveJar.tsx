@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import Board from "./Board";
 import TraySlider from "./TraySlider";
+import { layoutPlaneSize } from "./boardScale.ts";
 import CheckButtons from "./guided/CheckButtons.tsx";
 import PresetButtons from "./guided/PresetButtons.tsx";
 import SpokenText from "./guided/SpokenText.tsx";
@@ -19,6 +20,7 @@ import {
   boardLabel,
   controlsFor,
   feedbackLine,
+  gridlinesLeftOutLine,
   guessDescription,
   guessFormat,
   jarTable,
@@ -34,6 +36,7 @@ import {
 } from "./functionCurveJar/jarDescribe.ts";
 import { jarDrawing } from "./functionCurveJar/jarMarks.ts";
 import { allowedNights, initialJarState, jarReducer, nightPosition, stageAllowed, type JarAction, type JarSliderKey, type JarState } from "./functionCurveJar/jarState.ts";
+import useBoardScale from "./useBoardScale.ts";
 import useSquarePlane from "./vectorBoard/useSquarePlane.ts";
 
 /** The action a slider's value stands for, so a move and its commit go through the same reducer. */
@@ -85,6 +88,8 @@ export default function FunctionCurveJar({ setup }: FunctionCurveJarProps) {
   const status = statusLine(state);
   const verdict = feedbackLine(state);
   const notice = noticeLine(state);
+  // Measured at the base size, as DrawnPlane lays out its labels.
+  const unnumbered = gridlinesLeftOutLine(state, layoutPlaneSize(planeSize, useBoardScale()));
 
   const tray = (
     <>
@@ -181,6 +186,11 @@ export default function FunctionCurveJar({ setup }: FunctionCurveJarProps) {
               <SpokenText line={line} />
             </p>
           ))}
+          {unnumbered && (
+            <p className="ms-board-readout">
+              <SpokenText line={unnumbered} />
+            </p>
+          )}
           {notice && (
             <p className="ms-board-readout">
               <SpokenText line={notice} />

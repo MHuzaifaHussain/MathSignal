@@ -45,6 +45,8 @@ export interface PlaneDrawing {
 	 * on any collision or dropped label.
 	 */
 	optionalLabel(mark: Mark): boolean;
+	/** Set where words on the board repeat every label, the required ones too: one wider than the plane is then left out instead of throwing. */
+	wordsRepeatLabels?: true;
 }
 
 export type FloatCurveMark = Extract<Mark, { kind: 'float-curve' }>;

@@ -8,7 +8,7 @@ import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { tableFoldAnnouncement } from '../guided/tableFold.ts';
 import { ROUNDED_VALUES_NOTE, type CurveTable } from '../functionCurve/curveTable.ts';
-import { curveValue } from '../functionCurve/model.ts';
+import { curveValue, labelFitsAcross } from '../functionCurve/model.ts';
 import { exactNumber, numberLine, positionLine, type BoardNumber } from '../functionCurve/numbers.ts';
 import { line, spokenAll } from '../functionCurve/rulerText.ts';
 import { JAR_GUESS, JAR_PRESETS, TARGETS, backCurveOf, jarCurveOf, nightValue, type JarPreset, type JarPresetId, type JarStage } from './jarSetups.ts';
@@ -110,6 +110,20 @@ export function logScaleLine(state: JarState): SpokenLine {
 	const n = night.numerator;
 	if (n === 0) return line(opening, ', on the night axis.');
 	return line(opening, `, ${NUMBER_WORDS[n]} ${n === 1 ? preset.step.one : preset.step.many} above 1.`);
+}
+
+/**
+ * On a Log scale plane too narrow for some gridline labels, which are then left out, the counts of those gridlines:
+ * "The board is too narrow to number the gridlines for 1,024 and 4,096." Null where every label fits.
+ */
+export function gridlinesLeftOutLine(state: JarState, planeSize: number): SpokenLine | null {
+	if (jarCovered(state) || state.stage !== 'log-scale') return null;
+	const yScale = jarPresetOf(state).logPlane?.yScale;
+	if (yScale?.kind !== 'log') throw new Error('FunctionCurveJar: Log scale needs a log plane');
+	const counts = yScale.labeled.map(whole).filter(({ visible }) => !labelFitsAcross(visible, planeSize));
+	if (counts.length === 0) return null;
+	const list = counts.flatMap((count, index) => [index === 0 ? '' : index === counts.length - 1 ? ' and ' : ', ', count]);
+	return line('The board is too narrow to number the gridline', counts.length === 1 ? '' : 's', ' for ', ...list, '.');
 }
 
 export function readoutLines(state: JarState): readonly SpokenLine[] {
