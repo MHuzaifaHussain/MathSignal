@@ -1318,6 +1318,12 @@ function positionSentence(state: VectorState, handle: HandleId): string {
 const SENTENCE_START_THE = /(^|\. )the (?=(?:L1 norm|L2 norm|L-infinity norm|length) of )/g;
 
 /**
+ * The span-shape verdict uses two formulas as nouns: "b = −2 × a points exactly opposite a, so every c a + d b =
+ * (c − 2d) × a stays". Said symbol by symbol each clause would have two verbs.
+ */
+const MULTIPLE_VERDICT = /b = (\S+ × a) (points [^,]+), so every c a \+ d b = \(([^()]+)\) × a stays/;
+
+/**
  * The live region's wording of the board's symbols. Screen readers at their default punctuation level skip ‖ and ·,
  * which would turn "a · b ÷ ‖a‖" into "a b divided by a", so announcements say them as the notation registry does:
  * "a dot b", "the length of a", "u hat", "theta". ÷ and fractions such as "7/8" are said "divided by" and "7 over 8",
@@ -1326,6 +1332,7 @@ const SENTENCE_START_THE = /(^|\. )the (?=(?:L1 norm|L2 norm|L-infinity norm|len
  */
 export function spoken(text: string): string {
 	const worded = spokenFractions(text)
+		.replace(MULTIPLE_VERDICT, 'b, which equals $1, $2, so every c a + d b, which equals $3, all × a, stays')
 		.replace(/‖v‖₁/g, 'the L1 norm of v')
 		.replace(/‖v‖₂/g, 'the L2 norm of v')
 		.replace(/‖v‖∞/g, 'the L-infinity norm of v')
@@ -1397,9 +1404,9 @@ export function feedbackSpokenLine(state: VectorState): SpokenLine | null {
 	return line === null ? null : spokenLine(line);
 }
 
-/** A stepper's refusal note: city-walk says "−5" as "minus 5", and the published setups read their notes as shown. */
+/** A stepper's refusal note, said as the announcement of the same refused step says it: "−5" is "minus 5". */
 export function refusalSpokenLine(state: VectorState, text: string): SpokenLine {
-	return { visible: text, spoken: isNorms(state) ? normsSpoken(text) : text };
+	return { visible: text, spoken: announced(state, text) };
 }
 
 /** What a handle's move says when it ends: where things are now, any edge it reached, and stacked handles. */

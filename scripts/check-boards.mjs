@@ -20176,7 +20176,7 @@ const logitPreCheckBans = [
 	assert.deepEqual(expectedClasses('trips-scale', ['a']), { some: ['a', 'b', 'c', 'f'], none: ['d', 'e', 'g'] });
 	assert.deepEqual(expectedClasses('align', ['a', 'b']), { some: ['a', 'c', 'f'], none: ['b', 'd', 'e', 'g'] });
 	assert.deepEqual(expectedClasses('city-walk', ['a', 'b']), { some: ['a', 'c', 'd', 'e', 'f', 'g'], none: ['b'] });
-	assert.deepEqual(expectedClasses('span-reach', ['a', 'b', 'c']), { some: ['a', 'b', 'c', 'd', 'f'], none: ['e', 'g'] });
+	assert.deepEqual(expectedClasses('span-reach', ['a', 'b', 'c']), { some: ['a', 'b', 'c', 'd', 'f', 'g'], none: ['e'] });
 	assert.throws(() => expectedClasses('align', ['b']), /can't be in force together/);
 
 	// The compare itself, class by class: the right change passes and is counted, each wrong one is refused.
@@ -20227,10 +20227,10 @@ const logitPreCheckBans = [
 	// (f): a rounded Length cell gets a spoken half; an exact one stays plain.
 	assertClass('length', 'trips-add', ALL_PARTS, both('√13 ≈ 3.61'), { vector: [3, 2], right: pair('√13 ≈ 3.6056', 'the square root of 13, about 3.6056'), brings: 'acdf', wrong: [both('√13 ≈ 3.6056'), pair('√13 ≈ 3.6056', '√13, about 3.6056'), pair('√13 ≈ 3.6056', 'about 3.6056')] });
 	assert.throws(() => classesOf('length', 'trips-add', ALL_PARTS, both('5'), pair('5', 'exactly 5'), [3, 4]), /expected unchanged/);
-	// (g): an edge note with a minus sign gets a spoken half on city-walk only.
+	// (g): an edge note with a symbol gets a spoken half, on city-walk with part (b) and elsewhere with part (c).
 	const EDGE_NOTE = "Your pin can't go further west: the board ends at −5.";
 	assertClass('note', 'city-walk', CITY, both(EDGE_NOTE), { right: pair(EDGE_NOTE, "Your pin can't go further west: the board ends at minus 5."), brings: 'g', wrong: [both(EDGE_NOTE), pair(EDGE_NOTE, "Your pin can't go further west: the board ends at 5.")] });
-	assert.throws(() => classesOf('note', 'align', ALL_PARTS, both('b ends at −4.'), pair('b ends at −4.', 'b ends at minus 4.')), /expected unchanged/);
+	assert.equal(classesOf('note', 'align', ALL_PARTS, both('b ends at −4.'), pair('b ends at −4.', 'b ends at minus 4.')), 'g');
 
 	// Markup: only texts, the board's name and the island's uid, a hash of them, may change; no other tag or attribute.
 	const boardMarkup = ({ uid, name, readout, cell, coordinate = '−2', rowClass = 'ms-vec-table', client = 'visible' }) =>
@@ -24459,8 +24459,8 @@ const vectorSpeech = renderOnServer(`
 
 // ---- VectorBoard2D batch 4: the published setups in words (decision 0029) ----
 // The vectors, dot product and span boards say their symbols in words too. Two kinds of text stay as they are, because
-// they never pass through spoken(): the column names of the Lists stage and the slider values. A published edge note
-// ("its entries stay between −4 and 4.") and a bare coordinate are plain visible text, read as written.
+// they never pass through spoken(): the column names of the Lists stage and the slider values. A bare coordinate is
+// plain visible text, read as written.
 {
 	const vst = await import('../src/components/react/vectorBoard/state.ts');
 	const vd = await import('../src/components/react/vectorBoard/describe.ts');
@@ -24519,7 +24519,6 @@ const vectorSpeech = renderOnServer(`
 	// What the island and the live region really say, but for the texts named above.
 	const LEFT_AS_WRITTEN = [
 		{ where: /^sr-only$/, text: /^(?:a \+ b|c a \+ d b|[abû]|c a) is the column −?[\d.]+, −?[\d.]+$/ },
-		{ where: /^ms-board-refusal$/, text: /^(?:a|b|Your guess|Your push) can(?:'|&#x27;)t go further (?:east|west|north|south): (?:the board ends at −5|a \+ b would leave the board|its entries stay between −\d and \d)\.$/ },
 		{ where: /^(?:td|span|ms-vec-value|ms-slider-readout)$/, text: /^−\d+(?:\.\d+)?$/ },
 	];
 	// A column's drawing ("a + b =" and its two numbers) is hidden from screen readers, which hear its spoken name.
@@ -24536,6 +24535,81 @@ const vectorSpeech = renderOnServer(`
 		}
 	}
 	assert.equal(usedRules.size, LEFT_AS_WRITTEN.length, 'each exception is still needed');
+}
+
+// ---- VectorBoard2D batch 4: edge notes and the span verdict in words (decision 0029) ----
+// The note under a refused step describes the button it refuses, so it is said as the announcement of that step is. The
+// span-shape verdict that uses two formulas as nouns gets one verb per clause. The shown texts stay.
+{
+	const vst = await import('../src/components/react/vectorBoard/state.ts');
+	const vd = await import('../src/components/react/vectorBoard/describe.ts');
+	const { VECTOR_SETUPS, statesOf } = await import('./fixtures/make-vector-board-published.mjs');
+	const { compareText, expectedClasses, noClasses } = await import('./fixtures/vector-board-classes.mjs');
+
+	// The three kinds of note with a symbol, and what each says.
+	const run = (setupId, ...actions) => actions.reduce(vst.reducer, vst.initialState(setupId));
+	const noteAfter = (state) => vd.refusalNotes(state).map(({ text }) => vd.refusalSpokenLine(state, text));
+	const move = (id, to) => ({ type: 'move', id, to });
+	const check = { type: 'check' };
+	const trips = run('trips-add', move('guess', [4, 5]), check);
+	assert.deepEqual(noteAfter(trips), [{ visible: "a can't go further north: a + b would leave the board.", spoken: "a can't go further north: a plus b would leave the board." }, { visible: "b can't go further north: a + b would leave the board.", spoken: "b can't go further north: a plus b would leave the board." }]);
+	const aligned = run('align', { type: 'sign', sign: 'negative' }, check, move('b', [-4, 1]));
+	assert.deepEqual(noteAfter(aligned), [{ visible: "b can't go further west: its entries stay between −4 and 4.", spoken: "b can't go further west: its entries stay between minus 4 and 4." }]);
+	assert.deepEqual(noteAfter(run('cart-push', move('a', [-5, 0]))), [{ visible: "Your push can't go further west: the board ends at −5.", spoken: "Your push can't go further west: the board ends at minus 5." }]);
+
+	// In every state of the snapshots a note is said exactly as the refused step announces it, with no symbol left.
+	const steps = vst.AXES.flatMap((axis) => vst.DIRECTIONS.map((direction) => ({ axis, direction })));
+	const NOTED = new Set();
+	for (const setupId of VECTOR_SETUPS) {
+		for (const { state } of statesOf(setupId)) {
+			const notes = vd.refusalNotes(state);
+			if (notes.length === 0) continue;
+			const key = `${setupId} ${JSON.stringify([state.checked, notes])}`;
+			if (NOTED.has(key)) continue;
+			NOTED.add(key);
+			const announced = vst.steppableVectors(state).flatMap((id) => steps.filter(({ axis, direction }) => vst.stepRefusal(state, id, axis, direction)).map((step) => {
+				const action = { type: 'step', id, ...step };
+				return vd.announcementFor(vst.reducer(state, action), action);
+			}));
+			for (const { text } of notes) {
+				const { visible, spoken } = vd.refusalSpokenLine(state, text);
+				assert.equal(visible, text);
+				assert.ok(!VECTOR_SPOKEN_SYMBOL.test(spoken), `${setupId}: the note "${text}" is said "${spoken}"`);
+				assert.ok(announced.includes(spoken), `${setupId}: the note says "${spoken}", the step ${JSON.stringify(announced)}`);
+			}
+		}
+	}
+	assert.ok(NOTED.size > 100, `${NOTED.size} different sets of notes`);
+	for (const { setupId, symbols } of vectorSpeech.setups) assert.deepEqual(symbols.filter(([where]) => where === 'ms-board-refusal'), [], `${setupId}: the island's notes are in words`);
+
+	// The span-shape verdict, for the multiple the page has and for one that points the same way.
+	const missed = run('span-shape', { type: 'span-guess', guess: 'plane' }, check);
+	assert.deepEqual(vd.feedbackSpokenLine(missed), {
+		visible: 'Not quite. b = −2 × a points exactly opposite a, so every c a + d b = (c − 2d) × a stays on the line through a. The span is that line.',
+		spoken: 'Not quite. b, which equals minus 2 times a, points exactly opposite a, so every c a plus d b, which equals c minus 2d, all times a, stays on the line through a. The span is that line.',
+	});
+	assert.equal(
+		vd.feedbackSpokenLine({ ...missed, b: [6, 3] }).spoken,
+		'Not quite. b, which equals 3 times a, points the same way as a, so every c a plus d b, which equals c plus 3d, all times a, stays on the line through a. The span is that line.',
+	);
+
+	// The comparator, with every part in force: the words pass, and a note or a verdict left as it was is refused.
+	const ALL_PARTS = ['a', 'b', 'c'];
+	const compare = (kind, setupId, parts, old, spoken) => {
+		const counts = noClasses();
+		compareText({ kind, old: { visible: old, spoken: old }, found: { visible: old, spoken }, setupId, parts, counts, where: 'sample' });
+		return counts;
+	};
+	for (const setupId of VECTOR_SETUPS) assert.ok(expectedClasses(setupId, ALL_PARTS).some.includes('g'), `${setupId} must have a note in words`);
+	const EDGE = "a can't go further east: a + b would leave the board.";
+	assert.equal(compare('note', 'trips-add', ALL_PARTS, EDGE, "a can't go further east: a plus b would leave the board.").g, 1);
+	assert.throws(() => compare('note', 'trips-add', ALL_PARTS, EDGE, EDGE), /found .* expected/, 'a published note left in symbols');
+	assert.throws(() => compare('note', 'trips-add', ['a', 'b'], EDGE, "a can't go further east: a plus b would leave the board."), /expected unchanged/, 'part (b) leaves the published notes');
+	const { visible: verdict, spoken: verdictWords } = vd.feedbackSpokenLine(missed);
+	assert.equal(compare('line', 'span-shape', ALL_PARTS, verdict, verdictWords).d, 1);
+	const symbolBySymbol = 'Not quite. b equals minus 2 times a points exactly opposite a, so every c a plus d b equals (c minus 2d) times a stays on the line through a. The span is that line.';
+	assert.throws(() => compare('line', 'span-shape', ALL_PARTS, verdict, symbolBySymbol), /found .* expected/);
+	assert.equal(compare('line', 'span-reach', ALL_PARTS, verdict, symbolBySymbol).d, 1, 'the reworded sentence is span-shape\'s alone');
 }
 
 console.log('Board check passed.');
