@@ -113,7 +113,7 @@ const ORIGIN: Vec2 = [0, 0];
 const length = (v: Vec2) => Math.sqrt(lengthSquared(v));
 
 /** Grid units per pixel on a square plane `planeSize` pixels wide. */
-const unitsPerPixel = (planeSize: number) => (2 * (VIEW_LIMIT + VIEW_PADDING)) / planeSize;
+export const unitsPerPixel = (planeSize: number) => (2 * (VIEW_LIMIT + VIEW_PADDING)) / planeSize;
 
 /** The box a fitted label covers, in grid units. */
 export function fittedBox(label: FittedLabel, text: string, planeSize: number): LabelBox {
@@ -164,7 +164,7 @@ export const obstacleHitsBox = (obstacle: Obstacle, box: LabelBox): boolean =>
 	obstacle.kind === 'disk' ? diskHitsBox(obstacle.center, obstacle.radius, box) : polygonHitsBox(obstacle, box);
 
 /** A line `weightPx` wide as a rectangle, grown by the clearance on every side. Nothing for a line of no length. */
-function lineObstacle(id: string, from: Vec2, to: Vec2, weightPx: number, planeSize: number): Obstacle[] {
+export function lineObstacle(id: string, from: Vec2, to: Vec2, weightPx: number, planeSize: number): Obstacle[] {
 	const direction = subtract(to, from);
 	const size = length(direction);
 	if (size === 0) return [];
@@ -199,10 +199,13 @@ const disk = (id: string, center: Vec2, radius: number, weightPx: number, planeS
 });
 
 /** An arrow from the origin, or the ring a zero vector is drawn as. */
-function arrowObstacles(id: string, tail: Vec2, tip: Vec2, weightPx: number, planeSize: number): Obstacle[] {
+export function arrowObstacles(id: string, tail: Vec2, tip: Vec2, weightPx: number, planeSize: number): Obstacle[] {
 	if (isZero(subtract(tip, tail))) return [disk(id, tail, ZERO_RING_RADIUS, ZERO_RING_WEIGHT, planeSize)];
 	return [...lineObstacle(id, tail, tip, weightPx, planeSize), ...headObstacle(id, tail, tip, weightPx, planeSize)];
 }
+
+/** The dot of the handle on `center`. */
+export const handleObstacle = (id: string, center: Vec2, planeSize: number): Obstacle => ({ id: `handle ${id}`, kind: 'disk', center, radius: HANDLE_RADIUS_PX * unitsPerPixel(planeSize) });
 
 /** Every whole number but 0, the ones Mafs writes on each axis. */
 const AXIS_NUMBERS = Array.from({ length: 2 * VIEW_LIMIT + 1 }, (_, index) => index - VIEW_LIMIT)
@@ -260,12 +263,12 @@ export function planeObstacles(state: VectorState, planeSize: number): Obstacle[
 		if (state.checked && isZero(state.a) && isZero(state.b)) obstacles.push(disk('origin', ORIGIN, TARGET_RING_RADIUS, OCHRE_WEIGHT, planeSize));
 		obstacles.push(...arrowObstacles('a', ORIGIN, state.a, ARROW_WEIGHT, planeSize), ...arrowObstacles('b', ORIGIN, state.b, ARROW_WEIGHT, planeSize));
 	}
-	const handleRadius = HANDLE_RADIUS_PX * unitsPerPixel(planeSize);
-	for (const id of handleIds(state)) if (id === 'a' || id === 'b') obstacles.push({ id: `handle ${id}`, kind: 'disk', center: state[id], radius: handleRadius });
+	for (const id of handleIds(state)) if (id === 'a' || id === 'b') obstacles.push(handleObstacle(id, state[id], planeSize));
 	return obstacles;
 }
 
-interface Spot {
+/** A place to try for a label's center, and the side of its arrow it sits on (null when it names no side). */
+export interface LabelSpot {
 	at: Vec2;
 	away: Vec2 | null;
 }
@@ -284,7 +287,7 @@ const GAP_STEPS = [0, ...LOOSE_GAPS] as const;
  * on the label's own side and then the other, then just past the tip (straight on, or shifted to either side) when
  * `tipDrawn`. A line cut at the board's edge has no tip on the board, so nothing past it names the line.
  */
-function lineSpots(text: string, tail: Vec2, tip: Vec2, side: 1 | -1, shares: readonly number[], weightPx: number, planeSize: number, tipDrawn: boolean): Spot[] {
+function lineSpots(text: string, tail: Vec2, tip: Vec2, side: 1 | -1, shares: readonly number[], weightPx: number, planeSize: number, tipDrawn: boolean): LabelSpot[] {
 	const sides = ([side, side === 1 ? -1 : 1] as const).map((sideTried) => {
 		const away = labelAway(tail, tip, sideTried);
 		return { away, gap: clearGap(text, away, weightPx, planeSize) };
@@ -292,7 +295,7 @@ function lineSpots(text: string, tail: Vec2, tip: Vec2, side: 1 | -1, shares: re
 	const direction = subtract(tip, tail);
 	const onward = scale(1 / length(direction), direction);
 	const onwardGap = clearGap(text, onward, weightPx, planeSize);
-	const spots: { tier: number; spot: Spot }[] = [];
+	const spots: { tier: number; spot: LabelSpot }[] = [];
 	GAP_STEPS.forEach((extra, tier) => {
 		for (const share of shares) {
 			const middle = add(tail, scale(share, direction));
@@ -319,7 +322,7 @@ const RING_GAPS = [0, ...LOOSE_GAPS, 1.05] as const;
  * Moving out goes sideways for a spot left or right of the ring and up or down for every other, so a corner spot keeps
  * its box's near edge at the ring's side.
  */
-function ringSpots(text: string, center: Vec2, radius: number, planeSize: number): Spot[] {
+function ringSpots(text: string, center: Vec2, radius: number, planeSize: number): LabelSpot[] {
 	const [halfWidth, halfHeight] = labelHalfSize(text, planeSize);
 	const clearance = (OCHRE_WEIGHT / 2 + LINE_CLEARANCE_PX) * unitsPerPixel(planeSize);
 	return RING_GAPS.flatMap((extra) =>
@@ -343,12 +346,12 @@ const sideOf = (tail: Vec2, tip: Vec2, away: Vec2 | null): 1 | -1 => {
 /** What a label names, as a segment (a ring or the flag is a segment of no length), and the spots it may take. */
 interface LabelSpots {
 	names: readonly [Vec2, Vec2];
-	spots: Spot[];
+	spots: LabelSpot[];
 }
 
 /** The spots one label may take, planeLabels' own spot first, so a plane with room draws what it always drew. */
 function spotsFor(state: VectorState, label: PlaneLabel, planeSize: number): LabelSpots {
-	const own: Spot = { at: label.at, away: label.away };
+	const own: LabelSpot = { at: label.at, away: label.away };
 	const kind = setupOf(state).kind;
 	const weight = kind === 'combine' ? MUTED_WEIGHT : ARROW_WEIGHT;
 	switch (label.id) {
@@ -383,11 +386,18 @@ function spotsFor(state: VectorState, label: PlaneLabel, planeSize: number): Lab
 	}
 }
 
+/** A drawn line and the id of the label that names it. A label that names a point has a segment of no length. */
+export interface NamedSegment {
+	id: string;
+	from: Vec2;
+	to: Vec2;
+}
+
 /**
  * The arrows the plane names (a, b, c a, d b) as drawn, by label id. Whenever some clear layout allows it, no other
  * arrow is clearly nearer an arrow's label than its own, so the label doesn't read as the other arrow's name.
  */
-export function arrowSegments(state: VectorState): { id: string; from: Vec2; to: Vec2 }[] {
+export function arrowSegments(state: VectorState): NamedSegment[] {
 	const drawn = [
 		{ id: 'a', from: ORIGIN, to: state.a },
 		{ id: 'b', from: ORIGIN, to: state.b },
@@ -522,28 +532,50 @@ function centeredInside(at: Vec2, text: string, planeSize: number): FittedLabel 
 	return { at: [keep(at[0], halfWidth), keep(at[1], halfHeight)], attach: 'center' };
 }
 
-/** span-reach and span-shape: every label on a clear spot when one exists, else on its least crowded spot. */
-function placeCrowded(state: VectorState, planeSize: number): PlacedLabel[] {
-	const obstacles = planeObstacles(state, planeSize);
-	const rows = axisNumberRows(planeSize);
+/** One label to place: what it names, the spots it may take in order, and what it may lie over. */
+export interface LabelRequest extends LabelSpots {
+	id: string;
+	text: string;
+	/** Ids of obstacles this label may cover, such as the shaft of the arrow it names. */
+	mayCover?: readonly string[];
+}
+
+interface LayoutAmongOptions {
+	/** In placement order: an earlier label gets the better spot. */
+	requests: readonly LabelRequest[];
+	obstacles: readonly Obstacle[];
+	/** What the labels name, by label id, for telling which one a label is nearest to. */
+	arrows: readonly NamedSegment[];
+	planeSize: number;
+	/** False when an axis number gives way to a label that covers it. */
+	numbersCount: boolean;
+}
+
+interface LabelLayout {
+	labels: PlacedLabel[];
+	/** True when no layout was found that keeps every label clear, spaced and nearest its own arrow. */
+	crowded: boolean;
+}
+
+/** Every label on a clear spot when one exists, else on its least crowded spot. */
+export function layoutAmong({ requests, obstacles, arrows, planeSize, numbersCount }: LayoutAmongOptions): LabelLayout {
+	const rows = numbersCount ? axisNumberRows(planeSize) : [];
 	// Counted on top of their rows, so a label that can't clear a row at least misses the numbers themselves.
-	const numbers = axisNumberBoxes(planeSize);
-	const labels = placementOrder(planeLabels(state));
-	const arrows = arrowSegments(state);
-	const options = labels.map((label): LazyOptions => {
-		const { names, spots } = spotsFor(state, label, planeSize);
-		const rivals = arrows.filter((arrow) => arrow.id !== label.id);
-		const ownArrow = arrows.some((arrow) => arrow.id === label.id);
-		if (spots.length === 0) throw new Error(`VectorBoard2D: the "${label.text}" label has no spot to try.`);
+	const numbers = numbersCount ? axisNumberBoxes(planeSize) : [];
+	const options = requests.map(({ id, text, names, spots, mayCover = [] }): LazyOptions => {
+		const rivals = arrows.filter((arrow) => arrow.id !== id);
+		const ownArrow = arrows.some((arrow) => arrow.id === id);
+		const blocking = obstacles.filter((obstacle) => !mayCover.includes(obstacle.id));
+		if (spots.length === 0) throw new Error(`layoutAmong: the "${text}" label has no spot to try.`);
 		return spots.map((spot) => lazily((): Option => {
-			const fitted = spot.away === null ? centeredInside(spot.at, label.text, planeSize) : fitLabel(spot.at, spot.away, label.text, planeSize);
-			const box = fittedBox(fitted, label.text, planeSize);
+			const fitted = spot.away === null ? centeredInside(spot.at, text, planeSize) : fitLabel(spot.at, spot.away, text, planeSize);
+			const box = fittedBox(fitted, text, planeSize);
 			// A spot too far from what it names is never taken, not even when nothing is clear.
 			const spaced = grow(box, (LABEL_AIR_PX / 2) * unitsPerPixel(planeSize));
 			const reach = segmentToBox(names[0], names[1], box);
 			const nearest = !ownArrow || rivals.every((rival) => segmentToBox(rival.from, rival.to, box) + NEARNESS_MARGIN >= reach);
 			if (reach > NAMING_REACH) return { fitted, box, spaced, nearest, hits: Number.POSITIVE_INFINITY };
-			const drawn = obstacles.filter((obstacle) => obstacleHitsBox(obstacle, box)).length;
+			const drawn = blocking.filter((obstacle) => obstacleHitsBox(obstacle, box)).length;
 			const hits = DRAWN_HIT_COST * drawn + rows.filter((row) => boxesOverlap(row, box)).length + numbers.filter((number) => boxesOverlap(number, box)).length;
 			return { fitted, box, spaced, nearest, hits };
 		}));
@@ -551,13 +583,20 @@ function placeCrowded(state: VectorState, planeSize: number): PlacedLabel[] {
 	// Clear layouts first, preferring labels nearest their own arrows, then air between labels; else the least crowded.
 	const spaced = (option: Option) => option.spaced;
 	const plain = (option: Option) => option.box;
+	const tidy = clearLayout(options, spaced, true);
 	const layout =
-		clearLayout(options, spaced, true) ??
+		tidy ??
 		clearLayout(options, plain, true) ??
 		clearLayout(options, spaced, false) ??
 		clearLayout(options, plain, false) ??
 		leastCrowdedLayout(options);
-	return labels.map((label, index) => ({ id: label.id, text: label.text, ...layout[index].fitted }));
+	return { labels: requests.map(({ id, text }, index) => ({ id, text, ...layout[index].fitted })), crowded: tidy === null };
+}
+
+/** span-reach and span-shape: every label clear of the others, of everything drawn and of the axis numbers. */
+function placeCrowded(state: VectorState, planeSize: number): PlacedLabel[] {
+	const requests = placementOrder(planeLabels(state)).map((label): LabelRequest => ({ id: label.id, text: label.text, ...spotsFor(state, label, planeSize) }));
+	return layoutAmong({ requests, obstacles: planeObstacles(state, planeSize), arrows: arrowSegments(state), planeSize, numbersCount: true }).labels;
 }
 
 /** Every label the plane draws at this size, fitted inside the plane (fitLabel); span setups also keep them apart. */

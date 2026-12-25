@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Circle, Coordinates, Mafs, MovablePoint, Plot, Polygon, Polyline, Text, Vector } from "mafs";
 import type { vec } from "mafs";
 import { layoutPlaneSize } from "../boardScale.ts";
@@ -20,6 +20,7 @@ import {
   ZERO_RING_RADIUS,
   ZERO_RING_WEIGHT,
   placedLabels,
+  type PlacedLabel,
 } from "./labelLayout.ts";
 import {
   LABEL_SIZE,
@@ -39,7 +40,7 @@ import {
   subtract,
   type Vec2,
 } from "./model.ts";
-import { handleBox, handleIds, requireFlag, setupOf, type HandleId, type VectorState } from "./state.ts";
+import { handleBox, handleIds, requireFlag, setupOf, type Axis, type HandleId, type VectorState } from "./state.ts";
 
 const VIEW: vec.Vector2 = [-(VIEW_LIMIT + VIEW_PADDING), VIEW_LIMIT + VIEW_PADDING];
 const RIGHT_ANGLE_SIZE = 0.3;
@@ -62,7 +63,7 @@ interface VectorPlaneProps {
 const unit = (v: Vec2): Vec2 => scale(1 / Math.sqrt(lengthSquared(v)), v);
 
 /** An arrow, or a labeled ring for a zero vector: Mafs would point a zero-length arrow's head east. `weight` is base px. */
-function Arrow({ tail = [0, 0], tip, color = plotColors.ink, weight = ARROW_WEIGHT, dashed = false }: { tail?: Vec2; tip: Vec2; color?: string; weight?: number; dashed?: boolean }) {
+export function Arrow({ tail = [0, 0], tip, color = plotColors.ink, weight = ARROW_WEIGHT, dashed = false }: { tail?: Vec2; tip: Vec2; color?: string; weight?: number; dashed?: boolean }) {
   const boardScale = useBoardScale();
   if (isZero(subtract(tip, tail))) return <Circle center={[tail[0], tail[1]]} radius={ZERO_RING_RADIUS} color={color} fillOpacity={0} weight={ZERO_RING_WEIGHT * boardScale} />;
   return <Vector tail={[tail[0], tail[1]]} tip={[tip[0], tip[1]]} color={color} weight={weight * boardScale} style={dashed ? "dashed" : "solid"} />;
@@ -322,10 +323,57 @@ function NormsScene({ state, ochre }: SceneProps) {
   );
 }
 
+/** A point the reader can move. */
+interface PlaneHandle {
+  id: string;
+  point: Vec2;
+  constrain?: (point: vec.Vector2) => vec.Vector2;
+  onMove: (point: vec.Vector2) => void;
+}
+
+interface PlaneFrameProps {
+  /** Height of the square plane in pixels (Mafs fills the width). */
+  size: number;
+  /** Placed by labelLayout.ts at the plane's base size (layoutPlaneSize). */
+  labels: readonly PlacedLabel[];
+  /** In tab order; the last one is drawn on top. */
+  handles: readonly PlaneHandle[];
+  /** Whether the axes carry numbers; the grid is always there. */
+  axisNumbers?: boolean;
+  /** What an axis prints at `n`; "" leaves the number out. */
+  axisNumberText?: (axis: Axis, n: number) => string;
+  /** The drawing, under the labels and the handles. */
+  children: ReactNode;
+}
+
+/** The whole-number plane every vector drawing sits on: grid, axis numbers, the drawing, its labels and the handles. */
+export function PlaneFrame({ size, labels, handles, axisNumbers = true, axisNumberText = (_axis, n) => numberText(n), children }: PlaneFrameProps) {
+  const boardScale = useBoardScale();
+  const axisOptions = (axis: Axis) => ({ lines: 1, labels: axisNumbers && ((n: number) => axisNumberText(axis, n)) });
+  return (
+    <Mafs height={size} viewBox={{ x: VIEW, y: VIEW, padding: 0 }} pan={false} zoom={false}>
+      {/* The drawing, axis numbers and labels are hidden from screen readers: the readouts, steppers and table say the
+          same in words. Only the named handles below stay exposed. */}
+      <g aria-hidden="true">
+        <Coordinates.Cartesian xAxis={axisOptions("x")} yAxis={axisOptions("y")} />
+        {children}
+        {labels.map((label) => (
+          <Text key={label.id} x={label.at[0]} y={label.at[1]} size={LABEL_SIZE * boardScale} color={plotColors.ink} attach={label.attach === "center" ? undefined : label.attach}>
+            {label.text}
+          </Text>
+        ))}
+      </g>
+      {handles.map((handle) => (
+        <MovablePoint key={handle.id} point={[handle.point[0], handle.point[1]]} constrain={handle.constrain} onMove={handle.onMove} color={plotColors.ink} />
+      ))}
+    </Mafs>
+  );
+}
+
 const SCENES = { add: AddScene, scale: ScaleScene, cart: CartScene, align: AlignScene, combine: CombineScene, "span-choice": SpanScene, norms: NormsScene } as const;
 
 /**
- * The Mafs plane: whole-number grid, ink arrows told apart by label and line style (a solid, b dashed), and one
+ * The board's plane: whole-number grid, ink arrows told apart by label and line style (a solid, b dashed), and one
  * ochre element (ochreElement in describe.ts). Handles are ink dots that snap to the grid, so one arrow-key press
  * is one grid unit. Mafs code only; every string comes from describe.ts.
  */
@@ -351,37 +399,19 @@ export default function VectorPlane({ state, linkedId, size, onMove }: VectorPla
     () => Object.fromEntries(ids.map((id) => [id, (point: vec.Vector2) => onMove(id, point)])) as Partial<Record<HandleId, (point: vec.Vector2) => void>>,
     [ids, onMove],
   );
-  const axis = trips ? { lines: 1, labels: false as const } : { lines: 1, labels: (n: number) => numberText(n) };
+  const planeHandles = handles.map((handle): PlaneHandle => {
+    const handleMove = moveHandlers[handle.id];
+    if (!handleMove) throw new Error(`VectorBoard2D: handle "${handle.id}" has no move handler.`);
+    return { id: handle.id, point: handle.point, constrain: constraints[handle.id], onMove: handleMove };
+  });
 
   return (
-    <Mafs height={size} viewBox={{ x: VIEW, y: VIEW, padding: 0 }} pan={false} zoom={false}>
-      {/* The drawing, axis numbers and labels are hidden from screen readers: the readouts, steppers and table say the
-          same in words. Only the named handles below stay exposed. */}
-      <g aria-hidden="true">
-        <Coordinates.Cartesian xAxis={axis} yAxis={axis} />
-        {linked && !isZero(subtract(linked.tip, linked.tail)) && <ComponentLegs tail={linked.tail} tip={linked.tip} />}
-        <Scene state={state} ochre={ochreElement(state)} />
-        {/* Kept inside the plane at this size, and on the span setups clear of each other, the arrows and the axis numbers (labelLayout.ts). */}
-        {/* Placed at the plane's base size and drawn at LABEL_SIZE × scale, so they land on the same grid spots at every scale. */}
-        {placedLabels(state, layoutPlaneSize(size, boardScale)).map((label) => (
-          <Text key={label.id} x={label.at[0]} y={label.at[1]} size={LABEL_SIZE * boardScale} color={plotColors.ink} attach={label.attach === "center" ? undefined : label.attach}>
-            {label.text}
-          </Text>
-        ))}
-      </g>
-      {handles.map((handle) => {
-        const handleMove = moveHandlers[handle.id];
-        if (!handleMove) throw new Error(`VectorBoard2D: handle "${handle.id}" has no move handler.`);
-        return (
-          <MovablePoint
-            key={handle.id}
-            point={[handle.point[0], handle.point[1]]}
-            constrain={constraints[handle.id]}
-            onMove={handleMove}
-            color={plotColors.ink}
-          />
-        );
-      })}
-    </Mafs>
+    // Labels are kept inside the plane at this size, and on the span setups clear of each other, the arrows and the axis
+    // numbers (labelLayout.ts). They are placed at the plane's base size and drawn at LABEL_SIZE × scale, so they land
+    // on the same grid spots at every scale.
+    <PlaneFrame size={size} axisNumbers={!trips} labels={placedLabels(state, layoutPlaneSize(size, boardScale))} handles={planeHandles}>
+      {linked && !isZero(subtract(linked.tip, linked.tail)) && <ComponentLegs tail={linked.tail} tip={linked.tip} />}
+      <Scene state={state} ochre={ochreElement(state)} />
+    </PlaneFrame>
   );
 }
