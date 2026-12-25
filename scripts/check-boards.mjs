@@ -26233,4 +26233,26 @@ const scanForecastTexts = (texts, where) => {
 	assert.ok(!/0\.3\b/.test(section), 'the lab page names no smallest average');
 }
 
+// ---- FunctionCurve forecast: how often a label gives way (decision 0036) ----
+// Every state at a 0.7 chance of rain, not only those the page walks through. The counts hold the places the drawing
+// tries for a word: the tangent's on its higher side first, and "honest" at three heights of its line.
+{
+	const State = await import('../src/components/react/functionCurveForecast/forecastState.ts');
+	const { forecastDrawing } = await import('../src/components/react/functionCurveForecast/forecastMarks.ts');
+	const { layoutLabels } = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const drawings = new Map();
+	for (const state of forecastStatesAtSeven(State)) {
+		drawings.set([state.checked, state.rule, state.forecastIndex, state.tangentOn].join('|'), forecastDrawing(state));
+	}
+	const GIVES_WAY = [[270, { point: 13, 'reading-line': 3, tangent: 0, curve: 0 }], [325, { point: 5, 'reading-line': 2, tangent: 0, curve: 0 }], [400, { point: 0, 'reading-line': 0, tangent: 0, curve: 0 }]];
+	for (const [size, expected] of GIVES_WAY) {
+		const counts = { point: 0, 'reading-line': 0, tangent: 0, curve: 0 };
+		for (const drawing of drawings.values()) {
+			const placed = layoutLabels(drawing, size).map((label) => label.text);
+			for (const { kind, label } of drawing.marks) if (label && kind in counts && !placed.includes(label.text)) counts[kind] += 1;
+		}
+		assert.deepEqual(counts, expected, `labels left out at ${size}px`);
+	}
+}
+
 console.log('Board check passed.');
