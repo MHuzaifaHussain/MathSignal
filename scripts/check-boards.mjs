@@ -25761,4 +25761,38 @@ const vectorSpeech = renderOnServer(`
 	assert.ok(island.includes('gridlinesLeftOutLine(state, layoutPlaneSize(planeSize, useBoardScale()))') && island.includes('<SpokenText line={unnumbered} />'));
 }
 
+// ---- VectorBoard2D batch 4: the 4-place boards are the base for VectorRank (decision 0029) ----
+// The seven setups as decision 0029 leaves them, pinned exactly: VectorRank (decision 0030) shares their modules, and no
+// class of change is allowed any more. The block above still compares the same records with the boards before 0029.
+{
+	const { execFile } = await import('node:child_process');
+	const { promisify } = await import('node:util');
+	const { VECTOR_SETUPS } = await import('./fixtures/make-vector-board-published.mjs');
+	const { STRIPPED_ATTRIBUTES } = await import('./fixtures/capture-vector-islands.mjs');
+	const RECORD_COUNTS_0029 = { 'trips-add': 28505, 'trips-scale': 1499, 'cart-push': 1519, align: 20470, 'span-reach': 38665, 'span-shape': 45579, 'city-walk': 6215 };
+	assert.deepEqual(VECTOR_SETUPS, Object.keys(RECORD_COUNTS_0029), 'the seven setups, in page order');
+
+	// As above: a process for each setup, two at a time.
+	const COMPARES_AT_ONCE = 2;
+	const waiting = [...VECTOR_SETUPS];
+	const compareNext = async () => {
+		while (waiting.length > 0) {
+			const setupId = waiting.shift();
+			const { stdout } = await promisify(execFile)(process.execPath, ['scripts/fixtures/make-vector-board-published.mjs', '--check', '--set', '0029', '--setup', setupId]);
+			assert.ok(stdout.startsWith(`${setupId}: ${RECORD_COUNTS_0029[setupId]} records match`), `${setupId}: ${stdout}`);
+		}
+	};
+	await Promise.all(Array.from({ length: COMPARES_AT_ONCE }, compareNext));
+
+	const ssr = readText('scripts/fixtures/vector-islands-0029-ssr.html');
+	assert.deepEqual([...ssr.matchAll(/&quot;setup&quot;:\[0,&quot;([\w-]+)&quot;\]/g)].map(([, setupId]) => setupId), VECTOR_SETUPS, 'the server markup of the seven boards');
+	for (const attribute of STRIPPED_ATTRIBUTES) assert.ok(!ssr.includes(`${attribute}=`), `the server markup fixture has no ${attribute}`);
+	// Nothing of the boards before 0029 is left: every rounded number has 4 places, but for an angle's 1.
+	for (const name of ['vector-islands-0029-ssr.html', 'vector-islands-0029-hydrated.html', 'vector-links-0029-hydrated.html']) {
+		const rounded = [...readText(`scripts/fixtures/${name}`).matchAll(/≈ −?(\d+\.\d+)/g)].map(([, value]) => value);
+		assert.ok(name.includes('ssr') || rounded.length > 0, `${name} holds rounded numbers`);
+		for (const value of rounded) assert.match(value, /^\d+\.\d{4}$/, `${name}: ≈ ${value}`);
+	}
+}
+
 console.log('Board check passed.');
