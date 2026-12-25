@@ -119,7 +119,7 @@ The record takes number 0034 although 0029 to 0033 are free: those numbers are r
   | activation functions | 19, 74,110 | 20, 74,996 (+886) |
   | all five together | 22, 94,832 | 23, 95,524 (+692) |
 
-  It stays under the 1 KB limit of item 8.
+  It stays under the 1 KB limit of item 8. Letting the jar's required labels give way (item 5) came later and added 230 bytes to the logarithms page, 212 of them in the jar's own chunk, and 14 to 21 bytes to each of the other four.
 - The new island's own chunk is 7,813 bytes. With every chunk it loads it is 17 requests and 70,459 bytes, about what the published FunctionCurve pages load (the same method, on a production build with the lab page included).
 - The nine published FunctionCurve setups render and compute what they did before this change, checked by the derivatives and week-3 snapshots on every `npm run check:boards` run and by the markup captures whenever a shared file changes and at release. The one difference is that six of them no longer disappear on a narrow plane (item 5).
 - The page writes `<FunctionCurveLogit client:visible setup="sigmoid-logit" />`, not `FunctionCurve`.
