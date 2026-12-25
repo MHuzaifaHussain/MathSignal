@@ -27014,4 +27014,119 @@ async function rankWords() {
 	assert.deepEqual(drawn.steps, [-1, 1], 'each button steps its own way');
 }
 
+// ---- VectorRank (decision 0030): names at the tips ----
+// A name is clear when its box covers no other name (8 px apart), no other arrow's line, head or ring, no handle (its own
+// included), not the ochre segment or average, and no other tip is clearly nearer. Lines count with their width and 2 px
+// more. A state is crowded when no layout is found that way within the search's 4,000 steps; the counts below are of
+// that. Even then no name lies on another or leaves the plane, and an axis number under a name is left out.
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
+	const { isCrowded, rankLabels, rankLayout, struckNumbers } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const ll = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { labelReach } = await import('../src/components/react/vectorBoard/model.ts');
+	const { layoutPlaneSize } = await import('../src/components/react/boardScale.ts');
+	const PLANE_SIZES = [270, 325, 400, 440];
+	const boxesOf = (labels, size) => labels.map((label) => ll.fittedBox(label, label.text, size));
+	const grown = ({ left, right, bottom, top }, by) => ({ left: left - by, right: right + by, bottom: bottom - by, top: top + by });
+	const collisions = (boxes) => boxes.flatMap((box, at) => boxes.slice(at + 1).filter((other) => ll.boxesOverlap(box, other)));
+
+	const preset = (id) => run(placed('three-scores'), { type: 'preset', id });
+	const centered = (state) => run(state, { type: 'view', view: 'center' });
+	const goldfish = placed('shared-offset', [3, [4, 0]]);
+	// The pinned states, with the axis numbers each leaves out at 270, 325 and 440 px.
+	const PINNED = {
+		scoresBefore: [initialRankState('three-scores'), 'x3 x5', 'x3', ''],
+		animalsBefore: [initialRankState('animal-map'), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
+		sharedBefore: [initialRankState('shared-offset'), 'x3 x4 x5', '', ''],
+		start: [placed('three-scores'), 'x3 x5', 'x3', ''],
+		agree: [preset('equal-lengths'), 'x5', '', ''],
+		origin: [preset('move-origin'), 'x-2 x-1 y1 x2 y2', 'x-2 x-1 y1 y2', 'x-1 y1 y2'],
+		double: [preset('double-x3'), 'x4 x5', 'x4', 'x4'],
+		x3AtOrigin: [placed('three-scores', [3, [0, 0]]), 'x5', '', ''],
+		qAtOrigin: [placed('three-scores', [0, [0, 0]]), 'x3', 'y1 x3', ''],
+		animals: [placed('animal-map'), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
+		farDog: [placed('animal-map', [1, [3, 3]]), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
+		lionAtOrigin: [placed('animal-map', [2, [0, 0]]), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
+		catAtOrigin: [placed('animal-map', [0, [0, 0]]), 'y-4 y-3 y-1 x1', 'y-4 y-3 y-1 x1', 'y-4 y-3 x1'],
+		shared: [placed('shared-offset'), 'x3 x4', '', ''],
+		centered: [centered(placed('shared-offset')), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
+		goldfish: [goldfish, 'y2 x3 y3 x4 x5', 'y2', ''],
+		goldfishCentered: [centered(goldfish), 'y-4 y-3', 'y-3', 'y-3'],
+		offBoard: [placed('shared-offset', [1, [-5, -5]]), '', '', ''],
+	};
+	for (const [name, [state, ...struck]] of Object.entries(PINNED)) {
+		[270, 325, 440].forEach((size, at) => {
+			const where = `${name} at ${size} px`;
+			const labels = rankLabels(state, size);
+			assert.deepEqual(labels.map(({ text }) => text), rd.planeLabels(state).map(({ text }) => text), where);
+			assert.equal(isCrowded(state, size), false, where);
+			assert.equal(struckNumbers(state, size).map(({ axis, n }) => `${axis}${n}`).join(' '), struck[at], where);
+			// At 150 % text the plane is laid out at its base size, so every name keeps its grid spot.
+			assert.deepEqual(rankLabels(state, layoutPlaneSize(size * 1.5, 1.5)), labels, where);
+			// Clear, measured again here: 4 px round each name, bare lines, and the 8 px handle dots.
+			const px = ll.unitsPerPixel(size);
+			const boxes = boxesOf(labels, size);
+			assert.deepEqual(collisions(boxes.map((box) => grown(box, 3.99 * px))), [], where);
+			const tips = rd.planeLabels(state).map(({ tip }) => tip);
+			const ochre = rd.ochreOf(state);
+			const marks = ochre?.kind === 'segment' ? [[ochre.from, ochre.to]] : ochre?.kind === 'average' ? [[[0, 0], ochre.tip]] : [];
+			boxes.forEach((box, own) => {
+				tips.forEach((tip, other) => {
+					const shares = tip.every((entry) => entry === 0) && tips[own].every((entry) => entry === 0);
+					if (other !== own && !shares) assert.ok(ll.segmentToBox([0, 0], tip, box) > px, `${where}: ${labels[own].text} on ${labels[other].text}'s arrow`);
+					if (rd.handlesFor(state).length > 0) assert.ok(ll.segmentToBox(tip, tip, box) >= 7.99 * px, `${where}: ${labels[own].text} on ${labels[other].text}'s handle`);
+				});
+				for (const [from, to] of marks) assert.ok(ll.segmentToBox(from, to, box) > px, `${where}: ${labels[own].text} on the ochre mark`);
+				assert.ok(ll.segmentToBox(tips[own], tips[own], box) <= ll.NAMING_REACH, `${where}: ${labels[own].text} is far from its tip`);
+			});
+		});
+	}
+
+	// One arrow at a time over the whole board, from the opening and from each preset. 270 px in full, every third state at
+	// the larger sizes; the full counts there, 11, 4 and 2 on shared-offset and else 0, were taken once outside this suite.
+	// Each row: the counts in the arrows view, then with the average subtracted, where the setup has that switch.
+	const CROWDED = {
+		'three-scores from start': [[0, 0, 0, 0], null],
+		'three-scores from equal-lengths': [[1, 0, 0, 0], null],
+		'three-scores from move-origin': [[0, 0, 0, 0], null],
+		'three-scores from double-x3': [[0, 0, 0, 0], null],
+		'animal-map': [[0, 0, 0, 0], null],
+		'shared-offset': [[25, 6, 1, 0], [0, 0, 0, 0]],
+	};
+	for (const [key, [inArrows, inCenter]] of Object.entries(CROWDED)) {
+		const [id, from] = key.split(' from ');
+		const start = from ? RANK_SETUPS[id].presets.find((candidate) => candidate.id === from) : null;
+		const base = start ? [start.query, ...start.stored] : initialRankState(id).arrows;
+		const states = allRankStates(id, { from }).filter((state) => state.checked && !state.tableOpen && !state.refusal && !state.feedback && state.arrows.filter((v, at) => v.join() !== base[at].join()).length <= 1);
+		for (const [view, counts] of [['arrows', inArrows], ['center', inCenter]]) {
+			const shown = states.filter((state) => state.view === view);
+			assert.equal(shown.length > 0, counts !== null, `${key}, ${view}`);
+			const found = PLANE_SIZES.map((size) => {
+				const numbers = ll.axisNumberBoxes(size);
+				const reach = labelReach(size) + 1e-9;
+				return shown.filter((_, at) => size === 270 || at % 3 === 0).filter((state) => {
+					const { labels, crowded } = rankLayout(state, size);
+					const boxes = boxesOf(labels, size);
+					const where = `${key}, ${view}, ${size} px, ${state.arrows.join(' | ')}`;
+					if (collisions(boxes).length > 0) assert.fail(`${where}: a name lies on another`);
+					if (boxes.some(({ left, right, bottom, top }) => Math.min(left, bottom) < -reach || Math.max(right, top) > reach)) assert.fail(`${where}: a name leaves the plane`);
+					const ochre = rd.ochreOf(state);
+					if (!crowded && ochre?.kind === 'segment' && boxes.some((box) => ll.segmentToBox(ochre.from, ochre.to, box) === 0)) assert.fail(`${where}: a name lies on the ochre segment`);
+					// The numbers are checked wherever a name is likeliest to meet one: crowded, or an arrow moved along the x-axis.
+					if (crowded || state.arrows[state.mover][1] === 0) {
+						const struck = new Set(struckNumbers(state, size).map(({ axis, n }) => `${axis}${n}`));
+						numbers.forEach((number, at) => {
+							const n = Math.floor(at / 2) - 5;
+							const drawn = `${at % 2 === 0 ? 'x' : 'y'}${n < 0 ? n : n + 1}`;
+							assert.equal(struck.has(drawn), boxes.some((box) => ll.boxesOverlap(box, number)), `${where}: ${drawn}`);
+						});
+					}
+					return crowded;
+				}).length;
+			});
+			if (counts) assert.deepEqual(found, counts, `${key}, ${view}`);
+		}
+	}
+}
+
 console.log('Board check passed.');
