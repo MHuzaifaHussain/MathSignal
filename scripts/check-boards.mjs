@@ -25477,4 +25477,30 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 	}
 }
 
+// ---- FunctionCurve forecast: the sigmoid board's curves are drawn whole (decision 0036) ----
+// The sigmoid board's records hold each curve's mark, not the line drawn from it: planeModel.ts decides that, and the
+// forecast board changes it. So every curve is checked here from end to end, against its own formula.
+{
+	const { allLogitStates } = await import('../src/components/react/functionCurveLogit/logitState.ts');
+	const { logitDrawing } = await import('../src/components/react/functionCurveLogit/logitMarks.ts');
+	const { PIECE_SAMPLES, drawnDomain, floatCurvePoints } = await import('../src/components/react/functionCurve/planeModel.ts');
+	const FORMULAS = {
+		sigmoid: (z) => 1 / (1 + Math.exp(-z)),
+		logit: (p) => Math.log(p / (1 - p)),
+		'bce-positive': (z) => Math.log(1 + Math.exp(-z)),
+		'bce-negative': (z) => Math.log(1 + Math.exp(z)),
+	};
+	const drawn = new Map();
+	for (const { plane, marks } of allLogitStates().map(logitDrawing)) {
+		for (const mark of marks) if (mark.kind === 'float-curve') drawn.set(mark.curve, { mark, plane });
+	}
+	assert.deepEqual([...drawn.keys()].sort(), Object.keys(FORMULAS).sort(), 'the curves of the sigmoid board');
+	for (const [id, { mark, plane }] of drawn) {
+		assert.deepEqual(drawnDomain(mark, plane.view), mark.domain, `${id} is drawn over its whole domain`);
+		const points = floatCurvePoints(mark, plane);
+		assert.equal(points.length, PIECE_SAMPLES + 1, `${id}'s samples`);
+		for (const [x, y] of points) assert.ok(Math.abs(y - FORMULAS[id](x)) <= 1e-9, `${id} at ${x}: ${y}`);
+	}
+}
+
 console.log('Board check passed.');
