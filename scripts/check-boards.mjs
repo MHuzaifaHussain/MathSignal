@@ -23189,8 +23189,8 @@ function curveRuntimeImports(start) {
 	};
 	const SCOPES = {
 		'three-one': null,
-		'no-flips': pair('That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. With no flips, half the belief lies below 1/2.'),
-		'thirty-ten': ['That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1/2 is ≈ 0.0007.', 'That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1 over 2 is about 0.0007.'],
+		'no-flips': pair('That verdict is for 3 heads and 1 tail. With no flips, half the belief lies below 1/2.'),
+		'thirty-ten': ['That verdict is for 3 heads and 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1/2 is ≈ 0.0007.', 'That verdict is for 3 heads and 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1 over 2 is about 0.0007.'],
 	};
 	const stretch = (preset, from, to) => readouts({ ...open, preset, from, to })[0];
 	const totalAt = (preset, readAt) => readouts({ ...total, preset, readAt })[0];

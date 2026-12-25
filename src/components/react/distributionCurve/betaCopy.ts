@@ -253,7 +253,7 @@ function sureVerdict(state: CurveState): SpokenLine {
 function sureScope(state: CurveState): SpokenLine | null {
 	const [checked, now] = [checkedPreset(state), activePreset(state)];
 	if (now.id === checked.id) return null;
-	const lead = line(`That verdict is for ${flipsText(seenBy(checked))}, as on `, checked.label, '. ');
+	const lead = line(`That verdict is for ${flipsText(seenBy(checked))}. `);
 	const flips = seenBy(now);
 	if (noFlips(flips)) return line(lead, 'With no flips, half the belief lies below ', bareFraction(HALF), '.');
 	return line(lead, `After ${flipsText(flips)}, the same 3 to 1 ratio, the area below `, bareFraction(HALF), ' is ', belowHalf(now), '.');
