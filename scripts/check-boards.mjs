@@ -25503,4 +25503,350 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 	}
 }
 
+// ---- FunctionCurve forecast: strings (decision 0036) ----
+// Every sentence of the honest-forecast board at a 0.7 chance of rain, visible and spoken: pinned word for word where the
+// page walks through, and rebuilt from plain arithmetic in every other state, so no sentence is false in a state nobody
+// looked at. The after-Check lists are asked what they hold, never compared whole.
+
+/** What may not be left in a spoken forecast line: a symbol, a digit fraction, or two minus signs in a row. */
+const FORECAST_UNSPOKEN = /[=≈−×÷+²³·|()[\]/—]|minus minus|undefined|NaN/;
+/** Throws on a spoken line a screen reader would garble. "(shown)" is the shared row header's own wording. */
+const assertForecastSpoken = (spoken) => assert.ok(!FORECAST_UNSPOKEN.test(spoken.replace(/ \(shown\)$/, '')), `a symbol is left in "${spoken}"`);
+/** The states at the chance the question is about; a board with a chance to pick has more. */
+const forecastStatesAtSeven = ({ allForecastStates, chanceOf }) => allForecastStates().filter((state) => compareFractions(chanceOf(state), fraction(7, 10)) === 0);
+/** Every { visible, spoken } pair the board shows in a state, plus its board label. */
+const forecastPairs = (Say, state) => [
+	Say.statusLine(state), Say.boardLabel(state), Say.ruleLine(state), Say.lowestLine(state), Say.logNote(state), Say.feedbackLine(state),
+	...Say.readoutLines(state), ...[...Say.statusLiveLines(state), ...Say.readoutLiveLines(state)].map(({ line }) => line),
+	...forecastTablePairs(Say.forecastTable(state)), Say.tableFoldBody(state),
+].filter((pair) => pair !== null);
+const forecastTablePairs = ({ caption, columns, rows }) => [caption, ...columns, ...rows.flatMap(({ header, cells }) => [header, ...cells.map(({ line }) => line)])];
+
+{
+	const Say = await import('../src/components/react/functionCurveForecast/forecastDescribe.ts');
+	const State = await import('../src/components/react/functionCurveForecast/forecastState.ts');
+	const { allowedForecasts, forecastReducer, initialForecastState } = State;
+	const same = (text) => ({ visible: text, spoken: text });
+	const RULES = ['absolute', 'squared', 'log'];
+	const opening = initialForecastState();
+	const after = (changes) => ({ ...opening, guessIndex: 10, checked: true, ...changes });
+	const missed = (guess, failedChecks) => ({ ...opening, guessIndex: guess, missedGuess: guess, failedChecks });
+	const states = forecastStatesAtSeven(State);
+	// Only the verdict hangs on the guess and the misses, so for everything else one state stands for all that look the same.
+	const pictures = new Map();
+	for (const state of states) {
+		const key = [state.checked, state.rule, state.forecastIndex, state.tangentOn, state.notice].join('|');
+		const text = JSON.stringify([Say.statusLine(state), Say.boardLabel(state), Say.ruleLine(state), Say.lowestLine(state), Say.logNote(state), Say.readoutLines(state), Say.forecastTable(state)]);
+		if (pictures.has(key)) assert.equal(text, pictures.get(key).text, `the guess, the misses and the table switch change nothing else: ${JSON.stringify(state)}`);
+		else pictures.set(key, { state, text });
+	}
+	const shownStates = [...pictures.values()].map(({ state }) => state);
+	assert.equal(shownStates.length, 4 + (21 + 21 + 19 + 2) * 2);
+
+	// ---- Before Check ----
+	const STATUS = 'It rains on 7 days in 10. Which forecast has the smallest average charge? Try forecasts from 0.5 to 0.8, then set your answer with Your best forecast, anywhere from 0 to 1, and press Check.';
+	assert.deepEqual(Say.statusLine(opening), same(STATUS));
+	assert.deepEqual(Say.boardLabel(opening), same('The average charge for one forecast q at a time under the absolute rule, with a 0.7 chance of rain. Choose the forecast with the Forecast q slider, set Your best forecast, then press Check.'));
+	for (const nothing of [Say.lowestLine(opening), Say.logNote(opening), Say.feedbackLine(opening)]) assert.equal(nothing, null);
+	assert.deepEqual(Say.controlsFor(opening), ['forecast', 'guess', 'check', 'table']);
+	const OPENING_READOUTS = [
+		[10, ['Forecast 0.5. Rain: charge 0.5. Dry: charge 0.5.', '0.7 × 0.5 + 0.3 × 0.5 = 0.5.', '0.7 times 0.5, plus 0.3 times 0.5, equals 0.5.']],
+		[12, ['Forecast 0.6. Rain: charge 0.4. Dry: charge 0.6.', '0.7 × 0.4 + 0.3 × 0.6 = 0.46.', '0.7 times 0.4, plus 0.3 times 0.6, equals 0.46.']],
+		[14, ['Forecast 0.7. Rain: charge 0.3. Dry: charge 0.7.', '0.7 × 0.3 + 0.3 × 0.7 = 0.42.', '0.7 times 0.3, plus 0.3 times 0.7, equals 0.42.']],
+		[16, ['Forecast 0.8. Rain: charge 0.2. Dry: charge 0.8.', '0.7 × 0.2 + 0.3 × 0.8 = 0.38.', '0.7 times 0.2, plus 0.3 times 0.8, equals 0.38.']],
+	];
+	const DAYS = 'Average over 7 wet days and 3 dry: ';
+	for (const [forecastIndex, [charges, sum, spokenSum]] of OPENING_READOUTS) {
+		assert.deepEqual(Say.readoutLines({ ...opening, forecastIndex }), [same(charges), { visible: DAYS + sum, spoken: DAYS + spokenSum }]);
+	}
+
+	// ---- The rule lines, and where each average is lowest ----
+	const RULE_LINES = {
+		absolute: { visible: 'Absolute rule: the charge is 1 − q if it rains and q if it stays dry.', spoken: 'Absolute rule: the charge is 1 minus q if it rains and q if it stays dry.' },
+		squared: { visible: 'Squared rule: the charge is (1 − q)² if it rains and q² if it stays dry.', spoken: 'Squared rule: the charge is 1 minus q, squared, if it rains and q squared if it stays dry.' },
+		log: { visible: 'Log rule: the charge is −log q if it rains and −log(1 − q) if it stays dry.', spoken: 'Log rule: the charge is minus log q if it rains and minus log of 1 minus q if it stays dry.' },
+	};
+	const HONEST = 'With a 0.7 chance of rain, the average is lowest at 0.7, the honest forecast.';
+	const LOWEST_LINES = { absolute: 'With a 0.7 chance of rain, the average is lowest at 1, not at the honest 0.7.', squared: HONEST, log: HONEST };
+	const LOG_NOTE = '0 and 1 are left out: there a wrong forecast costs without limit.';
+	assert.deepEqual(Say.ruleLine(opening), RULE_LINES.absolute);
+	for (const rule of RULES) {
+		assert.deepEqual(Say.ruleLine(after({ rule })), RULE_LINES[rule]);
+		assert.deepEqual(Say.lowestLine(after({ rule })), same(LOWEST_LINES[rule]));
+		assert.deepEqual(Say.logNote(after({ rule })), rule === 'log' ? same(LOG_NOTE) : null);
+		assert.deepEqual(Say.boardLabel(after({ rule })), same(`The average charge for each forecast q under the ${rule} rule, with a 0.7 chance of rain. Move the point with the Forecast q slider and pick a rule with the Rule buttons.`));
+		assert.equal(Say.statusLine(after({ rule })), null, 'the status goes with Check');
+	}
+
+	// ---- The readouts the page walks through after Check: rule, forecast, charges, average, tangent ----
+	const WALKED = [
+		['absolute', 20, 'Forecast 1. Rain: charge 0. Dry: charge 1.', '0.7 × 0 + 0.3 × 1 = 0.3.', 'Tangent: slope −0.4 at every forecast. Higher always averages less.'],
+		['squared', 12, 'Forecast 0.6. Rain: charge 0.16. Dry: charge 0.36.', '0.7 × 0.16 + 0.3 × 0.36 = 0.22.', 'Tangent at forecast 0.6: slope −0.2. A slightly higher forecast averages less.'],
+		['squared', 14, 'Forecast 0.7. Rain: charge 0.09. Dry: charge 0.49.', '0.7 × 0.09 + 0.3 × 0.49 = 0.21.', 'Tangent at forecast 0.7: slope 0, the lowest point.'],
+		['squared', 16, 'Forecast 0.8. Rain: charge 0.04. Dry: charge 0.64.', '0.7 × 0.04 + 0.3 × 0.64 = 0.22.', 'Tangent at forecast 0.8: slope 0.2. A slightly lower forecast averages less.'],
+		['squared', 19, 'Forecast 0.95. Rain: charge 0.0025. Dry: charge 0.9025.', '0.7 × 0.0025 + 0.3 × 0.9025 = 0.2725.', 'Tangent at forecast 0.95: slope 0.5. A slightly lower forecast averages less.'],
+		['log', 12, 'Forecast 0.6. Rain: charge ≈ 0.5108. Dry: charge ≈ 0.9163.', '≈ 0.6325.', 'Tangent at forecast 0.6: slope −5/12 ≈ −0.4167. A slightly higher forecast averages less.'],
+		['log', 14, 'Forecast 0.7. Rain: charge ≈ 0.3567. Dry: charge ≈ 1.2040.', '≈ 0.6109.', 'Tangent at forecast 0.7: slope 0, the lowest point.'],
+		['log', 16, 'Forecast 0.8. Rain: charge ≈ 0.2231. Dry: charge ≈ 1.6094.', '≈ 0.6390.', 'Tangent at forecast 0.8: slope 0.625. A slightly lower forecast averages less.'],
+		['log', 19, 'Forecast 0.95. Rain: charge ≈ 0.0513. Dry: charge ≈ 2.9957.', '≈ 0.9346.', 'Tangent at forecast 0.95: slope 100/19 ≈ 5.2632. A slightly lower forecast averages less.'],
+	];
+	for (const [rule, forecastIndex, charges, average, tangent] of WALKED) {
+		const shown = Say.readoutLines(after({ rule, forecastIndex, tangentOn: true })).map(({ visible }) => visible);
+		assert.deepEqual(shown, [charges, DAYS + average, tangent]);
+		assert.deepEqual(Say.readoutLines(after({ rule, forecastIndex })).map(({ visible }) => visible), shown.slice(0, 2), 'the tangent line comes with its switch');
+	}
+	const spokenTangent = Say.readoutLines(after({ rule: 'log', forecastIndex: 12, tangentOn: true }))[2].spoken;
+	assert.equal(spokenTangent, 'Tangent at forecast 0.6: slope minus 5 over 12, about minus 0.4167. A slightly higher forecast averages less.');
+	assert.equal(Say.readoutLines(after({ rule: 'log', forecastIndex: 14 }))[1].spoken, `${DAYS}about 0.6109.`);
+
+	// ---- The readouts in every state, from plain arithmetic ----
+	const written = (value) => String(Number(value.toFixed(6))).replace('-', '−');
+	const rounded = (value) => `≈ ${value.toFixed(4)}`.replace('-', '−');
+	const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+	/** (q − p)/(q(1 − q)) at i twentieths and p = 14/20: 20(i − 14) over i(20 − i). */
+	const logSlope = (i) => {
+		const [top, bottom] = [20 * (i - 14), i * (20 - i)];
+		const shared = gcd(Math.abs(top), bottom);
+		const reducedBottom = bottom / shared;
+		const [value, isShort] = [top / bottom, 10 ** 6 % reducedBottom === 0];
+		return isShort ? written(value) : `${`${top / shared}`.replace('-', '−')}/${reducedBottom} ${rounded(value)}`;
+	};
+	const CHARGE_OF = { absolute: (miss) => miss, squared: (miss) => miss * miss, log: (miss) => -Math.log(1 - miss) };
+	const expectedReadouts = ({ rule, forecastIndex: i, tangentOn }) => {
+		const q = i / 20;
+		const print = rule === 'log' ? rounded : written;
+		const [rain, dry] = [1 - q, q].map(CHARGE_OF[rule]);
+		const average = print(0.7 * rain + 0.3 * dry);
+		const sum = rule === 'log' ? average : `0.7 × ${print(rain)} + 0.3 × ${print(dry)} = ${average}`;
+		const lines = [`Forecast ${written(q)}. Rain: charge ${print(rain)}. Dry: charge ${print(dry)}.`, `${DAYS}${sum}.`];
+		if (!tangentOn) return lines;
+		if (rule === 'absolute') return [...lines, 'Tangent: slope −0.4 at every forecast. Higher always averages less.'];
+		if (i === 14) return [...lines, 'Tangent at forecast 0.7: slope 0, the lowest point.'];
+		return [...lines, `Tangent at forecast ${written(q)}: slope ${rule === 'log' ? logSlope(i) : written(2 * (q - 0.7))}. A slightly ${i < 14 ? 'higher' : 'lower'} forecast averages less.`];
+	};
+	const aloud = (visible) => visible
+		.replace(' + ', ', plus ').replace(' = ', ', equals ').replaceAll(' × ', ' times ').replace(/(\d) ≈ /g, '$1, about ')
+		.replaceAll('≈ ', 'about ').replaceAll('−', 'minus ').replace(/(\d)\/(\d)/g, '$1 over $2');
+	for (const state of shownStates) {
+		const expected = expectedReadouts(state).map((visible) => ({ visible, spoken: aloud(visible) }));
+		const where = JSON.stringify(state);
+		assert.deepEqual(Say.readoutLines(state), expected, where);
+		assert.deepEqual(Say.statusLiveLines(state).map(({ id, line }) => [id, line]), [['rule', RULE_LINES[state.rule]], ...(state.checked ? [['lowest', same(LOWEST_LINES[state.rule])]] : [])], where);
+		assert.deepEqual(Say.readoutLiveLines(state).map(({ id, line }) => [id, line]), ['charges', 'average', 'tangent'].slice(0, expected.length).map((id, index) => [id, expected[index]]), where);
+		// What doesn't hang on the forecast is the same in every state of its rule and side of Check.
+		const plain = state.checked ? after({ rule: state.rule }) : opening;
+		for (const part of ['statusLine', 'boardLabel', 'ruleLine', 'lowestLine', 'logNote']) assert.deepEqual(Say[part](state), Say[part](plain), `${part}: ${where}`);
+	}
+
+	// ---- Check ----
+	const EVIDENCE = 'Under the absolute rule with a 0.7 chance of rain, each 0.1 you add saves 0.1 on 7 days in 10 and costs 0.1 on only 3. So the average keeps falling, to 0.3 at a forecast of 1. That rule pays for overstating.';
+	const OFFER = ' You can now show the answer.';
+	const onward = (guess) => `Not yet: ${guess} is not where the average charge is smallest. From 0.5 to 0.8 each 0.1 you add lowers it by 0.04. Does anything in the rule make that stop at ${guess}?`;
+	const compare = (guess) => `Not yet: ${guess} is not where the average charge is smallest. It is 0.42 at 0.7 and 0.38 at 0.8: which way is it going?`;
+	const MISSES = ['0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6'].map(compare);
+	MISSES.push('Not yet: 0.7 is the chance of rain, but a forecast of 0.8 has a smaller average charge, 0.38 against 0.42. Which way is it going?', onward('0.8'), onward('0.9'));
+	for (const [guess, text] of MISSES.entries()) {
+		assert.deepEqual(Say.feedbackLine(missed(guess, 1)), same(text));
+		for (const count of [2, 5]) assert.deepEqual(Say.feedbackLine(missed(guess, count)), same(text + OFFER));
+	}
+	for (const state of states) {
+		// The verdict names its own rule and chance, and a miss its own guess, so both stay true wherever the sliders go.
+		const expected = state.checked ? `${state.answerShown ? 'Here it is: 1.' : 'Yes, 1.'} ${EVIDENCE}` : state.missedGuess === null ? null : MISSES[state.missedGuess] + (state.failedChecks >= 2 ? OFFER : '');
+		assert.deepEqual(Say.feedbackLine(state), expected === null ? null : same(expected), JSON.stringify(state));
+	}
+
+	// ---- The controls and the sliders ----
+	const { FORECAST_LABELS, controlNames } = Say;
+	assert.deepEqual([controlNames.forecast, controlNames.guess, controlNames.rule, controlNames.tangent, controlNames.check, controlNames.table], [['Forecast q'], ['Your best forecast'], ['Rule', 'Absolute', 'Squared', 'Log'], ['Tangent'], ['Check', 'Show the answer'], ['Table view']]);
+	// Label in Name: what a control shows is what it is called.
+	assert.deepEqual([FORECAST_LABELS.forecast, FORECAST_LABELS.guess, FORECAST_LABELS.rule, ...RULES.map((rule) => FORECAST_LABELS.rules[rule]), FORECAST_LABELS.tangent, FORECAST_LABELS.check, FORECAST_LABELS.showAnswer], ['forecast', 'guess', 'rule', 'tangent', 'check'].flatMap((id) => controlNames[id]));
+	for (const state of shownStates) {
+		const controls = Say.controlsFor(state);
+		if (!state.checked) assert.deepEqual(controls, ['forecast', 'guess', 'check', 'table']);
+		else {
+			assert.deepEqual(controls.filter((id) => ['forecast', 'rule', 'tangent', 'table'].includes(id)), ['forecast', 'rule', 'tangent', 'table'], 'after Check, in this order');
+			assert.ok(!controls.includes('guess') && !controls.includes('check'), 'the guess is over');
+		}
+		const { forecast, guess } = Say.sliderTexts(state);
+		const offered = allowedForecasts(state).map((index) => written(index / 20));
+		assert.deepEqual(offered.map((_, position) => forecast.format(position)), offered);
+		assert.deepEqual(offered.map((_, position) => forecast.describe(position)), offered, 'the value alone: the slider has its name');
+		const guesses = Array.from({ length: 11 }, (_, index) => written(index / 10));
+		assert.deepEqual(guesses.map((_, index) => [guess.format(index), guess.describe(index)]), guesses.map((text) => [text, text]));
+	}
+
+	// ---- The table ----
+	const cellsOf = (state) => Say.forecastTable(state).rows.map(({ header, cells }) => [header, ...cells.map(({ line }) => line)].map(({ visible }) => visible).join(' | '));
+	assert.deepEqual(Say.forecastTable(opening).columns, ['Forecast', 'Rain', 'Dry', 'Average'].map(same));
+	assert.deepEqual(cellsOf({ ...opening, forecastIndex: 14 }), ['0.5 | 0.5 | 0.5 | 0.5', '0.6 | 0.4 | 0.6 | 0.46', '0.7 (shown) | 0.3 | 0.7 | 0.42', '0.8 | 0.2 | 0.8 | 0.38']);
+	assert.equal(cellsOf(after({ rule: 'log', forecastIndex: 1 }))[0], '0.05 (shown) | ≈ 2.9957 | ≈ 0.0513 | ≈ 2.1124');
+	const spokenBody = (count) => `It lists the charge if it rains, the charge if it stays dry and the average for each of ${count} forecasts.`;
+	const ROUNDED_NOTE = ' Values said with about are rounded to 4 decimal places.';
+	for (const state of shownStates) {
+		const { rule, forecastIndex, checked } = state;
+		const table = Say.forecastTable(state);
+		const where = JSON.stringify(state);
+		const indices = checked ? Array.from({ length: 21 }, (_, i) => i).filter((i) => (i % 2 === 0 || i === forecastIndex) && !(rule === 'log' && (i === 0 || i === 20))) : [10, 12, 14, 16];
+		assert.ok(indices.length <= 12 && indices.includes(forecastIndex), where);
+		assert.equal(table.fitBox, true);
+		assert.deepEqual(table.caption, same(`Charges under the ${rule} rule, with a 0.7 chance of rain`), where);
+		assert.equal(new Set(table.rows.map(({ key }) => key)).size, indices.length, 'each row has a key of its own');
+		assert.deepEqual(cellsOf(state), indices.map((i) => {
+			const print = rule === 'log' ? rounded : written;
+			const [rain, dry] = [1 - i / 20, i / 20].map(CHARGE_OF[rule]);
+			return [`${written(i / 20)}${i === forecastIndex ? ' (shown)' : ''}`, print(rain), print(dry), print(0.7 * rain + 0.3 * dry)].join(' | ');
+		}), where);
+		for (const { visible, spoken } of forecastTablePairs(table)) assert.equal(spoken, aloud(visible));
+		assert.equal(Say.tableFoldBody(state).spoken, spokenBody(indices.length) + (rule === 'log' ? ROUNDED_NOTE : ''), where);
+	}
+
+	// ---- The announcements ----
+	const said = (state, action) => {
+		const next = forecastReducer(state, action);
+		return Say.announcementFor(next, action);
+	};
+	const read = (state) => expectedReadouts(state).map(aloud);
+	assert.equal(said(opening, { type: 'guess', index: 8 }), 'Your best forecast: 0.8.');
+	assert.equal(said(opening, { type: 'reset' }), STATUS);
+	assert.equal(said(opening, { type: 'check' }), MISSES[5]);
+	assert.equal(said(missed(9, 1), { type: 'check' }), MISSES[9] + OFFER);
+	for (const done of [said({ ...opening, guessIndex: 10 }, { type: 'check' }), said(missed(3, 2), { type: 'show-answer' })]) assert.equal(done, null, 'the focused verdict is read, so nothing else is said');
+	for (const [from, end, to] of [[0, 0, '0.05'], [20, 1, '0.95']]) {
+		const moved = said(after({ forecastIndex: from, rule: 'squared' }), { type: 'rule', rule: 'log' });
+		assert.ok(moved.startsWith(`The log rule leaves out ${end}, so the forecast moved to ${to}. Log rule: the charge is `), moved);
+	}
+	assert.deepEqual(RULES.map(Say.alreadyShowingLine), ['Absolute is already showing.', 'Squared is already showing.', 'Log is already showing.']);
+	for (const state of shownStates) {
+		const where = JSON.stringify(state);
+		const lines = read(state);
+		assert.equal(Say.announcementFor(state, { type: 'forecast', index: state.forecastIndex }), lines.join(' '), where);
+		assert.equal(Say.announcementFor(state, { type: 'table', open: true }), `Table shown under the switch. ${Say.tableFoldBody(state).spoken}`, where);
+		assert.equal(Say.announcementFor(state, { type: 'table', open: false }), 'Table hidden.');
+		if (!state.checked) continue;
+		// A rule's press says the move if there was one, then the rule, where its average is lowest, and this average.
+		const move = state.notice === null ? '' : `The log rule leaves out ${state.notice === 'from-0' ? '0' : '1'}, so the forecast moved to ${state.notice === 'from-0' ? '0.05' : '0.95'}. `;
+		assert.equal(Say.announcementFor(state, { type: 'rule', rule: state.rule }), `${move}${RULE_LINES[state.rule].spoken} ${LOWEST_LINES[state.rule]} ${lines[1]}`, where);
+		assert.equal(Say.announcementFor(state, { type: 'tangent', on: state.tangentOn }), lines[2] ?? null, where);
+	}
+
+	// ---- Every spoken line can be read aloud ----
+	const spokenLines = new Set([...Object.values(controlNames).flat(), ...RULES.map(Say.alreadyShowingLine), ...MISSES, OFFER, EVIDENCE]);
+	for (const state of shownStates) {
+		for (const { spoken } of forecastPairs(Say, state)) spokenLines.add(spoken);
+		for (const action of [{ type: 'guess' }, { type: 'forecast' }, { type: 'rule' }, { type: 'tangent' }, { type: 'check' }, { type: 'table', open: true }, { type: 'reset' }]) spokenLines.add(Say.announcementFor(state, action) ?? '');
+	}
+	assert.ok(spokenLines.size > 400, `${spokenLines.size} spoken lines`);
+	spokenLines.forEach(assertForecastSpoken);
+	for (const garbled of ['slope −0.2', '0.7 × 0.5', '(1 minus q)', 'slope 5/12', 'minus minus 2']) assert.throws(() => assertForecastSpoken(garbled), assert.AssertionError);
+}
+
+// ---- FunctionCurve forecast: room for the live lines (decision 0036) ----
+// No line may take more room than it keeps, or the sliders and the rule buttons move under the finger. The readout lines
+// without "≈" are proved here by counting characters. Those with it are in part another font's, so the browser sweep
+// proves them, and here only their numbers are compared, slot by slot. The status lines keep every wording they can take.
+{
+	const Say = await import('../src/components/react/functionCurveForecast/forecastDescribe.ts');
+	const { allForecastStates } = await import('../src/components/react/functionCurveForecast/forecastState.ts');
+	const STATUS_IDS = ['rule', 'lowest'];
+	const READOUT_IDS = ['charges', 'average', 'tangent'];
+	const hasAbout = (text) => text.includes('≈');
+	/** For each side of Check, each line's texts over every state, and the one list of kept texts it always has. */
+	const seen = { covered: new Map(), open: new Map() };
+	for (const state of allForecastStates()) {
+		const lines = seen[state.checked ? 'open' : 'covered'];
+		for (const { id, line, longest } of [...Say.statusLiveLines(state), ...Say.readoutLiveLines(state)]) {
+			const entry = lines.get(id) ?? { texts: new Set(), longest };
+			assert.equal(entry.longest, longest, `the ${id} line keeps one room, worked out once`);
+			entry.texts.add(line.visible);
+			lines.set(id, entry);
+		}
+	}
+	assert.deepEqual([...seen.covered.keys()], ['rule', 'charges', 'average'], 'before Check no other line has a cell');
+	assert.deepEqual([...seen.open.keys()].sort(), [...STATUS_IDS, ...READOUT_IDS].sort());
+	assert.deepEqual(seen.covered.get('rule').longest, ['Absolute rule: the charge is 1 − q if it rains and q if it stays dry.'], 'no other rule in the page source');
+
+	for (const [side, lines] of Object.entries(seen)) {
+		for (const [id, { texts, longest }] of lines) {
+			const where = `the ${id} line, ${side}`;
+			assert.ok(texts.size > 0 && longest.length > 0, `${where}, has texts and keeps room`);
+			if (STATUS_IDS.includes(id)) {
+				assert.deepEqual([...longest].sort(), [...texts].sort(), `${where}, keeps every wording`);
+				continue;
+			}
+			const [said, kept] = [[...texts], [...longest]].map((list) => list.filter((text) => !hasAbout(text)));
+			assert.ok(said.length > 0 && kept.length > 0, `${where}, has texts without "≈" and keeps room for them`);
+			assert.ok(liveCovered(said, kept), `${where}: a wording takes more lines than its room holds`);
+			// A kept text may join the long words of several, but it holds no word that is never said in its place.
+			for (const text of longest) text.split(' ').forEach((word, index) => assert.ok([...texts].some((entry) => entry.split(' ')[index] === word), `${where}, keeps room for a word it never says: ${word}`));
+
+			const [saidAbout, keptAbout] = [[...texts], [...longest]].map((list) => list.filter(hasAbout));
+			assert.equal(saidAbout.length > 0, side === 'open', `${where}: only the log rule rounds`);
+			assert.equal(keptAbout.length > 0, side === 'open', `${where}: a text with "≈" is kept where one is said`);
+			for (const text of saidAbout) {
+				const words = text.split(' ');
+				const fits = keptAbout.some((room) => {
+					const roomWords = room.split(' ');
+					return roomWords.length === words.length && words.every((word, index) => word.length <= roomWords[index].length);
+				});
+				assert.ok(fits, `${where}: no kept text is as long, word by word, as "${text}"`);
+			}
+		}
+	}
+	// The check bites on a room that is too small.
+	const { texts } = seen.open.get('charges');
+	assert.ok(!liveCovered([...texts].filter((text) => !hasAbout(text)), ['Forecast 1. Rain: charge 0. Dry: charge 1.']));
+}
+
+// ---- FunctionCurve forecast: commit before reveal (decision 0036) ----
+// Before Check nothing the board shows, says or keeps room for names another rule, the tangent or the honest forecast,
+// or says where the average is lowest. The phrases are looked for in any letter case.
+/** What nothing on the board may show or say before Check; the drawing block scans the plane's labels with it too. */
+const FORECAST_PRE_CHECK_BANS = [
+	'honest', 'proper', 'edge', 'always', 'certain', 'overstat', 'all the way', 'best forecast is', 'squared', 'log', 'brier', 'tangent', 'lowest', 'keeps falling', 'left out',
+];
+const scanForecastTexts = (texts, where) => {
+	for (const text of texts) for (const ban of FORECAST_PRE_CHECK_BANS) assert.ok(!text.toLowerCase().includes(ban), `honest-forecast ${where} says "${ban}": "${text}"`);
+};
+{
+	const Say = await import('../src/components/react/functionCurveForecast/forecastDescribe.ts');
+	const { allForecastStates, allowedForecasts, forecastCovered, forecastReducer, initialForecastState } = await import('../src/components/react/functionCurveForecast/forecastState.ts');
+	const covered = allForecastStates().filter(forecastCovered);
+	// 264 pictures of the board: 4 forecasts × 11 guesses × 0, 1 or 2 misses × the table. A miss also remembers its guess.
+	assert.equal(new Set(covered.map(({ forecastIndex, guessIndex, failedChecks, tableOpen }) => [forecastIndex, guessIndex, failedChecks, tableOpen].join('|'))).size, 264);
+	assert.equal(covered.length, 1848);
+
+	/** Every action that can leave the board covered. The state it leads to is one of `covered`, so each is asked there. */
+	const PRE_CHECK_ACTIONS = [{ type: 'guess' }, { type: 'forecast' }, { type: 'check' }, { type: 'table', open: true }, { type: 'table', open: false }, { type: 'reset' }];
+	const assertNoAnswerValues = (table) => {
+		for (const { header, cells } of table.rows) {
+			assert.ok(Number(header.visible.replace(' (shown)', '')) <= 0.8, `a forecast over 0.8 before Check: ${header.visible}`);
+			assert.notEqual(cells.at(-1).line.visible, '0.3', 'the smallest average before Check');
+		}
+	};
+	const texts = new Set();
+	for (const state of covered) {
+		for (const { visible, spoken } of forecastPairs(Say, state)) texts.add(visible).add(spoken);
+		for (const name of Say.controlsFor(state).flatMap((id) => Say.controlNames[id])) texts.add(name);
+		const { forecast, guess } = Say.sliderTexts(state);
+		allowedForecasts(state).forEach((_, position) => texts.add(forecast.format(position)).add(forecast.describe(position)));
+		for (let index = 0; index <= 10; index += 1) texts.add(guess.format(index)).add(guess.describe(index));
+		for (const { longest } of [...Say.statusLiveLines(state), ...Say.readoutLiveLines(state)]) for (const text of longest) texts.add(text);
+		for (const action of PRE_CHECK_ACTIONS) texts.add(Say.announcementFor(state, action) ?? '');
+		assert.deepEqual(Say.controlsFor(state), ['forecast', 'guess', 'check', 'table']);
+		assert.deepEqual([...Say.statusLiveLines(state), ...Say.readoutLiveLines(state)].map(({ id }) => id), ['rule', 'charges', 'average']);
+		assertNoAnswerValues(Say.forecastTable(state));
+		// The readouts' own fields: the forecast tried, and the average it gets.
+		const [charges, average] = Say.readoutLines(state).map(({ visible }) => visible);
+		assert.ok(Number(/^Forecast ([\d.]+)\. /.exec(charges)[1]) <= 0.8, charges);
+		assert.notEqual(/ = ([\d.]+)\.$/.exec(average)[1], '0.3', average);
+	}
+	assert.ok(texts.size > 60, `${texts.size} texts scanned`);
+	scanForecastTexts(texts, 'before Check');
+
+	// The scans bite on what Check reveals.
+	const revealed = forecastReducer({ ...initialForecastState(), guessIndex: 10 }, { type: 'check' });
+	for (const pair of [Say.feedbackLine(revealed), Say.lowestLine(revealed)]) for (const text of [pair.visible, pair.spoken]) assert.throws(() => scanForecastTexts([text], 'test'), assert.AssertionError);
+	assert.throws(() => assertNoAnswerValues(Say.forecastTable(revealed)), /over 0\.8/);
+}
+
 console.log('Board check passed.');
