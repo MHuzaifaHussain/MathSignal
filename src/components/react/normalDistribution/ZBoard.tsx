@@ -13,7 +13,7 @@ import SpokenText from "../guided/SpokenText.tsx";
 import TableFold from "../guided/TableFold.tsx";
 import useAnnouncer from "../guided/useAnnouncer.ts";
 import useCommittedSlider from "../guided/useCommittedSlider.ts";
-import { Segment } from "../planeLines";
+import { Segment, letFingersDragHandles } from "../planeLines";
 import { plotColors } from "../plotColors";
 import useBoardScale from "../useBoardScale.ts";
 import { CURVE_WEIGHT, GLYPH_SIZE, MU_GUIDE_WEIGHT, SIGMA_SPAN_WEIGHT } from "./bell.ts";
@@ -232,7 +232,7 @@ export default function ZBoard({ setup: setupId }: { setup: ZSetupId }) {
 
   return (
     <Board label={BOARD_LABEL} tray={tray} onReset={() => send({ type: "reset" })} announcement={announcement} onInteractionEnd={endInteraction}>
-      <div className="ms-normal-z" aria-hidden="true">
+      <div ref={letFingersDragHandles} className="ms-normal-z" aria-hidden="true">
         {note && <ChalkNote long={note.long} short={note.short} />}
         <Mafs height={Z_BOARD_HEIGHT * scale} viewBox={{ x: Z_VIEW_X, y: Z_VIEW_Y, padding: 0 }} preserveAspectRatio={false} pan={false} zoom={false}>
           <Coordinates.Cartesian xAxis={{ lines: 1, labels: false }} yAxis={false} />

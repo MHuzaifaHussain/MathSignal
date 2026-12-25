@@ -1306,8 +1306,8 @@ export const NOTATION = [
 	},
 	{
 		key: 'stored-vectors',
-		tex: '\\mathbf{x}_1, \\ldots, \\mathbf{x}_n',
-		say: '"x one to x n"',
+		tex: '\\mathbf{x}_1, \\ldots, \\mathbf{x}_m',
+		say: '"x one to x m"',
 		meaning: 'The stored vectors a search ranks against the query',
 		note: 'The subscript numbers a whole vector; plain xᵢ, not bold, is one entry.',
 	},

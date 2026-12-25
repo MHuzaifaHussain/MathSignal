@@ -1,7 +1,7 @@
 // The line family's state and every transition, as a pure reducer: the reveal waits until the line has moved once, and
 // Reset returns to the opening. React only stores the result, so scripts/check-boards.mjs checks it. Design and
 // reasoning: decision 0032.
-import { recordCheck, type CheckProgress } from '../guided/guided.ts';
+import type { CheckProgress } from '../guided/guided.ts';
 import { LINE_SETUPS, LINE_SIDES, type LineSetup, type LineSide, type LineValues } from './lineSetups.ts';
 import { clampToRange, type PlanePoint } from './scene.ts';
 import type { LineSetupId } from './setupIds.ts';
@@ -32,10 +32,16 @@ function snappedValue({ slider }: LineSetup, value: number): number {
 	return clampToRange(Math.round(value), slider);
 }
 
-/** Where a dragged handle may go: up and down at its own height, on the values its slider has. */
-export function constrainLine(setup: LineSetup, id: string, point: PlanePoint): PlanePoint {
+/** The side a handle of the plane stands for. */
+export function handleSide(id: string): LineSide {
 	const side = LINE_SIDES.find((known) => known === id);
 	if (!side) throw new Error(`LinearRegression: no handle "${id}"`);
+	return side;
+}
+
+/** Where a dragged handle may go: up and down at its own height, on the values its slider has. */
+export function constrainLine(setup: LineSetup, id: string, point: PlanePoint): PlanePoint {
+	const side = handleSide(id);
 	return [setup.handleHeights[side], snappedValue(setup, point[1])];
 }
 
@@ -48,7 +54,8 @@ function step(state: LineState, action: LineAction): LineState {
 		case 'check':
 			if (state.checked) return state;
 			if (!state.moved) return { ...state, refused: true };
-			return { ...state, ...recordCheck(state, true, 'once') };
+			// Set here, not by guided.ts's recordCheck: importing it would give 14 published pages one more file to load.
+			return { ...state, checked: true };
 		case 'table':
 			return { ...state, tableOpen: action.open };
 		case 'reset':

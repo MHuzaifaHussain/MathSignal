@@ -1,0 +1,19 @@
+---
+title: LinearRegression lab
+description: A draft page for trying every LinearRegression setup during development. It is never built for the live site, because drafts are left out of production.
+draft: true
+---
+
+import LinearRegression from "../../../components/react/LinearRegression.tsx";
+
+Development only. Each board below is one `setup`.
+
+The two sliders are the keyboard path; the handles on the plane are a pointer shortcut. The table is behind the Table view switch, the last control before Reset. Open it at 320px to check that it scrolls inside its own box with the Child column in view, and print the page to check that it prints while folded.
+
+## arm-span-loss
+
+Press Show the least-squares line before moving anything to see the refusal. Then move either slider from end to end: with the table folded, no control may move. Set 110 and 165, then 165 and 110, to see misses cut at the edge of the plane. After the reveal, put your line on the least-squares line: its two handles still show, above both lines.
+
+<div class="not-content">
+  <LinearRegression client:visible setup="arm-span-loss" />
+</div>

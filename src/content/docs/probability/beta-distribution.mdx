@@ -66,7 +66,7 @@ A friend hands you a bent coin. How often does it land heads? The bend could fav
 
 Before any flips, no chance stands out, so the sand lies flat. Each head pushes sand toward 1. Each tail pushes sand toward 0.
 
-The moving sand can mislead you in one way: it looks as if the coin itself were changing. It isn't. The bend is fixed, and so is the chance of heads. Only your knowledge of it moves. So picture two weather forecasters. One says "70% chance of rain". The other says "somewhere between 60% and 80%, most likely near 70%". The second gives you a whole curve of believable chances. A beta distribution is that kind of answer, for a chance that stays put while you learn about it.
+The moving sand can mislead you in one way: it looks as if the coin itself were changing. It isn't. The bend is fixed, and so is the chance of heads. Only your knowledge of it moves. Two weather forecasters show what such knowledge looks like. One says "70% chance of rain". The other says "somewhere between 60% and 80%, most likely near 70%". The second gives you a whole curve of believable chances. A beta distribution is that kind of answer, for a chance that stays put while you learn about it.
 
 </Analogy>
 
@@ -94,7 +94,7 @@ Your task: lock in a guess for 3 heads and 1 tail. Then make the curve as tall a
   <DistributionCurve client:visible setup="beta-flips" />
 </div>
 
-At 3/4. The board says "3 heads, 1 tail: Beta(4, 2). Tallest at 3/4: 135/64 ≈ 2.1094." After h heads and t tails from a flat start (at least one flip), the curve is called Beta(1 + h, 1 + t), and its peak sits at the share of heads you saw, h/(h + t). Here that is 3/4.
+At 3/4. The board says "3 heads, 1 tail: Beta(4, 2). Tallest at 3/4: 135/64 ≈ 2.1094." After h heads and t tails from a flat start (at least one flip), the curve is called Beta(1 + h, 1 + t), and its peak sits at the share of heads you saw, h/(h + t). Here that is 3/4. Why there? The flat start favors no chance, so the flips alone decide, and a coin that lands heads 3/4 of the time is the one most likely to give 3 heads in 4 flips.
 
 The curve stands about 2.11 tall there, more than 1. That is fine, because [only areas are chances](/probability/probability-density-functions/#height-is-share-per-unit-area-is-share).
 
@@ -204,7 +204,7 @@ So the balance point is not at the peak. It sits to the left, between 1/2 and 3/
 
 Now watch the spread. With the switch still on, press 30 heads 10 tails: "Before: σ ≈ 0.1782 (3 heads 1 tail). Now: σ ≈ 0.0670 (30 heads 10 tails)." Ten times the flips make <Var name="sigma" /> only about 2.7 times smaller. The area below 1/2 fell far more, about 260 times, because 1/2 went from about 0.9 standard deviations below the mean to about 3.6.
 
-With the ratio fixed, the α + β + 1 in the variance's denominator shrinks it as flips add up. A single surprising flip can still widen the curve: one tail after 5 heads does. Over many flips the narrowing wins. Russo and coauthors give the same mean and note that the curve concentrates as α + β grows (§3, p. 14) <Cite id="russo2017" />.
+With the ratio fixed, the α + β + 1 in the variance's denominator shrinks it as flips add up. A single surprising flip can still widen the curve: one tail after 5 heads does, taking <Var name="sigma" /> from about 0.124 to 0.144. Over many flips the narrowing wins. Russo and coauthors give the same mean and note that the curve concentrates as α + β grows (§3, p. 14) <Cite id="russo2017" />.
 
 ### Mirror and symmetry
 
@@ -314,7 +314,7 @@ Beta(4, 2) has the density 20x³(1 − x).
 - The peak is at (4 − 1)/(4 + 2 − 2) = 3/4. The height there is 20 × 27/64 × 1/4 = 135/64 ≈ 2.11.
 - The area below 1/2, by the antiderivative: 20(x⁴/4 − x⁵/5) at 1/2 is 20(1/64 − 1/160) = 3/16.
 - The same area by counting: it is the chance of at least 4 heads in 5 fair flips, 6/32 = 3/16.
-- Within 1/8 of the peak: P(5/8 ≤ X ≤ 7/8) = 2039/4096 ≈ 0.50. About half of the belief lies this close to 3/4, and half lies further away.
+- Within 1/8 of the peak: the same antiderivative, 5x⁴ − 4x⁵, is about 0.8793 at 7/8 and 0.3815 at 5/8, so P(5/8 ≤ X ≤ 7/8) ≈ 0.4978 (exactly 2039/4096). About half of the belief lies this close to 3/4, and half lies further away.
 
 </WorkedExample>
 
@@ -433,10 +433,16 @@ assert tallest == 6
 for h, t in [(h, t) for h in range(6) for t in range(6) if h + t] + [(30, 10)]:
     assert all(height(1 + h, 1 + t, F(h, h + t)) >= height(1 + h, 1 + t, F(k, 100)) for k in range(101))
 
+# 3 heads in 4 flips is likeliest for a coin with chance 3/4
+three_in_four = [comb(4, 3) * F(k, 100) ** 3 * (1 - F(k, 100)) for k in range(101)]
+assert [k for k in range(101) if three_in_four[k] == max(three_in_four)] == [75]
+
 # Second board: areas
 assert running_total(4, 2, half) == F(3, 16) == F(1875, 10_000)
 assert running_total(4, 2, F(3, 4)) == F(81, 128) and round(81 / 128, 4) == 0.6328
 assert area(4, 2, F(5, 8), F(7, 8)) == F(2039, 4096) and round(2039 / 4096, 4) == 0.4978
+assert all(running_total(4, 2, x) == 5 * x**4 - 4 * x**5 for x in grid)
+assert [round(float(running_total(4, 2, x)), 4) for x in (F(7, 8), F(5, 8))] == [0.8793, 0.3815]
 assert running_total(1, 1, half) == half and area(1, 1, F(5, 8), F(7, 8)) == F(1, 4)
 below_half = running_total(31, 11, half)
 assert round(float(below_half), 4) == 0.0007 and round(F(3, 16) / below_half) == 259
@@ -457,7 +463,7 @@ assert [round(spread(*curve), 4) for curve in [(4, 2), (31, 11), (1, 1)]] == [0.
 assert round(31 / 42, 4) == 0.7381 and round(2 / 63, 3) == 0.032 and round(341 / 75_852, 4) == 0.0045
 assert round(spread(4, 2) / spread(31, 11), 1) == 2.7
 assert [round(float(mean(*curve) - half) / spread(*curve), 1) for curve in [(4, 2), (31, 11)]] == [0.9, 3.6]
-assert variance(6, 2) > variance(6, 1)  # one tail after 5 heads widens the curve
+assert (round(spread(6, 1), 3), round(spread(6, 2), 3)) == (0.124, 0.144)  # one tail after 5 heads widens the curve
 
 # Worked examples
 assert beta_function(2, 2) == F(1, 6) and height(2, 2, half) == F(3, 2) and variance(2, 2) == F(1, 20)

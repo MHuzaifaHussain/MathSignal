@@ -25,6 +25,7 @@ import {
   gaussian,
 } from "./normalDistribution/bell.ts";
 import { resolveNormalProps, type ZSetupId } from "./normalDistribution/props.ts";
+import { letFingersDragHandles } from "./planeLines";
 import { formatNumber, plotColors } from "./plotColors";
 import useBoardScale from "./useBoardScale.ts";
 
@@ -164,7 +165,7 @@ function BellBoard() {
     >
       {/* The tray sliders and the live readout are the plot's equivalent; its tick numbers and μ, σ glyphs would be
           read as loose text, so the whole canvas is hidden. Its handles are already out of the tab order. */}
-      <div aria-hidden="true">
+      <div ref={letFingersDragHandles} aria-hidden="true">
         <Mafs
           height={BOARD_HEIGHT * scale}
           viewBox={{ x: VIEW_X, y: VIEW_Y, padding: 0 }}

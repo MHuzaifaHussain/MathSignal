@@ -3011,6 +3011,165 @@
 }
 /* ---- end Live lines ---- */
 
+/* ---- Regression board (decision 0032) ---- */
+/* A scatter plot on a square Mafs plane with its key, axis names and axis numbers in HTML around it. Dots are ink, misses
+ * dotted. One line is ochre at a time, decided in linearRegression/lineScene.ts; the board has no pink and no blue. */
+.ms-reg {
+	/* The misses are muted, apart from forced colors, where the grid under them is as well. */
+	--ms-reg-miss: var(--ms-board-ink-muted);
+	padding: 0.75rem 0.5rem 1rem;
+}
+
+.ms-reg-status,
+.ms-reg-verdict {
+	margin: 0 0 0.75rem;
+	font-size: 0.9375rem;
+	line-height: 1.5;
+	color: var(--ms-board-ink);
+}
+
+.ms-reg-verdict {
+	font-weight: 600;
+}
+
+.ms-reg-term {
+	white-space: nowrap;
+}
+
+/* Above the plane, not on it, where it would cover dots at some width or text size. */
+.ms-reg .ms-chalk-note {
+	position: static;
+	margin-block-end: 0.5rem;
+}
+
+/* The container the axis numbers thin out by: a query can only ask about an ancestor, so not about the plane. */
+.ms-reg-frame {
+	container: ms-reg-frame / inline-size;
+}
+
+.ms-reg-key {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.125rem 1rem;
+	margin: 0 0 0.5rem;
+	padding: 0;
+	list-style: none;
+	font-size: 0.875rem;
+	color: var(--ms-board-ink);
+}
+
+.ms-reg-key-entry {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	margin: 0;
+}
+
+.ms-reg-sample {
+	flex: none;
+	block-size: 1.25rem;
+}
+
+/* The gutter holds the numbers of the axis that goes up. The plane is at most 27.5rem, in rem so it grows with the page
+ * (decision 0025). */
+.ms-reg-figure {
+	--ms-reg-gutter: 2.25rem;
+	display: grid;
+	grid-template-columns: var(--ms-reg-gutter) minmax(0, 1fr);
+	max-inline-size: calc(27.5rem + var(--ms-reg-gutter));
+}
+
+.ms-reg-axis-name {
+	margin: 0;
+	font-size: 0.8125rem;
+	color: var(--ms-board-ink);
+}
+
+.ms-reg-axis-name.is-y {
+	grid-column: 1 / -1;
+	margin-block-end: 0.25rem;
+}
+
+.ms-reg-axis-name.is-x {
+	grid-column: 2;
+	text-align: center;
+}
+
+/* Square and with equal ranges, so a slope of 1 draws at 45°. The CSS keeps the height before hydration: without the
+ * zero minimum, Mafs' height on the server would stretch a phone's plane, and the board would jump. */
+.ms-reg-plane {
+	position: relative;
+	min-inline-size: 0;
+	min-block-size: 0;
+	aspect-ratio: 1;
+}
+
+.ms-reg-ticks {
+	position: relative;
+}
+
+.ms-reg-ticks.is-x {
+	grid-column: 2;
+	block-size: 1.375rem;
+}
+
+.ms-reg-tick {
+	position: absolute;
+	font-size: 0.8125rem;
+	line-height: 1;
+	/* Not tabular: with a "1" as wide as a "0", neighbors nearly touch on the narrowest plane that shows them all. */
+	font-variant-numeric: proportional-nums;
+	color: var(--ms-board-ink-muted);
+}
+
+.ms-reg-ticks.is-y .ms-reg-tick {
+	right: 0.375rem;
+	transform: translateY(50%);
+}
+
+.ms-reg-ticks.is-x .ms-reg-tick {
+	top: 0.375rem;
+	transform: translateX(-50%);
+}
+
+/* A plane under 10rem, plus its gutter: every second number gives way, so two never touch. */
+@container ms-reg-frame (max-width: 12.25rem) {
+	.ms-reg-tick.is-minor {
+		visibility: hidden;
+	}
+}
+
+.ms-reg-live {
+	display: grid;
+	gap: 0.25rem;
+	margin-block-start: 0.75rem;
+}
+
+/* The tray lays out the board's controls as if this wrapper weren't there. */
+.ms-reg-tray {
+	display: contents;
+}
+
+/* One slider a row, also on a wide tray: the two tracks stay equally long, so their thumbs compare as the line's ends do. */
+.ms-reg-tray .ms-slider {
+	flex-basis: 100%;
+}
+
+/* The table scrolls sideways on a phone. Its caption, which says what a minus means, keeps to the tray's width and stays
+ * in view, and so does the child a row is about, on a solid background. */
+.ms-reg-tray .ms-dist-table caption {
+	position: sticky;
+	inset-inline-start: 0;
+	max-inline-size: 100cqi;
+}
+
+.ms-reg-tray .ms-dist-table th:first-child {
+	position: sticky;
+	inset-inline-start: 0;
+	background-color: var(--ms-board-tray);
+}
+/* ---- end Regression board ---- */
+
 /* ── FunctionCurve: rulers that shrink toward the tangent, and corners (decision 0020) ──
  * The curve and the point are ink, the rise and run legs muted and dotted, the ruler dashed. At most one element is
  * ochre at a time (the ruler, the tangent or the corner line; on the week-3 setups also the strip outlines, the area,
@@ -3299,4 +3458,31 @@ td.ms-fncurve-wrap {
 		background-color: Canvas;
 	}
 	/* ---- end DistributionCurve forced colors ---- */
+
+	/* ---- Regression board forced colors (decision 0032) ---- */
+	/* SVG strokes aren't forced, so the plane and the key's samples take system colors. A miss can lie on a grid line, so
+	 * it doesn't share the grid's GrayText. */
+	.ms-reg {
+		--ms-board-ink: CanvasText;
+		--ms-board-ink-muted: GrayText;
+		--ms-attention: Highlight;
+		--ms-board: Canvas;
+		--ms-board-grid: GrayText;
+		--ms-board-axis: CanvasText;
+		--ms-reg-miss: CanvasText;
+	}
+
+	.ms-reg-verdict:focus-visible {
+		outline-color: Highlight;
+	}
+
+	/* GrayText is for the plane's quieter lines, not for text to read. */
+	.ms-reg-tick {
+		color: CanvasText;
+	}
+
+	.ms-reg-tray .ms-dist-table th:first-child {
+		background-color: Canvas;
+	}
+	/* ---- end Regression board forced colors ---- */
 }

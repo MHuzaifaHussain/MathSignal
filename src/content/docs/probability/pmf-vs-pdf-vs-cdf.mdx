@@ -66,7 +66,7 @@ import DistributionCurve from "../../../components/react/DistributionCurve.tsx";
 
 Picture a staircase whose steps have different heights. Each step stands at one possible value, say a number of heads, and its height is how likely that value is. All the heights together make 1, the whole climb. You can ask two questions about any step. How tall is it? That is the chance of that one value, which the probability mass function (PMF) gives. And how high have you climbed once you are on it, counting every step so far? That is the running total, the CDF. A tall step means a likely value.
 
-Some quantities have no steps. Pour a bag of sand along a 4 cm ruler, then walk along the ruler with a scoop and collect all the sand to your left. The amount in your scoop rises smoothly, from nothing at the start of the ruler to the whole bag at the end, so this climb is a ramp. The height of the pile at each point is the probability density function (PDF), and the sand in your scoop is the CDF. Only the shape of the climb differs.
+Some quantities have no steps. Pour a bag of sand along a 4 cm ruler, then walk along the ruler with a scoop and collect all the sand to your left. The amount in your scoop rises smoothly, from nothing at the start of the ruler to the whole bag at the end, so this climb is a ramp. The height of the pile at each point is the probability density function (PDF), and the share of the bag in your scoop is the CDF. Only the shape of the climb differs.
 
 </Analogy>
 
@@ -160,7 +160,7 @@ Your task: pick where the running total climbs fastest and press Check. Then rea
 
 It climbs fastest near 1 cm. Check switches the board to the ramp, puts the ochre ring at 1 cm and says "At 1 cm the running total climbs at 0.5 per cm, the height of the pile there." Each small move to the right scoops up a strip of sand, and the taller the pile, the more sand the strip holds. Near 0 cm and near 4 cm the pile is almost empty, so the ramp is almost flat.
 
-It passes 1/2 between 1 cm and the balance point. The board says "Running total at 1.5 cm: F(1.5) = 23/48 ≈ 0.4792 of the sand." and "Running total at 1.75 cm: F(1.75) = 37/64 ≈ 0.5781 of the sand." The exact spot is 4 − √6 ≈ 1.55 cm. Half the sand lies on each side of it, so it is the median. The balance point, 5/3 ≈ 1.67 cm, is further right, because the long right side pulls it that way.
+It passes 1/2 between 1 cm and the balance point. The board says "Running total at 1.5 cm: F(1.5) = 23/48 ≈ 0.4792 of the sand." and "Running total at 1.75 cm: F(1.75) = 37/64 ≈ 0.5781 of the sand." The exact spot is 4 − √6 ≈ 1.55 cm, from [the formula for the sand](#sand-formula). Half the sand lies on each side of it, so it is the median. The balance point, 5/3 ≈ 1.67 cm, is further right, because the long right side pulls it that way.
 
 Now try the other two piles, with Show as on Running total. On Even sand the ramp is a straight line, 0.25 per cm all the way, because the pile is flat. On Sand heap it is an S shape, steepest at 2 cm, where it passes 1/2.
 
@@ -180,7 +180,7 @@ A step in F at x would be a single value with a positive chance. With a density,
 
 <GoDeeper label="sometimes the CDF is easier than the density" id="cdf-first">
 
-Take a uniform random number U between 0 and 1 and square it: X = U². What is the density of X? Start with the CDF. For x from 0 to 1, F(x) = P(U² ≤ x) = P(U ≤ √x) = √x. Its slope gives the density, 1/(2√x). The CDF is continuous, but the density isn't: it grows without bound near 0 (Grinstead and Snell, Example 2.13, p. 62) <Cite id="grinstead2003" />. Deisenroth and coauthors call this the distribution function technique: find the CDF of the new variable, then differentiate it (§6.7.1, p. 215) <Cite id="deisenroth2020" />.
+Sometimes you find the CDF first and take its slope to get the density. Worked example 2 does this for the square of a uniform number. Deisenroth and coauthors call it the distribution function technique (§6.7.1, p. 215) <Cite id="deisenroth2020" />.
 
 </GoDeeper>
 
@@ -249,7 +249,7 @@ Boundary cases. When $F$ is flat at height $u$, $F^{-1}(u)$ is the left end of t
 
 1. It never goes down. If $x \le y$, the event $X \le x$ lies inside the event $X \le y$, and [a bigger event is never less likely](/probability/probability-axioms/#a-bigger-event-is-never-less-likely). So $F(x) \le F(y)$.
 2. It runs from 0 to 1. As $x$ grows, the events $X \le x$ grow to the whole sample space, so $F(x) \to 1$. As $x$ falls they shrink to nothing, so $F(x) \to 0$. Both limits rest on [countable additivity](/probability/probability-axioms/#countable-additivity).
-3. It is continuous from the right. As $h > 0$ shrinks to 0, the events $X \le x + h$ shrink to $X \le x$, so $F(x + h) \to F(x)$, by the same axiom.
+3. It is continuous from the right. As $h > 0$ shrinks to 0, the events $X \le x + h$ shrink to $X \le x$, so $F(x + h) \to F(x),$ by the same axiom.
 
 </StepThrough>
 
@@ -273,7 +273,7 @@ Devroye states this for a continuous $F$ (Chapter II, Theorem 2.1, p. 28) and gi
 
 <StepThrough title="The pinball loss is smallest at a quantile" rigor="sketch">
 
-1. Assume the outcome has a finite average. Move the guess $\hat{y}$ a little to the right. Each outcome at or below $\hat{y}$ adds loss at the rate $1 - \tau$, and each outcome above it takes loss away at the rate $\tau$.
+1. Assume the outcome has a finite average. Move the guess $\hat{y}$ a little to the right. Each outcome at or below $\hat{y}$ adds loss at the rate $1 - \tau$, and each outcome above it removes loss at the rate $\tau$.
 2. So the expected loss changes at the rate $(1 - \tau)F(\hat{y}) - \tau(1 - F(\hat{y})) = F(\hat{y}) - \tau$.
 3. It falls while $F(\hat{y}) < \tau$ and stops falling where $F$ first reaches $\tau$, at $\hat{y} = F^{-1}(\tau)$. It never falls again, because $F$ never decreases.
 
@@ -344,7 +344,9 @@ It works on sand too: on the Lopsided heap, u = 0.5 lands at 4 − √6 ≈ 1.55
 
 <GoDeeper label="the formula for the sand" id="sand-formula">
 
-On the Lopsided heap, solving F(x) = u gives x = 2√u for u up to 1/4, and x = 4 − √(12(1 − u)) above that. So u = 0.25 lands at 1 cm.
+On the Lopsided heap, up to 1 cm, the sand left of x is a triangle with base x and height x/2, so F(x) = x²/4. Past 1 cm, take away the triangle still ahead, with base 4 − x and height (4 − x)/6: F(x) = 1 − (4 − x)²/12.
+
+Solving F(x) = u gives x = 2√u for u up to 1/4, and x = 4 − √(12(1 − u)) above that. So u = 0.25 lands at 1 cm, and u = 0.5 at 4 − √6 cm.
 
 </GoDeeper>
 
@@ -362,9 +364,9 @@ $$
 \end{cases}
 $$
 
-At τ = 0.9, guessing too low by 1 costs 0.9 and guessing too high by 1 costs only 0.1, so the best guess sits high. Koenker and Hallock call the shape a tilted absolute value and explain that minimizing it gives the τth sample quantile, just as the plain absolute value gives the median (pp. 145–146) <Cite id="koenker2001" />. The [mean, median and mode page](/statistics/mean-vs-median-vs-mode/#squared-error-predicts-the-mean-absolute-error-the-median) works through that median case. As the guess moves right, the expected loss changes at the rate F(ŷ) − τ. It falls until F first reaches τ, so it is lowest at the quantile. The [derivations](#formal-definition) show why.
+At τ = 0.9, guessing too low by 1 costs 0.9 and guessing too high by 1 costs only 0.1, so the best guess sits high. Koenker and Hallock call the shape a tilted absolute value and explain that minimizing it gives the τth sample quantile, just as the plain absolute value gives the median (pp. 145–146) <Cite id="koenker2001" />. The [mean, median and mode page](/statistics/mean-vs-median-vs-mode/#squared-error-predicts-the-mean-absolute-error-the-median) works through that median case. The expected loss of a guess is the average of its losses, each weighted by the chance of that outcome. As the guess moves right, the expected loss changes at the rate F(ŷ) − τ. It falls until F first reaches τ, so it is lowest at the quantile. The [derivations](#formal-definition) show why.
 
-Try it on four coins with τ = 0.9. The expected losses for guesses of 0, 1, 2, 3 and 4 heads are 9/5, 77/80, 3/8, 13/80 and 1/5. The smallest is at 3, the first value where the running total reaches 0.9: F(2) = 11/16 is below it and F(3) = 15/16 is not. With τ = 1/2 they are 1, 9/16, 3/8, 9/16 and 1, smallest at the median, 2.
+Try it on four coins with τ = 0.9. For a guess of 3, the outcomes 0, 1, 2, 3 and 4 cost 0.3, 0.2, 0.1, 0 and 0.9, which averages to 0.3 × 1/16 + 0.2 × 4/16 + 0.1 × 6/16 + 0.9 × 1/16 = 13/80. The expected losses for guesses of 0, 1, 2, 3 and 4 heads are 9/5, 77/80, 3/8, 13/80 and 1/5. The smallest is at 3, the first value where the running total reaches 0.9: F(2) = 11/16 is below it and F(3) = 15/16 is not. With τ = 1/2 they are 1, 9/16, 3/8, 9/16 and 1, smallest at the median, 2.
 
 <SideNote>
 For a list of numbers, the statistics pages interpolate between neighbors instead, and [tools disagree on how](/statistics/reading-box-plots-quartiles-iqr/#which-quartile-tools-disagree). For a distribution, F⁻¹ gives one answer.
@@ -386,7 +388,7 @@ This builds both boards' running totals with exact fractions, draws samples by r
 import bisect
 import math
 import random
-from fractions import Fraction as F
+from fractions import Fraction as F  # exact fractions; the running total is called cdf here
 
 
 def stairs(values, bars):
@@ -466,6 +468,8 @@ def lopsided_inverse(u):
 quarters = [F(k, 4) for k in range(17)]
 readings = [0, 3, 12, 27, 48, 71, 92, 111, 128, 143, 156, 167, 176, 183, 188, 191, 192]
 assert [lopsided_cdf(x) for x in quarters] == [F(n, 192) for n in readings]
+assert all(lopsided_cdf(x) == x * (x / 2) / 2 for x in quarters if x <= 1)  # the triangle left of x
+assert all(lopsided_cdf(x) == 1 - (4 - x) * ((4 - x) / 6) / 2 for x in quarters if x >= 1)  # less the triangle ahead
 assert lopsided_cdf(F(1)) == F(1, 4)
 assert lopsided_cdf(F(3, 2)) == F(23, 48) and round(23 / 48, 4) == 0.4792
 assert lopsided_cdf(F(7, 4)) == F(37, 64) and round(37 / 64, 4) == 0.5781
@@ -536,6 +540,8 @@ def expected_pinball(tau, guess):
     return sum(bar * pinball(tau, k, guess) for k, bar in zip(heads, bars))
 
 
+assert [pinball(F(9, 10), k, 3) for k in heads] == [F(3, 10), F(2, 10), F(1, 10), 0, F(9, 10)]
+assert F(3, 10) * F(1, 16) + F(2, 10) * F(4, 16) + F(1, 10) * F(6, 16) + F(9, 10) * F(1, 16) == F(13, 80)
 assert [expected_pinball(F(9, 10), g) for g in heads] == [F(9, 5), F(77, 80), F(3, 8), F(13, 80), F(1, 5)]
 assert [expected_pinball(F(1, 2), g) for g in heads] == [1, F(9, 16), F(3, 8), F(9, 16), 1]
 guesses = [F(k, 100) for k in range(-100, 501)]
@@ -588,7 +594,7 @@ The sampled shares land within 0.005 of the exact ones, and the pinball loss is 
 
 The two papers below put the CDF to work in deep learning. They date from 2018 and 2019, so read them as starting points.
 
-**One model, every quantile.** You can get a 10% and a 90% quantile by training for each level separately, but the two curves can then cross, with the 10% curve above the 90% one somewhere, which no CDF allows. Tagasovska and Lopez-Paz train a single network on the pinball loss and draw a fresh level $\tau$ from $\mathcal{U}(0, 1)$ for each training example, a method they call Simultaneous Quantile Regression (§2, equation (1), p. 3) <Cite id="tagasovska2018" />. The trained network takes $\tau$ as an input and answers at any level, and two of its answers make a prediction interval (equation (2)). In their experiments, learning all levels together greatly reduces crossing (Figure 2) <Cite id="tagasovska2018" />. That is a result they observe, not a guarantee that curves never cross.
+**One model, every quantile.** You can get a 10% and a 90% quantile by training for each level separately, but the two predictions, drawn as curves against the model's input, can then cross, with the 10% curve above the 90% one somewhere, which no CDF allows. Tagasovska and Lopez-Paz train a single network on the pinball loss and draw a fresh level $\tau$ from $\mathcal{U}(0, 1)$ for each training example, a method they call Simultaneous Quantile Regression (§2, equation (1), p. 3) <Cite id="tagasovska2018" />. The trained network takes $\tau$ as an input and answers at any level, and two of its answers make a prediction interval (equation (2)). In their experiments, learning all levels together greatly reduces crossing (Figure 2) <Cite id="tagasovska2018" />. That is a result they observe, not a guarantee that curves never cross.
 
 **Is the predicted CDF honest?** Kuleshov, Fenner and Ermon start from the observation that a Bayesian model's 90% credible interval may not contain the outcome 90% of the time (abstract and Figure 1) <Cite id="kuleshov2018" />. Their test compares two running totals: the levels the model claims, and the share of outcomes that really fall below each one. The model is calibrated when the two match (§3.1, equation (3), p. 3). Their fix leaves the model alone. It records the position $F_t(y_t)$ of each outcome on its own predicted CDF, fits a nondecreasing curve (isotonic regression) from those positions to the observed shares, and applies that curve to later predictions. If only 80 of 100 outcomes fall below the 95% quantile, that level is relabeled 80% (Algorithm 1, p. 4) <Cite id="kuleshov2018" />. The last check in the code above is the ideal case, where the positions are already uniform.
 
@@ -607,7 +613,7 @@ The density is the slope of the CDF, p(x) = 2x for x between 0 and 1. The interv
 </CheckYourself>
 
 <CheckYourself level="proof" question="Show that P(X = x) = F(x) − F(x⁻).">
-The event $X \le x$ splits into $X < x$ and $X = x$, which don't overlap, so $F(x) = P(X < x) + P(X = x)$. It remains to show that $P(X < x)$ is $F(x^-)$. The events $X \le x - 1/n$ grow with $n$, and together they make up $X < x$, so by countable additivity $F(x - 1/n) \to P(X < x)$. Since $F$ never decreases, that limit is the value $F$ closes in on from the left, $F(x^-)$.
+The event $X \le x$ splits into $X < x$ and $X = x$, which don't overlap, so $F(x) = P(X < x) + P(X = x)$. It remains to show that $P(X < x)$ is $F(x^-)$. The events $X \le x - 1/n$ grow with $n$, and together they make up $X < x$, so by countable additivity $F(x - 1/n) \to P(X < x).$ Since $F$ never decreases, that limit is the value $F$ closes in on from the left, $F(x^-)$.
 </CheckYourself>
 
 ## Common mistakes

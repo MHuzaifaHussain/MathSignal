@@ -27129,4 +27129,581 @@ async function rankWords() {
 	}
 }
 
+// ---- VectorBoard2D batch 4: the 4-place boards are the base for VectorRank (decision 0029) ----
+// The seven setups as decision 0029 leaves them, pinned exactly: VectorRank (decision 0030) shares their modules, and no
+// class of change is allowed any more. The block above still compares the same records with the boards before 0029.
+{
+	const { execFile } = await import('node:child_process');
+	const { promisify } = await import('node:util');
+	const { VECTOR_SETUPS } = await import('./fixtures/make-vector-board-published.mjs');
+	const { STRIPPED_ATTRIBUTES } = await import('./fixtures/capture-vector-islands.mjs');
+	const RECORD_COUNTS_0029 = { 'trips-add': 28505, 'trips-scale': 1499, 'cart-push': 1519, align: 20470, 'span-reach': 38665, 'span-shape': 45579, 'city-walk': 6215 };
+	assert.deepEqual(VECTOR_SETUPS, Object.keys(RECORD_COUNTS_0029), 'the seven setups, in page order');
+
+	// As above: a process for each setup, two at a time.
+	const COMPARES_AT_ONCE = 2;
+	const waiting = [...VECTOR_SETUPS];
+	const compareNext = async () => {
+		while (waiting.length > 0) {
+			const setupId = waiting.shift();
+			const { stdout } = await promisify(execFile)(process.execPath, ['scripts/fixtures/make-vector-board-published.mjs', '--check', '--set', '0029', '--setup', setupId]);
+			assert.ok(stdout.startsWith(`${setupId}: ${RECORD_COUNTS_0029[setupId]} records match`), `${setupId}: ${stdout}`);
+		}
+	};
+	await Promise.all(Array.from({ length: COMPARES_AT_ONCE }, compareNext));
+
+	const ssr = readText('scripts/fixtures/vector-islands-0029-ssr.html');
+	assert.deepEqual([...ssr.matchAll(/&quot;setup&quot;:\[0,&quot;([\w-]+)&quot;\]/g)].map(([, setupId]) => setupId), VECTOR_SETUPS, 'the server markup of the seven boards');
+	for (const attribute of STRIPPED_ATTRIBUTES) assert.ok(!ssr.includes(`${attribute}=`), `the server markup fixture has no ${attribute}`);
+	// Nothing of the boards before 0029 is left: every rounded number has 4 places, but for an angle's 1.
+	for (const name of ['vector-islands-0029-ssr.html', 'vector-islands-0029-hydrated.html', 'vector-links-0029-hydrated.html']) {
+		const rounded = [...readText(`scripts/fixtures/${name}`).matchAll(/≈ −?(\d+\.\d+)/g)].map(([, value]) => value);
+		assert.ok(name.includes('ssr') || rounded.length > 0, `${name} holds rounded numbers`);
+		for (const value of rounded) assert.match(value, /^\d+\.\d{4}$/, `${name}: ≈ ${value}`);
+	}
+}
+
+// ---- Regression board (decision 0032): marks and files ----
+// The plane's one <Mafs> and its fixed view, the marks it draws from a scene in PLANE_LAYERS' order, and the rules every
+// file of the board keeps. The files are read from the directory, so later families' files are scanned too.
+{
+	const { readdirSync } = await import('node:fs');
+	const { PLANE_LAYERS } = await import('../src/components/react/linearRegression/scene.ts');
+	const { lineScene } = await import('../src/components/react/linearRegression/lineScene.ts');
+	const REACT = 'src/components/react';
+	const island = readText(`${REACT}/LinearRegression.tsx`);
+
+	// Mafs' own view would drift off the HTML numbers: padding moves every dot, panning and zooming slide the plane under
+	// them, and "contain" widens an axis.
+	assert.equal(island.split('<Mafs').length, 2, 'one plane');
+	const [, plane] = island.match(/<Mafs\b([\s\S]*?)\n\s*>/);
+	for (const pinned of ['padding: 0 }', 'pan={false}', 'zoom={false}', 'preserveAspectRatio={false}']) assert.ok(plane.includes(pinned), `the plane pins ${pinned}`);
+	assert.ok(plane.includes('view.x.min, view.x.max') && plane.includes('view.y.min, view.y.max'), 'the view comes from the scene');
+	assert.equal(island.match(/axis: false, labels: false/g)?.length, 2, "both axes leave Mafs' own line and numbers off");
+	assert.ok(island.includes('lines: gridStep.x') && island.includes('lines: gridStep.y') && island.includes('subdivisions={false}'));
+	assert.ok(!island.includes(['Guess', 'Check'].join('')), 'the island file does not name the button component: LineBoard.tsx uses it');
+	assert.ok(!/arm-span|least.squares|LINE_SETUPS|lineDescribe/i.test(island), 'the plane knows no setup');
+	assert.match(island, /switch \(familyOf\(setup\)\)/, 'the family is looked up first, so an unknown setup throws');
+	for (const gone of ['totalSquares', 'rSquared', 'INITIAL_POINTS', 'handleLabels', 'formatNumber']) assert.ok(!island.includes(gone), `the nine-point board's ${gone} is gone`);
+
+	// What is drawn, before and after the reveal, as the elements ScatterMarks returns.
+	const scenes = { before: lineScene(await regressionStateAt(125, 145)), after: lineScene(await regressionStateAt(123, 143, true)) };
+	const drawn = renderOnServer(`
+		const { createElement, Fragment, isValidElement } = await import('react');
+		const { MovablePoint, Point } = await import('mafs');
+		const { Segment } = await import('./src/components/react/planeLines.tsx');
+		const { default: ScatterMarks } = await import('./src/components/react/linearRegression/ScatterMarks.tsx');
+		const names = new Map([[MovablePoint, 'handle'], [Point, 'dot'], [Segment, 'segment']]);
+		const SCALE = 2;
+		const seen = (scene) => {
+			const calls = [];
+			const marks = [];
+			const walk = (node) => {
+				if (Array.isArray(node)) return node.forEach(walk);
+				if (!isValidElement(node)) return;
+				if (names.has(node.type)) {
+					const { constrain, onMove, ...props } = node.props;
+					if (onMove) { constrain([100, 131.4]); onMove([125, 131]); }
+					marks.push({ kind: names.get(node.type), ...props });
+				} else walk(typeof node.type === 'function' ? node.type(node.props) : node.props.children);
+			};
+			walk(createElement(ScatterMarks, { scene, scale: SCALE, constrain: (id, point) => { calls.push(['asked', id, ...point]); return point; }, onMove: (id, point) => calls.push(['moved', id, ...point]) }));
+			return { marks, calls };
+		};
+		const scenes = ${JSON.stringify(scenes)};
+		process.stdout.write(JSON.stringify({ before: seen(scenes.before), after: seen(scenes.after) }));
+	`);
+	const MUTED = 'var(--ms-board-ink-muted)';
+	const OCHRE = 'var(--ms-attention)';
+	assert.deepEqual([...PLANE_LAYERS], ['segments', 'lines', 'dots', 'handles']);
+	for (const [stage, { marks, calls }] of Object.entries(drawn)) {
+		const revealed = stage === 'after';
+		const kinds = marks.map(({ kind, lineStyle }) => (kind === 'segment' ? lineStyle : kind));
+		assert.deepEqual(kinds, [...Array(9).fill('dotted'), 'dashed', ...(revealed ? ['solid'] : []), ...Array(9).fill('dot'), 'handle', 'handle'], `${stage}: painted back to front, handles over every line`);
+		const look = (kind) => marks.filter((mark) => (mark.lineStyle ?? mark.kind) === kind).map(({ color, weight }) => [color, weight]);
+		assert.deepEqual(look('dotted'), Array(9).fill(['var(--ms-reg-miss)', 3]), `${stage}: misses, 1.5px times the scale`);
+		assert.deepEqual(look('dashed'), [revealed ? [MUTED, 4] : [OCHRE, 6]], `${stage}: your line`);
+		assert.deepEqual(look('solid'), revealed ? [[OCHRE, 6]] : [], `${stage}: the least-squares line`);
+		assert.deepEqual(marks.filter(({ kind }) => kind === 'handle').map(({ color }) => color), Array(2).fill(revealed ? MUTED : OCHRE));
+		for (const mark of marks.filter(({ kind }) => kind === 'dot')) {
+			assert.equal(mark.color, 'var(--ms-board-ink)');
+			assert.equal(mark.svgCircleProps.className, 'ms-plot-point', "the dots' radius comes from CSS, in rem");
+		}
+		// A line runs from edge to edge of the view.
+		const lines = marks.filter(({ lineStyle }) => lineStyle === 'dashed' || lineStyle === 'solid');
+		for (const { from, to } of lines) assert.deepEqual([from[0], to[0]], [107, 168]);
+		// Each handle passes its own id to the family's rule and to its move.
+		assert.deepEqual(calls, ['left', 'right'].flatMap((id) => [['asked', id, 100, 131.4], ['moved', id, 125, 131]]));
+	}
+	const [{ from: start, to: end }] = drawn.after.marks.filter(({ lineStyle }) => lineStyle === 'solid');
+	assert.deepEqual([start, end], [[107, 105], [168, 166]], 'height minus 2');
+
+	// The files.
+	const DIRECTORY = `${REACT}/linearRegression`;
+	const components = readdirSync(DIRECTORY).filter((name) => name.endsWith('.tsx'));
+	for (const name of ['LineBoard.tsx', 'PlaneFrame.tsx', 'ScatterMarks.tsx']) assert.ok(components.includes(name), `${name} is there`);
+	const scan = (name, source) => {
+		assertWeek3FileRules(name, source);
+		assert.ok(!/toLocaleString|Intl\.|toPrecision/.test(source), `${name} formats no number`);
+		assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(source), `${name} has no hex color`);
+		assert.ok(!/totalSquares === 0 \? 1/.test(source), `${name}: the fit that called a flat cloud perfect is gone`);
+		for (const [text, expression] of source.matchAll(/\bweight=\{([^{}]*)\}/g)) assert.ok(/scale/.test(expression), `${name}: ${text} doesn't grow with the board`);
+	};
+	for (const name of components) scan(`linearRegression/${name}`, readText(`${DIRECTORY}/${name}`));
+	scan('LinearRegression.tsx', island.replace('<Mafs', ''));
+	assert.ok(/\bweight=\{/.test(readText(`${DIRECTORY}/ScatterMarks.tsx`)));
+	for (const broken of ['color="#fff"', 'weight={3}', '<Mafs', 'plotColors.sigma', 'value.toFixed(2)']) assert.throws(() => scan('sample.tsx', broken), assert.AssertionError, `the scan catches ${broken}`);
+
+	// The draft lab page tries the setup, and its text gives nothing away.
+	const lab = readText('src/content/docs/lab/linear-regression.mdx');
+	assert.ok(lab.includes('\ndraft: true\n') && lab.includes('<LinearRegression client:visible setup="arm-span-loss" />'));
+	assert.ok(!/height − 2|\b324\b|\b123\b|\b143\b/.test(lab), 'the lab page holds no answer');
+}
+
+// ---- Regression board (decision 0032): styles ----
+// The board's two marked parts of components.css: where they sit, what they may style, the width at which every second
+// number goes, and the colors of forced-colors mode.
+{
+	const css = readText('src/styles/components.css');
+	const MARKERS = {
+		live: ['/* ---- Live lines (decision 0032) ---- */', '/* ---- end Live lines ---- */'],
+		main: ['/* ---- Regression board (decision 0032) ---- */', '/* ---- end Regression board ---- */'],
+		forced: ['/* ---- Regression board forced colors (decision 0032) ---- */', '/* ---- end Regression board forced colors ---- */'],
+	};
+	for (const marker of Object.values(MARKERS).flat()) assert.equal(css.split(marker).length, 2, `"${marker}" occurs once`);
+	const partOf = ([start, end]) => css.slice(css.indexOf(start), css.indexOf(end));
+	const bare = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '');
+	const [main, forced] = [bare(partOf(MARKERS.main)), bare(partOf(MARKERS.forced))];
+
+	// The main part follows the live lines; the other sits inside the last forced-colors block, which older checks read.
+	assert.equal(css.slice(css.indexOf(MARKERS.live[1]) + MARKERS.live[1].length, css.indexOf(MARKERS.main[0])).trim(), '');
+	const lastForced = css.lastIndexOf('@media (forced-colors: active)');
+	const curveEnd = '/* ---- end DistributionCurve forced colors ---- */';
+	assert.ok(css.indexOf(MARKERS.main[1]) < lastForced && lastForced < css.indexOf(MARKERS.forced[0]));
+	assert.ok(css.indexOf(curveEnd) < css.indexOf(MARKERS.forced[0]), 'after the curve boards');
+	const inBlock = bare(css.slice(lastForced, css.indexOf(MARKERS.forced[1])));
+	assert.equal(inBlock.split('{').length - inBlock.split('}').length, 1, 'still inside the block');
+
+	const selectorsOf = (text) => [...text.matchAll(/([^{};]+)\{/g)].map(([, selector]) => selector.trim()).filter((selector) => !selector.startsWith('@')).flatMap((selector) => selector.split(',')).map((selector) => selector.trim());
+	for (const part of [main, forced]) {
+		const selectors = selectorsOf(part);
+		assert.ok(selectors.length > 2);
+		for (const selector of selectors) assert.match(selector, /^\.ms-reg\b/, `${selector} stays inside the board`);
+		assert.ok(!/\dpx\b/.test(part), 'every size is in rem');
+		assert.ok(!/#[0-9a-fA-F]{3,8}\b|--ms-mu|--ms-sigma/.test(part), 'no hex color, no pink, no blue');
+	}
+	assert.equal(css.split('.ms-reg').length, main.split('.ms-reg').length + forced.split('.ms-reg').length - 1, 'no rule of the board is anywhere else');
+
+	const rule = (part, selector) => {
+		const found = part.replace(/\t/g, '').split(`\n${selector} {`);
+		assert.equal(found.length, 2, `one rule for ${selector}`);
+		return found[1].slice(0, found[1].indexOf('}'));
+	};
+	// A container query sees only an ancestor, so it asks about the frame: a 10rem plane and the gutter beside it.
+	const NARROWEST_FULL_PLANE_REM = 10;
+	const gutter = Number(rule(main, '.ms-reg-figure').match(/--ms-reg-gutter: ([\d.]+)rem;/)[1]);
+	const [, query] = main.match(/@container ms-reg-frame \(max-width: ([\d.]+)rem\) \{\s*\.ms-reg-tick\.is-minor \{\s*visibility: hidden;/);
+	assert.equal(gutter, 2.25);
+	assert.equal(Number(query), NARROWEST_FULL_PLANE_REM + gutter);
+	assert.ok(rule(main, '.ms-reg-frame').includes('container: ms-reg-frame / inline-size;'));
+	assert.ok(rule(main, '.ms-reg-figure').includes('max-inline-size: calc(27.5rem + var(--ms-reg-gutter));'), 'the plane is at most 27.5rem');
+	for (const part of ['aspect-ratio: 1;', 'min-block-size: 0;']) assert.ok(rule(main, '.ms-reg-plane').includes(part), `the square is kept before Mafs has measured it: ${part}`);
+	assert.ok(rule(main, '.ms-reg .ms-chalk-note').includes('position: static;'), 'the note never covers a dot');
+	assert.ok(rule(main, '.ms-reg').includes('--ms-reg-miss: var(--ms-board-ink-muted);'));
+	assert.ok(rule(main, '.ms-reg-tray').includes('display: contents;'), "the tray's own layout is unchanged");
+	assert.ok(rule(main, '.ms-reg-tray .ms-slider').includes('flex-basis: 100%;'), 'the two tracks are equally long at every width');
+	const caption = rule(main, '.ms-reg-tray .ms-dist-table caption');
+	for (const part of ['position: sticky;', 'inset-inline-start: 0;', 'max-inline-size: 100cqi;']) assert.ok(caption.includes(part), `the caption stays readable while the table scrolls: ${part}`);
+	const child = rule(main, '.ms-reg-tray .ms-dist-table th:first-child');
+	for (const part of ['position: sticky;', 'inset-inline-start: 0;', 'background-color: var(--ms-board-tray);']) assert.ok(child.includes(part), `the Child column: ${part}`);
+
+	// SVG strokes aren't forced. Child 3's miss lies on a grid line, so misses don't share the grid's GrayText.
+	const colors = rule(forced, '.ms-reg');
+	for (const [token, color] of [['--ms-board-ink', 'CanvasText'], ['--ms-board-ink-muted', 'GrayText'], ['--ms-attention', 'Highlight'], ['--ms-board', 'Canvas'], ['--ms-board-grid', 'GrayText'], ['--ms-reg-miss', 'CanvasText']]) {
+		assert.ok(colors.includes(`${token}: ${color};`), `${token} is ${color}`);
+	}
+	assert.ok(rule(forced, '.ms-reg-tray .ms-dist-table th:first-child').includes('background-color: Canvas;'));
+	assert.ok(rule(forced, '.ms-reg-tick').includes('color: CanvasText;'));
+	assert.ok(rule(forced, '.ms-reg-verdict:focus-visible').includes('outline-color: Highlight;'));
+}
+
+// ---- Regression board (decision 0032): sliders and drags ----
+// The two ways to move the line. The sliders are the keyboard path. A handle is a pointer shortcut that speaks once it is
+// let go, and only if it moved the line.
+{
+	const { createHandleMoves } = await import('../src/components/react/linearRegression/handleMoves.ts');
+	const { LINE_SETUPS } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { constrainLine, handleSide, initialLineState, lineReducer } = await import('../src/components/react/linearRegression/lineState.ts');
+	const setup = LINE_SETUPS['arm-span-loss'];
+	assert.deepEqual({ ...setup.slider }, { min: 110, max: 165, step: 1, largeStep: 5 });
+
+	const moves = createHandleMoves();
+	assert.equal(moves.take(), false, 'a click with no move before it says nothing');
+	moves.moved();
+	moves.moved();
+	assert.equal(moves.take(), true, 'a drag speaks when it ends');
+	assert.equal(moves.take(), false, 'and only once');
+	moves.moved();
+	moves.drop();
+	assert.equal(moves.take(), false, 'a button pressed in between has its own answer');
+
+	assert.equal(handleSide('left'), 'left');
+	assert.equal(handleSide('right'), 'right');
+	assert.throws(() => handleSide('middle'), /LinearRegression: no handle "middle"/);
+
+	// Interactions as the board runs them: every point Mafs reports is snapped, and only a changed line counts as a move.
+	const interact = (id, points, from = initialLineState('arm-span-loss')) => {
+		const drag = createHandleMoves();
+		let state = from;
+		for (const point of points) {
+			const next = lineReducer(state, { type: 'line', side: handleSide(id), value: constrainLine(setup, id, point)[1] });
+			if (next !== state) drag.moved();
+			state = next;
+		}
+		return { state, speaks: drag.take() };
+	};
+	assert.equal(interact('left', []).speaks, false, 'a plain click');
+	const nudge = interact('left', [[125.3, 132.4], [126, 131.6]]);
+	assert.deepEqual([nudge.speaks, nudge.state.moved], [false, false], 'a click that slips by less than half a centimeter moves nothing');
+	const dragged = interact('right', [[150, 140.2], [160, 200]]);
+	assert.deepEqual([dragged.speaks, dragged.state.left, dragged.state.right], [true, 132, 165], 'a drag past the end stops at 165');
+	assert.equal(interact('right', [[145, 166]], dragged.state).speaks, false, 'an arrow key at the end moves nothing');
+	assert.equal(interact('right', [[145, 164]], dragged.state).speaks, true, 'an arrow key on a clicked handle speaks like a drag');
+
+	const board = readText('src/components/react/linearRegression/LineBoard.tsx');
+	for (const prop of ['min={slider.min}', 'max={slider.max}', 'step={slider.step}', 'largeStep={slider.largeStep}', 'format={sliderReadout}', 'describe={sliderValueText}']) assert.ok(board.includes(prop), `both sliders pass ${prop}`);
+	assert.ok(!board.includes('handleLabels'), 'the handles stay out of the tab order: the sliders are the keyboard path');
+	assert.ok(board.includes('dispatchSilently(') && board.includes('sliderGuard.interrupt()'), 'a drag is silent until it ends, and no slider talks over it');
+	assert.match(board, /onInteractionEnd=\{handleInteractionEnd\}/);
+	assert.match(board, /const handleInteractionEnd = useCallback\(\(\) => \{\n\s*if \(handleMoves\.take\(\)\) announce\(dragAnnouncement\(stateRef\.current\)\);/, 'a pointer and a key end a move the same way');
+	assert.match(board, /announceDelay: \(\) => 0,/, 'a refusal in the live region does not outlive the reveal');
+}
+
+// ---- Regression board (decision 0032): server markup ----
+// The page as it is sent, before any script runs: the opening in its order, every part in its place, and nothing of the
+// least-squares line in the text, the names or the kept room.
+{
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+		const { default: LinearRegression } = await import('./src/components/react/LinearRegression.tsx');
+		const outcome = (setup) => {
+			try {
+				return { html: renderToString(createElement(LinearRegression, { setup })) };
+			} catch (error) {
+				return { error: error.message };
+			}
+		};
+		process.stdout.write(JSON.stringify({ own: outcome('arm-span-loss'), unknown: outcome('no-such-setup') }));
+	`);
+	assert.match(rendered.unknown.error, /^LinearRegression: unknown setup "no-such-setup"/);
+	const { html } = rendered.own;
+	assert.ok(html, `the island renders arm-span-loss: ${rendered.own.error}`);
+	assertIdsResolve(html, 'arm-span-loss');
+	let from = 0;
+	for (const text of [
+		'aria-label="Scatter plot of arm span against height for 9 children, with a line you can move.',
+		'class="ms-reg-status"', 'Your line predicts arm span (up) from height (across), in cm.',
+		'ms-chalk-note', 'big misses count most',
+		'class="ms-reg-key"', 'a child', 'your line', 'your line&#x27;s misses',
+		'class="ms-reg-figure" aria-hidden="true"', 'Arm span (cm)', 'class="ms-reg-plane"', 'Height (cm)',
+		'Total squared miss: 900 cm², 100 cm² per child.',
+		'class="ms-board-tray"', 'class="ms-reg-tray"', 'Your line at height 125 cm', 'Your line at height 145 cm',
+		'Show the least-squares line</button>', 'Move your line first.', 'Table view', '<div class="ms-dist-table-fit"><table', '>Reset<',
+	]) {
+		const at = html.indexOf(text, from);
+		assert.ok(at >= 0, `the opening shows "${text}", after what comes before it`);
+		from = at + text.length;
+	}
+
+	// The key: one drawn sample a name, hidden from screen readers; the names stay readable.
+	const [key] = html.match(/<ul class="ms-reg-key">[\s\S]*?<\/ul>/);
+	assert.equal(key.match(/<svg [^>]*aria-hidden="true"/g).length, 3);
+	assert.deepEqual([...key.matchAll(/<\/svg>([^<]*)<\/li>/g)].map(([, name]) => name), ['a child', 'your line', 'your line&#x27;s misses']);
+
+	// Six numbers on each axis, each at its place in the view, every second one marked to give way.
+	const ticks = [...html.matchAll(/<span class="ms-reg-tick( is-minor)?" style="(left|bottom):([\d.]+)%">(\d+)<\/span>/g)].map(([, minor, side, at, value]) => [side, Number(value), Boolean(minor), Number(at)]);
+	const { tickPercent } = await import('../src/components/react/linearRegression/scene.ts');
+	const numbers = [110, 120, 130, 140, 150, 160];
+	const expected = ['bottom', 'left'].flatMap((side) => numbers.map((value) => [side, value, value % 20 === 0, tickPercent(value, { min: 107, max: 168 })]));
+	assert.deepEqual(ticks.map(([side, value, minor]) => [side, value, minor]), expected.map(([side, value, minor]) => [side, value, minor]));
+	ticks.forEach(([, value, , at], i) => assert.ok(Math.abs(at - expected[i][3]) < 1e-9, `${value} sits where its grid line is`));
+
+	// The sliders, and a button that can be pressed but points at its reason.
+	const inputs = html.match(/<input [^>]*type="range"[^>]*>/g);
+	assert.equal(inputs.length, 2);
+	for (const input of inputs) for (const part of ['min="110"', 'max="165"', 'step="1"', 'aria-valuetext="arm span 132 cm"']) assert.ok(input.includes(part), `${part} is on each slider`);
+	const [button] = html.match(/<button[^>]*>Show the least-squares line<\/button>/);
+	assert.ok(button.includes('aria-disabled="true"') && /aria-describedby="/.test(button) && !/\sdisabled/.test(button));
+
+	// Nothing given away, in the text, the names or the kept room. The numbers are looked for as values of a total.
+	const page = html.replaceAll('&#x27;', "'").replace(/<!-- -->/g, '').toLowerCase();
+	for (const phrase of ['height − 2', 'height minus 2', 'least-squares line is', 'is the least-squares line', 'best line', 'lowest', 'straight line does better', 'misses every child', 'more than the least-squares line', 'least-squares miss', 'least-squares line predicts', 'ms-reg-verdict']) {
+		assert.ok(!page.includes(phrase), `the opening holds no "${phrase}"`);
+	}
+	assert.ok(!/\b(324|36) cm²/.test(page));
+	assert.deepEqual([...html.matchAll(/data-longest="([^"]*)"/g)].map(([, text]) => text), ['Total squared miss: 10,320.8625 cm², 1,003.3625 cm² per child.']);
+	// Every mention of the line before the reveal is the button's own name.
+	assert.equal(page.split('least-squares').length, page.split('show the least-squares line').length);
+
+	const board = readText('src/components/react/linearRegression/LineBoard.tsx');
+	assert.match(board, /\{verdict && \(\n\s*<p ref=\{feedbackRef\} className="ms-reg-verdict" tabIndex=\{-1\}>/, 'the verdict takes focus, and is drawn only once there is one');
+	const folds = [...board.matchAll(/<TableFold\b(?:=>|[^>])*>([\s\S]*?)<\/TableFold>/g)].map(([, inner]) => inner.trim());
+	assert.deepEqual(folds, ['<ValueTable {...tableFor(state)} />'], 'the value table is the one thing under Table view');
+}
+
+// ---- Boards with handles: a finger drags a handle and does not scroll the page ----
+// Browsers ignore the touch-action Mafs sets on a handle, an SVG group, so an up-and-down drag used to scroll the page
+// away from it. letFingersDragHandles (planeLines.tsx) stops that scroll, and every board with a handle must use it.
+{
+	const { readdirSync, existsSync } = await import('node:fs');
+	const { posix } = await import('node:path');
+	const heard = renderOnServer(`
+		const { letFingersDragHandles } = await import('./src/components/react/planeLines.tsx');
+		const calls = [];
+		const plane = { addEventListener: (...call) => calls.push(['add', ...call]), removeEventListener: (...call) => calls.push(['remove', ...call]) };
+		const stop = letFingersDragHandles(plane);
+		const [, type, listener, options] = calls[0];
+		const move = ({ onHandle = true, fingers = 1, cancelable = true }) => {
+			let prevented = false;
+			listener({ target: { closest: (selector) => (onHandle && selector === '.mafs-movable-point' ? {} : null) }, touches: Array(fingers).fill({}), cancelable, preventDefault: () => { prevented = true; } });
+			return prevented;
+		};
+		const moves = { handle: move({}), empty: move({ onHandle: false }), pinch: move({ fingers: 2 }), scrolling: move({ cancelable: false }) };
+		stop();
+		const cleaned = calls.length === 2 && calls[1][0] === 'remove' && calls[1][1] === type && calls[1][2] === listener;
+		process.stdout.write(JSON.stringify({ type, options, moves, cleaned, unmounted: letFingersDragHandles(null) ?? null }));
+	`);
+	// The move, not the start: stopping the start would also stop the tap that puts focus on a handle. And not passive,
+	// since a passive listener can't stop a scroll.
+	assert.deepEqual([heard.type, heard.options], ['touchmove', { passive: false }]);
+	assert.deepEqual(heard.moves, { handle: true, empty: false, pinch: false, scrolling: false }, 'only one finger on a handle keeps the page still');
+	assert.ok(heard.cleaned, 'the cleanup takes the same listener away');
+	assert.equal(heard.unmounted, null);
+
+	// The files each island reaches through its imports, lazy ones included.
+	const REACT = 'src/components/react';
+	const read = (file) => readText(`${REACT}/${file}`);
+	const importsOf = (file) =>
+		[...read(file).matchAll(/(?:\bfrom\s+|\bimport\(\s*)["'](\.[^"']+)["']/g)]
+			.map(([, path]) => posix.join(posix.dirname(file), path))
+			.map((path) => ['', '.ts', '.tsx'].map((end) => path + end).find((name) => /\.tsx?$/.test(name) && existsSync(`${REACT}/${name}`)))
+			.filter(Boolean);
+	const reachedFrom = (file, seen = new Set()) => {
+		if (seen.has(file)) return seen;
+		seen.add(file);
+		for (const next of importsOf(file)) reachedFrom(next, seen);
+		return seen;
+	};
+	const drawsHandle = (file) => file.endsWith('.tsx') && /<MovablePoint\b/.test(read(file));
+	const islands = readdirSync(REACT).filter((name) => name.endsWith('.tsx') && read(name).includes('export default'));
+	const withHandles = islands.filter((name) => [...reachedFrom(name)].some(drawsHandle));
+	for (const name of ['FunctionCurve.tsx', 'FunctionCurveChain.tsx', 'FunctionCurveLogit.tsx', 'LinearRegression.tsx', 'NormalDistribution.tsx', 'VectorBoard2D.tsx']) assert.ok(withHandles.includes(name), `${name} draws a handle`);
+	const usesDrags = (file) => /\buseSquarePlane\(\w+\)|\bref=\{letFingersDragHandles\}/.test(read(file));
+	for (const name of withHandles) assert.ok([...reachedFrom(name)].some(usesDrags), `${name} draws a handle, so a finger must be able to drag it`);
+	for (const name of ['BayesTheorem.tsx', 'DescriptiveStats.tsx', 'DistributionBoard.tsx', 'EventSpace.tsx']) assert.ok(!reachedFrom(name).has('planeLines.tsx'), `${name} has no handle, so its pages don't load the listener`);
+
+	// The element is the one around the plane: useSquarePlane's, or that of a board that draws its plane itself.
+	assert.ok(read('vectorBoard/useSquarePlane.ts').includes('useEffect(() => letFingersDragHandles(ref.current), [ref]);'));
+	const sources = readdirSync(REACT, { recursive: true }).map((file) => file.replaceAll('\\', '/')).filter((file) => file.endsWith('.tsx'));
+	const checked = [];
+	for (const file of sources) {
+		const source = read(file);
+		const ref = source.match(/\buseSquarePlane\((\w+)\)/)?.[1] ?? (source.includes('ref={letFingersDragHandles}') ? 'letFingersDragHandles' : null);
+		if (!ref) {
+			assert.ok(!(source.includes('<Board') && drawsHandle(file)), `${file} is a board that draws a handle and no finger can drag it`);
+			continue;
+		}
+		checked.push(file);
+		assert.match(source, new RegExp(`<div ref=\\{${ref}\\}[^>]*>(?:\\s*\\{note [^\\n]*\\n)?\\s*<(?:Mafs|Plane|DrawnPlane|CurvePlane|VectorPlane)\\b`), `${file}: the ref is on the element around the plane`);
+	}
+	assert.ok(checked.length >= 10, `${checked.length} boards pass the element around their plane`);
+}
+
+// ---- Regression board (decision 0032): the board's wiring ----
+// What the server's markup can't show: a drag marks itself so it is spoken, a button drops it, the refusal's room stays
+// until the reveal, and the verdict comes first. Read from the source, since a drag needs a browser.
+{
+	const board = readText('src/components/react/linearRegression/LineBoard.tsx');
+	const inOrder = (text, parts) => {
+		let from = 0;
+		for (const part of parts) {
+			const at = text.indexOf(part, from);
+			assert.ok(at >= 0, `LineBoard.tsx has "${part}", after what comes before it`);
+			from = at + part.length;
+		}
+	};
+	assert.ok(board.includes('onSend: handleMoves.drop,'), 'a button ends a drag that has not spoken');
+	inOrder(board, ['const moveHandle = useCallback(', 'if (next === stateRef.current) return;', 'stateRef.current = next;', 'sliderGuard.interrupt();', 'handleMoves.moved();', 'dispatchSilently(action);']);
+	inOrder(board, ['<GuessCheck', '{!state.checked && state.moved && <LiveLines type="note" lines={REFUSAL_ROOM} />}', '<TableFold']);
+	inOrder(board, ['<div className="ms-reg">', '{verdict && (', 'className="ms-reg-status"', '<PlaneFrame', 'constrain={constrain} onMove={moveHandle}', 'className="ms-reg-live"']);
+	assert.ok(board.includes('<SpokenText line={verdict} shown={<VerdictText text={verdict.visible} />} />') && board.includes('className="ms-reg-term"'), 'the verdict marks the part that stays on one line');
+	const frame = readText('src/components/react/linearRegression/PlaneFrame.tsx');
+	assert.ok(frame.includes('<Plane scene={scene} size={size} constrain={constrain} onMove={onMove} />'), "the plane gets the board's own rule and move");
+	assert.ok(frame.includes('const size = useSquarePlane(planeRef);') && frame.includes('<div ref={planeRef} className="ms-reg-plane">'), 'useSquarePlane gets the plane, so a finger on a handle drags it and does not scroll the page (useFingerDrags.ts)');
+	assert.ok(readText('src/styles/components.css').includes('.ms-reg-ticks.is-y .ms-reg-tick {\n\tright: 0.375rem;\n\ttransform: translateY(50%);'), 'a number is centered on its grid line');
+	assert.ok(readText('src/styles/components.css').includes('.ms-reg-term {\n\twhite-space: nowrap;'), 'the equation keeps its sign and number together');
+}
+
+// ---- VectorBoard2D batch 4: the vector norms page quotes its board word for word (decision 0029) ----
+// The page tells the reader what city-walk says and which control to press. Each quote is found on the page by its text
+// and among the visible lines of the state the prose sets, reached through the board's own reducer. Every quoted
+// or code span in the page's prose must be listed as a quote, a control or an exclusion with its reason, so a new quote
+// can't go unchecked.
+{
+	const vs = await import('../src/components/react/vectorBoard/setups.ts');
+	const vst = await import('../src/components/react/vectorBoard/state.ts');
+	const vd = await import('../src/components/react/vectorBoard/describe.ts');
+	const nd = await import('../src/components/react/vectorBoard/normsDescribe.ts');
+	const page = readText('src/content/docs/linear-algebra/vector-norms.mdx');
+
+	const setup = vs.getSetup('city-walk');
+	const START = vst.initialState('city-walk');
+	/** The state after the presses. A press that is refused, or changes nothing, means the prose sends the reader nowhere. */
+	const reach = (actions) =>
+		actions.reduce((state, action) => {
+			const next = vst.reducer(state, action);
+			assert.ok(!next.refusal, `${JSON.stringify(action)} is refused`);
+			assert.notDeepEqual(next, state, `${JSON.stringify(action)} changes nothing`);
+			return next;
+		}, START);
+	const CHECKED = [{ type: 'shape-guess', guess: 'diamond' }, { type: 'check' }];
+	const preset = (id) => [...CHECKED, { type: 'preset', id }];
+	const NUMBERS = { type: 'stage', stage: 'arrows' };
+	const allThreeAt = (to) => [...CHECKED, { type: 'measure', measure: 'all' }, { type: 'radius', value: 5 }, { type: 'move', id: 'a', to }];
+	const linesOf = (state) => [vd.statusSpokenLine(state), ...vd.readoutSpokenLines(state), vd.feedbackSpokenLine(state)].filter(Boolean).map(({ visible }) => visible);
+	const shows = ({ after, text }) => linesOf(reach(after)).some((line) => line.includes(text));
+
+	const FRIEND_NUMBERS = [...preset('friends-house'), NUMBERS];
+	const QUOTES = [
+		{ after: CHECKED, text: 'Yes. The 16 corners 4 blocks from home by the shortest walk make a diamond, with its tips on the four streets through home, 4 blocks out.' },
+		{ after: preset('straight-street'), text: 'On a straight street all three agree: 4. The three shapes touch here.' },
+		{ after: preset('nested-shapes'), text: 'At length 4 the diamond sits inside the circle, and the circle inside the square' },
+		{ after: [...preset('nested-shapes'), NUMBERS], text: 'At length 4 the diamond sits inside the circle, and the circle inside the square' },
+		{ after: FRIEND_NUMBERS, text: '‖v‖₁ = |3| + |4| = 7.' },
+		{ after: FRIEND_NUMBERS, text: '‖v‖₂ = √(3² + 4²) = √25 = 5.' },
+		{ after: FRIEND_NUMBERS, text: '‖v‖∞ = max(|3|, |4|) = 4.' },
+		{ after: allThreeAt([5, 0]), text: 'Your pin is on all three.' },
+		{ after: allThreeAt([3, 3]), text: 'Your pin is outside the diamond but inside the circle and the square.' },
+	];
+	for (const quote of QUOTES) {
+		assert.ok(page.includes(`"${quote.text}"`), `the page no longer quotes "${quote.text}"`);
+		assert.ok(shows(quote), `city-walk doesn't show "${quote.text}" where the page sends the reader`);
+	}
+	// Numbers the prose takes from the board without quote marks: the board's line, and the prose as written.
+	for (const { after, text, prose } of [
+		{ after: preset('friends-house'), text: 'The ochre circle: every point exactly 5 blocks from home, flying straight. Your pin is on it.', prose: 'The points exactly 5 blocks away in a straight line make a circle, and (3, 4) is on it.' },
+		{ after: preset('diagonal'), text: 'Walking the streets: 2 + 2 = 4 blocks.', prose: 'puts it at (2, 2). The walk is 4 blocks,' },
+		{ after: preset('diagonal'), text: 'Flying straight: about 2.8284 blocks.', prose: 'the flight about 2.8284' },
+		{ after: preset('diagonal'), text: 'A chess king: 2 moves', prose: "the king's count 2, only half the walk" },
+		{ after: preset('nested-shapes'), text: 'the square for the king', prose: 'The square belongs to the king.' },
+		{ after: allThreeAt([3, 3]), text: 'Flying straight: about 4.2426 blocks.', prose: '(3, 3) wins, about 4.2426 against 5' },
+	]) {
+		assert.ok(page.includes(prose), `the page no longer says "${prose}"`);
+		assert.ok(shows({ after, text }), `city-walk doesn't show "${text}" where the page says "${prose}"`);
+	}
+	// Deliberately wrong: each must fail, or the matcher is too loose.
+	for (const wrong of [
+		{ after: preset('diagonal'), text: 'Flying straight: about 2.8285 blocks.' },
+		{ after: allThreeAt([3, 3]), text: 'Your pin is on all three.' },
+		{ after: preset('friends-house'), text: '‖v‖₁ = |3| + |4| = 7.' },
+	]) assert.ok(!shows(wrong), `the matcher is too loose: "${wrong.text}"`);
+
+	// The controls the prose names, as the tray draws them in that state.
+	const checked = reach(CHECKED);
+	const presetLabels = vd.presetsFor(checked).map(({ label }) => label);
+	const CONTROLS = {
+		'Move your pin 1 east': vd.stepperName(START, 'a', 'x', 1),
+		Check: vd.CONTROL_LABELS.check,
+		'Show as': vd.CONTROL_LABELS.showAs,
+		Numbers: vd.stageLabel(setup, 'arrows'),
+		Bird: nd.measureOptions(checked).find(({ value }) => value === 'l2').label,
+		'All three': nd.measureOptions(checked).find(({ value }) => value === 'all').label,
+		'Length r': nd.NORMS_LABELS.radius,
+		// The option goes on: "Diamond: tips on the streets".
+		Diamond: nd.SHAPE_OPTIONS.find(({ value }) => value === 'diamond').label.split(':')[0],
+	};
+	for (const [name, drawn] of Object.entries(CONTROLS)) {
+		assert.equal(name, drawn, `the page's "${name}" is not the board's name`);
+		assert.ok(page.includes(name), `the page no longer names "${name}"`);
+	}
+
+	// The states the prose describes in its own words.
+	assert.deepEqual([START.a, vd.presetsFor(START), START.stage], [[3, 4], [], 'trips'], 'the pin starts 3 east and 4 north, and the presets wait for Check');
+	assert.equal(reach(preset('friends-house')).measure, 'l2', "Friend's house shows the shape the board calls Bird");
+	assert.deepEqual(['straight-street', 'diagonal'].map((id) => reach(preset(id)).a), [[4, 0], [2, 2]]);
+	const corners = nd.cornerDots(checked);
+	assert.equal(corners.length, 16);
+	assert.deepEqual(corners.filter(([x, y]) => x >= 0 && y >= 0).toSorted(([a], [b]) => b - a), [[4, 0], [3, 1], [2, 2], [1, 3], [0, 4]], 'the corners the fold lists');
+
+	// ---- Completeness: every quoted or code span in the prose is listed ----
+	const [, frontmatter, afterFrontmatter] = page.split(/^---$/m);
+	const body = afterFrontmatter
+		.replace(/<PyRunner[\s\S]*?`\}\s*\/>/g, '')
+		.replace(/^```[\s\S]*?^```$/gm, '')
+		.replace(/^import .*$/gm, '');
+	const prose = body.replace(/<[A-Za-z][^>]*>/g, ' ');
+	const EXCLUSIONS = {
+		'the L1 norm of v': 'how ‖v‖₁ is read',
+		eta: 'how η is said',
+		'L0 norm': "other authors' name for a count",
+		'incorrect terminology': "a book's words",
+		slightly: "the page's own word, one sentence earlier",
+		panda: 'a label in a paper',
+		gibbon: 'a label in a paper',
+		ord: 'a NumPy argument',
+		'axis=1': 'a NumPy argument',
+	};
+	const quoted = [...prose.matchAll(/"([^"\n]+)"|`([^`\n]+)`/g)].map(([, inQuotes, inCode]) => inQuotes ?? inCode);
+	const listed = new Set([...QUOTES.map(({ text }) => text), ...Object.keys(CONTROLS), ...Object.keys(EXCLUSIONS)]);
+	assert.deepEqual(quoted.filter((text) => !listed.has(text)), [], 'every quoted or code span is a checked quote, a control or an exclusion');
+	assert.deepEqual(Object.keys(EXCLUSIONS).filter((text) => !quoted.includes(text)), [], 'no exclusion outlives its span');
+	const board = body.indexOf('<VectorBoard2D client:visible setup="city-walk" />');
+	assert.ok(board > 0, 'the page shows city-walk');
+	const presetList = body.slice(board, body.indexOf('\n## ', board));
+	assert.deepEqual([...presetList.matchAll(/^- \*\*([^*]+)\*\*/gm)].map(([, label]) => label), presetLabels, 'the page lists the presets in the order the board draws them');
+
+	// ---- Nothing before the board names a shape ----
+	const SHAPE_WORD = /\b(?:diamonds?|circles?|squares?|nested|balls?|tilted|rotated)\b/i;
+	const beforeBoard = {
+		description: frontmatter.match(/^description: (.*)$/m)[1],
+		objectives: frontmatter.match(/^objectives:\n((?: {2}- .*\n)+)/m)[1],
+		'the text above the board': body.slice(0, board),
+		// "On this page" shows every heading beside the board.
+		headings: [...body.matchAll(/^#{2,3} .*$/gm)].join('\n'),
+	};
+	for (const [where, text] of Object.entries(beforeBoard)) assert.equal(text.match(SHAPE_WORD)?.[0], undefined, `${where} gives the answer away`);
+}
+
+// ---- NormBall: the penalty answers on the vector norms page (decision 0021) ----
+// The page prints NormBall's fence example before that board has a page: the same loss, solved at α = 2 and α = 1. Its
+// numbers are read from the page and must be the model's, so the two can't drift apart.
+{
+	const nb = await import('../src/components/react/normBall/model.ts');
+	const page = readText('src/content/docs/linear-algebra/vector-norms.mdx');
+	const says = (text) => assert.ok(page.includes(text), `the page no longer says "${text}"`);
+	const point = (weights) => `(${weights.map((weight) => fractionText(weight)).join(', ')})`;
+	const whole = (n) => fraction(n, 1);
+	const TWO = whole(2);
+
+	// ½(w₁ − 4)² + (w₂ − 1)²: the lowest point (4, 1), and curvatures 1 and 2, since ½ × 2 = 1.
+	assert.deepEqual(nb.FENCE_LOSS, { center: [whole(4), whole(1)], curvature: [whole(1), TWO] });
+	says('\\tfrac{1}{2}(w_1 - 4)^2 + (w_2 - 1)^2.');
+	says('with best fit $\\mathbf{c} = (4, 1)$ and curvatures $h = (1, 2)$');
+
+	const ridge = nb.ridge(nb.FENCE_LOSS, TWO);
+	const lasso = nb.lasso(nb.FENCE_LOSS, TWO);
+	assert.deepEqual([ridge, lasso], [[fraction(4, 3), fraction(1, 2)], [TWO, whole(0)]]);
+	says('Now set α = 2.');
+	says(`- **L2 penalty:** the best weights are ${point(ridge)}.`);
+	says(`- **L1 penalty:** the best weights are ${point(lasso)}.`);
+	says(`At α = 1 the best weights are ${point(nb.lasso(nb.FENCE_LOSS, whole(1)))}, and neither is 0`);
+
+	// The totals under the L1 penalty: loss + 2 × (|w₁| + |w₂|), at (4, 1) and at the best weights.
+	const totalOf = (weights) => addFractions(nb.lossAt(nb.FENCE_LOSS, weights), multiplyFractions(TWO, nb.fenceSize(weights, 'l1').size));
+	const [unpenalized, best] = [nb.FENCE_LOSS.center, lasso].map((weights) => fractionText(totalOf(weights)));
+	assert.deepEqual([unpenalized, best], ['10', '7']);
+	says(`keeping the weights at (4, 1) costs $0 + 2 \\times 5 = ${unpenalized}$, while (2, 0) costs $3 + 2 \\times 2 = ${best}$`);
+}
+
 console.log('Board check passed.');
