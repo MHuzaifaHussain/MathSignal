@@ -124,14 +124,14 @@ Pink and blue never appear on this board: a vector is not μ or σ. Ochre marks 
 
 ### Function curves (FunctionCurve)
 
-A curve, a ruler and the slope at a point ([decision 0020](../decisions/0020-function-curve-board.md)), and on the week-3 setups chains, areas, layers and a jar ([decision 0026](../decisions/0026-function-curve-float-curves.md)):
+A curve, a ruler and the slope at a point ([decision 0020](../decisions/0020-function-curve-board.md)), and on the week-3 setups chains, areas, layers and a jar ([decision 0026](../decisions/0026-function-curve-float-curves.md)). `sigmoid-logit` ([decision 0034](../decisions/0034-function-curve-sigmoid-logit.md)) adds the logit and the log loss:
 
 | Marking | Meaning |
 |---|---|
 | Ink solid 2.5px, one plot per piece | The curve; a corner stays sharp. In Slide, the slide, with the ground muted left of 0 |
 | Dashed 2.5px with an ink end dot | The ruler (the pencil in Slide); ochre while no tangent is drawn, ink once it is |
 | Muted dotted legs, "run 0.5" and "rise 1.25" | Rise over run; labeled only when \|h\| is at least 0.5 |
-| Ochre solid 3px, labeled "tangent" | The tangent at the point, in Tangent and Slope curve |
+| Ochre solid 3px, labeled "tangent" | The tangent at the point, in Tangent and Slope curve, and in Logit and Loss |
 | Ochre solid 3px through (0, 0), labeled "slope 0.5 line" | A line under the corner, while its switch is on; the tangent is not drawn then |
 | Ink dot labeled "you" or "(1, 1)" | The point |
 | Ink curve in the strip, open dots at a jump | The slope curve; no value is drawn at a corner |
@@ -147,11 +147,25 @@ Ochre marks at most one element (`ochreElement` and the families' marks files): 
 
 **Numbers** all go through `functionCurve/numbers.ts`, one rule: an exact value prints in full when it ends within 9 places ("13.125", "1,024"), else as its fraction and 4 places ("273/1024 ≈ 0.2666"); a float prints "≈" and 4 places ("≈ 9.9658"); so "≈" precedes every rounded number and no exact one. Slider stops are never rounded ("4/3"). A size that would print as 0.0000 (under 0.00005) reads "under 0.0001", and so does a positive exact value that rounds to 0 ("p/q, under 0.0001"); a negative value that rounds to 0 throws.
 
-**Float curves** (2ˣ, 10ˣ, eˣ, 3ˣ, the three logs, sigmoid, tanh, GELU; `floatCurves.ts`) are float64 functions with their own slope functions. A float curve is plotted from where it leaves the view, so log x leaves the bottom edge as a steep line, never a jump; a log is never drawn or stated at x ≤ 0, and the rulers that would reach there are left out of the slider. Exactness comes from the inputs: 2ˣ at 0 with h = 1 has slope exactly 1, so "1.0000" never stands in for 1. Float rulers shorter than 0.25 state the slope only.
+**Float curves** (2ˣ, 10ˣ, eˣ, 3ˣ, the three logs, sigmoid, tanh, GELU, and for `sigmoid-logit` the logit and the two log losses; `floatCurves.ts`) are float64 functions with their own slope functions. A float curve is plotted from where it leaves the view, so log x leaves the bottom edge as a steep line, never a jump, and the logit leaves both; a log is never drawn or stated at x ≤ 0, and the rulers that would reach there are left out of the slider. Exactness comes from the inputs: 2ˣ at 0 with h = 1 has slope exactly 1, so "1.0000" never stands in for 1. Float rulers shorter than 0.25 state the slope only.
 
 **Strips and area.** Each strip is an ochre outline (one group, so one ochre element); a strip of height 0 still counts in the total. The area is `--ms-attention` at a 0.28 fill opacity, drawn under the ink curve, which keeps at least 3:1 over the blend in both themes (checked by `npm run check:boards`). In forced colors the fill, which would be lost, gives way to a hatch.
 
 **The log scale** (the jar's Log scale, on Doubling and Tenfold only): Mafs has only linear coordinates, so the plane draws log_b of the candies on a linear view, with a gridline at every whole power. Mafs numbers nothing on that y axis; the gridline labels ("1", "1,024") are placed by the label layout like any other label, and always kept.
+
+**A sigmoid read by a probability** (`sigmoid-logit`, [decision 0034](../decisions/0034-function-curve-sigmoid-logit.md)). Four stages on three planes:
+
+| Stage | Across, up | Curve | Ochre |
+|---|---|---|---|
+| Ruler | z, p | sigmoid(z) | The ruler |
+| Tangent | z, p | sigmoid(z) | The tangent, slope p(1 − p) |
+| Logit | p, z | logit(p), the same point with the axes swapped | The tangent, slope 1 ÷ (p(1 − p)) |
+| Loss | z, loss | −log sigmoid(z) when y = 1, −log(1 − sigmoid(z)) when y = 0 | The tangent, slope p − y |
+
+- **Exactness keyed by a probability grid.** The reader picks p from nine exact values, so what the page teaches is computed from p and printed exactly: the height, the three slopes, the odds. z = logit(p) is a float, exact only at p = 0.5, and so is everything measured on the plane: ruler ends, rises, ruler slopes, logits and losses. So "slope 0.1875" stands beside "z ≈ 1.0986".
+- The axis names are drawn on every plane, because no axis is x or y, and the swap from "z, p" to "p, z" is the point of the Logit stage.
+- On the Logit plane the board writes its own axis numbers, each on the side of its axis the curve leaves free. A number keeps to its side: it moves farther out there, or is left out. 0.5 has none, because the curve crosses the axis through its spot.
+- On Loss the point's label is its loss alone ("≈ 0.2877"); the readout above gives z.
 
 **Axis numbers give way to the lines that cross them.** A number is left out where a dot or the ochre straight line passes through its box (decision 0020). On the week-3 setups a strip outline, the ochre output line and every muted dotted line strike numbers too: the units, and the ruler's rise and run legs on every preset of every week-3 board, ReLU and the chain board included. The plotted curve and the reading lines never do: the curve is the subject, and a reading line points at its number on purpose. A page's goal or answer number is never left out. The derivatives board's numbers don't change.
 
