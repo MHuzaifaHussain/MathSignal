@@ -82,5 +82,5 @@ export function jarDrawing(state: JarState): PlaneDrawing {
 		label: point.labeled ? markLabel(pointText(point), at, 'nw') : undefined,
 	};
 	const gridlines = plane.yScale.kind === 'log' ? gridlineLabelMarks(plane) : [];
-	return { plane, marks: [...axisNameMarks(plane), curve, ...readingLines(at, plane), ...gridlines, dot], optionalLabel: (mark) => mark.kind === 'point' };
+	return { plane, marks: [...axisNameMarks(plane), curve, ...readingLines(at, plane), ...gridlines, dot], optionalLabel: (mark) => mark.kind === 'point', wordsRepeatLabels: true };
 }

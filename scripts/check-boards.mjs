@@ -23189,8 +23189,8 @@ function curveRuntimeImports(start) {
 	};
 	const SCOPES = {
 		'three-one': null,
-		'no-flips': pair('That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. With no flips, half the belief lies below 1/2.'),
-		'thirty-ten': ['That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1/2 is ≈ 0.0007.', 'That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1 over 2 is about 0.0007.'],
+		'no-flips': pair('That verdict is for 3 heads and 1 tail. With no flips, half the belief lies below 1/2.'),
+		'thirty-ten': ['That verdict is for 3 heads and 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1/2 is ≈ 0.0007.', 'That verdict is for 3 heads and 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1 over 2 is about 0.0007.'],
 	};
 	const stretch = (preset, from, to) => readouts({ ...open, preset, from, to })[0];
 	const totalAt = (preset, readAt) => readouts({ ...total, preset, readAt })[0];
@@ -25696,6 +25696,69 @@ const vectorSpeech = renderOnServer(`
 	box.scrollWidth = box.clientWidth;
 	watchers.filter(({ targets }) => targets.includes(box)).forEach(({ notify }) => notify([{ target: box }]));
 	assert.deepEqual(added(), {}, 'no tab stop when the table fits');
+}
+
+// ---- FunctionCurve batch 3: the candy jar on a plane too narrow for its labels (decision 0034) ----
+// The jar's axis names and Log scale gridline labels are always drawn, so one wider than the plane used to remove the
+// board: "doublings" at 76px (a 188px page with a 24px font) and "night", on the opening view, at 45px (a 32px font). The
+// board's own words repeat them, so they give way too. Every jar state at such sizes, and what is left out is said.
+{
+	const { doublingJarStates } = await import('./fixtures/make-function-curve-batch1.mjs');
+	const { jarDrawing } = await import('../src/components/react/functionCurveJar/jarMarks.ts');
+	const { gridlinesLeftOutLine, readoutLines } = await import('../src/components/react/functionCurveJar/jarDescribe.ts');
+	const { layoutLabels } = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const NARROW_PLANES = [76, 60, 45];
+	/** Sizes where every required label fits: 111px is a 320px page with a 32px font, and the last three are the tested ones. */
+	const WIDER_PLANES = [92, 111, 138, 270, 325, 400];
+	/** An axis name, and the words of a readout that carry it: a count of one is "1 candy", "1 doubling" or "1 tenfold". */
+	const NAME_IN_READOUT = { night: /\bnight\b/i, candies: /\b(?:candies|candy)\b/, doublings: /\bdoublings?\b/, tenfolds: /\btenfolds?\b/, log: /\blog\b/ };
+	const numbersIn = (text) => text.match(/−?\d+(?:,\d{3})*(?:\.\d+)?/g) ?? [];
+
+	const drawings = new Map();
+	for (const state of doublingJarStates()) {
+		const drawing = jarDrawing(state);
+		const readouts = readoutLines(state).map(({ visible }) => visible).join(' ');
+		drawings.set(JSON.stringify([drawing, readouts]), { state, drawing, readouts });
+	}
+	assert.ok(drawings.size > 100, `${drawings.size} jar drawings`);
+	const leftOut = new Map(NARROW_PLANES.map((size) => [size, new Set()]));
+	for (const { state, drawing, readouts } of drawings.values()) {
+		for (const size of NARROW_PLANES) {
+			const where = `${state.preset}, ${state.stage}, ${state.checked ? 'after' : 'before'} Check, ${size}px`;
+			let placed;
+			try {
+				placed = layoutLabels(drawing, size).map(({ text }) => text);
+			} catch (error) {
+				assert.fail(`the jar would disappear (${where}): ${error.message}`);
+			}
+			const unnumbered = gridlinesLeftOutLine(state, size);
+			const gridlines = drawing.marks.filter(({ kind }) => kind === 'gridline-label').map(({ y }) => y.toLocaleString('en-US')).filter((text) => !placed.includes(text));
+			assert.deepEqual(unnumbered === null ? [] : numbersIn(unnumbered.visible), gridlines, `${where}: the board names the gridlines it leaves unnumbered`);
+			if (unnumbered) assert.equal(unnumbered.spoken, unnumbered.visible, 'plain words and whole numbers, said as written');
+			for (const text of gridlines) leftOut.get(size).add(text);
+			for (const { kind, label } of drawing.marks) {
+				if (!label || placed.includes(label.text)) continue;
+				if (kind === 'axis-name') {
+					assert.match(readouts, NAME_IN_READOUT[label.text], `${where}: a readout names "${label.text}"`);
+					leftOut.get(size).add(label.text);
+				} else {
+					for (const number of numbersIn(label.text)) assert.ok(numbersIn(readouts).includes(number), `${where}: a readout says the ${number} of "${label.text}": ${readouts}`);
+				}
+			}
+		}
+		for (const size of WIDER_PLANES) assert.equal(gridlinesLeftOutLine(state, size), null, `at ${size}px every gridline label fits`);
+	}
+	assert.deepEqual([...leftOut].map(([size, texts]) => [size, [...texts].sort()]), [
+		[76, ['doublings', 'tenfolds']],
+		[60, ['candies', 'doublings', 'tenfolds']],
+		[45, ['1,000', '1,024', '4,096', 'candies', 'doublings', 'night', 'tenfolds']],
+	]);
+	assert.equal(gridlinesLeftOutLine([...drawings.values()].find(({ state }) => state.checked && state.preset === 'doubling' && state.stage === 'log-scale').state, 45).visible, 'The board is too narrow to number the gridlines for 1,024 and 4,096.');
+	assert.equal(gridlinesLeftOutLine([...drawings.values()].find(({ state }) => state.checked && state.preset === 'tenfold' && state.stage === 'log-scale').state, 45).visible, 'The board is too narrow to number the gridline for 1,000.');
+
+	// The island measures that line at the size its labels are laid out at.
+	const island = readText('src/components/react/FunctionCurveJar.tsx');
+	assert.ok(island.includes('gridlinesLeftOutLine(state, layoutPlaneSize(planeSize, useBoardScale()))') && island.includes('<SpokenText line={unnumbered} />'));
 }
 
 console.log('Board check passed.');
