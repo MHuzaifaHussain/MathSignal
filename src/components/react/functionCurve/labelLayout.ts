@@ -368,8 +368,8 @@ function bestSpot(
 
 /**
  * The plane's labels at this size, in drawing order, each on the first clear spot (bestSpot). An optional label with
- * no clear spot is left out; any other keeps its least-crowded spot and lists what it touches, which check-boards
- * forbids on every reachable state.
+ * no clear spot, or wider than the plane (larger text on a small screen), is left out; any other keeps its
+ * least-crowded spot and lists what it touches, which check-boards forbids on every reachable state.
  */
 export function planeLabels(state: CurveState, planeSize: number): readonly PlacedLabel[] {
 	const view = curveViewFor(state).view;
@@ -382,8 +382,10 @@ export function planeLabels(state: CurveState, planeSize: number): readonly Plac
 	const placed: PlacedLabel[] = [];
 	const byMark = new Map<Mark, PlacedLabel>();
 	for (const mark of ordered) {
+		const mayGiveWay = optionalLabel(mark, state.stage === 'slide');
+		if (mayGiveWay && !labelFitsAcross(mark.label!.text, planeSize)) continue;
 		const spot = bestSpot(mark, view, planeSize, mark.kind === 'axis-name' ? obstacles : withAxes, placed);
-		if (spot.collisions.length > 0 && optionalLabel(mark, state.stage === 'slide')) continue;
+		if (spot.collisions.length > 0 && mayGiveWay) continue;
 		placed.push(spot);
 		byMark.set(mark, spot);
 	}
