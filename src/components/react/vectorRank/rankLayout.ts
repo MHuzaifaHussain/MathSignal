@@ -3,7 +3,7 @@
 // tries 24 places around its tip, outward first, on each of four rings, and labelLayout.ts' search picks among them. An axis
 // number under a name gives way: every coordinate is also in the status line, the readouts or the table. These spots
 // belong to this board alone; the published vector setups keep theirs. Pure. Design and reasoning: decision 0030.
-import { VIEW_LIMIT, add, dot, isZero, labelHalfSize, lengthSquared, scale, type Vec2 } from '../vectorBoard/model.ts';
+import { VIEW_LIMIT, add, dot, equals, isZero, labelHalfSize, labelReach, lengthSquared, scale, type Vec2 } from '../vectorBoard/model.ts';
 import {
 	ARROW_WEIGHT,
 	OCHRE_WEIGHT,
@@ -14,6 +14,7 @@ import {
 	handleObstacle,
 	layoutAmong,
 	lineObstacle,
+	segmentToBox,
 	unitsPerPixel,
 	type LabelRequest,
 	type LabelSpot,
@@ -73,13 +74,36 @@ function tipSpots({ text, tip }: TipLabel, planeSize: number): LabelSpot[] {
 	});
 }
 
+/** How much nearer another arrow's tip may be than a name's own, in pixels, before the name reads as that arrow's. */
+const RIVAL_LEAD_PX = 4;
+
+/** The places that don't read as another arrow's name, measured where the name lands once it is kept inside the plane. */
+function ownSpots(label: TipLabel, labels: readonly TipLabel[], planeSize: number): LabelSpot[] {
+	const rivals = labels.filter(({ tip }) => !equals(tip, label.tip));
+	const [halfWidth, halfHeight] = labelHalfSize(label.text, planeSize);
+	const reach = labelReach(planeSize);
+	const inside = (value: number, half: number) => Math.min(Math.max(value, half - reach), reach - half);
+	const lead = RIVAL_LEAD_PX * unitsPerPixel(planeSize);
+	const spots = tipSpots(label, planeSize);
+	const own = spots.filter(({ at }) => {
+		const box = fittedBox({ at: [inside(at[0], halfWidth), inside(at[1], halfHeight)], attach: 'center' }, label.text, planeSize);
+		return rivals.every(({ tip }) => segmentToBox(tip, tip, box) + lead >= segmentToBox(label.tip, label.tip, box));
+	});
+	return own.length > 0 ? own : spots;
+}
+
 const arrowId = (index: number): string => `arrow ${index}`;
+const headId = (index: number): string => `head ${index}`;
+
+/** An arrow's obstacles, its head under an id of its own: a name over a thin line can be read, one over a head can't. */
+const arrowParts = ({ index, tip }: TipLabel, planeSize: number): readonly Obstacle[] =>
+	arrowObstacles(arrowId(index), ORIGIN, tip, ARROW_WEIGHT, planeSize).map((part, at) => (at === 0 ? part : { ...part, id: headId(index) }));
 
 /** Everything a name must not cover: each arrow or its ring, the handles, and the ochre segment or average. */
 function rankObstacles(state: RankState, labels: readonly TipLabel[], planeSize: number): readonly Obstacle[] {
 	const ochre = ochreOf(state);
 	return [
-		...labels.flatMap(({ index, tip }) => arrowObstacles(arrowId(index), ORIGIN, tip, ARROW_WEIGHT, planeSize)),
+		...labels.flatMap((label) => arrowParts(label, planeSize)),
 		...handlesFor(state).map(({ index }) => handleObstacle(String(index), labels[index].tip, planeSize)),
 		...(ochre?.kind === 'segment' ? lineObstacle('segment', ochre.from, ochre.to, OCHRE_WEIGHT, planeSize) : []),
 		...(ochre?.kind === 'average' ? arrowObstacles('average', ORIGIN, ochre.tip, OCHRE_WEIGHT, planeSize) : []),
@@ -103,22 +127,29 @@ export function rankLayout(state: RankState, planeSize: number): RankLayout {
 	const labels = planeLabels(state);
 	const obstacles = rankObstacles(state, labels, planeSize);
 	const tips = labels.map(({ index, tip }) => ({ id: arrowId(index), from: tip, to: tip }));
+	const indices = labels.map(({ index }) => index);
+	const shafts = indices.map(arrowId);
 	const everything = obstacles.map(({ id }) => id);
-	/** A layout where the names of these arrows may cover anything but another name. */
-	const layoutWith = (relaxed: readonly number[]) => {
+	/** A layout where the names of the `relaxed` arrows may also lie over `cover`. */
+	const layoutWith = (relaxed: readonly number[], cover: readonly string[]) => {
 		const requests = labels.map((label): LabelRequest => {
-			// Its own shaft, and the one ring that several zero vectors share.
-			const own = labels.filter(({ index, tip }) => index === label.index || (isZero(tip) && isZero(label.tip))).map(({ index }) => arrowId(index));
-			return { id: arrowId(label.index), text: label.text, names: [label.tip, label.tip], spots: tipSpots(label, planeSize), mayCover: relaxed.includes(label.index) ? everything : own };
+			// Its own arrow, and the one ring that several zero vectors share.
+			const own = labels.filter(({ index, tip }) => index === label.index || (isZero(tip) && isZero(label.tip))).flatMap(({ index }) => [arrowId(index), headId(index)]);
+			return { id: arrowId(label.index), text: label.text, names: [label.tip, label.tip], spots: ownSpots(label, labels, planeSize), mayCover: relaxed.includes(label.index) ? [...own, ...cover] : own };
 		});
 		return layoutAmong({ requests, obstacles, arrows: tips, planeSize, numbersCount: false });
 	};
-	const first = layoutWith([]);
+	const first = layoutWith([], []);
+	if (!first.crowded) return first;
+	// One name gives in, or all of them: over another arrow's line first, where it can still be read.
+	const givingIn = [...indices.map((index) => [index]), indices];
+	for (const relaxed of givingIn) {
+		const { labels: names, crowded } = layoutWith(relaxed, shafts);
+		if (!crowded) return { labels: names, crowded: true };
+	}
 	if (!namesCollide(first.labels, planeSize)) return first;
-	// No room for every name. One over a line can still be read, one over another name can't, so one name gives in, or all.
-	const indices = labels.map(({ index }) => index);
-	for (const relaxed of [...indices.map((index) => [index]), indices]) {
-		const { labels: names } = layoutWith(relaxed);
+	for (const relaxed of givingIn) {
+		const { labels: names } = layoutWith(relaxed, everything);
 		if (!namesCollide(names, planeSize)) return { labels: names, crowded: true };
 	}
 	return first;

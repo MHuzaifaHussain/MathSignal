@@ -169,13 +169,14 @@ export function handlesFor(state: RankState): readonly { index: number; label: s
 	});
 }
 
-/** After Check. "Three rankings" is left out while two of the three put the arrows in the same order. */
+/** After Check. "Three rankings" is left out while one of them is empty, or two put the arrows in the same order. */
 export function chalkNote(state: RankState): RankSetup['chalk'] | null {
 	const setup = setupOf(state);
 	if (!state.checked) return null;
 	if (comparesAnimals(setup)) return setup.chalk;
-	const orders = new Set(setup.readout.map((measure) => JSON.stringify(rankingOf(drawnArrows(state), measure))));
-	return orders.size === setup.readout.length ? setup.chalk : null;
+	const rankings = setup.readout.map((measure) => rankingOf(drawnArrows(state), measure));
+	const orders = new Set(rankings.map((ranking) => JSON.stringify(ranking)));
+	return rankings.every((ranking) => ranking.length > 0) && orders.size === rankings.length ? setup.chalk : null;
 }
 
 // ---- Board label and status line ----
@@ -325,7 +326,10 @@ function averageLines(setup: RankSetup, arrows: readonly ExactVec[], average: Ex
 	return { value: line('The ochre arrow is the average of the five vectors: ', pairLine(average), '.'), overlaps };
 }
 
-const movedBackLine = (state: RankState): SpokenLine => line('Average of the five vectors: ', pairLine(averageOf(exactArrows(state.arrows))), '. Every arrow moved back by it.');
+function movedBackLine(state: RankState): SpokenLine {
+	const average = averageOf(exactArrows(state.arrows));
+	return line('Average of the five vectors: ', pairLine(average), isZeroVec(average) ? ', so no arrow moved.' : '. Every arrow moved back by it.');
+}
 
 const othersOf = (setup: RankSetup): string => (comparesAnimals(setup) ? 'animal' : 'arrow');
 

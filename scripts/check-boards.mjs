@@ -26616,7 +26616,7 @@ async function rankWords() {
 
 	// The chalk note waits for Check, and "three rankings" shows only while there are three.
 	const chalkOf = (name) => rd.chalkNote(STATES[name])?.short ?? null;
-	assert.deepEqual(['start', 'agree', 'origin', 'double', 'qAtOrigin', 'animals', 'moved', 'centered'].map(chalkOf), ['three rankings', null, null, null, 'three rankings', 'point alike', 'shared shove', 'shared shove']);
+	assert.deepEqual(['start', 'agree', 'origin', 'double', 'qAtOrigin', 'animals', 'moved', 'centered'].map(chalkOf), ['three rankings', null, null, null, null, 'point alike', 'shared shove', 'shared shove']);
 
 	// A view change keeps the preset the arrows came from: no arrow moved.
 	for (const [from, to] of [['arrows', 'center'], ['center', 'arrows']]) {
@@ -27083,15 +27083,15 @@ async function rankWords() {
 	}
 
 	// One arrow at a time over the whole board, from the opening and from each preset. 270 px in full, every third state at
-	// the larger sizes; the full counts there, 11, 4 and 2 on shared-offset and else 0, were taken once outside this suite.
+	// the larger sizes; the full counts there, 11, 7 and 3 on shared-offset and else 0, were taken once outside this suite.
 	// Each row: the counts in the arrows view, then with the average subtracted, where the setup has that switch.
 	const CROWDED = {
 		'three-scores from start': [[0, 0, 0, 0], null],
-		'three-scores from equal-lengths': [[1, 0, 0, 0], null],
+		'three-scores from equal-lengths': [[0, 0, 0, 0], null],
 		'three-scores from move-origin': [[0, 0, 0, 0], null],
 		'three-scores from double-x3': [[0, 0, 0, 0], null],
 		'animal-map': [[0, 0, 0, 0], null],
-		'shared-offset': [[25, 6, 1, 0], [0, 0, 0, 0]],
+		'shared-offset': [[27, 6, 1, 0], [0, 0, 0, 0]],
 	};
 	for (const [key, [inArrows, inCenter]] of Object.entries(CROWDED)) {
 		const [id, from] = key.split(' from ');
@@ -27704,6 +27704,40 @@ async function rankWords() {
 	const [unpenalized, best] = [nb.FENCE_LOSS.center, lasso].map((weights) => fractionText(totalOf(weights)));
 	assert.deepEqual([unpenalized, best], ['10', '7']);
 	says(`keeping the weights at (4, 1) costs $0 + 2 \\times 5 = ${unpenalized}$, while (2, 0) costs $3 + 2 \\times 2 = ${best}$`);
+}
+
+// ---- VectorRank (decision 0030): each name at its own arrow ----
+// Where names have no room, one may cross a line, but none may stand at another arrow's tip, where it reads as that
+// arrow's name. And two lines that must stay true: an average of (0, 0) moves nothing back, and no "three rankings" while
+// one of them is empty. The last assert keeps the handles on the board: nothing else reads that prop.
+{
+	const { words: rd, allRankStates, placed, run } = await rankWords();
+	const { rankLayout } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const ll = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const PLANE_SIZE = 270;
+	const MOST_LEAD_PX = 4.5;
+	for (const id of ['three-scores', 'animal-map', 'shared-offset']) {
+		for (const state of allRankStates(id).filter(({ checked, tableOpen }) => checked && !tableOpen)) {
+			const tips = rd.planeLabels(state).map(({ tip }) => tip);
+			rankLayout(state, PLANE_SIZE).labels.forEach((label, own) => {
+				const box = ll.fittedBox(label, label.text, PLANE_SIZE);
+				const lead = (tip) => (ll.segmentToBox(tips[own], tips[own], box) - ll.segmentToBox(tip, tip, box)) / ll.unitsPerPixel(PLANE_SIZE);
+				tips.forEach((tip, other) => assert.ok(tip.join() === tips[own].join() || lead(tip) <= MOST_LEAD_PX, `${id}, ${state.view}, ${tips.join(' | ')}: "${label.text}" stands at arrow ${other}'s tip`));
+			});
+		}
+	}
+
+	// The five arrows add up to nothing, so with the switch on every one is where it was.
+	const balanced = placed('shared-offset', [0, [1, 2]], [1, [1, 1]], [2, [-1, 1]], [3, [1, -3]], [4, [-2, -1]]);
+	const centered = run(balanced, { type: 'view', view: 'center' });
+	assert.equal(centered.view, 'center');
+	assert.deepEqual(rd.readoutLines(centered)[0], { visible: 'Average of the five vectors: (0, 0), so no arrow moved.', spoken: 'Average of the five vectors: 0, 0, so no arrow moved.' });
+	assert.match(rd.announcementFor(centered, { type: 'view', view: 'center' }), /^Average of the five vectors: 0, 0, so no arrow moved\. By cosine with cat: dog/);
+
+	assert.equal(rd.chalkNote(placed('three-scores', [0, [0, 0]])), null, 'no arrow has a cosine with q, so there are two rankings');
+	for (const state of allRankStates('three-scores').filter((state) => rd.chalkNote(state))) assert.ok(!rd.readoutLines(state)[0].visible.includes('none'));
+
+	assert.ok(readText('src/components/react/vectorBoard/VectorPlane.tsx').includes('constrain={handle.constrain}'), 'a handle keeps to its own limits');
 }
 
 console.log('Board check passed.');
