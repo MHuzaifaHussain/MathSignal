@@ -1,0 +1,650 @@
+---
+title: "The exponential distribution and memorylessness"
+description: "The exponential distribution gives the wait until the next random event, like a bus that comes at a steady average rate. Find its chances, mean and spread."
+sidebar:
+  order: 24
+draft: true
+topic: probability/exponential-distribution
+type: B
+objectives:
+  - "Recognize an exponential waiting time, the wait until the next event when events happen independently at a steady rate λ, and say when a real wait is not exponential (timetables, wear-out, rush hours)."
+  - "Compute chances from p(t) = λe^(−λt) as areas, using P(T > t) = e^(−λt) and P(a ≤ T ≤ b) = e^(−λa) − e^(−λb), and find the median log 2/λ."
+  - "Derive the mean and spread of an exponential wait, and work out what a wait that has already passed tells you about the wait still to come."
+  - "Fit a rate to waiting times when some waits have not ended yet, and explain why dropping the unfinished ones biases it."
+takeaways:
+  - "The exponential distribution gives the wait until the next event at a steady rate λ: p(t) = λe^(−λt) for t ≥ 0, and P(T > t) = e^(−λt). With buses every 10 minutes on average, a wait of more than 10 minutes has chance e^(−1) ≈ 0.3679."
+  - "The density is tallest at 0, so short waits are the most common: the first 2.5 minutes hold 0.2212 of the chance, against 0.0814 for 10 to 12.5 minutes. The median wait, 10 log 2 ≈ 6.9315 minutes, sits below the mean of 10."
+  - "The mean and the standard deviation are both 1/λ. Buses twice as often, every 5 minutes, halve both."
+  - "The exponential distribution is memoryless: after 10 minutes with no bus, the chance of waiting 10 more is still e^(−1) ≈ 0.3679. It is the continuous twin of the geometric distribution, and it describes the gaps between Poisson events."
+  - "To fit a rate from waits that are not all finished, divide the events by the total time watched. Three cancellations in 50 months of watching six customers give 3/50 = 0.06 a month; dropping the three who stayed gives 0.2143, which is far too high."
+references:
+  - grinstead2003
+  - goodfellow2016prob
+  - rodriguez-survival
+  - kvamme2019
+  - wiegrebe2023
+  - numpy-exponential
+  - python-random
+  - pytorch-distributions
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-12-24
+aiAssisted: true
+primaryQuery: exponential distribution
+searchIntent: learn
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PropertiesTable from "../../../components/PropertiesTable.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import Simpler from "../../../components/Simpler.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import Var from "../../../components/Var.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import DistributionCurve from "../../../components/react/DistributionCurve.tsx";
+
+<ConceptHeader
+  oneLiner="The exponential distribution describes the wait until the next event when events happen independently at a steady average rate λ: its density is λe^(−λt) for waits t ≥ 0."
+  difficulty="intermediate"
+/>
+
+## In everyday terms
+
+<Analogy breaks="Many real buses run to a timetable, and at rush hour they come more often than at night. Neither fits a steady rate of independent arrivals, so those waits are not exponential. Nor is the life of something that wears out, like a tire.">
+
+Picture a country bus stop with no timetable. Buses come whenever they come, about 6 an hour on average, and the drivers never coordinate. You arrive just as one pulls away. How long until the next? Some days it turns up almost at once. Other days you wait and wait. Nobody is counting buses here. The question is a length of time, and it can be any amount from 0 up.
+
+The bus hides how common this kind of wait is. Think of the time from one click of a Geiger counter to the next, or, on a night with 3 shooting stars an hour, the gap between two stars. The [Poisson distribution](/probability/poisson-distribution/) counts how many stars fall in an hour. This page asks how long until the next one.
+
+</Analogy>
+
+<WhyThisMatters>
+How long until a customer cancels, a machine fails or a patient relapses? Many models of such waits predict a rate, and the simplest choice, a steady rate, gives the exponential distribution. Often some of the waits have not ended when the data are collected, and this page shows how to use them anyway. Simulations of web requests and queues often draw the gaps between arrivals from the same distribution. One number, the rate λ, sets the whole shape, the average wait and its spread.
+</WhyThisMatters>
+
+## Wait for the next bus
+
+Before you touch the board: a bus just left. Buses come at random, 10 minutes apart on average. Which 2.5-minute stretch is the next bus most likely to arrive in: 0 to 2.5 minutes from now, 5 to 7.5, or 10 to 12.5?
+
+<GoDeeper label="a sharper question before you start">
+
+What share of waits end before the 10-minute average: about a third, about half, or about two thirds?
+
+</GoDeeper>
+
+The board calls the wait T, in minutes, and the rate λ: 1/10 of a bus per minute. Its chart runs from 0 to 40 minutes and stays covered until you lock in a guess. After that, From and To shade a stretch, and the shaded area is the chance that the wait ends there.
+
+Your task: pick an answer under Your guess for the most likely stretch and press Check. Then keep From at 0 and set To to 10 minutes.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="bus-wait" />
+</div>
+
+The first stretch. If you picked it, the board says "Yes, 0 to 2.5 minutes. The curve is tallest at 0, so short waits are the most likely: 0 to 2.5 minutes holds ≈ 0.2212, 5 to 7.5 minutes ≈ 0.1342, and 10 to 12.5 minutes ≈ 0.0814."
+
+The height itself is not a chance. "Tallest at 0 minutes: 0.1 per minute." is a [chance per minute](/probability/probability-density-functions/#height-is-share-per-unit-area-is-share), and only areas are chances.
+
+The sharper answer is about two thirds: "From 0 to 10 minutes: the shaded area is ≈ 0.6321, so P(0 ≤ T ≤ 10) ≈ 0.6321." Most waits are shorter than the average, because a few very long ones pull the average up.
+
+## Chances as areas under the curve
+
+The exponential density is p(t) = λe^(−λt) for t ≥ 0, and 0 before that. Areas under this curve are chances.
+
+### Longer than t: the survival function
+
+The chance that the wait is longer than t is e^(−λt). The [area to the right](/calculus/integrals-for-probability/#areas-under-a-density-are-probabilities) is worked out in the formal definition below, and the area to the left is the rest, 1 − e^(−λt) (Grinstead and Snell, §5.2, p. 206) <Cite id="grinstead2003" />. Seen as a function of t, P(T > t) is called the survival function, S(t). In studies of lifetimes it is the chance of still being alive at time t (Rodríguez, §7.1.1, p. 2) <Cite id="rodriguez-survival" />.
+
+For buses every 10 minutes, λ = 1/10:
+
+| t, in minutes | 5 | 10 | 20 | 30 | 40 |
+| --- | --- | --- | --- | --- | --- |
+| P(T > t) | 0.6065 | 0.3679 | 0.1353 | 0.0498 | 0.0183 |
+
+To see one on the board, set From to 10 minutes and To to its last stop, beyond 40 minutes: "From 10 minutes on: the shaded area and the more-than-40 column hold ≈ 0.3679, so P(T > 10) ≈ 0.3679." The hatched column is there because the curve never reaches 0. However long the chart, a little chance lies beyond it.
+
+A stretch is a difference of two such areas: P(5 ≤ T ≤ 15) = e^(−0.5) − e^(−1.5) ≈ 0.3834.
+
+<Simpler label="the same shape, stretch by stretch" id="stretch-by-stretch">
+
+Cut the first 15 minutes into stretches of 2.5 minutes:
+
+| Minutes | 0 to 2.5 | 2.5 to 5 | 5 to 7.5 | 7.5 to 10 | 10 to 12.5 | 12.5 to 15 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Share | 0.2212 | 0.1723 | 0.1342 | 0.1045 | 0.0814 | 0.0634 |
+
+Each share is about 0.7788 times the one before it, a staircase whose steps shrink by the same factor. The bars for the [first six on a die](/probability/waiting-times-geometric-distribution/#roll-until-the-first-six) shrink the same way, by 5/6 each time.
+
+</Simpler>
+
+### The middle wait and the average wait
+
+The median wait is log 2/λ and the mean is 1/λ, so the median is always about 0.6931 of the mean. The median is the t with S(t) = 1/2. Solving e^(−λt) = 1/2 with the [natural log](/calculus/logarithms-and-exponentials/#e-the-natural-base) gives t = log 2/λ.
+
+Turn on Show the mean and spread, with Every 10 minutes showing. The board adds "Mean: μ = 1/λ = 10 minutes: the curve balances there." and "Median: log 2/λ ≈ 6.9315 minutes: half the waits are shorter."
+
+The spread is as large as the mean: "Variance: 1/λ² = 100 minutes². Standard deviation: σ = 1/λ = 10 minutes." The formal definition below derives both.
+
+The mean, the median and <Var name="sigma" /> are all multiples of 1/λ, so buses twice as often halve all three. Press Every 5 minutes: <Var name="mu" /> and <Var name="sigma" /> become 5 minutes and the median ≈ 3.4657.
+
+<GoDeeper label="the mean as the area under S(t)" id="mean-from-survival">
+
+For any wait that is never negative, the mean is the whole area under its survival function (Rodríguez, equation (7.6), p. 4) <Cite id="rodriguez-survival" />. Here that is the area under e^(−λt) from 0 on. The density λe^(−λt) is λ times as tall everywhere and has area 1, so the area under e^(−λt) is 1/λ. The geometric page does the same with a sum: [add up the chances of waiting longer](/probability/waiting-times-geometric-distribution/#tail-sum).
+
+</GoDeeper>
+
+### Slice time into tiny trials
+
+Cut time into thin slices and the wait becomes a geometric one, counted in slices. Let each slice be Δ minutes long and hold a bus with chance λΔ, independently of the others. Then the chance of no bus in 10 minutes is the chance that all 10/Δ slices are empty, (1 − λΔ)^(10/Δ).
+
+With λ = 1/10, slices of 1 minute give 0.9¹⁰ ≈ 0.3487. Slices of 0.1 minutes give 0.99¹⁰⁰ ≈ 0.3660, and slices of 0.01 minutes give 0.999¹⁰⁰⁰ ≈ 0.3677. They close in on e^(−1) ≈ 0.3679, the board's P(T > 10). This is the same limit as the Poisson page's [chance of no stars, slice by slice](/probability/poisson-distribution/#the-chance-of-no-stars-slice-by-slice).
+
+### Gaps between Poisson events
+
+If events happen independently at a steady rate λ, the count in a window of length t is Poisson with mean λt, and the gap from one event to the next is exponential with rate λ. "No bus in 10 minutes" says that the count is 0, and also that the wait is longer than 10. Either way the chance is e^(−1).
+
+Grinstead and Snell start from independent exponential gaps and derive the Poisson counts (§5.2, p. 207) <Cite id="grinstead2003" />.
+
+<GoDeeper label="waiting for the third bus" id="waits-for-several-buses">
+
+The wait for the n-th bus is the sum of n independent exponential gaps. [Means add, and for independent terms so do variances](/probability/sums-of-random-variables/#variance-of-a-sum-of-random-variables), so it has mean n/λ and variance n/λ². Counting from the bus that just left, the third bus comes after 30 minutes on average, with <Var name="sigma" /> = √3 × 10 ≈ 17.3205 minutes. The distribution of this sum is called the gamma distribution; Grinstead and Snell give its density on p. 207 <Cite id="grinstead2003" />.
+
+</GoDeeper>
+
+## Already waiting
+
+After some minutes with no bus, only the waits longer than that are still possible, so their chances have to be worked out again.
+
+Before you press anything: a bus just left, and 10 minutes have passed with no bus. At the start, the chance of waiting more than 10 minutes was about 0.3679. What is the chance of waiting more than 10 *more* minutes now: higher (a bus is due), the same, or lower? You may have met the dice version of this question on the geometric page. Does its answer carry over to minutes?
+
+<GoDeeper label="the expected wait from now">
+
+How long should you expect to wait from now: about 5 more minutes, about 10, or about 20?
+
+</GoDeeper>
+
+Minutes already waited steps through 0, 5, 10, 15 and 20. The minutes gone turn into a dotted line. The rest of the curve keeps its chances from the start until you press Check.
+
+Your task: set Minutes already waited to 10 minutes, pick your guess and press Check. Then compare the curve that is left with the dashed starting outline, which is the first curve moved right by the minutes you waited.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="bus-memory" />
+</div>
+
+The same. For that pick the board says "Yes, the same as at the start. Given no bus in the first 10 minutes: P(T > 20 | T > 10) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start: the wait doesn't remember the minutes gone."
+
+The curve that is left has been scaled up so that its area is 1 again, and it lands exactly on the starting outline: "From 10 to 12.5 minutes, given 10 minutes waited: ≈ 0.2212, the same as 0 to 2.5 minutes from the start." Every other step of Minutes already waited matches too.
+
+So the expected wait is the same too: "Expected wait from now: 10 more minutes, the same as at the start."
+
+A wait like this is called **memoryless**. Grinstead and Snell's example is a hard drive whose life is exponential with an average of 30 months. In their simulation, 10,000 drives that had already run for 15 months lasted another 29.74 months on average, not 15 (Example 2.17, p. 68) <Cite id="grinstead2003" />.
+
+### The proof, and why only this curve works
+
+A wait longer than r + t is also longer than r, so the [conditional probability](/probability/conditional-probability/#divide-by-b-not-by-everything) is a ratio of two survival chances, and the r cancels:
+
+P(T > r + t | T > r) = e^(−λ(r + t)) / e^(−λr) = e^(−λt) = P(T > t).
+
+This is Grinstead and Snell's proof (§5.2, pp. 206–207) <Cite id="grinstead2003" />. The geometric page shows the same thing for whole tries: [a run of misses doesn't make a six due](/probability/waiting-times-geometric-distribution/#does-a-run-of-misses-make-a-six-due).
+
+It also works backward. Among waits with a density, only the exponential is memoryless (Grinstead and Snell, p. 68) <Cite id="grinstead2003" />. The reason is that no memory means S(r + t) = S(r) × S(t): adding times multiplies chances, and among falling curves only e^(−λt) does that.
+
+<GoDeeper label="why no other curve has no memory" id="only-exponential">
+
+<StepThrough title="From S(r + t) = S(r) S(t) to e^(−λt)" rigor="sketch">
+
+1. No memory says S(r + t) = S(r) S(t) for all r, t ≥ 0.
+2. Repeat it: S(nt) = S(t)ⁿ for every whole number n ≥ 1, and so S(t/m) is the m-th root of S(t).
+3. S(1) lies strictly between 0 and 1. If S(1) were 1, then S(n) = 1 for every n and the wait would never end. If it were 0, every root S(1/m) would be 0 too, though S(t) must be close to 1 for very short times t.
+4. So at every fraction t, S(t) = S(1)^t = e^(−λt), with λ = −log S(1), a positive number.
+5. S never rises, so it can't jump away from this curve between two fractions. The formula holds for every t ≥ 0.
+
+</StepThrough>
+
+</GoDeeper>
+
+The chance per minute of a bus right now, given none so far, is called the hazard, h(t) = p(t)/S(t) (Rodríguez, §7.1.2, p. 2) <Cite id="rodriguez-survival" />. For the exponential it is λe^(−λt)/e^(−λt) = λ, the same at every minute. That is a test for real waits. Under a timetable the hazard rises as the next departure gets closer, and for a tire it rises with wear.
+
+### The bus paradox
+
+If you reach the stop at a random moment, your average wait is the full 10 minutes, not 5. Half of an average gap would be 5, which is why Grinstead and Snell call this the bus paradox (p. 164) <Cite id="grinstead2003" />. But however long ago the last bus left, the wait still to come averages 10 minutes.
+
+<GoDeeper label="why you land in a long gap" id="bus-paradox">
+
+Long gaps cover more of the clock than short ones, so a random moment is more likely to fall in a long gap. A gap's chance of catching you is proportional to its length, which makes the average length of the gap you land in 𝔼[T²]/𝔼[T] = 200/10 = 20 minutes, twice the average gap. You land halfway through it on average, so you wait 10. The 20 is this page's own calculation, and the simulation below checks it.
+
+The same thing happens whenever you sample things by the time they cover. Look at the user sessions open right now, and long sessions are over-represented.
+
+</GoDeeper>
+
+## Notation
+
+<NotationKey symbols={["time-to-event", "event-rate", "exponential-distribution", "time-value", "density", "interval-probability", "survival-function", "cdf", "conditional", "time-already-waited", "hazard", "expectation", "variance", "mu", "sigma", "log", "euler-number", "indicator", "poisson", "event-indicator"]} />
+
+<PreciseStatement>
+
+In plain words: T is how long you wait for the next event, when events happen independently at a steady rate.
+
+Let $\lambda > 0$. A random variable $T$ has the exponential distribution with rate $\lambda$, written $T \sim \operatorname{Exp}(\lambda)$, when it has the density
+
+$$
+p(t) = \lambda e^{-\lambda t}\, \mathbf{1}_{t \ge 0}.
+$$
+
+Goodfellow and coauthors write it this way, with an indicator that is 0 for negative values (§3.9.4, equation (3.25), p. 63) <Cite id="goodfellow2016prob" />. Then for $t \ge 0$ and $0 \le a \le b$:
+
+$$
+\begin{gathered}
+S(t) = P(T > t) = e^{-\lambda t}, \qquad F_T(t) = 1 - e^{-\lambda t}, \\
+P(a \le T \le b) = e^{-\lambda a} - e^{-\lambda b}, \\
+\mathbb{E}[T] = \vmu = \frac{1}{\lambda}, \qquad \operatorname{Var}[T] = \vsigma^2 = \frac{1}{\lambda^2}.
+\end{gathered}
+$$
+
+The median is $\log 2 / \lambda$.
+
+**Memoryless.** For all $r, t \ge 0$,
+
+$$
+P(T > r + t \mid T > r) = P(T > t).
+$$
+
+Among distributions with a density on $[0, \infty)$, only the exponential distributions have this property. Equivalently, the hazard $h(t) = p(t)/S(t)$ is the constant $\lambda$.
+
+**Poisson link.** If the gaps between events, starting at time 0, are independent and each $\operatorname{Exp}(\lambda)$, the number of events up to time $t$ is $\operatorname{Poisson}(\lambda t)$.
+
+**Boundary cases and facts.**
+
+- The density at $t = 0$ is $\lambda$, its largest value. For $\lambda > 1$ it is above 1, which [a density may be](/probability/probability-density-functions/#height-is-share-per-unit-area-is-share).
+- $P(T = t) = 0$ for every $t$, so $\le$ and $<$ give the same chances.
+- If $T \sim \operatorname{Exp}(\lambda)$ and $c > 0$, then $cT \sim \operatorname{Exp}(\lambda / c)$. A rate of 1/10 per minute is 6 per hour.
+- The shorter of two independent waits $\operatorname{Exp}(\lambda_1)$ and $\operatorname{Exp}(\lambda_2)$ is $\operatorname{Exp}(\lambda_1 + \lambda_2)$, because both last longer than $t$ with chance $e^{-\lambda_1 t} e^{-\lambda_2 t}$. Grinstead and Snell set the equal-rate case as Exercise 7.2.10 (p. 303). The wait with rate $\lambda_1$ ends first with chance $\lambda_1 / (\lambda_1 + \lambda_2)$ (their Exercise 5.2.34, p. 223) <Cite id="grinstead2003" />.
+- $\lambda = 0$ is excluded: the event would never come.
+- Some software takes the scale $1/\lambda$ instead of the rate $\lambda$.
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="The area to the right of t is e^(−λt)" rigor="full">
+
+1. An antiderivative of $\lambda e^{-\lambda x}$ is $-e^{-\lambda x}$, and $e^{-\lambda x} \to 0$ as $x \to \infty$. So
+
+   $$
+   \int_t^\infty \lambda e^{-\lambda x}\, dx = 0 - \left(-e^{-\lambda t}\right) = e^{-\lambda t}.
+   $$
+
+   Grinstead and Snell compute the same area in Example 4.20 (p. 163) <Cite id="grinstead2003" />.
+2. At $t = 0$ the area is 1. So $p$ is never negative and has total area 1, which makes it a density.
+3. The rest of the area gives $F_T(t) = 1 - e^{-\lambda t}$. Board check: $1 - e^{-1} \approx 0.6321$ for 0 to 10 minutes.
+
+</StepThrough>
+
+<StepThrough title="The mean, the variance and the median" rigor="full">
+
+1. Integrate by parts. The boundary term $-t e^{-\lambda t}$ is 0 at both ends, which leaves the area under $S$:
+
+   $$
+   \mathbb{E}[T] = \int_0^\infty t\, \lambda e^{-\lambda t}\, dt = \int_0^\infty e^{-\lambda t}\, dt = \frac{1}{\lambda}.
+   $$
+
+2. By parts again, using step 1:
+
+   $$
+   \mathbb{E}[T^2] = \int_0^\infty t^2 \lambda e^{-\lambda t}\, dt = 2 \int_0^\infty t\, e^{-\lambda t}\, dt = \frac{2}{\lambda^2}.
+   $$
+
+3. So $\vsigma^2 = \mathbb{E}[T^2] - \vmu^2 = 2/\lambda^2 - 1/\lambda^2 = 1/\lambda^2$, and $\vsigma = 1/\lambda$ (Grinstead and Snell, Example 6.26, p. 273) <Cite id="grinstead2003" />.
+4. The median $m$ solves $e^{-\lambda m} = 1/2$, so $m = \log 2 / \lambda$. Board check: buses every 10 minutes give $\vmu = 10$, $\vsigma = 10$ and $m \approx 6.9315$.
+
+</StepThrough>
+
+<StepThrough title="No memory" rigor="full">
+
+1. For $r, t \ge 0$ the event $T > r + t$ is contained in $T > r$, so both happen exactly when $T > r + t$ does. And $P(T > r) = e^{-\lambda r}$ is never 0, so the conditional probability is defined.
+2. Divide:
+
+   $$
+   P(T > r + t \mid T > r) = \frac{e^{-\lambda (r + t)}}{e^{-\lambda r}} = e^{-\lambda t} = P(T > t).
+   $$
+
+</StepThrough>
+
+<PropertiesTable family="exponential" examplesHeading="Buses every 10 minutes" examples={{
+  density: "Tallest at 0: 0.1 per minute",
+  survival: "$P(T > 10) \\approx 0.3679$",
+  cdf: "0 to 10 minutes: $\\approx 0.6321$",
+  mean: "10 minutes",
+  variance: "100 minutes², so $\\vsigma = 10$ minutes",
+  median: "$\\approx 6.9315$ minutes",
+  memoryless: "10 minutes waited: 10 more still has chance $\\approx 0.3679$",
+  hazard: "0.1 per minute, at every minute",
+  minimum: "Two such routes: the first bus comes after 5 minutes on average",
+  poisson: "No bus in 10 minutes: $e^{-1} \\approx 0.3679$",
+}} />
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="How long for the next bus?">
+
+Buses come at random, every 10 minutes on average, and one has just left. The rate is λ = 1/10 per minute, so P(T > 15) = e^(−1.5) ≈ 0.2231, and P(5 ≤ T ≤ 15) = e^(−0.5) − e^(−1.5) ≈ 0.6065 − 0.2231 = 0.3834. Both answers assume that there is no timetable and that the rate stays the same for the whole wait.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="The hard drive that is still running">
+
+Grinstead and Snell's drive has an exponential life with a mean of 30 months, so λ = 1/30 per month (Example 2.17, pp. 66–68) <Cite id="grinstead2003" />.
+
+(a) A new drive lasts more than 30 months with chance e^(−1) ≈ 0.3679. (b) A drive has run for 15 months. It fails in the next 6 months with chance 1 − e^(−6/30) ≈ 0.1813, the same as for a new drive. (c) Its expected further life is still 30 months.
+
+If drives wear out, their hazard rises with age, and this model is too kind to old ones.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="A cancellation rate when some customers haven't left" faded>
+
+You watch six customers for up to 12 months. Three cancel, after 2, 5 and 7 months. Three are still subscribed at 12 months, so all you know about their waits is that they are longer than 12. Assume the waits are independent and exponential with the same rate λ.
+
+A cancellation at t months adds log p(t) = log λ − λt to the log-likelihood, and a customer who stayed adds log S(12) = −12λ. Added up, that is (number of cancellations) × log λ − λ × (total months watched), where the months of all six customers count (Rodríguez, equation (7.8), p. 7) <Cite id="rodriguez-survival" />. Find the total, then the λ where the slope of the log-likelihood is 0. What do you get if you drop the three who stayed?
+
+<div slot="solution">
+
+The total is 2 + 5 + 7 + 12 + 12 + 12 = 50 months, so the log-likelihood is 3 log λ − 50λ. Its slope is 3/λ − 50, which is 0 at λ = 3/50 = 0.06 a month, a mean of 50/3 ≈ 16.7 months.
+
+Dropping the three who stayed gives 3/14 ≈ 0.2143 a month, a mean of 4.7 months. That throws away 36 months of watching with no cancellation, and it removes the longest waits, because those are the ones most likely to be unfinished. Counting the three as if they had canceled at 12 gives 6/50 = 0.12, a mean of 8.3 months, by adding cancellations nobody saw. Both rates come out too high.
+
+</div>
+
+</WorkedExample>
+
+## The exponential distribution in machine learning
+
+### Survival models and unfinished waits
+
+A survival model predicts how long until an event. What sets its data apart is that some waits are censored: watching stopped before the event came, so you know only that the wait is longer than some time (Rodríguez, pp. 1 and 5–6) <Cite id="rodriguez-survival" />.
+
+The likelihood uses both kinds. A finished wait tᵢ contributes its density p(tᵢ), and a censored one contributes the chance of lasting that long, S(tᵢ). This is right as long as the reason watching stopped says nothing more about the wait. With dᵢ = 1 for a finished wait and dᵢ = 0 for a censored one, the exponential's log-likelihood is
+
+$$
+\log L(\lambda) = \sum_i \left( d_i \log \lambda - \lambda t_i \right).
+$$
+
+It is largest at $\hat{\lambda}$ = (number of events) ÷ (total time watched), as in worked example 3 (§7.2.2, pp. 6–8) <Cite id="rodriguez-survival" />. If every wait is finished, that is 1 divided by the average wait.
+
+Up to a constant, this is also the log-likelihood of a Poisson count of events whose mean is λ × (total time watched) (p. 8) <Cite id="rodriguez-survival" />. So software with a [Poisson loss](/probability/poisson-distribution/#the-poisson-loss-for-count-targets) can fit it.
+
+### Neural networks that predict a hazard
+
+A neural survival model can output a hazard for each input. In Kvamme and Borgan's PC-Hazard, time is cut into intervals and the hazard is constant inside each one, so within an interval the wait behaves like an exponential one. A softplus, log(1 + eᶻ), keeps each hazard positive, and training minimizes the negative censored log-likelihood, added up over the intervals (§4.3, pp. 12–13) <Cite id="kvamme2019" />. With a single interval and the same hazard for everyone, this is worked example 3 again.
+
+### Rate or scale: simulating waiting times
+
+Check whether a library wants the rate λ or the mean 1/λ, which is called the scale. Python's `random.expovariate` <Cite id="python-random" /> and PyTorch's `Exponential` <Cite id="pytorch-distributions" /> take the rate. NumPy's `Generator.exponential` takes the scale <Cite id="numpy-exponential" />.
+
+You can also make a wait from a uniform random number U between 0 and 1, as −log(1 − U)/λ. Grinstead and Snell use −log(U)/λ, which has the same distribution (equation (5.5), p. 207) <Cite id="grinstead2003" />. The CDF page explains [why this gives exponential waits](/probability/pmf-vs-pdf-vs-cdf/#turning-uniform-numbers-into-samples).
+
+## Simulate bus waits in code
+
+This runs in your browser and stops with an error if a number this page computes is off.
+
+<PyRunner
+  title="exponential.py"
+  code={`
+import math
+import random
+from bisect import bisect_right
+from statistics import fmean, pstdev
+
+# e to a power is irrational, so this code uses floats and compares them within a stated tolerance.
+RATE = 1 / 10  # buses per minute, so 10 minutes apart on average
+
+
+def density(t, rate):
+    """Height of the curve at t minutes: chance per minute."""
+    return rate * math.exp(-rate * t) if t >= 0 else 0.0
+
+
+def survival(t, rate=RATE):
+    """P(T > t), the area to the right of t."""
+    if t < 0:
+        raise ValueError(f"a wait can't be negative, got t = {t}")
+    return math.exp(-rate * t)
+
+
+def between(a, b, rate=RATE):
+    """P(a <= T <= b), the area from a to b."""
+    if not 0 <= a <= b:
+        raise ValueError(f"needs 0 <= a <= b, got a = {a}, b = {b}")
+    return survival(a, rate) - survival(b, rate)
+
+
+def median(rate):
+    return math.log(2) / rate
+
+
+def close(x, y, tol=1e-12):
+    return abs(x - y) < tol
+
+
+def places(values, k=4):
+    return [round(value, k) for value in values]
+
+
+def raises(function, *args):
+    try:
+        function(*args)
+    except ValueError:
+        return True
+    return False
+
+
+assert raises(survival, -1) and raises(between, 5, 2) and raises(between, -1, 2)
+assert density(-1, RATE) == 0
+
+# Board 1: the three stretches, and the tallest point.
+stretches = [between(0, 2.5), between(5, 7.5), between(10, 12.5)]
+assert places(stretches) == [0.2212, 0.1342, 0.0814]
+assert density(0, RATE) == 0.1 and round(density(10, RATE), 4) == 0.0368
+assert round(between(0, 10), 4) == 0.6321 and close(between(0, 10), 1 - math.exp(-1))
+steps = [between(2.5 * i, 2.5 * (i + 1)) for i in range(16)]
+assert places(steps[:6]) == [0.2212, 0.1723, 0.1342, 0.1045, 0.0814, 0.0634]
+assert all(close(b / a, math.exp(-0.25)) for a, b in zip(steps, steps[1:]))
+assert round(math.exp(-0.25), 4) == 0.7788
+assert close(sum(steps) + survival(40), 1) and round(sum(steps), 4) == 0.9817
+print("0 to 2.5, 5 to 7.5, 10 to 12.5 minutes:", places(stretches))
+
+# Waits longer than t, and a stretch as a difference.
+assert places([survival(t) for t in (5, 10, 15, 20, 30, 40)]) == [0.6065, 0.3679, 0.2231, 0.1353, 0.0498, 0.0183]
+assert round(between(5, 15), 4) == 0.3834
+
+# The other presets: buses every 5 and every 20 minutes.
+assert round(survival(10, 1 / 5), 4) == 0.1353 and round(survival(10, 1 / 20), 4) == 0.6065
+assert places([median(1 / 10), median(1 / 5), median(1 / 20)]) == [6.9315, 3.4657, 13.8629]
+assert close(survival(median(RATE)), 1 / 2) and round(math.log(2), 4) == 0.6931
+
+# Mean, variance and total area by thin strips from 0 to 400 minutes (midpoints).
+STEP = 0.01
+mids = [(i + 0.5) * STEP for i in range(40_000)]
+heights = [density(t, RATE) for t in mids]
+area = sum(heights) * STEP
+mean = sum(t * h for t, h in zip(mids, heights)) * STEP
+mean_square = sum(t * t * h for t, h in zip(mids, heights)) * STEP
+assert close(area, 1, 1e-3) and close(mean, 10, 1e-3) and close(mean_square, 200, 1e-3)
+assert close(mean_square - mean**2, 100, 1e-3) and close(math.sqrt(1 / RATE**2), 10)
+assert close(sum(survival(t) for t in mids) * STEP, 10, 1e-3)  # the area under S(t) is the mean
+print(f"by strips: area {area:.4f}, mean {mean:.4f}, variance {mean_square - mean**2:.4f}")
+
+# Slice 10 minutes into tiny trials: 10, 100, then 1,000 slices.
+sliced = [(1 - RATE * 10 / n) ** n for n in (10, 100, 1000)]
+assert places(sliced) == [0.3487, 0.366, 0.3677]
+assert sliced[0] < sliced[1] < sliced[2] < math.exp(-1)
+
+# Poisson counts and the gaps between events.
+def poisson(k, expected):
+    return math.exp(-expected) * expected**k / math.factorial(k)
+
+
+assert close(poisson(0, RATE * 10), survival(10))
+assert close(poisson(0, 3), survival(60, 1 / 20)) and round(survival(60, 1 / 20), 4) == 0.0498
+assert close(3 / RATE, 30) and round(math.sqrt(3 / RATE**2), 4) == 17.3205  # the third bus
+
+# Board 2: the chances given r minutes with no bus.
+for r in (0, 5, 10, 15, 20):
+    assert close(survival(r + 10) / survival(r), survival(10))
+    assert close(between(r, r + 2.5) / survival(r), between(0, 2.5))
+print(f"P(T > 20 | T > 10) = {survival(20) / survival(10):.4f}, P(T > 10) = {survival(10):.4f}")
+
+# The hazard is the rate at every minute.
+assert all(close(density(t, RATE) / survival(t), RATE) for t in (0, 3, 10, 27.5))
+
+# Worked example 2: a drive with a mean life of 30 months.
+assert round(survival(30, 1 / 30), 4) == 0.3679
+fails_soon = 1 - survival(21, 1 / 30) / survival(15, 1 / 30)
+assert round(fails_soon, 4) == 0.1813 and close(fails_soon, 1 - survival(6, 1 / 30))
+
+# Worked example 3: six customers, three of them still subscribed at 12 months.
+left, staying = [2, 5, 7], [12, 12, 12]
+events, watched = len(left), sum(left) + sum(staying)
+assert (events, watched, sum(staying)) == (3, 50, 36) and events / watched == 0.06
+
+
+def log_likelihood(rate):
+    return events * math.log(rate) - rate * watched
+
+
+def poisson_log_likelihood(rate):
+    return math.log(poisson(events, rate * watched))
+
+
+grid = [i / 1000 for i in range(1, 1000)]
+assert max(grid, key=log_likelihood) == max(grid, key=poisson_log_likelihood) == 0.06
+assert close(events / 0.06 - watched, 0, 1e-9)
+shift = 3 * math.log(50) - math.log(6)
+assert all(close(poisson_log_likelihood(x) - log_likelihood(x), shift, 1e-9) for x in (0.02, 0.06, 0.2))
+assert round(survival(12, 0.06), 4) == 0.4868 and round(50 / 3, 1) == 16.7
+dropped, as_events = events / sum(left), 6 / watched
+assert round(dropped, 4) == 0.2143 and round(1 / dropped, 1) == 4.7
+assert as_events == 0.12 and round(1 / as_events, 1) == 8.3
+assert log_likelihood(0.06) > log_likelihood(as_events) > log_likelihood(dropped)
+
+# Check yourself, the first of two waits, and NumPy's call-center example.
+assert round(median(1 / 20), 4) == 13.8629 and round(survival(20, 1 / 20), 4) == 0.3679
+assert close((1 / 200) / (1 / 200 + 1 / 100), 1 / 3)
+assert close(survival(7) * survival(7), survival(7, 2 * RATE)) and close(1 / (2 * RATE), 5)
+assert round(between(4, 5, 1 / 4), 2) == 0.08
+
+# Simulation, seeded: 100,000 waits made from uniform numbers.
+rng = random.Random(0)
+waits = [-math.log(1 - rng.random()) / RATE for _ in range(100_000)]
+late = [wait - 10 for wait in waits if wait > 10]
+share_late = len(late) / len(waits)
+share_later = sum(extra > 10 for extra in late) / len(late)
+print(f"simulated: mean {fmean(waits):.3f}, sd {pstdev(waits):.3f}, over 10: {share_late:.4f}")
+print(f"already 10 minutes in: over 10 more {share_later:.4f}, mean still to come {fmean(late):.2f}")
+assert close(fmean(waits), 10, 0.15) and close(pstdev(waits), 10, 0.2)
+assert close(share_late, math.exp(-1), 0.005) and close(share_later, math.exp(-1), 0.01)
+assert close(fmean(late), 10, 0.3)
+
+# Python's own generator takes the rate, not the mean.
+rng = random.Random(1)
+assert close(fmean(rng.expovariate(RATE) for _ in range(100_000)), 10, 0.15)
+
+# The bus paradox: 100,000 riders reach the stop at random times.
+rng = random.Random(2)
+ROAD = 1_000_000  # minutes
+buses = [0.0]
+while buses[-1] <= ROAD:  # the last bus comes after the road ends, so every rider gets one
+    buses.append(buses[-1] + rng.expovariate(RATE))
+rider_waits, gaps = [], []
+for _ in range(100_000):
+    arrival = rng.random() * ROAD
+    following = bisect_right(buses, arrival)
+    rider_waits.append(buses[following] - arrival)
+    gaps.append(buses[following] - buses[following - 1])
+print(f"riders wait {fmean(rider_waits):.2f} minutes, in gaps of {fmean(gaps):.2f} on average")
+assert close(fmean(rider_waits), 10, 0.3) and close(fmean(gaps), 20, 0.5)
+assert close((2 / RATE**2) / (1 / RATE), 20)
+`}
+/>
+
+In 100,000 simulated waits, the share over 10 minutes and, among those, the share that lasts 10 minutes more both land near 0.3679. Riders who arrive at random wait about 10 minutes on average, in gaps that average about 20.
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-11-28">
+
+**From one constant rate to a network's rates.** A constant hazard is usually too simple for real data. Rodríguez's piecewise exponential model lets the hazard change from one time interval to the next and can be fitted as a Poisson regression (§7.4.3, p. 18) <Cite id="rodriguez-survival" />. Kvamme and Borgan's PC-Hazard (a 2019 preprint, published in 2021) lets a neural network output the hazard in each interval <Cite id="kvamme2019" />. They compared methods on simulated data with 37% of the waits censored and training sets of 3,000 to 50,000 (§5, p. 14). PC-Hazard did better with coarse time grids of five points. Measured by squared error, it was best on the smallest training set, while a discrete-time method with interpolation was better on the two larger ones. The authors describe all the differences as small (§5.3, p. 17) <Cite id="kvamme2019" />. These are results on their own simulations, not a general ranking.
+
+**What the field looks like.** Wiegrebe and coauthors review 61 deep survival methods (§3.1) <Cite id="wiegrebe2023" />. Of these, 26 extend the Cox model, which lets inputs multiply a shared baseline hazard, and three build on piecewise exponential models. Many methods handle only the simplest setting: one kind of event, with some waits unfinished as in worked example 3 (abstract). Nine of the 61 are designed for competing risks, where any of several kinds of event can come first (§3.4.1, p. 17). Outcomes beyond these two settings are rarely addressed (§4, p. 22) <Cite id="wiegrebe2023" />.
+
+**What is open.** It is not settled which of these methods is best. The most popular score is the C-index, which checks whether the model ranks pairs of waits in the right order. The review cites work suggesting that most of the measures used so far are not proper scoring rules, so a model that reports the true chances need not get the best score. The review concludes that the published results can't be compared directly and asks for neutral benchmark studies (§3.6, pp. 20–21) <Cite id="wiegrebe2023" />. Training is a second open problem: the review notes that many losses built from parametric survival models are poorly conditioned, which makes them hard to optimize numerically (§4, p. 22) <Cite id="wiegrebe2023" />.
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="standard" question="Buses come at random, every 20 minutes on average. Find the median wait and P(T > 20).">
+The rate is λ = 1/20 per minute. The median is log 2/λ = 20 log 2 ≈ 13.8629 minutes, and P(T > 20) = e^(−20/20) = e^(−1) ≈ 0.3679. The chance of outlasting the mean is the same at every rate.
+</CheckYourself>
+
+<CheckYourself level="standard" question="A 60-watt bulb has an exponential life with mean 200 hours, and a 100-watt bulb, independent of it, one with mean 100 hours. What is the chance that the 100-watt bulb outlasts the 60-watt bulb?">
+1/3. The 100-watt bulb outlasts the other when the 60-watt bulb fails first. The rates are 1/200 and 1/100 per hour, so that has chance (1/200)/(1/200 + 1/100) = (1/200)/(3/200) = 1/3. This is Grinstead and Snell's Exercise 5.2.34 (p. 223) <Cite id="grinstead2003" />.
+</CheckYourself>
+
+<CheckYourself level="proof" question="Show that if P(T > t) = e^(−λt) for every t ≥ 0, then P(T > r + t | T > r) = P(T > t).">
+The event "T > r + t and T > r" is just T > r + t. So the conditional chance is $e^{-\lambda(r + t)} / e^{-\lambda r} = e^{-\lambda t}$, which is P(T > t).
+</CheckYourself>
+
+<CheckYourself level="intuition" question="Which is the best candidate for an exponential model: the time until the next six on a die rolled once a second, the time until the next email when emails arrive independently at a steady rate, or the time until a new tire wears out?">
+The email. The wait for a six is counted in whole rolls, so it is geometric. Rolling faster doesn't change that: each roll still has a 1/6 chance, and a close match needs many trials with a tiny chance each. A tire wears, so its hazard rises with age.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="The most likely wait is the average wait.">
+    The density is tallest at 0. With buses every 10 minutes, the first 2.5 minutes hold 0.2212 of the chance and 10 to 12.5 minutes only 0.0814.
+  </Mistake>
+  <Mistake wrong="After a long wait, the next bus is due.">
+    For an exponential wait, the chance of 10 more minutes is 0.3679 however long you have waited. Only a timetable makes a bus due.
+  </Mistake>
+  <Mistake wrong="λ is the average wait.">
+    λ is a rate, in events per minute, and the mean wait is 1/λ. A rate of 0.1 a minute means 10 minutes on average.
+  </Mistake>
+  <Mistake wrong="In NumPy, rng.exponential(0.1) simulates buses every 10 minutes.">
+    NumPy takes the scale, which is the mean, so that call draws waits of 0.1 minutes on average. Use `rng.exponential(scale=10)`, or Python's `random.expovariate(0.1)`, which takes the rate.
+  </Mistake>
+  <Mistake wrong="Customers who haven't left yet carry no information, so drop them.">
+    Each one says "longer than 12 months". Dropping them turns 3/50 = 0.06 a month into 3/14 ≈ 0.2143.
+  </Mistake>
+  <Mistake wrong="The exponential and the Poisson are two names for one distribution.">
+    The Poisson counts the events in a window. The exponential measures the gap to the next one.
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
