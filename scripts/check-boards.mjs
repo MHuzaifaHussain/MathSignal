@@ -26070,4 +26070,167 @@ const scanForecastTexts = (texts, where) => {
 	}
 }
 
+// ---- FunctionCurve forecast: the island and its files (decision 0036) ----
+// FunctionCurveForecast is wiring only. The page source before Check gives nothing away, kept room included. What a
+// server render can't show is read from the source: a drag that moves the dot is spoken once and a click never, each
+// control sends its own action, and every line stands in its place. Then the board-wide scans, for this family's files.
+{
+	const { readdirSync } = await import('node:fs');
+	const REACT = 'src/components/react';
+	const ISLAND = 'FunctionCurveForecast.tsx';
+	const FORECAST_DIR = 'functionCurveForecast';
+	const { allForecastStates, allowedForecasts, forecastPosition } = await import('../src/components/react/functionCurveForecast/forecastState.ts');
+	const { forecastDrawing, pointAt } = await import('../src/components/react/functionCurveForecast/forecastMarks.ts');
+	const { LATER_SETUPS } = await import('../src/components/react/functionCurve/setups.ts');
+	assert.equal(`${LATER_SETUPS['honest-forecast'].island}.tsx`, ISLAND);
+
+	// ---- The page source ----
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+		const { default: FunctionCurveForecast } = await import('./${REACT}/${ISLAND}');
+		const outcome = (setup) => {
+			try {
+				return { html: renderToString(createElement(FunctionCurveForecast, { setup })) };
+			} catch (error) {
+				return { error: error.message };
+			}
+		};
+		process.stdout.write(JSON.stringify({ own: outcome('honest-forecast'), foreign: outcome('sigmoid-logit'), unknown: outcome('nope') }));
+	`);
+	assert.match(rendered.foreign.error, /^FunctionCurveForecast: setup "sigmoid-logit" belongs to FunctionCurveLogit$/);
+	assert.match(rendered.unknown.error, /^FunctionCurve: unknown setup "nope"$/);
+	const { html } = rendered.own;
+	assert.ok(html, `the island renders honest-forecast: ${rendered.own.error}`);
+	assertIdsResolve(html, 'honest-forecast');
+	const assertInOrder = (source, parts, what) => {
+		let from = 0;
+		for (const part of parts) {
+			const at = source.indexOf(part, from);
+			assert.ok(at >= 0, `${what} has "${part}", after what comes before it`);
+			from = at + part.length;
+		}
+	};
+	const ROOM = 'class="ms-live-room" aria-hidden="true" data-longest="';
+	assertInOrder(html, [
+		'aria-label="The average charge for one forecast q at a time under the absolute rule',
+		'<p class="ms-fncurve-status">It rains on 7 days in 10.',
+		'class="ms-live-line is-status"', 'Absolute rule: the charge is 1 − q if it rains and q if it stays dry.', ROOM,
+		'class="ms-fncurve-plane" aria-hidden="true"',
+		'class="ms-live-line is-readout"', 'Forecast 0.5. Rain: charge 0.5. Dry: charge 0.5.', ROOM,
+		'class="ms-live-line is-readout"', 'Average over 7 wet days and 3 dry: 0.7 × 0.5 + 0.3 × 0.5 = 0.5.', ROOM,
+		'class="ms-board-tray"', '>Forecast q<', '>Your best forecast<', '>Check<', 'Table view', '<div class="ms-dist-table-fit"><table', '>Reset<',
+	], 'the opening');
+	assert.equal(html.split('class="ms-live-line').length - 1, 3, 'three lines keep room before Check');
+	assert.equal(html.split('type="range"').length - 1, 2);
+	for (const waits of ['ms-fncurve-feedback', 'ms-fncurve-note', 'Show the answer', 'Rule:', 'aria-pressed', 'Tangent']) assert.ok(!html.includes(waits), `the opening holds no "${waits}"`);
+	// Every text and every attribute a reader could find: the kept room is in data-longest, a name in aria-label.
+	const readable = (markup) => [
+		...[...markup.matchAll(/>([^<]+)</g)].map(([, text]) => text),
+		...[...markup.matchAll(/\s(?:aria-label|aria-valuetext|aria-description|title|alt|data-longest)="([^"]*)"/g)].map(([, text]) => text),
+	];
+	const texts = readable(html);
+	assert.equal(texts.filter((text) => text.startsWith('Absolute rule: ')).length, 3, 'the scan reads the line, what is spoken for it and the room it keeps');
+	assert.ok(texts.length > 30, `${texts.length} texts in the page source`);
+	scanForecastTexts(texts, 'page source');
+	assert.throws(() => scanForecastTexts(readable('<p><span data-longest="the honest forecast."></span></p>'), 'test'), assert.AssertionError);
+	const headers = [...html.matchAll(/<th scope="row"[^>]*>([\s\S]*?)<\/th>/g)].map(([, text]) => Number.parseFloat(text));
+	assert.deepEqual(headers, [0.5, 0.6, 0.7, 0.8], 'the table lists the four forecasts on offer');
+
+	// ---- The dot and its slider agree ----
+	const seen = new Set();
+	for (const state of allForecastStates()) {
+		const key = [state.checked, state.rule, state.forecastIndex].join('|');
+		if (seen.has(key)) continue;
+		seen.add(key);
+		assert.equal(allowedForecasts(state)[forecastPosition(state)], state.forecastIndex, key);
+		const point = forecastDrawing(state).marks.find((mark) => mark.kind === 'point');
+		assert.deepEqual(pointAt(state), point.at, key);
+		assert.equal(point.movable, true, key);
+	}
+	assert.equal(seen.size, 4 + 21 + 21 + 19);
+
+	// ---- The wiring ----
+	const island = readText(`${REACT}/${ISLAND}`).replace(/\r\n/g, '\n');
+	const wired = (parts) => assertInOrder(island, parts, ISLAND);
+	assert.match(island, /export default function FunctionCurveForecast\(\{ setup \}: FunctionCurveForecastProps\) \{\n {2}assertSetupFamily\("FunctionCurveForecast", "forecast", setup\);/, 'the first statement checks the setup');
+	wired(['reducer: forecastReducer,', 'announcementFor,', 'sliderAction,', 'sliderHolds,', 'onSend: () => {\n        dotMoved.current = false;', 'announceDelay: () => 0,', 'undefined,\n    initialForecastState,']);
+	wired(['case "forecast":\n      return { type: "forecast", index: allowedForecasts(state)[value] };', 'case "guess":\n      return { type: "guess", index: value };']);
+	wired(['case "forecast":\n      return forecastPosition(state) === value;', 'case "guess":\n      return state.guessIndex === value;']);
+	// A drag snaps to a forecast on offer, marks itself only when the dot moves, and is spoken once, when it ends.
+	wired(['const constrain = useCallback(', 'pointAt({ ...current, forecastIndex: nearestForecastIndex(current, point[0]) })', 'return [across, up];']);
+	wired(['const movePoint = useCallback(', 'const index = nearestForecastIndex(current, point[0]);', 'if (index === current.forecastIndex) return;', 'stateRef.current = forecastReducer(current, action);', 'sliderGuard.interrupt();', 'dotMoved.current = true;', 'dispatchSilently(action);']);
+	wired(['const handleInteractionEnd = useCallback(', 'if (!dotMoved.current) return;', 'dotMoved.current = false;', 'announcementFor(current, { type: "forecast", index: current.forecastIndex })', 'if (said) announce(said);']);
+	assert.equal(island.split('dotMoved.current = true;').length, 2, 'only a move of the dot marks a drag');
+	assert.ok(!island.includes('handleLabels'), 'the dot stays out of the tab order: Forecast q is the keyboard path');
+	// The tray, in the order controlsFor lists it. Each control sends its own action.
+	wired([
+		'const tray = (',
+		'draws("forecast")', 'label={FORECAST_LABELS.forecast}', 'value={forecastPosition(state)}', 'min={0}', 'max={allowedForecasts(state).length - 1}', 'step={1}', 'moveSlider("forecast", value)', 'commitSlider("forecast", value)', 'format={texts.forecast.format}', 'describe={texts.forecast.describe}',
+		'draws("guess")', 'label={FORECAST_LABELS.guess}', 'value={state.guessIndex}', 'min={0}', 'max={FORECAST_SETUP.guess.maxIndex}', 'step={1}', 'moveSlider("guess", value)', 'commitSlider("guess", value)', 'format={texts.guess.format}', 'describe={texts.guess.describe}',
+		'draws("check")', '<CheckButtons', 'progress={state}', 'onCheck={() => send({ type: "check" })}', 'onShowAnswer={() => send({ type: "show-answer" })}',
+		'draws("rule")', '<div className="ms-forecast-rules">', '<PresetButtons', 'activeId={state.rule}', 'pickPreset({ type: "rule", rule: id as Rule }, alreadyShowingLine(id as Rule))',
+		'{note && (', 'className="ms-fncurve-note"',
+		'draws("tangent")', 'role="switch" aria-checked={state.tangentOn}', 'send({ type: "tangent", on: !state.tangentOn })',
+		'draws("table")', '<TableFold open={state.tableOpen}', 'send({ type: "table", open })', '<CurveTables table={forecastTable(state)} />',
+	]);
+	// The frame: the verdict takes focus, the rule stays above the plane and the charges stay between it and the sliders.
+	wired([
+		'<Board label={boardLabel(state).spoken} tray={tray} onReset={() => send({ type: "reset" })} announcement={announcement} onInteractionEnd={handleInteractionEnd}>',
+		'{status && (', '{verdict && (', '<p ref={feedbackRef} className="ms-fncurve-feedback" tabIndex={-1}>',
+		'<LiveLines type="status" lines={statusLiveLines(state)} />',
+		'<div ref={planeRef} className="ms-fncurve-plane" aria-hidden="true">\n          <DrawnPlane drawing={forecastDrawing(state)} size={planeSize} onMovePoint={movePoint} constrain={constrain} />',
+		'<LiveLines lines={readoutLiveLines(state)} />',
+	]);
+	assert.ok(island.includes('const planeSize = useSquarePlane(planeRef);'), 'the hook that measures the plane also lets a finger drag its dot');
+	assert.equal(island.split('<LiveLines').length, 3, 'every line that changes keeps its room');
+	assert.ok(!island.includes('readoutLines('), 'no readout is drawn without its room');
+	assert.ok(!island.includes(['Guess', 'Check.tsx'].join('')), 'a wrong forecast may be tried again, so the island uses CheckButtons');
+	const folds = [...island.matchAll(/<TableFold\b(?:=>|[^>])*>([\s\S]*?)<\/TableFold>/g)].map(([, inner]) => inner.trim());
+	assert.deepEqual(folds, ['<CurveTables table={forecastTable(state)} />'], 'CurveTables is the one thing under Table view');
+
+	// ---- The files ----
+	const FORECAST_FILE_TOKENS = ['plotColors', '--ms-', 'var(--', 'Theme.', 'katex', '<LaTeX', '—', '<Mafs', 'Line.Segment', 'strokeDasharray', 'dangerouslySetInnerHTML'];
+	const FORECAST_FILE_PATTERNS = [
+		[/#[0-9a-fA-F]{3,8}\b/, 'a hex color'],
+		[/["'`](?:pink|blue|mu|sigma)["'`]/, 'a meaning color, and a forecast is no statistic'],
+		[/\b(toFixed|toPrecision|toLocaleString|formatNumber|decimalText)\(|\bIntl\./, 'a number formatted outside numbers.ts'],
+		[/Values (with ≈|said with about) are rounded/, 'its own copy of the rounded-values sentence'],
+		[WEEK3_FILE_RULES.banned, 'a banned word'],
+		[WEEK3_FILE_RULES.british, 'a British form'],
+		[/attach="|strokeWidth: \d|weight=\{\d/, 'a label side or weight fixed in JSX'],
+	];
+	const scanForecastFile = (name, source) => {
+		for (const token of FORECAST_FILE_TOKENS) assert.ok(!source.includes(token), `${name} contains "${token}"`);
+		for (const [pattern, what] of FORECAST_FILE_PATTERNS) assert.ok(!pattern.test(source), `${name} holds ${what}`);
+	};
+	const forecastFiles = readdirSync(`${REACT}/${FORECAST_DIR}`).map((name) => `${FORECAST_DIR}/${name}`);
+	for (const name of ['Describe', 'Marks', 'Model', 'Setups', 'State']) assert.ok(forecastFiles.includes(`${FORECAST_DIR}/forecast${name}.ts`), `forecast${name}.ts is scanned`);
+	for (const name of [...forecastFiles, ISLAND]) scanForecastFile(name, readText(`${REACT}/${name}`));
+	assert.ok(/\bROUNDED_VALUES_NOTE\b/.test(readText(`${REACT}/${FORECAST_DIR}/forecastDescribe.ts`)), 'the table uses the shared rounded-values sentence');
+	for (const broken of ['fill="#fff"', 'value.toFixed(4)', 'color: var(--ms-mu)', "color: 'blue'", 'color="sigma"', 'a — b', "' Values with ≈ are rounded to 4 decimal places.'", 'the centre', '<Mafs height={size}>', '<LaTeX tex="q" />']) {
+		assert.throws(() => scanForecastFile('sample.ts', broken), assert.AssertionError, `the scan catches ${broken}`);
+	}
+	// The plane's size is the one size in the island, and it is measured on screen already (decision 0025).
+	assert.deepEqual([...island.matchAll(/\b(height|size|weight)=\{([^{}]*)\}/g)].map(([text]) => text), ['size={planeSize}']);
+	// Its one style: a pressed rule is as wide as before, so the buttons never change rows as the reader goes between them.
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	const [openMark, closeMark] = ['/* ---- FunctionCurveForecast (decision 0036) ---- */', '/* ---- end FunctionCurveForecast ---- */'];
+	for (const marker of [openMark, closeMark]) assert.equal(css.split(marker).length, 2, `"${marker}" occurs once`);
+	const own = css.slice(css.indexOf(openMark) + openMark.length, css.indexOf(closeMark)).replace(/\/\*[\s\S]*?\*\//g, '').trim();
+	assert.equal(own, ".ms-forecast-rules .ms-board-presets .ms-board-button[aria-pressed='true'] {\n\tfont-weight: inherit;\n\t-webkit-text-stroke: 0.03em currentColor;\n}");
+	assert.equal(css.split('.ms-forecast').length, 2, 'components.css has no other rule for this board');
+	const classes = [...island.matchAll(/className="([^"]*)"/g)].flatMap(([, names]) => names.split(' '));
+	assert.deepEqual([...new Set(classes)].filter((name) => !/^ms-(?:fncurve|board)-?/.test(name)), ['ms-forecast-rules']);
+	assert.ok(!island.includes('style='));
+
+	// ---- The lab page ----
+	const lab = readText('src/content/docs/lab/function-curve.mdx').replace(/\r\n/g, '\n');
+	assert.ok(lab.includes('<div class="not-content">\n  <FunctionCurveForecast client:visible setup="honest-forecast" />\n</div>'));
+	assert.ok(lab.indexOf('## honest-forecast') > lab.indexOf('## sigmoid-logit'));
+	const section = lab.slice(lab.indexOf('## honest-forecast')).split('\n\n')[1];
+	scanForecastTexts([section], 'lab page');
+	assert.ok(!/0\.3\b/.test(section), 'the lab page names no smallest average');
+}
+
 console.log('Board check passed.');

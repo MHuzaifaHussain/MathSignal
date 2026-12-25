@@ -3056,6 +3056,15 @@
 	color: var(--ms-board-ink-muted);
 }
 
+/* ---- FunctionCurveForecast (decision 0036) ---- */
+/* A pressed button is bold on every board, and so a little wider, which can push the next rule onto another row. Here the
+ * reader goes back and forth between the rules, so the pressed one is thickened by an outline, which takes no room. */
+.ms-forecast-rules .ms-board-presets .ms-board-button[aria-pressed='true'] {
+	font-weight: inherit;
+	-webkit-text-stroke: 0.03em currentColor;
+}
+/* ---- end FunctionCurveForecast ---- */
+
 /* Every table fits the tray's 254px inner width at 320px without scrolling sideways. The ruler table has three
  * columns with the row header holding only h, which wraps " (shown)" under h; the gaps are 0.75rem, and the last
  * column has none. Every other cell keeps to one line, and so does a long week-3 cell marked ms-fncurve-wrap while its

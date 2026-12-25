@@ -47,6 +47,9 @@ export const chanceOf = (_state: ForecastState): Fraction => chanceAt(FORECAST_S
 export const allowedForecasts = (state: ForecastState): readonly number[] =>
 	forecastCovered(state) ? FORECAST_SETUP.preCheckForecastIndices : forecastIndicesFor(state.rule);
 
+/** Where the forecast stands among those on offer, which is what its slider counts. */
+export const forecastPosition = (state: ForecastState): number => allowedForecasts(state).indexOf(state.forecastIndex);
+
 export function initialForecastState(): ForecastState {
 	return {
 		setupId: FORECAST_SETUP.id,
