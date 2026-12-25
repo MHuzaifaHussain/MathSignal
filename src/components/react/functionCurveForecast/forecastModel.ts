@@ -118,11 +118,11 @@ export const LOG_AVERAGES: Readonly<Record<string, FloatFunction<string>>> = Obj
 /** Each end of a log curve is where one of its two terms alone reaches this height, just above the plane's top, 3.2. */
 const LOG_END_HEIGHT = 3.4;
 /**
- * The ends are rounded to this many places, so the server and the browser draw the same curve even where their exp
+ * The ends are rounded to 15 places, so the server and the browser draw the same curve even where their exp
  * differs in its last digit. Fewer places would round the ends at chances of 0.1 and 0.9 to 0 and 1.
  */
-const LOG_END_PLACES = 15;
-const roundedEnd = (q: number): number => Number(q.toFixed(LOG_END_PLACES));
+const LOG_END_SCALE = 10 ** 15;
+const roundedEnd = (q: number): number => Math.round(q * LOG_END_SCALE) / LOG_END_SCALE;
 
 /**
  * The forecasts the log curve is drawn between. It has no value at 0 or 1, so it runs from just past the plane's top on
