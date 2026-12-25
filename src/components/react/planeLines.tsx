@@ -1,7 +1,8 @@
 import { Polyline } from "mafs";
 
-// Plain lines for the Mafs planes, shared so a dotted line looks the same on every board. Mafs' own Line.Segment
-// draws only solid or dashed lines, so a line whose meaning is "dotted" must come from here.
+// What the Mafs planes share. Plain lines, so a dotted line looks the same on every board: Mafs' own Line.Segment
+// draws only solid or dashed lines, so a line whose meaning is "dotted" must come from here. And the finger drags of
+// their handles, here because only pages with a plane load this file: a file of its own would be one more request on each.
 
 /**
  * The dotted stroke: short round dots, 1px long and 5px apart at the base size, set in rem in components.css so they
@@ -37,4 +38,26 @@ export function Segment({ from, to, color, weight, lineStyle = "solid" }: Segmen
       svgPolylineProps={lineStyle === "dotted" ? { style: DOTTED } : undefined}
     />
   );
+}
+
+const HANDLE = ".mafs-movable-point";
+
+/** Two fingers are the browser's, and once the page is scrolling the browser no longer lets a move be stopped. */
+function keepHandleDrag(event: TouchEvent): void {
+  if (!event.cancelable || event.touches.length > 1) return;
+  if ((event.target as Element).closest(HANDLE)) event.preventDefault();
+}
+
+/**
+ * Lets a finger drag the handles inside `plane` up and down; a finger beside them still scrolls the page. Use it as the
+ * `ref` of the element around the plane, or call it from an effect: it returns its own cleanup.
+ *
+ * Mafs sets `touch-action: none` on a handle, but that is an SVG group and browsers ignore it there: they take the
+ * plane's `pan-y` and scroll the page away from the drag. This listens to the move, not to the start: stopping the start
+ * would also stop a tap from focusing the handle. React's own touch handlers are passive and can't stop a scroll.
+ */
+export function letFingersDragHandles(plane: HTMLElement | null): (() => void) | undefined {
+  if (!plane) return undefined;
+  plane.addEventListener("touchmove", keepHandleDrag, { passive: false });
+  return () => plane.removeEventListener("touchmove", keepHandleDrag);
 }

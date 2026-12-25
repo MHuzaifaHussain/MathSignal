@@ -25987,4 +25987,72 @@ const vectorSpeech = renderOnServer(`
 	assert.deepEqual(folds, ['<ValueTable {...tableFor(state)} />'], 'the value table is the one thing under Table view');
 }
 
+// ---- Boards with handles: a finger drags a handle and does not scroll the page ----
+// Browsers ignore the touch-action Mafs sets on a handle, an SVG group, so an up-and-down drag used to scroll the page
+// away from it. letFingersDragHandles (planeLines.tsx) stops that scroll, and every board with a handle must use it.
+{
+	const { readdirSync, existsSync } = await import('node:fs');
+	const { posix } = await import('node:path');
+	const heard = renderOnServer(`
+		const { letFingersDragHandles } = await import('./src/components/react/planeLines.tsx');
+		const calls = [];
+		const plane = { addEventListener: (...call) => calls.push(['add', ...call]), removeEventListener: (...call) => calls.push(['remove', ...call]) };
+		const stop = letFingersDragHandles(plane);
+		const [, type, listener, options] = calls[0];
+		const move = ({ onHandle = true, fingers = 1, cancelable = true }) => {
+			let prevented = false;
+			listener({ target: { closest: (selector) => (onHandle && selector === '.mafs-movable-point' ? {} : null) }, touches: Array(fingers).fill({}), cancelable, preventDefault: () => { prevented = true; } });
+			return prevented;
+		};
+		const moves = { handle: move({}), empty: move({ onHandle: false }), pinch: move({ fingers: 2 }), scrolling: move({ cancelable: false }) };
+		stop();
+		const cleaned = calls.length === 2 && calls[1][0] === 'remove' && calls[1][1] === type && calls[1][2] === listener;
+		process.stdout.write(JSON.stringify({ type, options, moves, cleaned, unmounted: letFingersDragHandles(null) ?? null }));
+	`);
+	// The move, not the start: stopping the start would also stop the tap that puts focus on a handle. And not passive,
+	// since a passive listener can't stop a scroll.
+	assert.deepEqual([heard.type, heard.options], ['touchmove', { passive: false }]);
+	assert.deepEqual(heard.moves, { handle: true, empty: false, pinch: false, scrolling: false }, 'only one finger on a handle keeps the page still');
+	assert.ok(heard.cleaned, 'the cleanup takes the same listener away');
+	assert.equal(heard.unmounted, null);
+
+	// The files each island reaches through its imports, lazy ones included.
+	const REACT = 'src/components/react';
+	const read = (file) => readText(`${REACT}/${file}`);
+	const importsOf = (file) =>
+		[...read(file).matchAll(/(?:\bfrom\s+|\bimport\(\s*)["'](\.[^"']+)["']/g)]
+			.map(([, path]) => posix.join(posix.dirname(file), path))
+			.map((path) => ['', '.ts', '.tsx'].map((end) => path + end).find((name) => /\.tsx?$/.test(name) && existsSync(`${REACT}/${name}`)))
+			.filter(Boolean);
+	const reachedFrom = (file, seen = new Set()) => {
+		if (seen.has(file)) return seen;
+		seen.add(file);
+		for (const next of importsOf(file)) reachedFrom(next, seen);
+		return seen;
+	};
+	const drawsHandle = (file) => file.endsWith('.tsx') && /<MovablePoint\b/.test(read(file));
+	const islands = readdirSync(REACT).filter((name) => name.endsWith('.tsx') && read(name).includes('export default'));
+	const withHandles = islands.filter((name) => [...reachedFrom(name)].some(drawsHandle));
+	for (const name of ['FunctionCurve.tsx', 'FunctionCurveChain.tsx', 'FunctionCurveLogit.tsx', 'LinearRegression.tsx', 'NormalDistribution.tsx', 'VectorBoard2D.tsx']) assert.ok(withHandles.includes(name), `${name} draws a handle`);
+	const usesDrags = (file) => /\buseSquarePlane\(\w+\)|\bref=\{letFingersDragHandles\}/.test(read(file));
+	for (const name of withHandles) assert.ok([...reachedFrom(name)].some(usesDrags), `${name} draws a handle, so a finger must be able to drag it`);
+	for (const name of ['BayesTheorem.tsx', 'DescriptiveStats.tsx', 'DistributionBoard.tsx', 'EventSpace.tsx']) assert.ok(!reachedFrom(name).has('planeLines.tsx'), `${name} has no handle, so its pages don't load the listener`);
+
+	// The element is the one around the plane: useSquarePlane's, or that of a board that draws its plane itself.
+	assert.ok(read('vectorBoard/useSquarePlane.ts').includes('useEffect(() => letFingersDragHandles(ref.current), [ref]);'));
+	const sources = readdirSync(REACT, { recursive: true }).map((file) => file.replaceAll('\\', '/')).filter((file) => file.endsWith('.tsx'));
+	const checked = [];
+	for (const file of sources) {
+		const source = read(file);
+		const ref = source.match(/\buseSquarePlane\((\w+)\)/)?.[1] ?? (source.includes('ref={letFingersDragHandles}') ? 'letFingersDragHandles' : null);
+		if (!ref) {
+			assert.ok(!(source.includes('<Board') && drawsHandle(file)), `${file} is a board that draws a handle and no finger can drag it`);
+			continue;
+		}
+		checked.push(file);
+		assert.match(source, new RegExp(`<div ref=\\{${ref}\\}[^>]*>(?:\\s*\\{note [^\\n]*\\n)?\\s*<(?:Mafs|Plane|DrawnPlane|CurvePlane|VectorPlane)\\b`), `${file}: the ref is on the element around the plane`);
+	}
+	assert.ok(checked.length >= 10, `${checked.length} boards pass the element around their plane`);
+}
+
 console.log('Board check passed.');
