@@ -24612,4 +24612,106 @@ const vectorSpeech = renderOnServer(`
 	assert.equal(compare('line', 'span-reach', ALL_PARTS, verdict, symbolBySymbol).d, 1, 'the reworded sentence is span-shape\'s alone');
 }
 
+// ---- VectorBoard2D batch 4: the table box (decision 0029) ----
+// Four-place lengths can make the coordinate table and city-walk's table wider than a phone's tray. Their box scrolls
+// inside the tray, takes a tab stop and its caption as a name only while it overflows (decision 0024), and prints whole.
+// That the page itself never scrolls sideways is for the browser pass: no check here measures CSS.
+{
+	const css = readText('src/styles/components.css');
+	const [open, close] = ['/* ---- VectorBoard2D tables (decision 0029) ---- */', '/* ---- end VectorBoard2D tables ---- */'];
+	for (const marker of [open, close]) assert.equal(css.split(marker).length, 2, `${marker} is there once`);
+	const rules = css.slice(css.indexOf(open) + open.length, css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '').trim();
+	assert.match(rules, /^\.ms-vec-table-wrap \{\s*position: relative;\s*contain: inline-size;\s*overflow-x: auto;\s*\}\s*@media print \{\s*\.ms-vec-table-wrap \{\s*overflow-x: visible;\s*\}\s*\}$/);
+	assert.ok(css.indexOf('.ms-vec-table-wrap {') < css.indexOf(open), "after the box's own rule, which stays");
+
+	const script = readText('src/components/scrollBoxes/focusableScrollBoxes.ts');
+	assert.ok(script.includes("const VECTOR_TABLE_SELECTOR = '.ms-vec-table-wrap';") && script.includes('const BOARD_TABLES = `${BOARD_TABLE_SELECTOR}, ${VECTOR_TABLE_SELECTOR}`;'), 'the script knows both kinds of box');
+	assert.equal(script.match(/(?:matches|querySelectorAll<HTMLElement>)\(BOARD_TABLES\)/g)?.length, 4, 'and uses both wherever it matches or finds one');
+	assert.ok(!/(?:matches|querySelectorAll<HTMLElement>)\((?:BOARD|VECTOR)_TABLE_SELECTOR\)/.test(script), 'never one of them alone');
+	for (const file of ['CoordinateTable.tsx', 'NormTable.tsx']) {
+		const table = readText(`src/components/react/vectorBoard/${file}`);
+		assert.match(table, /<div className="ms-vec-table-wrap">\s*<table className="ms-vec-table">\s*<caption>/, `${file}: the box holds a table with a caption`);
+		assert.ok(!/tabIndex|aria-label|role=/.test(table), `${file} adds no tab stop or name of its own`);
+	}
+
+	// The script itself, on a stub page whose one island holds a vector table.
+	const SCRIPT = '../src/components/scrollBoxes/focusableScrollBoxes.ts';
+	class StubElement {
+		attributes = new Map();
+		constructor(selector, fields = {}) {
+			Object.assign(this, { selector, scrollWidth: 0, clientWidth: 0, isConnected: true }, fields);
+		}
+		set tabIndex(value) {
+			this.attributes.set('tabindex', String(value));
+		}
+		matches(selectors) {
+			return selectors.split(', ').includes(this.selector);
+		}
+		hasAttribute(name) {
+			return this.attributes.has(name);
+		}
+		getAttribute(name) {
+			return this.attributes.get(name) ?? null;
+		}
+		setAttribute(name, value) {
+			this.attributes.set(name, String(value));
+		}
+		removeAttribute(name) {
+			this.attributes.delete(name);
+		}
+	}
+	/** A caption with a shown and a said half, as SpokenText draws it: removing the shown half leaves the other. */
+	const captionOf = (shown, said) => ({
+		cloneNode() {
+			const halves = [shown, said];
+			return { querySelectorAll: () => [{ remove: () => halves.shift() }], get textContent() { return halves.join(''); } };
+		},
+	});
+	const watchers = [];
+	class StubObserver {
+		constructor(notify) {
+			this.notify = notify;
+			this.targets = [];
+			watchers.push(this);
+		}
+		observe(target) {
+			this.targets.push(target);
+		}
+		unobserve() {}
+		disconnect() {}
+	}
+	const runOnBox = async (caseName, box) => {
+		const island = new StubElement('astro-island', { querySelectorAll: (selectors) => (box.matches(selectors) ? [box] : []) });
+		const stubs = {
+			Element: StubElement,
+			ResizeObserver: StubObserver,
+			MutationObserver: StubObserver,
+			document: { querySelectorAll: (selector) => (selector === 'astro-island' ? [island] : []), querySelector: () => null, fonts: { ready: Promise.resolve() } },
+		};
+		const saved = Object.keys(stubs).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+		Object.assign(globalThis, stubs);
+		try {
+			await import(`${SCRIPT}?${caseName}`);
+			await new Promise((resolve) => setImmediate(resolve));
+		} finally {
+			for (const [name, descriptor] of saved) {
+				if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+				else delete globalThis[name];
+			}
+		}
+	};
+	const box = new StubElement('.ms-vec-table-wrap', { scrollWidth: 300, clientWidth: 230, querySelector: () => box.caption, caption: captionOf('Your push a and the track û', 'Your push a and the track u hat') });
+	await runOnBox('vector-table-wide', box);
+	const added = () => Object.fromEntries(box.attributes);
+	assert.deepEqual(added(), { tabindex: '0', 'aria-label': 'Your push a and the track u hat, scrolls sideways', role: 'group', 'data-ms-scroll-box': 'tabindex aria-label role' });
+	// Its own text is watched: a new caption renames it, and once the table fits again nothing is left on it.
+	assert.equal(watchers.filter(({ targets }) => targets.includes(box)).length, 2, 'its size and its text');
+	box.caption = captionOf('', 'The vectors on the board');
+	watchers.filter(({ targets }) => targets.includes(box)).forEach(({ notify }) => notify([{ target: box }]));
+	assert.equal(box.getAttribute('aria-label'), 'The vectors on the board, scrolls sideways');
+	box.scrollWidth = box.clientWidth;
+	watchers.filter(({ targets }) => targets.includes(box)).forEach(({ notify }) => notify([{ target: box }]));
+	assert.deepEqual(added(), {}, 'no tab stop when the table fits');
+}
+
 console.log('Board check passed.');

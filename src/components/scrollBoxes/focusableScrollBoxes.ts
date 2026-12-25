@@ -4,6 +4,7 @@
 // 0024). Expressive Code does the same for code blocks. Boxes that fit get no extra tab stop.
 // The count and sums boards' tables and the hats-balance table (`.ms-dist-table-fit`, decision 0027) get the same: their box mounts with the table,
 // after Check or a Reset, and their caption follows the board, so they are found and renamed as the page changes.
+// So do VectorBoard2D's tables (`.ms-vec-table-wrap`, decision 0029), whose 4-place lengths can outgrow a phone's tray.
 // An inline formula gets the same when one of its pieces is wider than its line: KaTeX breaks it only between pieces,
 // so this script marks it, and global.css turns it into a box that scrolls on the text's baseline.
 import { captionScrollLabel, FORMULA_SCROLL_LABEL, tableScrollLabels, type ContentTable } from './labels.ts';
@@ -12,6 +13,9 @@ const TABLE_SELECTOR = '.sl-markdown-content table:not(:where(.not-content *))';
 const FORMULA_SELECTOR = '.sl-markdown-content .katex-display';
 const HEADING_SELECTOR = '.sl-markdown-content :is(h2, h3, h4)';
 const BOARD_TABLE_SELECTOR = '.ms-dist-table-fit';
+const VECTOR_TABLE_SELECTOR = '.ms-vec-table-wrap';
+/** Every board table's box. */
+const BOARD_TABLES = `${BOARD_TABLE_SELECTOR}, ${VECTOR_TABLE_SELECTOR}`;
 const ISLAND_SELECTOR = 'astro-island';
 const INLINE_FORMULA_SELECTOR = '.sl-markdown-content .katex:not(:where(.not-content *, .katex-display *))';
 /** The pieces KaTeX can break an inline formula between (after a top-level relation or operator). */
@@ -65,7 +69,7 @@ function boardBoxLabel(box: HTMLElement): string {
 }
 
 function labelFor(box: HTMLElement): string {
-	if (box.matches(BOARD_TABLE_SELECTOR)) return boardBoxLabel(box);
+	if (box.matches(BOARD_TABLES)) return boardBoxLabel(box);
 	if (!box.matches('table')) return FORMULA_SCROLL_LABEL;
 	namesOfTables ??= tableNames();
 	const name = namesOfTables.get(box);
@@ -99,7 +103,7 @@ function update(box: HTMLElement) {
 	if (overflows && !marked) markScrollable(box);
 	if (!overflows && marked) unmarkScrollable(box);
 	// A marked board box follows its caption (a preset or the dial renames the table).
-	if (overflows && marked && box.matches(BOARD_TABLE_SELECTOR)) {
+	if (overflows && marked && box.matches(BOARD_TABLES)) {
 		const label = boardBoxLabel(box);
 		if (box.getAttribute('aria-label') !== label) box.setAttribute('aria-label', label);
 	}
@@ -113,8 +117,8 @@ const resizes = new ResizeObserver((entries) => {
 /** The board table boxes in or around `node`. */
 function boardBoxesIn(node: Node): HTMLElement[] {
 	if (!(node instanceof Element)) return [];
-	const inside = [...node.querySelectorAll<HTMLElement>(BOARD_TABLE_SELECTOR)];
-	return node.matches(BOARD_TABLE_SELECTOR) ? [node as HTMLElement, ...inside] : inside;
+	const inside = [...node.querySelectorAll<HTMLElement>(BOARD_TABLES)];
+	return node.matches(BOARD_TABLES) ? [node as HTMLElement, ...inside] : inside;
 }
 
 /**
