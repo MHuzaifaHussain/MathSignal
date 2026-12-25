@@ -2651,6 +2651,25 @@
 }
 /* ---- end VectorBoard2D narrow boards ---- */
 
+/* ---- VectorBoard2D notes under the plane (decision 0029) ---- */
+/* On a plane this small the note breaks inside a word or lies on the axis numbers, whatever the setup, so it goes under
+ * the plane, where it may use the full width. */
+@container (max-width: 15rem) {
+	.ms-vec .ms-chalk-note {
+		position: static;
+		max-inline-size: none;
+		margin-block-start: 0.5rem;
+	}
+}
+
+/* align's note is a whole sentence across the plane, where it lies on the y-axis numbers and on b's tip at every width, so
+ * it always goes under. Found by the start of the board's name (boardLabel), as city-walk is. */
+.ms-board[aria-label^='Two vectors a and b. Pick whether a dot b'] .ms-chalk-note {
+	position: static;
+	margin-block-start: 0.5rem;
+}
+/* ---- end VectorBoard2D notes under the plane ---- */
+
 /* Lists stage: column vectors with bracket sides. The brackets are notation, not a decorative rule. */
 .ms-vec-columns {
 	display: flex;
