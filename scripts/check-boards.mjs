@@ -26415,14 +26415,15 @@ const vectorSpeech = renderOnServer(`
 // ---- VectorBoard2D batch 4: notes under the plane (decision 0029) ----
 // Where a board is at most 15rem wide (a 320px page with 20px text or larger), no setup's note fits on its plane: words
 // broke in two and the axis numbers lay under them. One rule by width moves them all. align's note, a whole sentence,
-// lies on the axis numbers at every width and always goes under; the other wider boards keep their notes.
+// lies on the axis numbers at every width, and span-shape's does in some presets: both always go under. The other wider
+// boards keep their notes.
 {
 	const css = readText('src/styles/components.css');
 	const [open, close] = ['/* ---- VectorBoard2D notes under the plane (decision 0029) ---- */', '/* ---- end VectorBoard2D notes under the plane ---- */'];
 	for (const marker of [open, close]) assert.equal(css.split(marker).length, 2, `${marker} is there once`);
 	const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '');
 	const part = withoutComments(css.slice(css.indexOf(open) + open.length, css.indexOf(close))).replace(/\s+/g, ' ').trim();
-	assert.equal(part, '@container (max-width: 15rem) { .ms-vec .ms-chalk-note { position: static; max-inline-size: none; margin-block-start: 0.5rem; } } .ms-board[aria-label^=\'Two vectors a and b. Pick whether a dot b\'] .ms-chalk-note { position: static; margin-block-start: 0.5rem; }');
+	assert.equal(part, '@container (max-width: 15rem) { .ms-vec .ms-chalk-note { position: static; max-inline-size: none; margin-block-start: 0.5rem; } } .ms-board[aria-label^=\'Two vectors a and b. Pick whether \'] .ms-chalk-note { position: static; margin-block-start: 0.5rem; }');
 	const before = withoutComments(css.slice(0, css.indexOf(open)));
 	assert.equal(before.split('{').length, before.split('}').length, 'the rule sits inside no other block');
 
@@ -26436,16 +26437,18 @@ const vectorSpeech = renderOnServer(`
 	const widest = Number(part.match(/max-width: ([\d.]+)rem/)[1]);
 	for (const [page, board] of Object.entries(KEPT_BOARDS_REM)) assert.ok(widest < board, `the note stays on the plane on a ${page} page`);
 
-	// align's rule finds it by the start of the board's name, before Check and after it, and finds no other setup.
+	// The last rule finds align and span-shape by the start of the board's name, before Check and after it, and no other.
 	const { SETUPS } = await import('../src/components/react/vectorBoard/setups.ts');
 	const { initialState, reducer } = await import('../src/components/react/vectorBoard/state.ts');
 	const { boardLabel, chalkNote, spoken } = await import('../src/components/react/vectorBoard/describe.ts');
 	const [, nameStart] = part.match(/\.ms-board\[aria-label\^='([^']+)'\]/);
 	const isMoved = (state) => spoken(boardLabel(state)).startsWith(nameStart);
-	assert.deepEqual(Object.keys(SETUPS).filter((id) => isMoved(initialState(id))), ['align']);
-	const checked = [{ type: 'sign', sign: 'positive' }, { type: 'check' }].reduce(reducer, initialState('align'));
-	const shown = checked.checked ? checked : reducer(checked, { type: 'show-answer' });
-	assert.ok(chalkNote(shown) !== null && isMoved(shown), 'the note goes under the plane once it is there');
+	assert.deepEqual(Object.keys(SETUPS).filter((id) => isMoved(initialState(id))), ['align', 'span-shape']);
+	const guesses = { align: { type: 'sign', sign: 'positive' }, 'span-shape': { type: 'span-guess', guess: 'line' } };
+	for (const [id, guess] of Object.entries(guesses)) {
+		const shown = [guess, { type: 'check' }].reduce(reducer, initialState(id));
+		assert.ok(shown.checked && chalkNote(shown) !== null && isMoved(shown), `${id}: the note goes under the plane once it is there`);
+	}
 
 	// .ms-vec is the root every setup's plane and note sit in, inside the canvas that the width is asked of.
 	const board = readText('src/components/react/VectorBoard2D.tsx');

@@ -2662,9 +2662,10 @@
 	}
 }
 
-/* align's note is a whole sentence across the plane, where it lies on the y-axis numbers and on b's tip at every width, so
- * it always goes under. Found by the start of the board's name (boardLabel), as city-walk is. */
-.ms-board[aria-label^='Two vectors a and b. Pick whether a dot b'] .ms-chalk-note {
+/* align's note is a whole sentence across the plane, where it lies on the y-axis numbers and on b's tip at every width, and
+ * span-shape's lies on the numbers in some presets, so both always go under. Found by the start of the board's name
+ * (boardLabel), as city-walk is. */
+.ms-board[aria-label^='Two vectors a and b. Pick whether '] .ms-chalk-note {
 	position: static;
 	margin-block-start: 0.5rem;
 }
