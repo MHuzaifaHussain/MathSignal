@@ -226,6 +226,23 @@ Number format, one rule per kind of number (all in `describe.ts`, plain Unicode,
 
 Each chart has exactly one ochre element in every state (the read column, the read lump, the stub, or the read total's group), except a chart the gate still covers, which draws nothing. Pink μ appears only on `poisson-rate`, `geometric-memory`, `first-six` and `dice-pairings` (the last two after Check), and blue σ only on `poisson-rate`, `geometric-memory` and `dice-pairings`; λ and p are ink. Nothing animates on these charts.
 
+**Running totals and curves** (`DistributionCurve`, [decision 0035](../decisions/0035-distribution-curve.md)) keep the columns, gutter and fixed scales and add these markings. A running total always has the scale 0 to 1:
+
+| Marking | Meaning |
+|---|---|
+| Ink treads joined by dotted ink risers | The running total of a count, as stairs. It holds level between values and jumps at one; the dotted riser isn't part of it |
+| Filled ink dot at a step's top, hollow dot at its bottom | "At most k" includes k, so the filled dot is the total at k. A very small step shows only the filled dot |
+| Ink curve from 0 to 1 | The running total of a density, a smooth ramp |
+| Hatched block at the top right, from the last bar's total up to 1 | The lump as the last riser (First six): the climb never reaches 1 at a bar |
+| Ochre guide, with an ochre ringed dot on the stairs or a bar, or a hollow ochre ring on a curve or ramp | The reading. The guide is drawn under the ink, so it never hides a tread or a riser. Between values, and when reading back from a chance, its own end is the mark |
+| Hatched ink column labeled ">40" | The share of waits past 40 minutes, one slot wide, its height the share ÷ 2.5, so its area is its chance |
+| Dotted ink line in place of the curve | The minutes already waited: they can't happen now |
+| Dashed ink outline raised 0.125rem over the curve | On `bus-memory` after Check, the starting curve moved along by the wait. Raised, so both lines show where they coincide |
+| Ochre shaded stretch with two ochre edges | The stretch whose area is the chance |
+| Filled ochre dot, 0.75rem | On `beta-flips`, the tallest point; the flat curve has none |
+
+Each state has one ochre element, except a covered chart and the flat curve on `beta-flips`, which have none. Pink μ and blue σ appear only on `bus-wait` and `beta-sure`, while "Show the mean and spread" is on. Dots are HTML, sized in rem and capped by the column's width, so neighbors never touch; lines are one SVG stretched over the column area, which holds no text and no dot. Nothing animates.
+
 **The chance rule,** in one line: an exact chance prints exactly and a rounded one prints "≈" and 4 places, so "≈" marks every rounded number and only those. All of it lives in `chanceNumbers.ts`, built on `boardText`:
 
 | Kind | Format | Example |
@@ -234,14 +251,17 @@ Each chart has exactly one ochre element in every state (the read column, the re
 | An exact chance with a larger denominator | The expression it came from, then "≈" and 4 places; the fraction never prints | "(5/6)¹⁵ ≈ 0.0649" |
 | A float chance (every Poisson chance) | "≈" and 4 places | "≈ 0.0498" |
 | A chance too small to show | "under 0.0001"; an exact zero is "0" and the sentence says why | "under 0.0001", "can't happen with 4 slices" |
+| A float chance that rounds to 1 (DistributionCurve) | "above 0.9999", never "1.0000" | "is above 0.9999" |
+| A height or variance with a denominator over 10,000 (DistributionCurve) | "≈" and 4 places, only after its name or expression | "Tallest at 2/7: ≈ 2.5500" |
 | A sums chance | Squares counted out of 36 (or 6), reduced, no decimal | "6/36 = 1/6", "6/6 = 1" |
 | e's exponent | A caret and parentheses, since λ = 5.5 has no superscript form | "e^(−3)" |
 | Other whole powers | Superscript digits | "(5/6)¹⁵", "3ᵏ" |
+| A running total | F(x) and the chance rule; a step's two levels are both fractions or both powers | "F(2.5) = 11/16 = 0.6875", "from 1 − (5/6)⁵ to 1 − (5/6)⁶" |
 | The lump's chance | Its own relation, P(X ≥ K), never P(X = K); a tail sum or the closed form, never 1 minus the rest | "P(T ≥ 16) = (5/6)¹⁵ ≈ 0.0649" |
 
-"≈ 0.0000", "−0", "1.0000" for an exact 1, "e-" notation and more than 4 places can't print: the formatter throws, and the tests sweep every reachable value. Mark labels in the chart keep the published marks' 2 places ("σ ≈ 1.73"); the readouts beside them carry 4.
+"≈ 0.0000", "−0", "1.0000", "e-" notation and more than 4 places can't print: the formatter throws, and the tests sweep every reachable value. Mark labels in the chart keep the published marks' 2 places ("σ ≈ 1.73"); the readouts beside them carry 4.
 
-**Spoken powers** are built from their parts as visible and spoken pairs, never by rewriting the visible text: "e^(−3)" is "e to the minus 3", "(5/6)¹⁵" is "the quantity 5 over 6, all to the power 15", "3!" is "3 factorial", and "≈" is "about". `spokenMath.ts` is not involved, so the published boards' spoken lines don't move.
+**Spoken powers** are built from their parts as visible and spoken pairs, never by rewriting the visible text: "e^(−3)" is "e to the minus 3", "(5/6)¹⁵" is "the quantity 5 over 6, all to the power 15", "3!" is "3 factorial", "F(2.5)" is "F of 2.5", "Beta(4, 2)" is "Beta of 4 and 2", and "≈" is "about". `spokenMath.ts` is not involved, so the published boards' spoken lines don't move.
 
 ### Data summaries (DescriptiveStats)
 
