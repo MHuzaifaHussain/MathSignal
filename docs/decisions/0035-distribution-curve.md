@@ -129,7 +129,7 @@ The board-wide rules win over every page flow, as in 0018 and 0027: one ochre el
   | `bus-wait` | 633 px (covered) | 1,529 px (spread on with the ghost and the scope line); 1,108 px right after Check |
   | `bus-memory` | 937 px; 1,034 px once any minutes are waited, before Check | 1,043 px ("Lower", 5 to 20 minutes waited); 1,021 px on the other two guesses |
   | `beta-flips` | 739 px | 832 px (1 head 5 tails, or 5 heads 1 tail) |
-  | `beta-sure` | 635 px (covered) | 1,362 px (30 heads 10 tails, spread and ghost on, From and To at the same place) |
+  | `beta-sure` | 635 px (covered) | 1,362 px (30 heads 10 tails, spread and ghost on, From and To both at 1/16) |
 
   None meets the 480 px guideline, as no 0018 or 0027 setup does; every row holds a control or readout the pages use.
 - Table widths at 320 px, against the tray's inner width of 254, 238 and 222 px at 16, 20 and 24 px default fonts:

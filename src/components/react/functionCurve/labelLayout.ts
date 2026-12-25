@@ -506,7 +506,8 @@ export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): Axi
  * A week-3 plane's labels at this size, in drawing order, each on the first clear spot (bestSpot). Gridline labels
  * are always required; for any other label the drawing says whether it may be left out when no spot is clear, or when
  * it is wider than the plane (a phone at 200% zoom). A required label with no clear spot keeps its least-crowded one
- * and lists what it touches; one wider than the plane throws. A caller that already has
+ * and lists what it touches; one wider than the plane throws, unless the drawing says that words on the board repeat it
+ * (wordsRepeatLabels), which leaves it out too. A caller that already has
  * numberedValuesFor(drawing, planeSize) passes it as `numbered`, so it isn't worked out twice.
  */
 export function layoutLabels(drawing: PlaneDrawing, planeSize: number, numbered: AxisValues = numberedValuesFor(drawing, planeSize)): readonly PlacedLabel[] {
@@ -528,7 +529,7 @@ export function layoutLabels(drawing: PlaneDrawing, planeSize: number, numbered:
 	for (const { mark, withLabel } of ordered) {
 		const gridline = mark.kind === 'gridline-label';
 		const mayGiveWay = !gridline && drawing.optionalLabel(mark);
-		if (mayGiveWay && !labelFitsAcross(withLabel.label.text, planeSize)) continue;
+		if ((mayGiveWay || drawing.wordsRepeatLabels) && !labelFitsAcross(withLabel.label.text, planeSize)) continue;
 		// A label held to its own side (decision 0034) tries only that side, still at each farther step.
 		const sides = gridline ? GRIDLINE_LABEL_SIDES : withLabel.label.ownSideOnly ? [withLabel.label.attach] : undefined;
 		const spot = bestSpot(withLabel, plane.view, planeSize, mark.kind === 'axis-name' ? obstacles : withAxes, placed, sides, drawingFirstDistance);

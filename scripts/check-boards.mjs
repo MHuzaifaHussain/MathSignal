@@ -23189,8 +23189,8 @@ function curveRuntimeImports(start) {
 	};
 	const SCOPES = {
 		'three-one': null,
-		'no-flips': pair('That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. With no flips, half the belief lies below 1/2.'),
-		'thirty-ten': ['That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1/2 is ≈ 0.0007.', 'That verdict is for 3 heads and 1 tail, as on 3 heads 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1 over 2 is about 0.0007.'],
+		'no-flips': pair('That verdict is for 3 heads and 1 tail. With no flips, half the belief lies below 1/2.'),
+		'thirty-ten': ['That verdict is for 3 heads and 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1/2 is ≈ 0.0007.', 'That verdict is for 3 heads and 1 tail. After 30 heads and 10 tails, the same 3 to 1 ratio, the area below 1 over 2 is about 0.0007.'],
 	};
 	const stretch = (preset, from, to) => readouts({ ...open, preset, from, to })[0];
 	const totalAt = (preset, readAt) => readouts({ ...total, preset, readAt })[0];
@@ -26812,6 +26812,206 @@ async function rankWords() {
 
 	assert.deepEqual(rd.planeLabels(initialRankState('three-scores')), [[0, 'q', [4, 0]], [1, 'x₁', [3, 1]], [2, 'x₂', [4, 3]], [3, 'x₃', [2, 0]]].map(([index, text, tip]) => ({ index, text, tip })));
 	assert.deepEqual(rd.planeLabels(centered).map(({ text, tip }) => [text, tip]), [['cat', [1, 2]], ['dog', [1, 1]], ['lion', [-1, 1]], ['goldfish', [1, -3]], ['shark', [-2, -1]]]);
+}
+
+// ---- FunctionCurve batch 3: the candy jar on a plane too narrow for its labels (decision 0034) ----
+// The jar's axis names and Log scale gridline labels are always drawn, so one wider than the plane used to remove the
+// board: "doublings" at 76px (a 188px page with a 24px font) and "night", on the opening view, at 45px (a 32px font). The
+// board's own words repeat them, so they give way too. Every jar state at such sizes, and what is left out is said.
+{
+	const { doublingJarStates } = await import('./fixtures/make-function-curve-batch1.mjs');
+	const { jarDrawing } = await import('../src/components/react/functionCurveJar/jarMarks.ts');
+	const { gridlinesLeftOutLine, readoutLines } = await import('../src/components/react/functionCurveJar/jarDescribe.ts');
+	const { layoutLabels } = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const NARROW_PLANES = [76, 60, 45];
+	/** Sizes where every required label fits: 111px is a 320px page with a 32px font, and the last three are the tested ones. */
+	const WIDER_PLANES = [92, 111, 138, 270, 325, 400];
+	/** An axis name, and the words of a readout that carry it: a count of one is "1 candy", "1 doubling" or "1 tenfold". */
+	const NAME_IN_READOUT = { night: /\bnight\b/i, candies: /\b(?:candies|candy)\b/, doublings: /\bdoublings?\b/, tenfolds: /\btenfolds?\b/, log: /\blog\b/ };
+	const numbersIn = (text) => text.match(/−?\d+(?:,\d{3})*(?:\.\d+)?/g) ?? [];
+
+	const drawings = new Map();
+	for (const state of doublingJarStates()) {
+		const drawing = jarDrawing(state);
+		const readouts = readoutLines(state).map(({ visible }) => visible).join(' ');
+		drawings.set(JSON.stringify([drawing, readouts]), { state, drawing, readouts });
+	}
+	assert.ok(drawings.size > 100, `${drawings.size} jar drawings`);
+	const leftOut = new Map(NARROW_PLANES.map((size) => [size, new Set()]));
+	for (const { state, drawing, readouts } of drawings.values()) {
+		for (const size of NARROW_PLANES) {
+			const where = `${state.preset}, ${state.stage}, ${state.checked ? 'after' : 'before'} Check, ${size}px`;
+			let placed;
+			try {
+				placed = layoutLabels(drawing, size).map(({ text }) => text);
+			} catch (error) {
+				assert.fail(`the jar would disappear (${where}): ${error.message}`);
+			}
+			const unnumbered = gridlinesLeftOutLine(state, size);
+			const gridlines = drawing.marks.filter(({ kind }) => kind === 'gridline-label').map(({ y }) => y.toLocaleString('en-US')).filter((text) => !placed.includes(text));
+			assert.deepEqual(unnumbered === null ? [] : numbersIn(unnumbered.visible), gridlines, `${where}: the board names the gridlines it leaves unnumbered`);
+			if (unnumbered) assert.equal(unnumbered.spoken, unnumbered.visible, 'plain words and whole numbers, said as written');
+			for (const text of gridlines) leftOut.get(size).add(text);
+			for (const { kind, label } of drawing.marks) {
+				if (!label || placed.includes(label.text)) continue;
+				if (kind === 'axis-name') {
+					assert.match(readouts, NAME_IN_READOUT[label.text], `${where}: a readout names "${label.text}"`);
+					leftOut.get(size).add(label.text);
+				} else {
+					for (const number of numbersIn(label.text)) assert.ok(numbersIn(readouts).includes(number), `${where}: a readout says the ${number} of "${label.text}": ${readouts}`);
+				}
+			}
+		}
+		for (const size of WIDER_PLANES) assert.equal(gridlinesLeftOutLine(state, size), null, `at ${size}px every gridline label fits`);
+	}
+	assert.deepEqual([...leftOut].map(([size, texts]) => [size, [...texts].sort()]), [
+		[76, ['doublings', 'tenfolds']],
+		[60, ['candies', 'doublings', 'tenfolds']],
+		[45, ['1,000', '1,024', '4,096', 'candies', 'doublings', 'night', 'tenfolds']],
+	]);
+	assert.equal(gridlinesLeftOutLine([...drawings.values()].find(({ state }) => state.checked && state.preset === 'doubling' && state.stage === 'log-scale').state, 45).visible, 'The board is too narrow to number the gridlines for 1,024 and 4,096.');
+	assert.equal(gridlinesLeftOutLine([...drawings.values()].find(({ state }) => state.checked && state.preset === 'tenfold' && state.stage === 'log-scale').state, 45).visible, 'The board is too narrow to number the gridline for 1,000.');
+
+	// The island measures that line at the size its labels are laid out at.
+	const island = readText('src/components/react/FunctionCurveJar.tsx');
+	assert.ok(island.includes('gridlinesLeftOutLine(state, layoutPlaneSize(planeSize, useBoardScale()))') && island.includes('<SpokenText line={unnumbered} />'));
+}
+
+// ---- VectorRank (decision 0030): the borrowed pieces ----
+// VectorRank draws on the published vector board's plane, with its arrow, its step buttons and its label search. The
+// published output is held by the vector fixtures; this block holds what the new board may ask for beyond it.
+{
+	const { execFileSync } = await import('node:child_process');
+	const { readdirSync } = await import('node:fs');
+	const rankShared = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const VECTOR_FOLDER = 'src/components/react/vectorBoard';
+
+	// One search, one plane.
+	const layoutSource = readText(`${VECTOR_FOLDER}/labelLayout.ts`);
+	const placeCrowdedAt = layoutSource.indexOf('function placeCrowded(');
+	assert.ok(placeCrowdedAt >= 0, 'labelLayout has placeCrowded');
+	assert.ok(layoutSource.slice(placeCrowdedAt, layoutSource.indexOf('\n}', placeCrowdedAt)).includes('layoutAmong('), 'placeCrowded calls layoutAmong');
+	assert.equal(layoutSource.match(/= 4000;/g)?.length, 1, 'one search limit, 4,000 steps');
+	assert.deepEqual(readdirSync(VECTOR_FOLDER).filter((name) => readText(`${VECTOR_FOLDER}/${name}`).includes('<Mafs')), ['VectorPlane.tsx'], '<Mafs is in VectorPlane.tsx alone');
+
+	// ---- layoutAmong ----
+	{
+		const { layoutAmong, lineObstacle, arrowObstacles, handleObstacle, axisNumberBoxes, boxesOverlap, fittedBox, obstacleHitsBox } = rankShared;
+		const PLANE_SIZE = 325;
+		const boxOf = (label) => fittedBox(label, label.text, PLANE_SIZE);
+		const request = (id, tip, spots, more = {}) => ({ id, text: id, names: [tip, tip], spots: spots.map((at) => ({ at, away: null })), ...more });
+		const place = (requests, { obstacles = [], arrows = [], numbersCount = false } = {}) => layoutAmong({ requests, obstacles, arrows, planeSize: PLANE_SIZE, numbersCount });
+		const spotOf = ({ labels }, index = 0) => labels[index].at;
+
+		// The axis numbers block a label only when they count.
+		const onNumber = [3, -0.5];
+		const offNumber = [3, 0.8];
+		const byAxis = [request('q', [3, 0], [onNumber, offNumber])];
+		assert.deepEqual(place(byAxis), { labels: [{ id: 'q', text: 'q', at: onNumber, attach: 'center' }], crowded: false }, 'a number gives way');
+		assert.ok(axisNumberBoxes(PLANE_SIZE).some((number) => boxesOverlap(number, boxOf(place(byAxis).labels[0]))), 'the first spot is on a number');
+		assert.deepEqual(spotOf(place(byAxis, { numbersCount: true })), offNumber, 'a counted number blocks');
+
+		// An obstacle blocks every label but the one that may cover it.
+		const shaft = arrowObstacles('q', [0, 0], [4, 4], 2.5, PLANE_SIZE);
+		const onShaft = [2, 2];
+		const besideShaft = [1, 3];
+		const byShaft = { obstacles: shaft };
+		const near = { names: [[0, 0], [4, 4]] };
+		assert.deepEqual(spotOf(place([request('q', [4, 4], [onShaft, besideShaft], near)], byShaft)), besideShaft, 'an arrow blocks its own label by default');
+		assert.deepEqual(spotOf(place([request('q', [4, 4], [onShaft, besideShaft], { ...near, mayCover: ['q'] })], byShaft)), onShaft, 'unless the label may cover it');
+		assert.deepEqual(spotOf(place([request('q', [4, 4], [onShaft, besideShaft], { ...near, mayCover: ['x'] })], byShaft)), besideShaft, 'mayCover names one obstacle, not all');
+
+		// Two labels keep apart, the first one asked for keeping its spot. Without the air between them it is crowded.
+		const twoLabels = (secondSpot) => place([request('q', [2, 2], [[2, 2]]), request('x', [2, 2], [[2, 2], secondSpot])]);
+		for (const [secondSpot, crowded] of [[[2, 3.2], false], [[2, 3], true]]) {
+			const pair = twoLabels(secondSpot);
+			assert.deepEqual([pair.labels.map(({ at }) => at), pair.crowded], [[[2, 2], secondSpot], crowded]);
+			assert.ok(!boxesOverlap(...pair.labels.map(boxOf)));
+		}
+
+		// Nearer another arrow's tip than its own: taken only when nothing better is left, and then it is crowded.
+		const tips = [{ id: 'q', from: [2, 2], to: [2, 2] }, { id: 'x', from: [2, 3.4], to: [2, 3.4] }];
+		assert.deepEqual(place([request('q', [2, 2], [[2, 3.4], [2, 1.2]])], { arrows: tips }), { labels: [{ id: 'q', text: 'q', at: [2, 1.2], attach: 'center' }], crowded: false });
+		assert.deepEqual(place([request('q', [2, 2], [[2, 3.4]])], { arrows: tips }), { labels: [{ id: 'q', text: 'q', at: [2, 3.4], attach: 'center' }], crowded: true });
+
+		// Nothing clear: the least crowded spot, and never a missing label.
+		const walls = [...lineObstacle('one', [-4, 2], [4, 2], 3, PLANE_SIZE), ...lineObstacle('two', [2, -4], [2, 4], 3, PLANE_SIZE)];
+		const boxedIn = place([request('q', [2, 2], [[2, 2], [3, 2]])], { obstacles: walls });
+		assert.deepEqual([spotOf(boxedIn), boxedIn.crowded], [[3, 2], true], 'one line crossed rather than two');
+		assert.throws(() => place([request('q', [0, 0], [])]), /layoutAmong: the "q" label has no spot to try/);
+
+		// A handle is the dot Mafs draws, 8px around its point.
+		const handle = handleObstacle('q', [2, 2], PLANE_SIZE);
+		assert.equal(handle.id, 'handle q');
+		const pixel = rankShared.unitsPerPixel(PLANE_SIZE);
+		const boxFrom = (left) => ({ left, right: left + 1, bottom: 1.5, top: 2.5 });
+		assert.ok(obstacleHitsBox(handle, boxFrom(2 + 7.9 * pixel)) && !obstacleHitsBox(handle, boxFrom(2 + 8.1 * pixel)), 'the dot is 8px in radius');
+	}
+
+	// ---- The plane, the arrow and the step buttons, as server markup ----
+	// Mafs draws nothing on the server until it knows its width, so the child hands it the plane's own size.
+	const script = `
+		const { registerHooks } = await import('node:module');
+		registerHooks({
+			resolve(specifier, context, nextResolve) {
+				const found = nextResolve(specifier, context);
+				return specifier === 'mafs' && !context.parentURL?.endsWith('?sized') ? { ...found, url: found.url + '?sized', format: 'module', shortCircuit: true } : found;
+			},
+			load(url, context, nextLoad) {
+				if (!url.endsWith('?sized')) return nextLoad(url, context);
+				const source = 'import { createElement } from "react"; import { Mafs as Real } from "mafs"; export * from "mafs"; export const Mafs = (props) => createElement(Real, { ...props, width: props.height });';
+				return { format: 'module', source, shortCircuit: true };
+			},
+		});
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const load = (file) => import('./' + '${VECTOR_FOLDER}/' + file);
+		const { default: VectorPlane, Arrow, PlaneFrame } = await load('VectorPlane.tsx');
+		const { AxisStepper } = await load('VectorSteppers.tsx');
+		const { initialState } = await load('state.ts');
+		const markup = (component, props, ...children) => renderToStaticMarkup(createElement(component, props, ...children));
+		const label = { id: 'q', text: 'q', at: [3, 1], attach: 'center' };
+		const handle = { id: 'q', point: [4, 0], onMove() {} };
+		const frame = (props) => markup(PlaneFrame, { size: 325, labels: [label], handles: [handle], ...props }, createElement(Arrow, { tip: [4, 0] }));
+		const refused = { name: 'Move q east or west', value: '5', buttonName: (direction) => (direction === 1 ? 'east' : 'west'), refusedByNote: (direction) => (direction === 1 ? 'note' : null), onStep() {} };
+		const steps = [];
+		const [down, , up] = AxisStepper({ ...refused, onStep: (direction) => steps.push(direction) }).props.children;
+		down.props.onClick();
+		up.props.onClick();
+		process.stdout.write(JSON.stringify({
+			plain: frame({}),
+			struck: frame({ axisNumberText: (axis, n) => (axis === 'x' && n === 3 ? '' : axis + n) }),
+			bare: frame({ axisNumbers: false }),
+			stepper: markup(AxisStepper, refused),
+			steps,
+			trips: markup(VectorPlane, { state: initialState('trips-add'), linkedId: null, size: 325, onMove() {} }),
+			align: markup(VectorPlane, { state: initialState('align'), linkedId: null, size: 325, onMove() {} }),
+		}));
+	`;
+	const drawn = JSON.parse(execFileSync(process.execPath, ['--import=./scripts/lib/tsx-hooks.mjs', '--input-type=module', '-e', script], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }));
+	// Mafs also writes a few numbers past the plane's edge, where they are cut off; the plane shows ±5.
+	const textsOf = (html) => [...html.matchAll(/<text\b[^>]*>([^<]*)</g)].map(([, text]) => text).filter((text) => text !== '' && !/[6-9]/.test(text)).sort();
+	const twice = (texts) => [...texts, ...texts];
+	const NONZERO = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5];
+	const NUMBERS = NONZERO.map((n) => String(n).replace('-', '−'));
+	assert.deepEqual(textsOf(drawn.plain), [...twice(NUMBERS), 'q'].sort(), 'both axes numbered as on the published boards');
+	assert.deepEqual(textsOf(drawn.align).filter((text) => NUMBERS.includes(text)), twice(NUMBERS).sort(), 'align numbers its axes');
+	assert.ok(!textsOf(drawn.trips).some((text) => NUMBERS.includes(text)), 'the trips stage has no axis numbers');
+	assert.deepEqual(textsOf(drawn.bare), ['q'], 'axes without numbers');
+	assert.deepEqual(textsOf(drawn.struck), [...NONZERO.filter((n) => n !== 3).map((n) => `x${n}`), ...NONZERO.map((n) => `y${n}`), 'q'].sort(), 'each axis prints its own text, and "" leaves a number out');
+
+	// The drawing and its words are hidden from screen readers; the handle is not. The handle comes last, on top.
+	const hiddenAt = drawn.plain.indexOf('<g aria-hidden="true">');
+	const handleAt = drawn.plain.indexOf('mafs-movable-point');
+	assert.ok(hiddenAt >= 0 && handleAt > drawn.plain.indexOf('>q<') && drawn.plain.indexOf('>q<') > drawn.plain.indexOf('marker-end') && drawn.plain.indexOf('marker-end') > hiddenAt, 'hidden group with the arrow then its label, then the handle');
+	const between = drawn.plain.slice(hiddenAt, drawn.plain.lastIndexOf('<g', handleAt));
+	assert.equal(between.match(/<g\b/g).length, between.match(/<\/g>/g).length, 'the hidden group closes before the handle');
+
+	assert.equal(
+		drawn.stepper,
+		'<span class="ms-vec-stepper" role="group" aria-label="Move q east or west"><button type="button" class="ms-vec-step" aria-label="west"><span aria-hidden="true">−</span></button><span class="ms-vec-value">5</span><button type="button" class="ms-vec-step" aria-label="east" aria-disabled="true" aria-describedby="note"><span aria-hidden="true">+</span></button></span>',
+	);
+	assert.deepEqual(drawn.steps, [-1, 1], 'each button steps its own way');
 }
 
 console.log('Board check passed.');

@@ -6,6 +6,39 @@ import { stepRefusal, type Action, type Axis, type Direction, type VectorId, typ
 
 const STEP_SYMBOLS: Readonly<Record<Direction, string>> = { [-1]: "−", 1: "+" };
 
+interface AxisStepperProps {
+  /** What the pair of buttons moves, such as "Move a east or west". */
+  name: string;
+  /** The coordinate between the buttons, as printed. */
+  value: string;
+  buttonName: (direction: Direction) => string;
+  /** The id of the visible note that says why this step is refused, or null when it isn't. */
+  refusedByNote: (direction: Direction) => string | null;
+  onStep: (direction: Direction) => void;
+}
+
+/** One coordinate with its − and + buttons. A refused button stays focusable and points at its note. */
+export function AxisStepper({ name, value, buttonName, refusedByNote, onStep }: AxisStepperProps) {
+  const stepButton = (direction: Direction) => (
+    <button
+      type="button"
+      className="ms-vec-step"
+      aria-label={buttonName(direction)}
+      {...refusedBy(refusedByNote(direction))}
+      onClick={() => onStep(direction)}
+    >
+      <span aria-hidden="true">{STEP_SYMBOLS[direction]}</span>
+    </button>
+  );
+  return (
+    <span className="ms-vec-stepper" role="group" aria-label={name}>
+      {stepButton(-1)}
+      <span className="ms-vec-value">{value}</span>
+      {stepButton(1)}
+    </span>
+  );
+}
+
 interface VectorSteppersProps {
   state: VectorState;
   /** The row the reader is pointing at; the plane draws its component legs. */
@@ -27,27 +60,17 @@ export default function VectorSteppers({ state, linkedId, onLink, send }: Vector
   const headers = stepperHeaders(state);
   const notes = refusalNotes(state);
 
-  const stepButton = (id: VectorId, axis: Axis, direction: Direction) => {
-    const refusal = stepRefusal(state, id, axis, direction);
-    return (
-      <button
-        type="button"
-        className="ms-vec-step"
-        aria-label={stepperName(state, id, axis, direction)}
-        {...refusedBy(refusal ? noteId(refusalKey(refusal)) : null)}
-        onClick={() => send({ type: "step", id, axis, direction })}
-      >
-        <span aria-hidden="true">{STEP_SYMBOLS[direction]}</span>
-      </button>
-    );
-  };
-
   const stepper = (id: VectorId, axis: Axis, value: string) => (
-    <span className="ms-vec-stepper" role="group" aria-label={stepperGroupName(state, id, axis)}>
-      {stepButton(id, axis, -1)}
-      <span className="ms-vec-value">{value}</span>
-      {stepButton(id, axis, 1)}
-    </span>
+    <AxisStepper
+      name={stepperGroupName(state, id, axis)}
+      value={value}
+      buttonName={(direction) => stepperName(state, id, axis, direction)}
+      refusedByNote={(direction) => {
+        const refusal = stepRefusal(state, id, axis, direction);
+        return refusal && noteId(refusalKey(refusal));
+      }}
+      onStep={(direction) => send({ type: "step", id, axis, direction })}
+    />
   );
 
   if (rows.length === 0) return null;
