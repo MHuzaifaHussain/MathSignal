@@ -1,11 +1,11 @@
-// The honest-forecast board's state and every transition, as a pure reducer: what waits for Check (the rules, the Tangent
-// switch and most forecasts), how long a miss stays, and what the log rule does to a forecast of 0 or 1. React only stores
-// the result, so scripts/check-boards.mjs checks it. Design and reasoning: decision 0036.
+// The honest-forecast board's state and every transition, as a pure reducer: what waits for Check (the rules, the chance
+// of rain, the Tangent switch and most forecasts), how long a miss stays, and what the log rule does to a forecast of 0 or
+// 1. React only stores the result, so scripts/check-boards.mjs checks it. Design and reasoning: decision 0036.
 import type { Fraction } from '../boardMath.ts';
 import type { LaterSetupId } from '../functionCurve/setups.ts';
 import * as guided from '../guided/guided.ts';
 import type { Rule } from './forecastModel.ts';
-import { FORECAST_SETUP, MAX_FORECAST_INDEX, chanceAt, forecastAt, forecastIndicesFor, guessAt } from './forecastSetups.ts';
+import { FORECAST_SETUP, MAX_CHANCE_INDEX, MAX_FORECAST_INDEX, MIN_CHANCE_INDEX, chanceAt, forecastAt, forecastIndicesFor, guessAt } from './forecastSetups.ts';
 
 export interface ForecastState extends guided.CheckProgress {
 	setupId: LaterSetupId;
@@ -14,6 +14,8 @@ export interface ForecastState extends guided.CheckProgress {
 	forecastIndex: number;
 	/** Tenths: index 10 is a guess of 1. */
 	guessIndex: number;
+	/** The chance of rain in tenths, 1 to 9. The question is about the opening one. */
+	chanceIndex: number;
 	tangentOn: boolean;
 	tableOpen: boolean;
 	/**
@@ -30,6 +32,7 @@ export interface ForecastState extends guided.CheckProgress {
 export type ForecastAction =
 	| { type: 'guess'; index: number }
 	| { type: 'forecast'; index: number }
+	| { type: 'chance'; index: number }
 	| { type: 'rule'; rule: Rule }
 	| { type: 'tangent'; on: boolean }
 	| { type: 'check' }
@@ -40,8 +43,7 @@ export type ForecastAction =
 export const forecastCovered = (state: ForecastState): boolean => !state.checked;
 export const forecastOf = (state: ForecastState): Fraction => forecastAt(state.forecastIndex);
 export const guessOf = (state: ForecastState): Fraction => guessAt(state.guessIndex);
-/** The chance of rain, the setup's 0.7. It takes the state so a chance the reader sets would change nothing for its callers. */
-export const chanceOf = (_state: ForecastState): Fraction => chanceAt(FORECAST_SETUP.openingChanceIndex);
+export const chanceOf = (state: ForecastState): Fraction => chanceAt(state.chanceIndex);
 
 /** The forecasts on offer: four before Check, then every one the rule can charge. */
 export const allowedForecasts = (state: ForecastState): readonly number[] =>
@@ -58,6 +60,7 @@ export function initialForecastState(): ForecastState {
 		rule: FORECAST_SETUP.openingRule,
 		forecastIndex: FORECAST_SETUP.openingForecastIndex,
 		guessIndex: FORECAST_SETUP.guess.openingIndex,
+		chanceIndex: FORECAST_SETUP.openingChanceIndex,
 		tangentOn: false,
 		tableOpen: false,
 		missedGuess: null,
@@ -66,8 +69,8 @@ export function initialForecastState(): ForecastState {
 	};
 }
 
-function assertIndex(what: string, index: number, high: number): void {
-	if (!Number.isInteger(index) || index < 0 || index > high) throw new Error(`FunctionCurveForecast: ${what} ${index} is outside 0 to ${high}`);
+function assertIndex(what: string, index: number, high: number, low = 0): void {
+	if (!Number.isInteger(index) || index < low || index > high) throw new Error(`FunctionCurveForecast: ${what} ${index} is outside ${low} to ${high}`);
 }
 
 /** Changes the rule and keeps the forecast, unless the new rule can't charge it: then it moves one step in from its end. */
@@ -87,6 +90,9 @@ function step(state: ForecastState, action: ForecastAction): ForecastState {
 		case 'forecast':
 			assertIndex('forecast index', action.index, MAX_FORECAST_INDEX);
 			return allowedForecasts(state).includes(action.index) ? { ...state, forecastIndex: action.index } : state;
+		case 'chance':
+			assertIndex('chance index', action.index, MAX_CHANCE_INDEX, MIN_CHANCE_INDEX);
+			return forecastCovered(state) ? state : { ...state, chanceIndex: action.index };
 		case 'rule':
 			if (!FORECAST_SETUP.rules.includes(action.rule)) throw new Error(`FunctionCurveForecast: no rule "${action.rule}"`);
 			return forecastCovered(state) ? state : pickRule(state, action.rule);
@@ -119,12 +125,13 @@ export function forecastReducer(state: ForecastState, action: ForecastAction): F
 	return sameState(next, state) ? state : next;
 }
 
-const indicesUpTo = (high: number): readonly number[] => Array.from({ length: high + 1 }, (_, index) => index);
+const indicesUpTo = (high: number, low = 0): readonly number[] => Array.from({ length: high - low + 1 }, (_, offset) => low + offset);
 
 /** Every action the controls can send. */
 const allForecastActions = (): readonly ForecastAction[] => [
 	...indicesUpTo(FORECAST_SETUP.guess.maxIndex).map((index) => ({ type: 'guess', index }) as const),
 	...indicesUpTo(MAX_FORECAST_INDEX).map((index) => ({ type: 'forecast', index }) as const),
+	...indicesUpTo(MAX_CHANCE_INDEX, MIN_CHANCE_INDEX).map((index) => ({ type: 'chance', index }) as const),
 	...FORECAST_SETUP.rules.map((rule) => ({ type: 'rule', rule }) as const),
 	...[true, false].flatMap((on) => [{ type: 'tangent', on } as const, { type: 'table', open: on } as const]),
 	{ type: 'check' },

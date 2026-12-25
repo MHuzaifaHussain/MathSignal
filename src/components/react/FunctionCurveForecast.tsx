@@ -29,7 +29,7 @@ import {
 } from "./functionCurveForecast/forecastDescribe.ts";
 import { forecastDrawing, nearestForecastIndex, pointAt } from "./functionCurveForecast/forecastMarks.ts";
 import type { Rule } from "./functionCurveForecast/forecastModel.ts";
-import { FORECAST_SETUP } from "./functionCurveForecast/forecastSetups.ts";
+import { FORECAST_SETUP, MAX_CHANCE_INDEX, MIN_CHANCE_INDEX } from "./functionCurveForecast/forecastSetups.ts";
 import { allowedForecasts, forecastPosition, forecastReducer, initialForecastState, type ForecastAction, type ForecastState } from "./functionCurveForecast/forecastState.ts";
 import useSquarePlane from "./vectorBoard/useSquarePlane.ts";
 
@@ -42,6 +42,8 @@ function sliderAction(state: ForecastState, key: ForecastSliderKey, value: numbe
       return { type: "forecast", index: allowedForecasts(state)[value] };
     case "guess":
       return { type: "guess", index: value };
+    case "chance":
+      return { type: "chance", index: value };
   }
 }
 
@@ -52,6 +54,8 @@ function sliderHolds(state: ForecastState, key: ForecastSliderKey, value: number
       return forecastPosition(state) === value;
     case "guess":
       return state.guessIndex === value;
+    case "chance":
+      return state.chanceIndex === value;
   }
 }
 
@@ -62,8 +66,8 @@ interface FunctionCurveForecastProps {
 
 /**
  * A forecaster charged by how far her stated chance of rain lands from what happens. The reader tries four forecasts
- * under one rule and guesses which forecast has the smallest average charge; after Check come the curve, two more rules
- * and the tangent. Design and reasoning: decision 0036.
+ * under one rule and guesses which forecast has the smallest average charge; after Check come the curve, two more rules,
+ * other chances of rain and the tangent. Design and reasoning: decision 0036.
  */
 export default function FunctionCurveForecast({ setup }: FunctionCurveForecastProps) {
   assertSetupFamily("FunctionCurveForecast", "forecast", setup);
@@ -153,6 +157,19 @@ export default function FunctionCurveForecast({ setup }: FunctionCurveForecastPr
           onValueCommitted={(value) => commitSlider("guess", value)}
           format={texts.guess.format}
           describe={texts.guess.describe}
+        />
+      )}
+      {draws("chance") && (
+        <TraySlider
+          label={FORECAST_LABELS.chance}
+          value={state.chanceIndex}
+          min={MIN_CHANCE_INDEX}
+          max={MAX_CHANCE_INDEX}
+          step={1}
+          onValueChange={(value) => moveSlider("chance", value)}
+          onValueCommitted={(value) => commitSlider("chance", value)}
+          format={texts.chance.format}
+          describe={texts.chance.describe}
         />
       )}
       {draws("check") && (

@@ -24,6 +24,8 @@ export const forecastAt = (index: number): Fraction => f(index, FORECAST_STEPS);
 const TENTHS = 10;
 export const guessAt = (index: number): Fraction => f(index, TENTHS);
 export const chanceAt = (index: number): Fraction => f(index, TENTHS);
+export const MIN_CHANCE_INDEX = 1;
+export const MAX_CHANCE_INDEX = TENTHS - 1;
 
 const FORECAST_INDICES = wholeRange(0, MAX_FORECAST_INDEX);
 
@@ -75,7 +77,7 @@ export const FORECAST_SETUP: ForecastSetup = {
 	id: 'honest-forecast',
 	checkMode: 'retry',
 	forecasts: FORECAST_INDICES.map(forecastAt),
-	chances: wholeRange(1, TENTHS - 1).map(chanceAt),
+	chances: wholeRange(MIN_CHANCE_INDEX, MAX_CHANCE_INDEX).map(chanceAt),
 	rules: ['absolute', 'squared', 'log'],
 	openingRule: 'absolute',
 	openingChanceIndex: 7,

@@ -109,8 +109,8 @@ export function logAverageCurve(p: Fraction): FloatFunction<string> {
 	};
 }
 
-/** The chances whose log curve the board draws. */
-const DRAWN_CHANCES: readonly Fraction[] = [fraction(7, 10)];
+/** The chances whose log curve the board draws: every tenth between 0 and 1. */
+const DRAWN_CHANCES: readonly Fraction[] = Array.from({ length: TENTHS.numerator - 1 }, (_, index) => fraction(index + 1, TENTHS.numerator));
 
 /** The log curves the board draws, by id. */
 export const LOG_AVERAGES: Readonly<Record<string, FloatFunction<string>>> = Object.fromEntries(DRAWN_CHANCES.map((p) => [logAverageId(p), logAverageCurve(p)]));

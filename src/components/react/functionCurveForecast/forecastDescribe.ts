@@ -11,7 +11,7 @@ import { canShowAnswer } from '../guided/guided.ts';
 import type { SpokenLine } from '../guided/spokenLine.ts';
 import { TABLE_FOLD_LABEL, tableFoldAnnouncement } from '../guided/tableFold.ts';
 import { averageOf, chargeOf, lowestOf, slopeOf, type Rule } from './forecastModel.ts';
-import { FORECAST_SETUP, chanceAt, forecastAt, forecastIndicesFor, guessAt } from './forecastSetups.ts';
+import { FORECAST_SETUP, chanceAt, forecastAt, guessAt } from './forecastSetups.ts';
 import { allowedForecasts, chanceOf, forecastCovered, forecastOf, type ForecastAction, type ForecastState } from './forecastState.ts';
 
 /** A live line (guided/LiveLines.tsx) that always says something and always keeps its room. */
@@ -30,6 +30,7 @@ const EQUALS: SpokenLine = { visible: ' = ', spoken: ', equals ' };
 export const FORECAST_LABELS = {
 	forecast: 'Forecast q',
 	guess: 'Your best forecast',
+	chance: 'Chance of rain',
 	rule: 'Rule',
 	rules: { absolute: 'Absolute', squared: 'Squared', log: 'Log' } satisfies Record<Rule, string>,
 	tangent: 'Tangent',
@@ -37,13 +38,14 @@ export const FORECAST_LABELS = {
 	showAnswer: 'Show the answer',
 } as const;
 
-export type ForecastSliderKey = 'forecast' | 'guess';
+export type ForecastSliderKey = 'forecast' | 'guess' | 'chance';
 export type ForecastControlId = ForecastSliderKey | 'rule' | 'tangent' | 'check' | 'table';
 
 /** What a screen reader calls each control, a group's name before its buttons. Every name is the words on screen. */
 export const controlNames: Readonly<Record<ForecastControlId, readonly string[]>> = {
 	forecast: [FORECAST_LABELS.forecast],
 	guess: [FORECAST_LABELS.guess],
+	chance: [FORECAST_LABELS.chance],
 	rule: [FORECAST_LABELS.rule, ...FORECAST_SETUP.rules.map((rule) => FORECAST_LABELS.rules[rule])],
 	tangent: [FORECAST_LABELS.tangent],
 	check: [FORECAST_LABELS.check, FORECAST_LABELS.showAnswer],
@@ -52,7 +54,7 @@ export const controlNames: Readonly<Record<ForecastControlId, readonly string[]>
 
 /** The controls the tray draws now, in tray order. */
 export const controlsFor = (state: ForecastState): readonly ForecastControlId[] =>
-	forecastCovered(state) ? ['forecast', 'guess', 'check', 'table'] : ['forecast', 'rule', 'tangent', 'table'];
+	forecastCovered(state) ? ['forecast', 'guess', 'check', 'table'] : ['forecast', 'chance', 'rule', 'tangent', 'table'];
 
 // ---- Around the plane ----
 
@@ -84,12 +86,13 @@ const ruleLineOf = (rule: Rule): SpokenLine =>
 
 export const ruleLine = (state: ForecastState): SpokenLine => ruleLineOf(state.rule);
 
-/** Where this rule's average is lowest: at the honest forecast, or at an end. */
+/** Where this rule's average is lowest: at the honest forecast, at an end, or nowhere in particular. */
 function lowestLineOf(rule: Rule, p: Fraction): SpokenLine {
 	const lowest = lowestOf(rule, p);
-	if (lowest === 'everywhere') throw new Error('forecastDescribe: no sentence for an average that is the same everywhere');
+	const opening = line('With a ', positionLine(p), ' chance of rain, ');
+	if (lowest === 'everywhere') return line(opening, 'every forecast has the same average, ', numberLine(averageOf(rule, p, p)), '.');
 	const place = compareFractions(lowest, p) === 0 ? ', the honest forecast.' : line(', not at the honest ', positionLine(p), '.');
-	return line('With a ', positionLine(p), ' chance of rain, the average is lowest at ', positionLine(lowest), place);
+	return line(opening, 'the average is lowest at ', positionLine(lowest), place);
 }
 
 /** Null before Check: it is the answer. */
@@ -106,14 +109,16 @@ const chargesLineOf = (rule: Rule, q: Fraction): SpokenLine =>
 
 /** The days a chance is about: 0.7 is 7 wet days in 10. */
 const DAYS = 10;
+const wetDaysOf = (p: Fraction): number => multiplyFractions(p, fraction(DAYS, 1)).numerator;
+const wetDaysText = (wetDays: number): string => plural(wetDays, 'wet day', 'wet days');
 
 /**
  * "Average over 7 wet days and 3 dry: 0.7 × 0.4 + 0.3 × 0.6 = 0.46." Under the log rule it gives only the average,
  * because a reader who multiplied the rounded charges could get another fourth place.
  */
 function averageLineOf(rule: Rule, q: Fraction, p: Fraction): SpokenLine {
-	const wetDays = multiplyFractions(p, fraction(DAYS, 1)).numerator;
-	const opening = `Average over ${plural(wetDays, 'wet day', 'wet days')} and ${DAYS - wetDays} dry: `;
+	const wetDays = wetDaysOf(p);
+	const opening = `Average over ${wetDaysText(wetDays)} and ${DAYS - wetDays} dry: `;
 	const average = numberLine(averageOf(rule, q, p));
 	if (rule === 'log') return line(opening, average, '.');
 	const rain = line(positionLine(p), TIMES, numberLine(chargeOf(rule, q, 'rain')));
@@ -126,9 +131,9 @@ function tangentLineOf(rule: Rule, q: Fraction, p: Fraction): SpokenLine {
 	const direction = fractionSign(slope);
 	const slopeText = numberLine(exactNumber(slope));
 	if (rule === 'absolute') {
-		// A chance of 0.7 gives this rule a falling line; every other sentence it could need comes with a chance to pick.
-		if (direction >= 0) throw new Error(`forecastDescribe: no tangent sentence for the absolute rule with slope ${slopeText.visible}`);
-		return line('Tangent: slope ', slopeText, ' at every forecast. Higher always averages less.');
+		const everywhere = line('Tangent: slope ', slopeText, ' at every forecast');
+		if (direction === 0) return line(everywhere, ', because this line is flat.');
+		return line(everywhere, `. ${direction < 0 ? 'Higher' : 'Lower'} always averages less.`);
 	}
 	const opening = line('Tangent at forecast ', positionLine(q), ': slope ', slopeText);
 	if (direction === 0) return line(opening, ', the lowest point.');
@@ -145,47 +150,48 @@ export function readoutLines(state: ForecastState): readonly SpokenLine[] {
 
 // ---- The room the live lines keep ----
 
-/** Two texts of one form differ only in their numbers. "≈" counts as a word of the form: the mono font lacks it. */
-const formOf = (text: string): string => text.replace(/−?\d[\d./]*/g, '#');
-
-/**
- * One text for each form, with the longest word in every place. The longest text alone isn't enough: a shorter one with a
- * longer word early on can break into more lines. It holds every text of its form where all characters are equally wide.
- */
-function roomOfEachForm(lines: readonly SpokenLine[]): readonly string[] {
-	const rooms = new Map<string, readonly string[]>();
-	for (const { visible } of lines) {
-		const words = visible.split(' ');
-		const kept = rooms.get(formOf(visible)) ?? words;
-		rooms.set(formOf(visible), kept.map((word, index) => (words[index].length > word.length ? words[index] : word)));
-	}
-	return [...rooms.values()].map((words) => words.join(' '));
-}
-
 /** Every wording, for a line whose letters differ in width, where the longest text needn't be the widest. */
 const everyWording = (lines: readonly SpokenLine[]): readonly string[] => [...new Set(lines.map(({ visible }) => visible))];
 
 type KeptId = 'rule' | 'lowest' | 'charges' | 'average' | 'tangent';
 type KeptRoom = Readonly<Record<KeptId, readonly string[]>>;
 
-const KEPT_CHANCE = chanceAt(FORECAST_SETUP.openingChanceIndex);
+// The readouts' rooms are written out, because working them out from every rule, forecast and chance held a slow phone up
+// for over half a second. Each holds one text for each form a line can take, texts that differ only in their numbers, with
+// the longest word of that form in every place, so a text may be one the line never says. "≈" makes a form of its own,
+// since the mono font lacks it. check-boards works the rooms out again and compares.
 
-/** The room for these rules, each at the forecasts it offers. */
-function roomFor(rules: readonly Rule[], forecastsOf: (rule: Rule) => readonly number[]): KeptRoom {
-	const lines = (text: (rule: Rule, q: Fraction) => SpokenLine) => rules.flatMap((rule) => forecastsOf(rule).map((index) => text(rule, forecastAt(index))));
-	return {
-		rule: everyWording(rules.map(ruleLineOf)),
-		lowest: everyWording(rules.map((rule) => lowestLineOf(rule, KEPT_CHANCE))),
-		charges: roomOfEachForm(lines(chargesLineOf)),
-		average: roomOfEachForm(lines((rule, q) => averageLineOf(rule, q, KEPT_CHANCE))),
-		tangent: roomOfEachForm(lines((rule, q) => tangentLineOf(rule, q, KEPT_CHANCE))),
-	};
-}
+/** Before Check: the four forecasts on offer under the opening rule and chance. The other two lines wait for Check. */
+const COVERED_ROOM: KeptRoom = {
+	rule: everyWording([ruleLineOf(FORECAST_SETUP.openingRule)]),
+	lowest: [],
+	charges: ['Forecast 0.5. Rain: charge 0.5. Dry: charge 0.5.'],
+	average: ['Average over 7 wet days and 3 dry: 0.7 × 0.5 + 0.3 × 0.5 = 0.46.'],
+	tangent: [],
+};
 
-/** Before Check: the four forecasts on offer under the opening rule. The lines that wait for Check are never passed on. */
-const COVERED_ROOM = roomFor([FORECAST_SETUP.openingRule], () => FORECAST_SETUP.preCheckForecastIndices);
-/** After it: all the rules at once, so the rule buttons stay put as the reader goes back and forth between them. */
-const OPEN_ROOM = roomFor(FORECAST_SETUP.rules, forecastIndicesFor);
+/** After it: all the rules and chances at once, so no slider or rule button moves as the reader goes between them. */
+const OPEN_ROOM: KeptRoom = {
+	rule: everyWording(FORECAST_SETUP.rules.map(ruleLineOf)),
+	lowest: everyWording(FORECAST_SETUP.rules.flatMap((rule) => FORECAST_SETUP.chances.map((p) => lowestLineOf(rule, p)))),
+	charges: ['Forecast 0.05. Rain: charge 0.9025. Dry: charge 0.0025.', 'Forecast 0.05. Rain: charge ≈ 2.9957. Dry: charge ≈ 0.0513.'],
+	average: [
+		'Average over 1 wet day and 9 dry: 0.1 × 0.9025 + 0.9 × 0.0025 = 0.0925.',
+		'Average over 2 wet days and 8 dry: 0.2 × 0.9025 + 0.8 × 0.0025 = 0.1825.',
+		'Average over 1 wet day and 9 dry: ≈ 0.3457.',
+		'Average over 2 wet days and 8 dry: ≈ 0.6402.',
+	],
+	tangent: [
+		'Tangent: slope 0.8 at every forecast. Lower always averages less.',
+		'Tangent: slope 0 at every forecast, because this line is flat.',
+		'Tangent: slope −0.2 at every forecast. Higher always averages less.',
+		'Tangent at forecast 0.05: slope −0.625. A slightly higher forecast averages less.',
+		'Tangent at forecast 0.1: slope 0, the lowest point.',
+		'Tangent at forecast 0.15: slope 0.625. A slightly lower forecast averages less.',
+		'Tangent at forecast 0.05: slope −100/19 ≈ −11.5789. A slightly higher forecast averages less.',
+		'Tangent at forecast 0.15: slope 100/91 ≈ 17.8947. A slightly lower forecast averages less.',
+	],
+};
 
 function keptLines(state: ForecastState, lines: readonly (readonly [KeptId, SpokenLine | null])[]): readonly KeptLine[] {
 	const room = forecastCovered(state) ? COVERED_ROOM : OPEN_ROOM;
@@ -274,10 +280,11 @@ const valueTexts = (valueAt: (position: number) => Fraction): SliderTexts => ({
 	describe: (position) => positionLine(valueAt(position)).spoken,
 });
 
-/** The Forecast slider's positions count the forecasts on offer; the guess slider's count tenths. */
+/** The Forecast slider's positions count the forecasts on offer; the other two count tenths. */
 export const sliderTexts = (state: ForecastState): Readonly<Record<ForecastSliderKey, SliderTexts>> => ({
 	forecast: valueTexts((position) => forecastAt(allowedForecasts(state)[position])),
 	guess: valueTexts(guessAt),
+	chance: { ...valueTexts(chanceAt), describe: (position) => `${positionLine(chanceAt(position)).spoken}, ${wetDaysText(wetDaysOf(chanceAt(position)))} in ${DAYS}` },
 });
 
 // ---- Announcements ----
@@ -298,6 +305,11 @@ export function announcementFor(state: ForecastState, action: ForecastAction): s
 			return line(`${FORECAST_LABELS.guess}: `, positionLine(guessAt(state.guessIndex)), '.').spoken;
 		case 'forecast':
 			return spokenAll(readoutLines(state));
+		case 'chance': {
+			// The charges at this forecast don't hang on the chance.
+			const [, average, tangent = null] = readoutLines(state);
+			return spokenAll([average, lowestLine(state), tangent].filter((text) => text !== null));
+		}
 		case 'rule': {
 			// The charges and the tangent wait on the board: with them a press would speak for too long.
 			const [, average] = readoutLines(state);
