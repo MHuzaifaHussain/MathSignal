@@ -1,0 +1,551 @@
+---
+title: "Dot product vs cosine vs Euclidean distance"
+description: "Compare the dot product, cosine similarity and Euclidean distance on the same arrows, learn what each one measures, and pick the right one for vector search."
+sidebar:
+  order: 4
+topic: linear-algebra/dot-product-vs-cosine-vs-euclidean-distance
+type: D
+draft: true
+objectives:
+  - "Compute the dot product, cosine similarity and Euclidean distance of two vectors, and say what each one measures."
+  - "Rank stored vectors against a query with each measure, and explain why the rankings can differ."
+  - "Work out when the three measures pick the same neighbor, and prove it from the link between distance and the dot product."
+  - "Choose a measure for a search or embedding task, knowing what each one ignores."
+takeaways:
+  - "For q = (4, 0), the dot product picks (4, 3) with 16, cosine similarity picks (2, 0) with 1, and the Euclidean distance picks (3, 1) at √2 ≈ 1.4142. The same arrows give three different winners."
+  - "Each measure ignores something. Cosine similarity ignores length, the distance ignores where the origin is, and the dot product ignores how far a vector strays sideways from the query."
+  - "When all stored vectors have the same nonzero length, the three measures rank them the same way for any nonzero query, because ‖q − x‖² = ‖q‖² + ‖x‖² − 2 q · x. With different lengths they may agree, but nothing guarantees it."
+  - "For length-1 vectors, ‖a − b‖² = 2 − 2 cos(a, b). So you can search by cosine similarity by scaling every vector to length 1 and then using the dot product or the distance."
+  - "In many dimensions, distances between random points can bunch together, and a few points can become near neighbors of very many others."
+references:
+  - deisenroth2020
+  - faiss-metric-wiki
+  - steck2024
+  - beyer1999
+  - radovanovic2010
+  - bogolin2021
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-12-25
+aiAssisted: true
+primaryQuery: dot product vs cosine vs euclidean distance
+searchIntent: compare
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import VectorRank from "../../../components/react/VectorRank.tsx";
+
+<ConceptHeader
+  oneLiner="The dot product, cosine similarity and Euclidean distance are three ways to score how alike two vectors are. The first grows with length and alignment, the second keeps only the angle, and the third measures how far apart the tips are."
+  difficulty="intermediate"
+/>
+
+## In everyday terms
+
+<Analogy breaks="A field has two directions, while the vectors in machine learning often have hundreds. The launch spot also matters: move it, and 'flew the same way' changes, while 'landed close' does not.">
+
+You and three friends throw paper planes from the same spot on a field. Ana's plane flies off in exactly your direction but lands only half as far away. Ben's lands close to yours, though it set off at a slant. Cara's heads well to one side of yours and lands farther from the start than anyone's.
+
+Whose throw was most like yours? That depends on what "alike" means: flew the same way, landed close, or covered the most ground in your direction. Each of those meanings becomes a number on this page.
+
+Shopping baskets raise the same question. One holds 2 apples and 1 pear, another 6 apples and 3 pears. The mix is the same, but one holds three times as much. Are they alike or far apart? Both answers are reasonable.
+
+</Analogy>
+
+<WhyThisMatters>
+A search system compares a query vector with stored vectors, for documents, products or images, and returns the ones that score best. Faiss, a vector search library, has two main scores: the inner product, which is the dot product here and is typical in recommendation, and the squared Euclidean distance <Cite id="faiss-metric-wiki" />. Cosine similarity is a popular way to compare the vectors a model has learned <Cite id="steck2024" />. If you don't know what your score rewards, you can get results that rank high for the wrong reason.
+</WhyThisMatters>
+
+## Which arrow is most like the query?
+
+Before you touch anything: the query is **q** = (4, 0), and three stored arrows are **x**₁ = (3, 1), **x**₂ = (4, 3) and **x**₃ = (2, 0). Which one has the largest dot product with **q**? Which has the largest cosine similarity? And whose tip lies nearest to **q**'s tip? Going further: what would have to be true of the stored arrows for all three measures to agree, wherever **q** points?
+
+The board draws **q** as a solid arrow and the stored arrows as dashed ones. Your task: pick a winner in each of the three rows under the plane, Largest dot product, Largest cosine similarity and Nearest tip, then press Check. After that you can drag any tip, or choose an arrow under Move and use its step buttons, or press a preset.
+
+<div class="not-content">
+  <VectorRank client:visible setup="three-scores" />
+</div>
+
+Each measure picks a different arrow. Check says "The dot product picks x₂ (16), cosine similarity picks x₃ (1: it points exactly along q) and the distance picks x₁ (√2 ≈ 1.4142)." These are Cara's, Ana's and Ben's throws.
+
+Now try the second question. Drag the stored tips until one arrow wins on all three measures, then press the presets:
+
+- **All three agree** gives one answer: "Every stored arrow has length 5, so the three measures agree: x₁ wins all three." Drag **q** anywhere but the origin, and they still agree.
+- **Move the origin** slides the whole picture: "Compared with Start, every arrow moved 3 west. The distances are the same; the dot product and cosine changed, and cosine now picks x₂."
+- **Double x₃** makes **x**₃ twice as long: "Compared with Start, x₃ now ends on q's tip: distance 0, cosine still 1, and its dot product, 16, ties x₂'s."
+
+## What each measure rewards
+
+The dot product rewards reaching far along the query, cosine similarity rewards pointing the same way, and the Euclidean distance rewards ending close by.
+
+### The dot product counts length too
+
+The dot product is the two lengths times the cosine of the angle, [**a** · **b** = ‖**a**‖ ‖**b**‖ cos θ](/linear-algebra/dot-product/#lengths-times-the-cosine). At the same acute angle, a longer arrow scores higher; past 90 degrees it scores lower. On the board **x**₂ has the lowest cosine, 0.8, and still wins, because its length is 5.
+
+What the dot product misses is anything sideways. Both (4, 3) and (4, 0) reach 4 along **q**, so both score 16, though only one of them points along **q**. That is the tie in Double x₃.
+
+The query's own length never changes this ranking. With **q** = (8, 0) every score doubles, to 24, 32 and 16, and **x**₂ still wins.
+
+### Cosine similarity keeps only the direction
+
+Cosine similarity divides the dot product by both lengths, which leaves the cosine of the angle (equation (3.25), p. 76) <Cite id="deisenroth2020" />:
+
+$$
+\cos(\mathbf{a}, \mathbf{b}) = \frac{\mathbf{a} \cdot \mathbf{b}}{\lVert \mathbf{a} \rVert\,\lVert \mathbf{b} \rVert}.
+$$
+
+It runs from −1 (opposite) through 0 (perpendicular) to 1 (same direction). Multiplying a vector by a positive number doesn't change it. So the short **x**₃ scores a perfect 1, and so do the two shopping baskets. [The zero vector has no direction](/linear-algebra/dot-product/#common-mistakes), so it has no cosine similarity with anything.
+
+### Euclidean distance compares the tips
+
+The Euclidean distance ‖**a** − **b**‖ is the length of the straight line from one tip to the other (Definition 3.6, p. 75) <Cite id="deisenroth2020" />. It is the L2 case of [distance as the norm of a difference](/linear-algebra/vector-norms/#distance-is-the-norm-of-a-difference). Here small means alike, so a search looks for the smallest distance.
+
+Move every vector by the same amount and no distance changes, as Move the origin showed. But here the query's length can matter. With **q** = (8, 0) the squared distances are 26, 25 and 36, so the nearest tip is now **x**₂'s.
+
+## When the three measures agree
+
+For any nonzero query, the three measures are certain to rank the stored vectors the same way when those vectors all have the same nonzero length. The reason is an identity from [the dot product page](/linear-algebra/dot-product/#alignment-or-just-long-arrows). For a stored vector **x**:
+
+$$
+\lVert \mathbf{q} - \mathbf{x} \rVert^2 = \lVert \mathbf{q} \rVert^2 + \lVert \mathbf{x} \rVert^2 - 2\,\mathbf{q} \cdot \mathbf{x}.
+$$
+
+For the board's opening arrows it gives 16 + 10 − 24 = 2, 16 + 25 − 32 = 9 and 16 + 4 − 16 = 4, the three squared distances.
+
+If ‖**x**‖ is the same for every stored vector, only the last term differs between them. A larger dot product then means a smaller distance. Cosine divides every dot product by the same two lengths, so it keeps the order too.
+
+With different lengths the measures may agree for one query and split for another. Against **q** = (4, 0), the vector (4, 0) beats (1, 1) on all three. Against **q** = (1, 0), (1, 1) is nearer, while (4, 0) still has the larger dot product.
+
+You can also force equal lengths. Divide each vector by its own length to get a copy of length 1, **â** = **a** ÷ ‖**a**‖ (say "a hat"). The identity then becomes
+
+$$
+\lVert \hat{\mathbf{a}} - \hat{\mathbf{b}} \rVert^2 = 2 - 2\cos(\mathbf{a}, \mathbf{b}).
+$$
+
+The copies of **x**₁, **x**₂ and **x**₃ are about 0.3204, 0.6325 and 0 away from the copy of **q**. Now all three measures pick **x**₃, the cosine's winner. Scaling throws the lengths away, so all three rank as cosine does.
+
+<GoDeeper label="why 1 − cosine is not a true distance" id="cosine-distance">
+
+"Cosine distance" usually means 1 − cos(**a**, **b**), so that small means alike. A true distance must obey the triangle inequality: a detour is never shorter than the direct trip (p. 76) <Cite id="deisenroth2020" />. Take **a** = (1, 0), **b** = (1, 1) and **c** = (0, 1). From **a** to **c**, 1 − cosine is 1. From **a** to **b** it is about 0.2929, and the same from **b** to **c**. The detour adds up to about 0.5858, shorter than the direct trip.
+
+The distance between length-1 copies, √(2 − 2 cos), is a true distance between directions, and it ranks the same way.
+
+</GoDeeper>
+
+## Which one to use
+
+Use the measure that ignores only what you can afford to lose.
+
+| Measure | Ignores | Best score | Use it when |
+| --- | --- | --- | --- |
+| Dot product | how far a vector strays sideways from the query | largest | length should count, or a model was trained to score with it |
+| Cosine similarity | length | largest | only the mix or direction matters, as with word counts of long and short documents |
+| Euclidean distance | where the origin is | smallest | the positions themselves matter, as with measurements |
+
+If a model learned the vectors, start with the score it was trained on, the one that training shaped. Then compare on your own data: for learned vectors, cosine sometimes works better than the dot product and sometimes worse (abstract) <Cite id="steck2024" />. If you scale everything to length 1, the three rank alike, so your real choice is whether length should count.
+
+If the entries are measurements in different units, one with big numbers can decide all three scores, so first [put them on one scale](/statistics/standardization-vs-min-max-scaling/#distances-let-the-biggest-unit-win). Subtracting the mean from every vector, the query included, moves the origin. That can change the dot product and cosine rankings but not the distances. The [embeddings page](/ml/embeddings/) shows why that matters.
+
+## Notation
+
+<NotationKey symbols={["vector", "vector-entry", "real-space", "query-vector", "stored-vectors", "dot-product", "sum", "norm", "angle", "cosine-similarity", "distance", "unit-vector", "zero-vector", "scalar"]} />
+
+<PreciseStatement>
+
+For $\mathbf{a}, \mathbf{b} \in \mathbb{R}^n$:
+
+- the dot product is $\mathbf{a} \cdot \mathbf{b} = \sum_{i=1}^{n} a_i b_i$;
+- the Euclidean distance is $d(\mathbf{a}, \mathbf{b}) = \lVert \mathbf{a} - \mathbf{b} \rVert \ge 0$, and it is 0 exactly when $\mathbf{a} = \mathbf{b}$;
+- if both are nonzero, the cosine similarity is $\cos(\mathbf{a}, \mathbf{b}) = \mathbf{a} \cdot \mathbf{b} / (\lVert \mathbf{a} \rVert\,\lVert \mathbf{b} \rVert) \in [-1, 1]$. It is 1 exactly when $\mathbf{b} = c\,\mathbf{a}$ with $c > 0$, and −1 exactly when $c < 0$.
+
+For a query $\mathbf{q}$ and stored vectors $\mathbf{x}_1, \ldots, \mathbf{x}_m$, the dot product and cosine rank by largest value, the distance by smallest. Any of them can tie. With a zero vector the cosine is undefined.
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="Equal lengths make the three rankings agree" rigor="full">
+
+1. Let $\mathbf{q}$ be nonzero, and let every stored vector have the same length: $\lVert \mathbf{x}_i \rVert = r > 0$ for all $i$.
+2. Multiply out the squared distance: $\lVert \mathbf{q} - \mathbf{x}_i \rVert^2 = \lVert \mathbf{q} \rVert^2 + r^2 - 2\,\mathbf{q} \cdot \mathbf{x}_i$.
+3. The first two terms are the same for every $i$. So a smaller squared distance means a larger dot product, and the other way round. Square roots keep the order, so the same holds for the distance.
+4. $\cos(\mathbf{q}, \mathbf{x}_i) = \mathbf{q} \cdot \mathbf{x}_i / (\lVert \mathbf{q} \rVert\,r)$, and $\lVert \mathbf{q} \rVert\,r$ is the same positive number for every $i$. So the cosine orders the vectors as the dot product does.
+5. If also $\lVert \mathbf{q} \rVert = r = 1$, the dot product is the cosine, and step 2 reads $\lVert \mathbf{q} - \mathbf{x}_i \rVert^2 = 2 - 2\cos(\mathbf{q}, \mathbf{x}_i)$.
+
+</StepThrough>
+
+| Change | $\mathbf{a} \cdot \mathbf{b}$ | $\cos(\mathbf{a}, \mathbf{b})$ | $\lVert \mathbf{a} - \mathbf{b} \rVert$ |
+| --- | --- | --- | --- |
+| Range | any real number | −1 to 1 | 0 and up |
+| Multiply $\mathbf{b}$ by $c > 0$ | multiplied by $c$ | unchanged | can change |
+| Multiply $\mathbf{b}$ by −1 | sign flips | sign flips | can change |
+| Add one vector to both | can change | can change | unchanged |
+| Rotate both together | unchanged | unchanged | unchanged |
+| Set $\mathbf{b} = \mathbf{0}$ | 0 | undefined | $\lVert \mathbf{a} \rVert$ |
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="All three numbers for one pair">
+
+Take $\mathbf{a} = (1, 2, 2)$ and $\mathbf{b} = (2, 1, 2)$. The dot product is $2 + 2 + 4 = 8$. Both lengths are $\sqrt{9} = 3$, so the cosine is $8/9 \approx 0.8889$. The difference is $(-1, 1, 0)$, so the distance is $\sqrt{2} \approx 1.4142$. The identity agrees: $9 + 9 - 16 = 2$.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="Two documents with the same mix">
+
+Count three words in each document: $A = (2, 1, 0)$, $B = (6, 3, 0)$ and $C = (1, 2, 0)$. $B$ is $A$ three times over, like the baskets.
+
+- Cosine with $A$: $B$ gets 1 and $C$ gets $4/5 = 0.8$.
+- Distance from $A$: $B$ is $\sqrt{20} \approx 4.4721$ away, and $C$ only $\sqrt{2} \approx 1.4142$.
+
+If you want documents on the same topic, whatever their length, cosine's answer is the useful one.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="Scale to length 1, then compare" faded>
+
+The query is $(3, 4)$ and the stored vectors are $(6, 8)$ and $(5, 0)$. The dot products are 50 and 15, but the distances are 5 and $\sqrt{20} \approx 4.4721$, so those two measures disagree. Scaled to length 1, the query is $(0.6, 0.8)$ and the stored vectors are $(0.6, 0.8)$ and $(1, 0)$. Your turn: find both cosines and both distances between the length-1 copies. Do the measures agree now?
+
+<div slot="solution">
+
+The cosines are $1$ and $0.6$. The squared distances are $2 - 2 \times 1 = 0$ and $2 - 2 \times 0.6 = 0.8$, so the distances are 0 and $\sqrt{0.8} \approx 0.8944$. Yes, $(6, 8)$ now wins on every measure. Scaling changed the distance's pick, because it removed the extra length of $(6, 8)$.
+
+</div>
+
+</WorkedExample>
+
+## Similarity scores in machine learning
+
+### What a vector index computes
+
+Faiss computes squared distances or inner products, and gets cosine similarity from them. It skips the square root, which doesn't change the order. For cosine, you scale the query and the stored vectors to length 1 before searching by inner product <Cite id="faiss-metric-wiki" />. Forget to scale the stored vectors, and you are ranking by the dot product. The dot product page shows how [the largest dot product and the nearest point can differ](/linear-algebra/dot-product/#similarity-search).
+
+### When cosine similarity can mislead
+
+Cosine similarity can mislead when training never fixed the angles it reads. Steck, Ekanadham and Kallus study this in matrix factorization, where a model learns a vector for each user and item and scores a pair by their dot product. Under one common training penalty, on the product of the two learned matrices, you can multiply one coordinate of every user vector by any nonzero number and divide the same coordinate of every item vector by it. The dot products stay the same and the model fits equally well, but the cosines can change (§2.1, pp. 3–4) <Cite id="steck2024" />.
+
+For example (our numbers), user (1, 2) and item (2, 1) have dot product 4 and cosine 0.8. Double the user's first entry and halve the item's. Now (2, 2) and (1, 1) still have dot product 4, but cosine 1.
+
+A separate penalty on each matrix removes this freedom (§2.3). The authors suggest training on cosine similarity itself, or comparing rows of the user-item table that the model predicts (§3, pp. 6–7). They expect similar problems in deep models but don't prove it (p. 8) <Cite id="steck2024" />.
+
+## Check the three measures in code
+
+This runs in your browser and stops with an error if a computed number on this page is off. It also ranks the 12 whole-number vectors of length 5 against every nonzero query on the board's grid. The three rankings always match.
+
+<PyRunner
+  title="three_measures.py"
+  code={`
+import math
+from fractions import Fraction as F
+
+
+def dot(a, b):
+    if len(a) != len(b):
+        raise ValueError(f"a has {len(a)} entries and b has {len(b)}; both need the same number")
+    return sum(x * y for x, y in zip(a, b))
+
+
+def squared_length(a):
+    return dot(a, a)
+
+
+def length(a):
+    return math.sqrt(squared_length(a))
+
+
+def cosine(a, b):
+    if squared_length(a) == 0 or squared_length(b) == 0:
+        raise ValueError("cosine similarity is undefined: a zero vector has no direction")
+    return dot(a, b) / math.sqrt(squared_length(a) * squared_length(b))
+
+
+def cosine_squared(a, b):
+    """Exact, with no square roots. The sign of the cosine is the sign of a . b."""
+    return F(dot(a, b) ** 2, squared_length(a) * squared_length(b))
+
+
+def times(c, v):
+    return tuple(c * x for x in v)
+
+
+def sub(a, b):
+    if len(a) != len(b):
+        raise ValueError("both vectors need the same number of entries")
+    return tuple(x - y for x, y in zip(a, b))
+
+
+def squared_distance(a, b):
+    return squared_length(sub(a, b))
+
+
+def four(x):
+    return f"{x:.4f}"
+
+
+def rankings(query, stored):
+    """The stored vectors' places, best first: by dot product, by cosine, by distance."""
+    places = range(len(stored))
+    by_dot = sorted(places, key=lambda i: -dot(query, stored[i]))
+    by_cosine = sorted(places, key=lambda i: -cosine(query, stored[i]))
+    by_distance = sorted(places, key=lambda i: squared_distance(query, stored[i]))
+    return by_dot, by_cosine, by_distance
+
+
+def winners(query, stored):
+    return tuple(order[0] for order in rankings(query, stored))
+
+
+def show(title, query, stored):
+    print(title)
+    for number, x in enumerate(stored, start=1):
+        print(f"  x{number} = {x}: dot {dot(query, x)}, cosine {four(cosine(query, x))},"
+              f" distance {four(math.sqrt(squared_distance(query, x)))}")
+    names = [f"x{i + 1}" for i in winners(query, stored)]
+    print("  best by dot, cosine, distance:", ", ".join(names))
+
+
+# The board's opening arrows.
+q = (4, 0)
+x1, x2, x3 = (3, 1), (4, 3), (2, 0)
+stored = [x1, x2, x3]
+show("Start", q, stored)
+assert [dot(q, x) for x in stored] == [12, 16, 8]
+assert squared_length(q) == 16 and [squared_length(x) for x in stored] == [10, 25, 4]
+assert cosine_squared(q, x1) == F(9, 10) and four(cosine(q, x1)) == "0.9487"
+assert F(dot(q, x2), 4 * 5) == F(4, 5) and F(dot(q, x3), 4 * 2) == 1
+assert [squared_distance(q, x) for x in stored] == [2, 9, 4]
+assert four(math.sqrt(2)) == "1.4142" and four(math.sqrt(10)) == "3.1623"
+assert winners(q, stored) == (1, 2, 0)  # three measures, three winners
+assert cosine_squared((1, 1), (1, 2)) == F(9, 10)  # the textbook's pair, same cosine as q and x1
+
+# One identity ties the three together.
+for x in stored:
+    assert squared_distance(q, x) == squared_length(q) + squared_length(x) - 2 * dot(q, x)
+assert (16 + 10 - 24, 16 + 25 - 32, 16 + 4 - 16) == (2, 9, 4)
+
+# A query twice as long: the dot product and cosine keep their winners, the distance doesn't.
+q_long = (8, 0)
+assert [dot(q_long, x) for x in stored] == [24, 32, 16]
+assert [squared_distance(q_long, x) for x in stored] == [26, 25, 36]
+assert winners(q_long, stored) == (1, 2, 1)
+
+# Preset "All three agree".
+equal = [(5, 0), (4, 3), (3, 4)]
+show("All three agree", q, equal)
+assert all(squared_length(x) == 25 for x in equal)
+assert [dot(q, x) for x in equal] == [20, 16, 12]
+assert [F(dot(q, x), 4 * 5) for x in equal] == [1, F(4, 5), F(3, 5)]
+assert [squared_distance(q, x) for x in equal] == [1, 9, 17] and four(math.sqrt(17)) == "4.1231"
+assert rankings(q, equal) == ([0, 1, 2],) * 3
+
+# Every whole-number vector of length 5, against every query on the board: always one ranking.
+grid = [(x, y) for x in range(-5, 6) for y in range(-5, 6)]
+length_five = [v for v in grid if squared_length(v) == 25]
+assert len(length_five) == 12
+for query in grid:
+    if query != (0, 0):
+        by_dot, by_cosine, by_distance = rankings(query, length_five)
+        assert by_dot == by_cosine == by_distance
+
+# Different lengths can agree for one query and split for another.
+lucky = [(4, 0), (1, 1)]
+assert [squared_length(x) for x in lucky] == [16, 2] and winners(q, lucky) == (0, 0, 0)
+assert winners((1, 0), lucky) == (0, 0, 1)
+
+# Preset "Move the origin": every arrow moves 3 west.
+west = (3, 0)
+q_moved, moved = sub(q, west), [sub(x, west) for x in stored]
+show("Move the origin", q_moved, moved)
+assert q_moved == (1, 0) and moved == [(0, 1), (1, 3), (-1, 0)]
+assert [squared_distance(q_moved, x) for x in moved] == [2, 9, 4]  # unchanged
+assert [dot(q_moved, x) for x in moved] == [0, 1, -1]
+assert [four(cosine(q_moved, x)) for x in moved] == ["0.0000", "0.3162", "-1.0000"]
+assert winners(q_moved, moved) == (1, 1, 0)
+
+# Preset "Double x3": x3 lands on q's tip and ties x2's dot product.
+assert [dot(q, x) for x in (x1, x2, (4, 0))] == [12, 16, 16]
+assert cosine(q, (4, 0)) == 1 and squared_distance(q, (4, 0)) == 0
+assert squared_length((4, 0)) < squared_length(x2)  # equal dot products: the shorter one is nearer
+assert squared_distance(q, (4, 0)) < squared_distance(q, x2)
+
+# Length-1 copies: the squared distance is 2 - 2 cos, and all three measures pick x3.
+copies = [times(1 / length(x), x) for x in stored]
+q_copy = times(1 / length(q), q)
+for x, copy in zip(stored, copies):
+    assert abs(squared_distance(q_copy, copy) - (2 - 2 * cosine(q, x))) < 1e-12
+assert [four(math.sqrt(squared_distance(q_copy, c))) for c in copies] == ["0.3204", "0.6325", "0.0000"]
+assert four(math.sqrt(2 - 6 / math.sqrt(10))) == "0.3204" and 2 - 2 * F(4, 5) == F(2, 5)
+assert winners(q_copy, copies) == (2, 2, 2)
+
+# The zero vector has a dot product and a distance, but no cosine.
+try:
+    cosine(q, (0, 0))
+except ValueError as error:
+    print("zero vector:", error)
+else:
+    raise AssertionError("a zero vector should have no cosine")
+assert dot(q, (0, 0)) == 0 and squared_distance(q, (0, 0)) == 16
+
+# The properties table: scale, flip, rotate a quarter turn.
+for c in (2, 3, F(1, 2)):
+    assert cosine_squared(q, times(c, x1)) == cosine_squared(q, x1)
+    assert dot(q, times(c, x1)) == c * dot(q, x1)
+assert abs(cosine(q, times(-1, x1)) + cosine(q, x1)) < 1e-15 and dot(q, times(-1, x1)) == -12
+q_turned, x1_turned = (0, 4), (-1, 3)
+assert dot(q_turned, x1_turned) == 12 and cosine_squared(q_turned, x1_turned) == F(9, 10)
+assert squared_distance(q_turned, x1_turned) == 2
+
+
+# 1 - cosine breaks the triangle inequality.
+def cosine_distance(u, v):
+    return 1 - cosine(u, v)
+
+
+def angle(u, v):
+    return math.degrees(math.acos(cosine(u, v)))
+
+
+a, b, c = (1, 0), (1, 1), (0, 1)
+assert cosine_distance(a, c) == 1
+assert four(cosine_distance(a, b)) == "0.2929" == four(cosine_distance(b, c))
+detour = cosine_distance(a, b) + cosine_distance(b, c)
+assert four(detour) == "0.5858" and detour < cosine_distance(a, c)
+assert abs(angle(a, b) - 45) < 1e-9 and abs(angle(b, c) - 45) < 1e-9 and abs(angle(a, c) - 90) < 1e-9
+
+# Worked example 1.
+a, b = (1, 2, 2), (2, 1, 2)
+assert dot(a, b) == 8 and squared_length(a) == squared_length(b) == 9
+assert F(dot(a, b), 3 * 3) == F(8, 9) and four(8 / 9) == "0.8889"
+assert sub(a, b) == (-1, 1, 0) and squared_distance(a, b) == 2 == 9 + 9 - 16
+
+# Worked example 2: word counts.
+A, B, C = (2, 1, 0), (6, 3, 0), (1, 2, 0)
+assert B == times(3, A) and cosine_squared(A, B) == 1 and dot(A, B) == 15
+assert squared_distance(A, B) == 20 and four(math.sqrt(20)) == "4.4721"
+assert F(dot(A, C), 5) == F(4, 5) and dot(A, C) == 4 and squared_distance(A, C) == 2
+
+# Worked example 3: before and after scaling to length 1.
+raw_q, raw = (3, 4), [(6, 8), (5, 0)]
+assert [dot(raw_q, x) for x in raw] == [50, 15]
+assert [squared_distance(raw_q, x) for x in raw] == [25, 20] and winners(raw_q, raw) == (0, 0, 1)
+unit_q = times(F(1, 5), raw_q)
+unit = [times(F(1, 10), raw[0]), times(F(1, 5), raw[1])]
+assert unit_q == (F(3, 5), F(4, 5)) and unit == [(F(3, 5), F(4, 5)), (1, 0)]
+assert [dot(unit_q, x) for x in unit] == [1, F(3, 5)]
+assert [squared_distance(unit_q, x) for x in unit] == [0, F(4, 5)] and 2 - 2 * F(3, 5) == F(4, 5)
+assert four(math.sqrt(0.8)) == "0.8944" and winners(unit_q, unit) == (0, 0, 0)
+
+# Check yourself.
+v = (3, 4)
+assert cosine_squared(v, (30, 40)) == 1 and dot(v, (30, 40)) == 250 and dot(v, v) == 25
+assert squared_distance(v, (30, 40)) == 45 ** 2 and 45 == 9 * 5
+query, pair = (0, 2), [(0, 1), (1, 3)]
+assert [dot(query, x) for x in pair] == [2, 6] and winners(query, pair) == (1, 0, 0)
+assert cosine(query, pair[0]) == 1 and four(cosine(query, pair[1])) == "0.9487"
+assert [squared_distance(query, x) for x in pair] == [1, 2]
+assert 2 - 2 * F(1, 2) == 1
+
+# Rescaling learned vectors: double the users' first entry, halve the items'.
+user, item = (1, 2), (2, 1)
+user_scaled, item_scaled = (2 * user[0], user[1]), (F(item[0], 2), item[1])
+assert user_scaled == (2, 2) and item_scaled == (1, 1)
+assert dot(user, item) == 4 == dot(user_scaled, item_scaled)
+assert F(dot(user, item), 5) == F(4, 5) and cosine(user_scaled, item_scaled) == 1
+
+# Many dimensions, exactly. Entries are +1 or -1 with equal chance, all independent.
+# Then q . x = 2 B - d, where B counts the products equal to +1, and both lengths are sqrt(d).
+for d in (2, 10, 100, 768):
+    chances = [F(math.comb(d, k), 2 ** d) for k in range(d + 1)]
+    dots = [2 * k - d for k in range(d + 1)]
+    assert sum(chances) == 1
+    assert sum(p * s for p, s in zip(chances, dots)) == 0
+    mean_square = sum(p * s * s for p, s in zip(chances, dots))
+    assert mean_square / d ** 2 == F(1, d)  # the mean of cosine squared
+    squares = [2 * d - 2 * s for s in dots]  # squared distances
+    mean = sum(p * s for p, s in zip(chances, squares))
+    variance = sum(p * (s - mean) ** 2 for p, s in zip(chances, squares))
+    assert mean == 2 * d and variance / mean ** 2 == F(1, d)
+    print(f"{d} entries: typical cosine {four(1 / math.sqrt(d))}")
+assert four(1 / math.sqrt(2)) == "0.7071" and four(1 / math.sqrt(100)) == "0.1000"
+assert four(1 / math.sqrt(768)) == "0.0361"
+print("Every computed number on this page checks out.")
+`}
+/>
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-12-25">
+
+**Distances can bunch together.** Take two random vectors whose entries are +1 or −1 with equal chance, all independent. With 768 entries, their squared distance typically strays from its average by only about 0.0361 of that average, and their cosine is typically about 0.0361 away from 0. Beyer and coauthors prove what follows for a fixed number of random points and a query drawn independently of them. If the spread of the distances shrinks toward 0 relative to their average as dimensions are added, the nearest and farthest points almost certainly end up almost equally far from the query (Theorem 1, p. 222). Search can still make sense, as when the query falls inside a cluster (§4.1) <Cite id="beyer1999" />.
+
+**Hubs.** Radovanović and coauthors found hubs in most of the data sets they examined: a few points are near neighbors of very many others, and more so in many dimensions. With uniform random points this happened under Euclidean and cosine distance alike, in 20 and 100 dimensions but not in 3. With normally distributed points, cosine distance was an exception (§3, pp. 2490–2492) <Cite id="radovanovic2010" />. Bogolin and coauthors saw hubs in text-to-video search: a few videos came back extremely often and others never (§3.2, p. 4). Rescaling the scores with a bank of sample queries reduced the effect (Table 3, p. 7) <Cite id="bogolin2021" />.
+
+**What is open.** Even where training does fix the cosines, Steck and coauthors leave open whether they give the best similarities in practice (§2.3) <Cite id="steck2024" />.
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="intuition" question="Two vectors point exactly the same way, and one is ten times as long as the other. Which of the three measures calls them as alike as possible?">
+Only cosine similarity, which gives 1. The distance isn't 0: for $(3, 4)$ and $(30, 40)$ it is 45. The dot product has no highest value at all. Here it is 250, and it would keep growing if you made the longer vector longer still.
+</CheckYourself>
+
+<CheckYourself level="standard" question="The query is (0, 2) and the stored vectors are (0, 1) and (1, 3). Which one does each measure pick?">
+The dot product picks $(1, 3)$, with 6 against 2. Cosine similarity picks $(0, 1)$, with 1 against about 0.9487. The distance picks $(0, 1)$ too, at 1 against $\sqrt{2} \approx 1.4142$. The longer vector wins only where length counts in its favor.
+</CheckYourself>
+
+<CheckYourself level="standard" question="Two length-1 vectors have cosine similarity 0.5. How far apart are their tips?">
+$\sqrt{2 - 2 \times 0.5} = 1$. The angle is 60 degrees, so the two arrows and the line between their tips form a triangle with three equal sides.
+</CheckYourself>
+
+<CheckYourself level="proof" question="Two stored vectors have the same dot product with the query. Show that the shorter one is nearer to it.">
+Write $\lVert \mathbf{q} - \mathbf{x}_i \rVert^2 = \lVert \mathbf{q} \rVert^2 + \lVert \mathbf{x}_i \rVert^2 - 2\,\mathbf{q} \cdot \mathbf{x}_i$ for each of them. The first and last terms are the same for both, so the smaller $\lVert \mathbf{x}_i \rVert^2$ gives the smaller squared distance, and square roots keep the order. The tie in Double x₃ is an example: $(4, 3)$ and $(4, 0)$ both score 16, and $(4, 0)$ is nearer, at 0 against 3.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="Cosine similarity is a distance.">
+    It is a similarity: larger means more alike. Turning it around as 1 − cosine makes small mean alike, but [that breaks the triangle inequality](#cosine-distance).
+  </Mistake>
+  <Mistake wrong="A bigger dot product means the vectors are more alike.">
+    It can also mean a longer vector. On the board $\mathbf{x}_2$ has the largest dot product and the lowest cosine. See also [the dot product page](/linear-algebra/dot-product/#common-mistakes).
+  </Mistake>
+  <Mistake wrong="Cosine and Euclidean distance always disagree.">
+    When the stored vectors have equal lengths, they give the same ranking. With other lengths it depends on the vectors and the query.
+  </Mistake>
+  <Mistake wrong="Cosine similarity doesn't depend on where the data sits.">
+    It measures angles from the origin. Moving every arrow 3 west changed the cosine's pick from $\mathbf{x}_3$ to $\mathbf{x}_2$.
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
