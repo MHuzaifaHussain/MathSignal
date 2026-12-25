@@ -1,0 +1,643 @@
+---
+title: "The CDF, and how PMF, PDF and CDF fit together"
+description: "A CDF adds up chance from the left. Climb its stairs for coin flips and its smooth ramp for sand, then use it to find quantiles and draw random samples."
+sidebar:
+  order: 19
+topic: probability/pmf-vs-pdf-vs-cdf
+type: B
+draft: true
+objectives:
+  - Build the cumulative distribution function F(x) = P(X ≤ x) as a running total, for a discrete variable from its bars and for a continuous one from the area under its density.
+  - Read the shape of a CDF, and recover the PMF or the PDF from it.
+  - Compute the probability of any interval as F(b) − F(a), and say when the endpoints change the answer.
+  - Turn uniform random numbers into samples of any distribution by reading its CDF backward.
+  - Explain why a quantile is where the CDF reaches a level, and why the pinball loss trains a model to predict one.
+takeaways:
+  - The CDF F(x) = P(X ≤ x) is a running total of chance from the left. Every random variable has one. It never goes down, and it runs from 0 on the far left to 1 on the far right, though it may only close in on them.
+  - For a discrete variable the CDF climbs in stairs, and each step is one bar of the PMF. Four coins give steps of 1/16, 4/16, 6/16, 4/16 and 1/16, so F(2) = F(2.5) = 11/16.
+  - "For a variable with a density the CDF climbs smoothly, and its slope is the density. On the Lopsided heap it climbs fastest at 1 cm, under the top of the pile."
+  - "Every interval comes from two readings: P(a < X ≤ b) = F(b) − F(a). For four coins P(1 < X ≤ 3) = 15/16 − 5/16 = 5/8, while P(1 ≤ X ≤ 3) = 7/8, because the step at 1 counts."
+  - "Reading the CDF backward turns a uniform number into a sample: u = 0.5 gives 2 heads, and on the Lopsided heap it gives 4 − √6 ≈ 1.55 cm, the median. The pinball loss trains a model to find these quantiles."
+references:
+  - grinstead2003
+  - deisenroth2020
+  - devroye1986
+  - koenker2001
+  - tagasovska2018
+  - kuleshov2018
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-12-24
+aiAssisted: true
+primaryQuery: pmf vs pdf vs cdf
+searchIntent: learn
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import SideNote from "../../../components/SideNote.astro";
+import Simpler from "../../../components/Simpler.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import DistributionCurve from "../../../components/react/DistributionCurve.tsx";
+
+<ConceptHeader
+  oneLiner="The cumulative distribution function, or CDF, of a random variable X gives, for every number x, the chance that X is at most x: a running total of the probability from the left."
+  difficulty="beginner"
+/>
+
+## In everyday terms
+
+<Analogy breaks="A real staircase has a top step. A running total may not: for a count with no largest value, like the number of rolls until a first six, the climb gets closer and closer to the top without ever reaching it. And some quantities need both pictures at once, a step and then a ramp. Rainfall is one: it is exactly 0 on many days, and any amount above 0 on the others.">
+
+Picture a staircase whose steps have different heights. Each step stands at one possible value, say a number of heads, and its height is how likely that value is. All the heights together make 1, the whole climb. You can ask two questions about any step. How tall is it? That is the chance of that one value, which the probability mass function (PMF) gives. And how high have you climbed once you are on it, counting every step so far? That is the running total, the CDF. A tall step means a likely value.
+
+Some quantities have no steps. Pour a bag of sand along a 4 cm ruler, then walk along the ruler with a scoop and collect all the sand to your left. The amount in your scoop rises smoothly, from nothing at the start of the ruler to the whole bag at the end, so this climb is a ramp. The height of the pile at each point is the probability density function (PDF), and the sand in your scoop is the CDF. Only the shape of the climb differs.
+
+</Analogy>
+
+<WhyThisMatters>
+Statistics libraries offer a mass function, a density and a CDF, and the three return different things. A mass function gives a probability, a density gives a probability per unit, and a CDF gives a running total. The CDF is the one that every random variable has, and two everyday tools run on it. Sampling turns uniform random numbers into draws from a model by reading the CDF backward. Quantile prediction trains a model, through the pinball loss, to find the value that a chosen share of outcomes stay below.
+</WhyThisMatters>
+
+## Climb the stairs for four coins
+
+Adding the bars from the left gives a running total of chance. This board draws the bars for four coins, and the running total once you have guessed.
+
+Four fair coins are flipped and X counts the heads. How high has the running total climbed at 2.5 heads: 6/16, 11/16, or somewhere between 11/16 and 15/16?
+
+<GoDeeper label="a sharper question before you start">
+
+What about exactly 2 heads, where the running total takes a step? Does it read the bottom of that step or the top?
+
+</GoDeeper>
+
+The board opens on the bars and reads the one for 2 heads: "2 heads: P(X = 2) = 3/8 = 0.375." The Read at slider moves the reading in half steps, from −0.5 to 4.5 heads, and also takes the arrow keys. Between two bars it only says where you are: "2.5 heads: between the bars for 2 and 3 heads." Table view lists every bar's chance.
+
+Your task: pick an answer under Your guess for the running total at 2.5 heads and press Check. Then move Read at from 2 to 2.5 to 3.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="cdf-stairs" />
+</div>
+
+The answer is 11/16. The bars for 0, 1 and 2 heads add up to 1/16 + 4/16 + 6/16 = 11/16, and no flip gives 2.5 heads, so nothing more is added until 3. Check switches the board to the running total and reads it at 2.5: "At most 2.5 heads: F(2.5) = 11/16 = 0.6875." and "Flat since 2 heads: no value lies between 2 and 2.5." F(2.5), read "F of 2.5", is the chance of at most 2.5 heads.
+
+At exactly 2 heads the reading is 11/16 as well, the top of the step, because "at most 2" includes 2. The board says "Step at 2 heads: the running total jumps by P(X = 2) = 3/8 = 0.375, from 5/16 to 11/16." That jump is the bar for 2 heads, 6/16, and each of the other steps is one bar as well. On the chart, a filled dot marks the top of a step and an open dot its bottom. (The smallest steps show only the filled dot.)
+
+After Check, Show as switches between Bars and Running total, and the presets appear. Press 10 coins for stairs with 11 steps. It opens at 4 heads: "At most 4 heads: F(4) = 193/512 ≈ 0.3770." Move Read at to 5, and the running total has passed 1/2: "At most 5 heads: F(5) = 319/512 ≈ 0.6230."
+
+## A running total of chance
+
+The cumulative distribution function F(x) = P(X ≤ x) is the chance that X is at most x, and the same definition works for every random variable, discrete or continuous. Deisenroth and coauthors define it this way, with "smaller than or equal to", for any real-valued random variable (Definition 6.2, equation (6.17), p. 181) <Cite id="deisenroth2020" />. You may have met it already as [a running total of the bars](/probability/random-variables-and-distributions/#cdf-preview) for a card game.
+
+Three things are true of every CDF. Far to the left it is 0 or closes in on 0. Far to the right it is 1 or closes in on 1. And it never goes down, because moving x to the right can only add outcomes to "X is at most x". The [derivations](#formal-definition) below show why.
+
+### From the stairs back to the bars
+
+Each step of the stairs is one bar. For a discrete variable, F(x) adds up the bars at every value up to x, so it jumps at each value X can take and stays flat in between. For four coins it climbs through 1/16, 5/16, 11/16, 15/16 and 1.
+
+You can also go back from the stairs to the bars. The level at the top of the step at x is P(X ≤ x). The level at the bottom is P(X < x), written F(x⁻), the value F closes in on just before x. The step between them is P(X = x). For 2 heads, that is F(2) − F(1.5) = 11/16 − 5/16 = 6/16.
+
+<Simpler label="the same stairs as a table">
+
+Each F(k) is the one above it plus the next bar.
+
+| Heads k | Ways | P(X = k) | F(k) |
+| --- | --- | --- | --- |
+| 0 | 1 | 1/16 | 1/16 |
+| 1 | 4 | 4/16 | 5/16 |
+| 2 | 6 | 6/16 | 11/16 |
+| 3 | 4 | 4/16 | 15/16 |
+| 4 | 1 | 1/16 | 1 |
+
+</Simpler>
+
+<GoDeeper label="why each step includes its top" id="why-the-dot-is-on-top">
+
+"At most" puts the value itself in, so F jumps up at 2 and its value at 2 is the top of the step. Close in on 2 from the right, and F(2 + h) is 11/16 for every small h > 0, the same as F(2). That is what "continuous from the right" means. Close in from the left, and F stays at 5/16, below F(2).
+
+If you define F with "less than" instead, each step's filled dot moves to the bottom, and F becomes continuous from the left. Kolmogorov wrote it that way; the [random variables page](/probability/random-variables-and-distributions/#cdf-preview) compares the two.
+
+</GoDeeper>
+
+<CheckYourself level="intuition" question="A running total is flat from 2 to 3 and then jumps at 3. What does that tell you about the values X can take between 2 and 3?">
+No value strictly between 2 and 3 has any chance: a flat stretch adds no probability. X can still take the value 3 itself, which is where the jump is.
+</CheckYourself>
+
+## Scoop the sand from the left
+
+For a variable with a density, the running total at x is the area to the left of x, so it climbs as a ramp with no steps. This board draws the pile of sand, and its ramp once you have guessed.
+
+On the Lopsided heap, where does the running total climb fastest: near 0 cm, near 1 cm, or near 4 cm, where it reaches 1?
+
+<GoDeeper label="a sharper question before you start">
+
+Where does the running total pass 1/2: left of 1 cm, between 1 cm and the pile's [balance point](/probability/probability-density-functions/#where-the-block-balances-and-how-far-it-spreads) at 5/3 cm, or past the balance point?
+
+</GoDeeper>
+
+X is where one grain, picked at random, lies. The board opens on the pile, drawn as a curve. Read at moves along the ruler in quarter centimeters and gives the pile's height, for example "Height of the pile at 1.5 cm: 5/12 ≈ 0.4167 per cm." The running total and the other piles wait for your guess.
+
+Your task: pick where the running total climbs fastest and press Check. Then read the running total at 1.5 cm and at 1.75 cm.
+
+<div class="not-content">
+  <DistributionCurve client:visible setup="cdf-sand" />
+</div>
+
+It climbs fastest near 1 cm. Check switches the board to the ramp, puts the ochre ring at 1 cm and says "At 1 cm the running total climbs at 0.5 per cm, the height of the pile there." Each small move to the right scoops up a strip of sand, and the taller the pile, the more sand the strip holds. Near 0 cm and near 4 cm the pile is almost empty, so the ramp is almost flat.
+
+It passes 1/2 between 1 cm and the balance point. The board says "Running total at 1.5 cm: F(1.5) = 23/48 ≈ 0.4792 of the sand." and "Running total at 1.75 cm: F(1.75) = 37/64 ≈ 0.5781 of the sand." The exact spot is 4 − √6 ≈ 1.55 cm. Half the sand lies on each side of it, so it is the median. The balance point, 5/3 ≈ 1.67 cm, is further right, because the long right side pulls it that way.
+
+Now try the other two piles, with Show as on Running total. On Even sand the ramp is a straight line, 0.25 per cm all the way, because the pile is flat. On Sand heap it is an S shape, steepest at 2 cm, where it passes 1/2.
+
+## From the ramp back to the density
+
+Where the density is continuous, the [slope](/calculus/derivatives/) of the CDF at x is the density p(x): the ramp climbs at the height of the pile.
+
+Check it with a scoop. On the Lopsided heap, the quarter centimeter just right of 1 cm holds F(1.25) − F(1) = 23/192 ≈ 0.12 of the sand. Divide by its width, 0.25 cm, and you get 23/48 ≈ 0.48 per cm, close to the pile's height of 1/2 at 1 cm. Thinner scoops get closer. This is the density page's [share divided by width](/probability/probability-density-functions/#height-is-share-per-unit-area-is-share), read off the CDF.
+
+The CDF is the [area under the density](/calculus/integrals-for-probability/) up to x, and the density is the slope of the CDF (Grinstead and Snell, Theorem 2.1, p. 61) <Cite id="grinstead2003" />.
+
+<GoDeeper label="why the ramp has no steps" id="ramp-without-steps">
+
+A step in F at x would be a single value with a positive chance. With a density, [every single value has probability 0](/probability/probability-density-functions/#one-point-holds-no-sand). So F(x⁻) = F(x) everywhere, and P(X < x) = P(X ≤ x).
+
+</GoDeeper>
+
+<GoDeeper label="sometimes the CDF is easier than the density" id="cdf-first">
+
+Take a uniform random number U between 0 and 1 and square it: X = U². What is the density of X? Start with the CDF. For x from 0 to 1, F(x) = P(U² ≤ x) = P(U ≤ √x) = √x. Its slope gives the density, 1/(2√x). The CDF is continuous, but the density isn't: it grows without bound near 0 (Grinstead and Snell, Example 2.13, p. 62) <Cite id="grinstead2003" />. Deisenroth and coauthors call this the distribution function technique: find the CDF of the new variable, then differentiate it (§6.7.1, p. 215) <Cite id="deisenroth2020" />.
+
+</GoDeeper>
+
+## PMF, PDF and CDF side by side
+
+A PMF gives the chance of each single value, a PDF gives chance per unit of length, and a CDF gives the chance of everything up to a point. The CDF is the one that every random variable has.
+
+| Compare | PMF, P(X = x) | PDF, p(x) | CDF, F(x) |
+| --- | --- | --- | --- |
+| Exists for | discrete X | X with a density | every X |
+| Its value is | a probability | probability per unit | a probability |
+| Largest value | at most 1 | can pass 1 | at most 1 |
+| Total | bars add to 1 | area is 1 | climbs to 1 |
+| P(a < X ≤ b) | add the bars after a, up to b | area from a to b | F(b) − F(a) |
+| To get the CDF | add the bars up to x | area up to x | it is the CDF |
+| Back from the CDF | the step at x | the slope at x | it is the CDF |
+| On the boards | P(X = 2) = 6/16 | p(1) = 1/2 per cm | F(2) = 11/16 for coins, F(1.5) = 23/48 for sand |
+
+Two readings of F give the chance of any interval. For a discrete variable, the endpoints matter. With four coins, P(1 < X ≤ 3) = F(3) − F(1) = 5/8. Include the 1 and you have to start before its step: P(1 ≤ X ≤ 3) = F(3) − F(0) = 7/8. For a variable with a density, both versions give the same number.
+
+<GoDeeper label="a CDF with a jump and a ramp" id="jump-and-ramp">
+
+Pass a uniform number U on [−1, 1] through [ReLU](/ml/activation-functions/#relu-a-ruler-with-one-hinge): Y = max(0, U). Half the time U is negative and Y is exactly 0, so F jumps from 0 to 1/2 at 0. Above 0 it climbs as a ramp, F(y) = (1 + y)/2, and reaches 1 at y = 1.
+
+A PMF can't describe Y, because each value above 0 has chance 0. A density can't either, because of the jump at 0. The CDF describes all of it. Deisenroth and coauthors note in the margin that some CDFs have no corresponding density (p. 181) <Cite id="deisenroth2020" />.
+
+</GoDeeper>
+
+<CheckYourself level="standard" question="Flip ten coins. Use the running total to find the chance of 4, 5 or 6 heads.">
+F(6) − F(3), because the bars for 0 to 3 heads have to go. On the first board's 10 coins preset, F(6) = 53/64 and F(3) = 11/64, so the chance is 42/64 = 21/32 ≈ 0.66. Adding the three bars from the [binomial distribution](/probability/binomial-distribution/) gives the same: (210 + 252 + 210)/1024 = 672/1024 = 21/32.
+</CheckYourself>
+
+## Notation
+
+<NotationKey symbols={["random-variable", "waiting-time", "success-count", "pmf", "density", "cdf", "left-limit", "interval-probability", "area-under-density", "sum", "uniform", "quantile-function", "quantile-tau", "pinball-loss", "expectation"]} />
+
+<PreciseStatement>
+
+In plain words: the CDF is the chance of at most x, and the chance of any interval is a difference of two of its values.
+
+Let $X$ be a real random variable. Its CDF is $F(x) = P(X \le x)$ for every real $x$. Then $F$ never decreases, $F(x) \to 0$ as $x \to -\infty$, $F(x) \to 1$ as $x \to +\infty$, and $F$ is continuous from the right. For $a < b$,
+
+$$
+P(a < X \le b) = F(b) - F(a), \qquad P(X = x) = F(x) - F(x^-).
+$$
+
+If $X$ is discrete, $F(x) = \sum_{k \le x} P(X = k)$. If $X$ has a density $p$, then $F$ is continuous,
+
+$$
+F(x) = \int_{-\infty}^{x} p(t)\,dt,
+$$
+
+and $F'(x) = p(x)$ wherever $p$ is continuous (Grinstead and Snell, Theorem 2.1, p. 61) <Cite id="grinstead2003" />.
+
+The quantile function is $F^{-1}(u) = \inf\{x : F(x) \ge u\}$ for $0 < u < 1$. It satisfies $F^{-1}(u) \le x$ exactly when $u \le F(x)$.
+
+Conventions: "at most", $\le$, as in Deisenroth and coauthors' Definition 6.2 <Cite id="deisenroth2020" />. Many books say just "the distribution function" (Grinstead and Snell, p. 63) <Cite id="grinstead2003" />. When two variables are around, the CDF of $X$ is written $F_X$.
+
+Boundary cases. When $F$ is flat at height $u$, $F^{-1}(u)$ is the left end of the flat stretch: for four coins $F^{-1}(5/16) = 1$, though $F$ stays at $5/16$ until 2. A variable with no largest value has $F(x) < 1$ at every $x$. A CDF can have both jumps and a ramp, and then neither a PMF nor a density describes $X$. This page covers one variable at a time.
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="Three properties every CDF has" rigor="sketch">
+
+1. It never goes down. If $x \le y$, the event $X \le x$ lies inside the event $X \le y$, and [a bigger event is never less likely](/probability/probability-axioms/#a-bigger-event-is-never-less-likely). So $F(x) \le F(y)$.
+2. It runs from 0 to 1. As $x$ grows, the events $X \le x$ grow to the whole sample space, so $F(x) \to 1$. As $x$ falls they shrink to nothing, so $F(x) \to 0$. Both limits rest on [countable additivity](/probability/probability-axioms/#countable-additivity).
+3. It is continuous from the right. As $h > 0$ shrinks to 0, the events $X \le x + h$ shrink to $X \le x$, so $F(x + h) \to F(x)$, by the same axiom.
+
+</StepThrough>
+
+<StepThrough title="Every interval from two readings" rigor="full">
+
+1. For $a < b$, the events $X \le a$ and $a < X \le b$ don't overlap, and together they make $X \le b$.
+2. Their chances add up: $F(b) = F(a) + P(a < X \le b)$. Subtract $F(a)$.
+3. For one value, $X \le x$ splits into $X < x$ and $X = x$, so $P(X = x) = F(x) - F(x^-)$. Four coins: $11/16 - 5/16 = 6/16$.
+
+</StepThrough>
+
+<StepThrough title="Reading the CDF backward gives the right distribution" rigor="full">
+
+1. Take $0 < u < 1$. Because $F$ never decreases, runs from 0 to 1 and is continuous from the right, the points with $F(x) \ge u$ are exactly those from $F^{-1}(u)$ on. So $F^{-1}(u) \le x$ holds exactly when $u \le F(x)$.
+2. Let $U$ be uniform on $(0, 1)$. Then $P(F^{-1}(U) \le x) = P(U \le F(x)) = F(x)$.
+3. So $F^{-1}(U)$ has CDF $F$, steps and all.
+
+</StepThrough>
+
+Devroye states this for a continuous $F$ (Chapter II, Theorem 2.1, p. 28) and gives the discrete version as the rule $F(X - 1) < U \le F(X)$ (Chapter III, §2.1, p. 85) <Cite id="devroye1986" />. Grinstead and Snell give it for an $F$ that strictly increases wherever it is between 0 and 1 (Corollary 5.2, p. 212) <Cite id="grinstead2003" />.
+
+<StepThrough title="The pinball loss is smallest at a quantile" rigor="sketch">
+
+1. Assume the outcome has a finite average. Move the guess $\hat{y}$ a little to the right. Each outcome at or below $\hat{y}$ adds loss at the rate $1 - \tau$, and each outcome above it takes loss away at the rate $\tau$.
+2. So the expected loss changes at the rate $(1 - \tau)F(\hat{y}) - \tau(1 - F(\hat{y})) = F(\hat{y}) - \tau$.
+3. It falls while $F(\hat{y}) < \tau$ and stops falling where $F$ first reaches $\tau$, at $\hat{y} = F^{-1}(\tau)$. It never falls again, because $F$ never decreases.
+
+</StepThrough>
+
+Tagasovska and Lopez-Paz derive the same rate for a strictly increasing $F$ (§2, pp. 2–3) <Cite id="tagasovska2018" />.
+
+<GoDeeper label="when the level sits on a flat stretch" id="flat-quantile">
+
+For four coins, $F$ is flat at $5/16$ from 1 to 2 heads. At $\tau = 5/16$ the rate $F(\hat{y}) - \tau$ is 0 all along that stretch, so the expected pinball loss is $3/8$ at every guess from 1 to 2, and each of them is a $5/16$-quantile. $F^{-1}$ picks the left end, 1.
+
+</GoDeeper>
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="Four coins, two kinds of interval">
+
+The running totals at 0, 1, 2, 3 and 4 heads are 1/16, 5/16, 11/16, 15/16 and 1.
+
+- At least 1 head: 1 − F(0) = 15/16.
+- From 1 to 3 heads, both included: F(3) − F(0) = 14/16 = 7/8.
+- More than 1 and at most 3: F(3) − F(1) = 10/16 = 5/8.
+- Strictly between 1 and 3: F(2) − F(1) = 6/16 = 3/8, which is just the bar for 2 heads.
+
+With stairs, always write down which endpoints are in.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="The square of a random number">
+
+U is uniform on [0, 1] and X = U². For x from 0 to 1, X is at most x exactly when U is at most √x, so F(x) = √x (Grinstead and Snell, Example 2.13, p. 62) <Cite id="grinstead2003" />.
+
+- P(X ≤ 1/4) = √(1/4) = 1/2. So the median of X is 1/4.
+- P(1/4 < X ≤ 9/16) = 3/4 − 1/2 = 1/4.
+- The density is the slope of √x, which is 1/(2√x). It is 1 at x = 1/4 and 5 at x = 1/100. Near 0 the density is far above 1, while F never passes 1.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="Waiting for a first six" faded>
+
+T counts the rolls of a fair die until the first six. The chance of [waiting longer than k rolls](/probability/waiting-times-geometric-distribution/#the-chance-of-waiting-longer-than-k-tries) is P(T > k) = (5/6)ᵏ. Write down F(k). Then find F(3), F(4) and the median wait, the smallest k with F(k) ≥ 1/2. Does F ever reach 1?
+
+<div slot="solution">
+
+T ≤ k is the opposite of T > k, so F(k) = 1 − (5/6)ᵏ. That gives F(3) = 91/216 ≈ 0.42 and F(4) = 671/1296 ≈ 0.52. The running total first reaches 1/2 at 4, so the median wait is 4 rolls, though [the mean is 6](/probability/waiting-times-geometric-distribution/#three-ways-to-describe-a-wait).
+
+F never reaches 1 at any number of rolls, because (5/6)ᵏ is never 0. After 15 rolls it is F(15) = 1 − (5/6)¹⁵ ≈ 0.94.
+
+You can see this on the first board. After Check, press First six. It opens at 4 rolls: "At most 4 rolls: F(4) = 1 − (5/6)⁴ = 671/1296 ≈ 0.5177." Move Read at to 15.5 rolls, and it says "Flat since roll 15: the rest, P(T ≥ 16) = (5/6)¹⁵ ≈ 0.0649, is in the 16-or-more column; with it the total is 1." That column is the hatched block at the top of the stairs.
+
+</div>
+
+</WorkedExample>
+
+## Where running totals show up in machine learning
+
+### Turning uniform numbers into samples
+
+Reading a CDF backward turns a uniform random number between 0 and 1 into a draw from any distribution. Take the uniform number u, move right until the running total first reaches u, and stop there.
+
+On the first board, after Check, press 4 coins and set Show as to Running total. Under Read back from a chance, press either button once to read back from u = 0.5. A line runs across to the stairs, and the board says "u = 0.5: the running total first reaches the chance 0.5 at 2 heads: F(1) = 5/16 is below it, and F(2) = 11/16 is not." The chances 0.05, 0.25, 0.5, 0.75 and 0.95 give 0, 1, 2, 3 and 4 heads. The sample is 2 heads whenever u is above 5/16 and at most 11/16, a stretch exactly as long as the step at 2. So 2 heads comes up with the right chance, 6/16.
+
+Devroye calls this the inversion method, and the only truly universal one, because it needs nothing but F (Chapter II, Theorem 2.1, p. 28, and Example 2.4, p. 30) <Cite id="devroye1986" />.
+
+It works on sand too: on the Lopsided heap, u = 0.5 lands at 4 − √6 ≈ 1.55 cm.
+
+<GoDeeper label="the formula for the sand" id="sand-formula">
+
+On the Lopsided heap, solving F(x) = u gives x = 2√u for u up to 1/4, and x = 4 − √(12(1 − u)) above that. So u = 0.25 lands at 1 cm.
+
+</GoDeeper>
+
+### Quantiles and the pinball loss
+
+The τ-quantile of X is the value where the CDF first reaches τ, written F⁻¹(τ). At τ = 1/2 it is the median. For a continuous variable, that is where the CDF equals 0.5 (Deisenroth and coauthors, §6.4.1, p. 188) <Cite id="deisenroth2020" />. Stairs can jump past 0.5, as four coins do at 2 heads. At τ = 0.9 it is the 90th percentile.
+
+A model trained on squared error predicts a mean. To predict a quantile, train it on the pinball loss. For an outcome y and a guess ŷ,
+
+$$
+\ell_\tau(y, \hat{y}) =
+\begin{cases}
+\tau\,(y - \hat{y}) & \text{if } y \ge \hat{y}, \\
+(1 - \tau)(\hat{y} - y) & \text{if } y < \hat{y}.
+\end{cases}
+$$
+
+At τ = 0.9, guessing too low by 1 costs 0.9 and guessing too high by 1 costs only 0.1, so the best guess sits high. Koenker and Hallock call the shape a tilted absolute value and explain that minimizing it gives the τth sample quantile, just as the plain absolute value gives the median (pp. 145–146) <Cite id="koenker2001" />. The [mean, median and mode page](/statistics/mean-vs-median-vs-mode/#squared-error-predicts-the-mean-absolute-error-the-median) works through that median case. As the guess moves right, the expected loss changes at the rate F(ŷ) − τ. It falls until F first reaches τ, so it is lowest at the quantile. The [derivations](#formal-definition) show why.
+
+Try it on four coins with τ = 0.9. The expected losses for guesses of 0, 1, 2, 3 and 4 heads are 9/5, 77/80, 3/8, 13/80 and 1/5. The smallest is at 3, the first value where the running total reaches 0.9: F(2) = 11/16 is below it and F(3) = 15/16 is not. With τ = 1/2 they are 1, 9/16, 3/8, 9/16 and 1, smallest at the median, 2.
+
+<SideNote>
+For a list of numbers, the statistics pages interpolate between neighbors instead, and [tools disagree on how](/statistics/reading-box-plots-quartiles-iqr/#which-quartile-tools-disagree). For a distribution, F⁻¹ gives one answer.
+</SideNote>
+
+### Checking a forecaster against its own running total
+
+If a model's predicted CDFs are right and continuous, each outcome's position F(y) is a uniform number: 10% of outcomes land at or below the model's 10% quantile, and 90% at or below its 90% quantile. This is the sampling rule run forward (Devroye, Theorem 2.1, p. 28) <Cite id="devroye1986" />.
+
+A model that passes this test at every level is called calibrated (Kuleshov and coauthors, §3.1, equation (3), p. 3) <Cite id="kuleshov2018" />.
+
+## Build and read a running total in code
+
+This builds both boards' running totals with exact fractions, draws samples by reading them backward, and finds quantiles with the pinball loss. It stops with an error if a number on this page is off.
+
+<PyRunner
+  title="cdf.py"
+  code={`
+import bisect
+import math
+import random
+from fractions import Fraction as F
+
+
+def stairs(values, bars):
+    """The running total of a discrete variable, as a function of x, and its height after each step."""
+    totals, running = [], F(0)
+    for bar in bars:
+        running += bar
+        totals.append(running)
+
+    def cdf(x):
+        i = bisect.bisect_right(values, x)  # how many values lie at or below x
+        return totals[i - 1] if i else F(0)
+
+    return cdf, totals
+
+
+def inverse(cdf, values, u):
+    """Walk up the stairs until the running total first reaches u."""
+    for x in values:
+        if cdf(x) >= u:
+            return x
+    raise ValueError(f"the running total never reaches u = {u}")
+
+
+# Board 1: four fair coins. The 16 sequences give 1, 4, 6, 4, 1 ways to get 0 to 4 heads.
+heads = [0, 1, 2, 3, 4]
+bars = [F(math.comb(4, k), 16) for k in heads]
+cdf, totals = stairs(heads, bars)
+assert bars == [F(1, 16), F(4, 16), F(6, 16), F(4, 16), F(1, 16)] and sum(bars) == 1
+assert totals == [F(1, 16), F(5, 16), F(11, 16), F(15, 16), 1]
+assert cdf(-0.5) == 0 and cdf(2) == cdf(2.5) == F(11, 16) and cdf(4.5) == 1
+assert cdf(2) - cdf(1.5) == F(6, 16) == F(3, 8)
+for k in heads:
+    assert cdf(k) - cdf(k - F(1, 2)) == bars[k]  # each step is one bar
+    if k < 4:
+        assert cdf(k) == cdf(k + F(1, 2))  # flat between whole numbers
+
+# Intervals from two readings, and worked example 1.
+assert 1 - cdf(0) == F(15, 16)
+assert cdf(3) - cdf(0) == F(14, 16) == F(7, 8)
+assert cdf(3) - cdf(1) == F(10, 16) == F(5, 8)
+assert cdf(2) - cdf(1) == F(3, 8)
+
+# Reading the stairs backward.
+chances = [F(1, 20), F(1, 4), F(1, 2), F(3, 4), F(19, 20)]
+assert [inverse(cdf, heads, u) for u in chances] == [0, 1, 2, 3, 4]
+assert cdf(0) < F(3, 10) < cdf(1) == F(5, 16) == F(3125, 10000) and inverse(cdf, heads, F(3, 10)) == 1
+assert inverse(cdf, heads, F(5, 16)) == 1  # a level on a flat stretch picks its left end
+
+# Ten coins.
+cdf10, _ = stairs(list(range(11)), [F(math.comb(10, k), 1024) for k in range(11)])
+assert cdf10(4) == F(193, 512) and round(193 / 512, 4) == 0.3770
+assert cdf10(5) == F(319, 512) and round(319 / 512, 4) == 0.6230
+assert cdf10(6) == F(848, 1024) == F(53, 64) and cdf10(3) == F(176, 1024) == F(11, 64)
+assert cdf10(6) - cdf10(3) == F(210 + 252 + 210, 1024) == F(672, 1024) == F(21, 32) and round(21 / 32, 2) == 0.66
+
+
+# Board 2: the Lopsided heap, tallest (1/2 per cm) at 1 cm on a 4 cm ruler.
+def lopsided_height(x):
+    if 0 <= x <= 1:
+        return x / 2
+    return (4 - x) / 6 if 1 < x <= 4 else 0 * x
+
+
+def lopsided_cdf(x):
+    if x <= 0:
+        return 0 * x
+    if x <= 1:
+        return x * x / 4
+    return 1 - (4 - x) ** 2 / 12 if x <= 4 else 1 + 0 * x
+
+
+def lopsided_inverse(u):
+    return 2 * math.sqrt(u) if u <= 0.25 else 4 - math.sqrt(12 * (1 - u))
+
+
+quarters = [F(k, 4) for k in range(17)]
+readings = [0, 3, 12, 27, 48, 71, 92, 111, 128, 143, 156, 167, 176, 183, 188, 191, 192]
+assert [lopsided_cdf(x) for x in quarters] == [F(n, 192) for n in readings]
+assert lopsided_cdf(F(1)) == F(1, 4)
+assert lopsided_cdf(F(3, 2)) == F(23, 48) and round(23 / 48, 4) == 0.4792
+assert lopsided_cdf(F(7, 4)) == F(37, 64) and round(37 / 64, 4) == 0.5781
+assert lopsided_height(F(1)) == F(1, 2) == max(lopsided_height(x) for x in quarters)
+assert lopsided_height(F(3, 2)) == F(5, 12)
+assert F(2) ** 2 / 8 == F(1, 2)  # the Sand heap's running total, x^2/8 up to 2 cm, passes 1/2 there
+
+# The scoop just right of 1 cm is the biggest quarter, and thinner scoops close in on the height.
+rises = [lopsided_cdf(b) - lopsided_cdf(a) for a, b in zip(quarters, quarters[1:])]
+assert max(rises) == rises[4] == F(23, 192) and round(23 / 192, 2) == 0.12
+assert rises[4] / F(1, 4) == F(23, 48) and round(23 / 48, 2) == 0.48
+for h in (F(1, 4), F(1, 100), F(1, 10000)):
+    assert (lopsided_cdf(1 + h) - lopsided_cdf(F(1))) / h == F(1, 2) - h / 12
+
+# Half the sand lies left of 4 - sqrt(6) cm, before the balance point at 5/3 cm.
+median = 4 - math.sqrt(6)
+assert abs(lopsided_cdf(median) - 0.5) < 1e-12 and abs(lopsided_inverse(0.5) - median) < 1e-12
+assert 1.5 < median < 5 / 3 < 1.75 and round(median, 2) == 1.55 and round(5 / 3, 2) == 1.67
+assert lopsided_inverse(0.25) == 1
+
+
+def pull(x):
+    return x * lopsided_height(x)
+
+
+# The balance point is the area under x times the height; Simpson's rule is exact on each straight side of the pile.
+sides = [(F(0), F(1)), (F(1), F(4))]
+assert sum((b - a) / 6 * (pull(a) + 4 * pull((a + b) / 2) + pull(b)) for a, b in sides) == F(5, 3)
+
+# Worked example 2: X = U^2 has F(x) = sqrt(x) and density 1/(2 sqrt(x)).
+assert math.sqrt(1 / 4) == 0.5 and math.sqrt(9 / 16) - math.sqrt(1 / 4) == 0.25
+assert 1 / (2 * math.sqrt(1 / 4)) == 1 and abs(1 / (2 * math.sqrt(1 / 100)) - 5) < 1e-12
+
+
+# Worked example 3: rolls until the first six.
+def first_six_cdf(k):
+    return 1 - F(5, 6) ** k
+
+
+assert first_six_cdf(3) == F(91, 216) and round(91 / 216, 2) == 0.42
+assert first_six_cdf(4) == F(671, 1296) and round(671 / 1296, 4) == 0.5177
+assert min(k for k in range(1, 50) if first_six_cdf(k) >= F(1, 2)) == 4 and 1 / F(1, 6) == 6
+assert round(float(first_six_cdf(15)), 2) == 0.94 and round(float(F(5, 6) ** 15), 4) == 0.0649
+assert all(first_six_cdf(k) < 1 for k in range(1, 200))
+
+
+# A jump and then a ramp: ReLU of a uniform number on [-1, 1].
+def relu_cdf(y):
+    return F(0) if y < 0 else min(F(1), (1 + F(y)) / 2)
+
+
+assert relu_cdf(F(-1, 100)) == 0 and relu_cdf(0) == F(1, 2)
+assert relu_cdf(F(1, 2)) == F(3, 4) and relu_cdf(1) == 1
+
+# Check yourself: F(x) = x^2 on [0, 1].
+assert 1 - F(1, 2) ** 2 == F(3, 4)
+
+
+# The pinball loss on four coins.
+def pinball(tau, y, guess):
+    return tau * (y - guess) if y >= guess else (1 - tau) * (guess - y)
+
+
+assert pinball(F(9, 10), 1, 0) == F(9, 10) and pinball(F(9, 10), 0, 1) == F(1, 10)
+
+
+def expected_pinball(tau, guess):
+    return sum(bar * pinball(tau, k, guess) for k, bar in zip(heads, bars))
+
+
+assert [expected_pinball(F(9, 10), g) for g in heads] == [F(9, 5), F(77, 80), F(3, 8), F(13, 80), F(1, 5)]
+assert [expected_pinball(F(1, 2), g) for g in heads] == [1, F(9, 16), F(3, 8), F(9, 16), 1]
+guesses = [F(k, 100) for k in range(-100, 501)]
+for tau in (F(1, 10), F(1, 4), F(1, 2), F(3, 4), F(9, 10)):
+    losses = {g: expected_pinball(tau, g) for g in guesses}
+    lowest = min(losses.values())
+    assert [g for g in guesses if losses[g] == lowest] == [inverse(cdf, heads, tau)], tau
+# At a level on a flat stretch, every guess from 1 to 2 heads ties.
+losses = {g: expected_pinball(F(5, 16), g) for g in guesses}
+assert min(losses.values()) == F(3, 8)
+assert [g for g in guesses if losses[g] == F(3, 8)] == [F(k, 100) for k in range(100, 201)]
+
+# Sampling by reading backward: 200,000 uniform numbers for each board, in floats for speed.
+rng = random.Random(2026)
+N = 200_000
+stair_tops = [float(total) for total in totals]
+coin_samples = [bisect.bisect_left(stair_tops, rng.random()) for _ in range(N)]
+assert all(bisect.bisect_left(stair_tops, float(u)) == inverse(cdf, heads, u) for u in chances)
+shares = [coin_samples.count(k) / N for k in heads]
+assert all(abs(share - float(bar)) < 0.005 for share, bar in zip(shares, bars))
+sand = sorted(lopsided_inverse(rng.random()) for _ in range(N))
+for x in (0.5, 1, 1.5, 2.5, 3.5):
+    assert abs(bisect.bisect_right(sand, x) / N - lopsided_cdf(x)) < 0.005, x
+assert abs(sand[N // 2] - median) < 0.01
+
+# An honest forecast: each outcome's position on its own running total is a uniform number.
+# These grains come from the pile itself: throw points at a box and keep the ones under the curve.
+def grain():
+    while True:
+        x, height = 4 * rng.random(), rng.random() / 2
+        if height <= lopsided_height(x):
+            return x
+
+
+positions = [lopsided_cdf(grain()) for _ in range(100_000)]
+for level in (0.1, 0.5, 0.9):
+    assert abs(sum(p <= level for p in positions) / len(positions) - level) < 0.01, level
+
+print("four coins, running total:", ", ".join(str(total) for total in totals))
+print("sampled shares of 0 to 4 heads:", [round(share, 4) for share in shares])
+print(f"halfway point of the sand: exact {median:.4f} cm, sampled {sand[N // 2]:.4f} cm")
+`}
+/>
+
+The sampled shares land within 0.005 of the exact ones, and the pinball loss is smallest where the running total first reaches τ.
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-11-28">
+
+The two papers below put the CDF to work in deep learning. They date from 2018 and 2019, so read them as starting points.
+
+**One model, every quantile.** You can get a 10% and a 90% quantile by training for each level separately, but the two curves can then cross, with the 10% curve above the 90% one somewhere, which no CDF allows. Tagasovska and Lopez-Paz train a single network on the pinball loss and draw a fresh level $\tau$ from $\mathcal{U}(0, 1)$ for each training example, a method they call Simultaneous Quantile Regression (§2, equation (1), p. 3) <Cite id="tagasovska2018" />. The trained network takes $\tau$ as an input and answers at any level, and two of its answers make a prediction interval (equation (2)). In their experiments, learning all levels together greatly reduces crossing (Figure 2) <Cite id="tagasovska2018" />. That is a result they observe, not a guarantee that curves never cross.
+
+**Is the predicted CDF honest?** Kuleshov, Fenner and Ermon start from the observation that a Bayesian model's 90% credible interval may not contain the outcome 90% of the time (abstract and Figure 1) <Cite id="kuleshov2018" />. Their test compares two running totals: the levels the model claims, and the share of outcomes that really fall below each one. The model is calibrated when the two match (§3.1, equation (3), p. 3). Their fix leaves the model alone. It records the position $F_t(y_t)$ of each outcome on its own predicted CDF, fits a nondecreasing curve (isotonic regression) from those positions to the observed shares, and applies that curve to later predictions. If only 80 of 100 outcomes fall below the 95% quantile, that level is relabeled 80% (Algorithm 1, p. 4) <Cite id="kuleshov2018" />. The last check in the code above is the ideal case, where the positions are already uniform.
+
+**What these sources leave open.** A quantile needs an order: you have to know what "below" means. For an outcome with several parts, such as a position on a map, there is no obvious way to sort the values, so even the median does not carry over simply (Deisenroth and coauthors, §6.4.1, p. 188) <Cite id="deisenroth2020" />. Tagasovska and Lopez-Paz leave outputs with several parts to future research (§2, p. 3) <Cite id="tagasovska2018" />.
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="standard" question="A CDF is F(x) = x² for x from 0 to 1, with 0 below and 1 above. Find the density and P(1/2 < X ≤ 1).">
+The density is the slope of the CDF, p(x) = 2x for x between 0 and 1. The interval needs only two readings: F(1) − F(1/2) = 1 − 1/4 = 3/4. The density climbs toward 2 near x = 1, while the running total only reaches 1.
+</CheckYourself>
+
+<CheckYourself level="standard" question="You sample four coins by reading the running total backward, and the uniform number is u = 0.3. Which sample do you get, and why not 2 heads?">
+1 head. F(0) = 1/16 is below 0.3 and F(1) = 5/16 = 0.3125 is not, so the climb first reaches 0.3 at 1. You stop there and never get to 2.
+</CheckYourself>
+
+<CheckYourself level="proof" question="Show that P(X = x) = F(x) − F(x⁻).">
+The event $X \le x$ splits into $X < x$ and $X = x$, which don't overlap, so $F(x) = P(X < x) + P(X = x)$. It remains to show that $P(X < x)$ is $F(x^-)$. The events $X \le x - 1/n$ grow with $n$, and together they make up $X < x$, so by countable additivity $F(x - 1/n) \to P(X < x)$. Since $F$ never decreases, that limit is the value $F$ closes in on from the left, $F(x^-)$.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="F(x) is the chance that X equals x.">
+    It is the chance that X is at most x. For four coins F(2) = 11/16, while P(X = 2) = 6/16 is only the last step up to it.
+  </Mistake>
+  <Mistake wrong="Only continuous variables have a CDF.">
+    Every random variable has one. For a discrete variable it climbs in stairs, as on the first board.
+  </Mistake>
+  <Mistake wrong="For a discrete X, P(a ≤ X ≤ b) = F(b) − F(a).">
+    That leaves out the step at a. Use F(b) − F(a⁻). For four coins, P(1 ≤ X ≤ 3) is 7/8, not 5/8.
+  </Mistake>
+  <Mistake wrong="A steep CDF at x means the value x is very likely.">
+    The slope is a density, a chance per unit. With a density each single value has chance 0. A steep stretch means that values near x are crowded together.
+  </Mistake>
+  <Mistake wrong="The inverse CDF is 1/F(x).">
+    F⁻¹ reads F backward. It takes a chance u and gives the value where the running total first reaches u.
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
