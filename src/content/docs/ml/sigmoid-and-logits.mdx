@@ -80,7 +80,7 @@ On the activation functions page, rulers on sigmoid(x) [closed in on a slope of 
 
 Before you touch anything: the sigmoid is steepest at z = 0, so its slope here is below 0.25. Is it more than half of 0.25, or less? Going further: what is the slope exactly, and how can you build that number from 0.75 alone?
 
-The dot is the point; the dashed ochre line is the ruler. Pick its length with the Ruler length h slider; negative lengths go left. Until you press Check, the point stays put and only rulers of length 0.25 or more are offered.
+The dot is the point; the dashed ochre line is the ruler. Pick its length with the Ruler length h slider; negative lengths go left. Until you find the slope, the point stays put and only rulers of length 0.25 or more are offered.
 
 Your task: try rulers on both sides of the point, set Your slope where sigmoid(z) = 0.75 (it moves in steps of 0.0625), then press Check.
 
@@ -114,7 +114,7 @@ In statistics the logit is the function log(p/(1 − p)), a term Goodfellow et a
 
 ### Step 3: back to a probability with the sigmoid
 
-Undo the log, then undo the odds. If z = log(p/(1 − p)), then $e^z = p/(1 - p)$. Solving for p gives $p = e^z/(1 + e^z)$, and dividing top and bottom by $e^z$ gives
+Undo the log, then undo the odds. If z = log(p/(1 − p)), then $e^z = p/(1 - p).$ Multiply by 1 − p to get $e^z - e^z p = p.$ So $e^z = p(1 + e^z)$ and $p = e^z/(1 + e^z).$ Dividing top and bottom by $e^z$ gives
 
 $$
 p = \operatorname{sigmoid}(z) = \frac{1}{1 + e^{-z}}.
@@ -140,10 +140,10 @@ Read each row from left to right; the last column brings you back to the first.
 
 Because the logit is a log, adding 1 to it multiplies the odds by e ≈ 2.7183, and adding log 2 ≈ 0.6931 doubles them. From 3 to 1, adding log 2 gives 6 to 1, so p = 6/7 ≈ 0.8571.
 
-The probability doesn't move by a fixed amount. Adding 0.5 always multiplies the odds by about 1.6487. From z = 0 that lifts p from 0.5 to about 0.6225, up 0.1225. From z = 4 it lifts p from about 0.9820 to 0.9890, up only 0.0070. James and coauthors make the same point: the change in p depends on where you start (pp. 132–133) <Cite id="james2013" />.
+The probability doesn't move by a fixed amount. Adding 0.5 always multiplies the odds by about 1.6487. From z = 0 that lifts p from 0.5 to about 0.6225, up 0.1225. From z = 4 it lifts p from about 0.9820 to 0.9890, up only 0.0070.
 
-<CheckYourself level="intuition" question="Model A's logit rises from 0 to 0.5. Model B's rises from 4 to 4.5. Whose probability rises more, and whose odds grow by the larger factor?">
-A's probability rises more, by about 0.1225 against 0.0070. The odds grow by the same factor for both, $e^{0.5} \approx 1.6487$, because both logits rose by 0.5.
+<CheckYourself level="intuition" question="Model A's logit rises from 1 to 1.5. Model B's rises from −5 to −4.5. Whose probability rises more, and whose odds grow by the larger factor?">
+A's probability rises more, by about 0.0865 against 0.0043. The odds grow by the same factor for both, $e^{0.5} \approx 1.6487$, because both logits rose by 0.5.
 </CheckYourself>
 
 ### Step 5: the sigmoid's slope from the logit's slope
@@ -178,7 +178,7 @@ $1 - \operatorname{sigmoid}(z) = \operatorname{sigmoid}(-z)$ (Goodfellow et al.,
 
 <PreciseStatement>
 
-For $0 < p < 1$ the odds of $p$ are $\frac{p}{1 - p}$ and $\operatorname{logit}(p) = \log\frac{p}{1 - p}$, with $\log$ the natural log. For every real $z$, $\operatorname{sigmoid}(z) = \frac{1}{1 + e^{-z}}$. The two undo each other: $\operatorname{sigmoid}(\operatorname{logit}(p)) = p$ and $\operatorname{logit}(\operatorname{sigmoid}(z)) = z$. Both are smooth and increasing, with $\operatorname{logit}'(p) = \frac{1}{p(1 - p)}$ and $\operatorname{sigmoid}'(z) = \operatorname{sigmoid}(z)\,(1 - \operatorname{sigmoid}(z))$.
+For $0 < p < 1$ the odds of $p$ are $\frac{p}{1 - p}$ and $\operatorname{logit}(p) = \log\frac{p}{1 - p}$, with $\log$ the natural log. For every real $z$, $\operatorname{sigmoid}(z) = \frac{1}{1 + e^{-z}}.$ The two undo each other: $\operatorname{sigmoid}(\operatorname{logit}(p)) = p$ and $\operatorname{logit}(\operatorname{sigmoid}(z)) = z$. Both are smooth and increasing, with $\operatorname{logit}'(p) = \frac{1}{p(1 - p)}$ and $\operatorname{sigmoid}'(z) = \operatorname{sigmoid}(z)\,(1 - \operatorname{sigmoid}(z))$.
 
 Boundary cases: $p = 0$ and $p = 1$ have no logit, and no real $z$ produces them. In 64-bit floats, though, $\operatorname{sigmoid}(z)$ rounds to exactly 1 from about $z = 37$. Scope: two outcomes. More than two classes need softmax.
 
@@ -208,7 +208,7 @@ Boundary cases: $p = 0$ and $p = 1$ have no logit, and no real $z$ produces them
 
 1. For $y = 1$: $-\log \operatorname{sigmoid}(z) = \log(1 + e^{-z}) = \operatorname{softplus}(-z)$.
 2. For $y = 0$: $-\log(1 - \operatorname{sigmoid}(z)) = -\log \operatorname{sigmoid}(-z) = \operatorname{softplus}(z)$.
-3. The slope of $\operatorname{softplus}(z)$ is $\frac{e^z}{1 + e^z} = \operatorname{sigmoid}(z)$.
+3. The slope of $\operatorname{softplus}(z)$ is $\frac{e^z}{1 + e^z} = \operatorname{sigmoid}(z).$
 4. So the slope along $z$ is $p$ for $y = 0$, and $-\operatorname{sigmoid}(-z) = p - 1$ for $y = 1$. Both are $p - y$.
 
 </StepThrough>
@@ -248,13 +248,13 @@ Start at even odds: logit 0, $p = 0.5$. Add $\log 2 \approx 0.6931$ twice. The o
 
 <WorkedExample number={4} title="Find the wrong step: the logit of 0.75">
 
-Sam writes: "The logit of 0.75 is $\log 0.75 \approx -0.2877$." But a probability above 0.5 has a positive logit. Sam took the log of the probability, when it should be the log of the odds: $\log 3 \approx 1.0986$.
+Sam writes: "I get $\log 0.75 \approx -0.2877$ as the logit." But a probability above 0.5 has a positive logit. Sam took the log of the probability, when it should be the log of the odds: $\log 3 \approx 1.0986$.
 
 </WorkedExample>
 
 <WorkedExample number={5} title="Find the wrong step: the sigmoid of 1">
 
-Ana writes: “$\operatorname{sigmoid}(1) = 1/(1 + e) \approx 0.2689$.” But a positive logit gives a probability above 0.5. She dropped the minus sign in $e^{-z}$. The right value is $1/(1 + e^{-1}) \approx 0.7311$. Her 0.2689 is $\operatorname{sigmoid}(-1)$, the mirror: $1 - 0.7311$.
+Ana gets $\operatorname{sigmoid}(1) = 1/(1 + e) \approx 0.2689.$ But a positive logit gives a probability above 0.5. She dropped the minus sign in $e^{-z}$. The right value is $1/(1 + e^{-1}) \approx 0.7311$. Her 0.2689 is $\operatorname{sigmoid}(-1)$, the mirror: $1 - 0.7311$.
 
 </WorkedExample>
 
@@ -264,7 +264,7 @@ James and coauthors model the chance of a credit card default with the logit $-1
 
 <div slot="solution">
 
-The logit is $-10.6513 + 0.0055 \times 1{,}500 = -2.4013$, so $p = 1/(1 + e^{2.4013}) \approx 0.0831$. The balance grew in equal steps, while $p$ went from about 0.0058 to 0.0831 to 0.5863.
+The logit is $-10.6513 + 0.0055 \times 1{,}500 = -2.4013,$ so $p = 1/(1 + e^{2.4013}) \approx 0.0831.$ The balance grew in equal steps, while $p$ went from about 0.0058 to 0.0831 to 0.5863.
 
 </div>
 
@@ -282,7 +282,7 @@ By step 4, raising an input by 1 adds its weight w to the logit, multiplying the
 
 ### Losses take the logit
 
-The log loss for one example is −log p if y = 1 and −log(1 − p) if y = 0, the [Bernoulli negative log-likelihood](/probability/binomial-distribution/#binary-cross-entropy-is-a-bernoulli-log-likelihood). Its slope along z is p − y: the prediction minus the label.
+The log loss for one example is −log p if y = 1 and −log(1 − p) if y = 0, the [Bernoulli negative log-likelihood](/probability/binomial-distribution/#binary-cross-entropy-is-a-bernoulli-log-likelihood). By the chain rule, its slope along z is −1/p × p(1 − p) = p − 1 if y = 1, and 1/(1 − p) × p(1 − p) = p if y = 0. Both are p − y: the prediction minus the label.
 
 Say the model gave rain p = 0.01, and it rained. On the board, set Show as to Loss and Probability p to 0.01: "It rained (y = 1). At p = 0.01 the loss is −log 0.01 ≈ 4.6052; its slope along z is 0.01 − 1 = −0.99." Squared error, (p − y)², has slope 2(p − y) × p(1 − p) by the [chain rule](/calculus/chain-rule/). Here that is about −0.0196, some 50 times smaller, because the sigmoid is nearly flat at p = 0.01. With the log loss, the slope fades only once the model is right (Goodfellow et al., p. 180) <Cite id="goodfellow2016" />.
 
@@ -296,7 +296,7 @@ PyTorch's `BCEWithLogitsLoss` takes logits, and its documentation calls it more 
 
 A model is calibrated if its confidence matches how often it is right: at confidence 0.8, about 80 of 100 predictions are right (Guo et al. §2). Guo and coauthors found that modern neural networks often aren't. Two repairs act on the logit, with numbers fitted on held-out data. [Platt scaling](/probability/naive-bayes-classifier/#calibrating-its-scores) outputs sigmoid(az + b) (§4.1). Temperature scaling, effective on most of their datasets, divides every logit by one number T > 0, so the predicted class never changes (§4.2) <Cite id="guo2017" />.
 
-Language models have logits too, one for each word or word piece in the vocabulary, and softmax turns them into probabilities. In a 2020 blog post, nostalgebraist applied GPT-2's final step to its earlier layers, the "logit lens". The guesses often settled near the final answer well before the last layer <Cite id="nostalgebraist2020" />. Belrose and coauthors found the lens unreliable on some other models, such as BLOOM, and biased toward some vocabulary items, so they train a small correction for each layer, the "tuned lens" (§§2–3) <Cite id="belrose2023" />.
+Language models have logits too, one for each word or word piece in the vocabulary, and softmax turns them into probabilities. In a 2020 blog post, nostalgebraist applied GPT-2's final step to its earlier layers, the "logit lens". The guesses often settled near the final answer well before the last layer <Cite id="nostalgebraist2020" />. Belrose and coauthors found the lens unreliable on some other models, so they train a small correction for each layer, the "tuned lens" (§§2–3) <Cite id="belrose2023" />.
 
 ## Check the conversions in code
 
@@ -380,7 +380,8 @@ assert r4(sigmoid(rain + math.log(2))) == "0.8571" == r4(6 / 7)
 assert r4(math.exp(rain + 1)) == "8.1548" and r4(sigmoid(rain + 1)) == "0.8908"
 assert r4(sigmoid(0.5)) == "0.6225" and r4(sigmoid(0.5) - sigmoid(0)) == "0.1225"
 assert r4(sigmoid(4)) == "0.9820" and r4(sigmoid(4.5)) == "0.9890" and r4(sigmoid(4.5) - sigmoid(4)) == "0.0070"
-for start in (0, 4):
+assert r4(sigmoid(1.5) - sigmoid(1)) == "0.0865" and r4(sigmoid(-4.5) - sigmoid(-5)) == "0.0043"
+for start in (-5, 0, 1, 4):
     assert abs(odds(sigmoid(start + 0.5)) / odds(sigmoid(start)) - math.exp(0.5)) < 1e-9
 assert r4(sigmoid(1) - sigmoid(0)) == "0.2311" and r4(sigmoid(5) - sigmoid(4)) == "0.0113"
 
@@ -510,7 +511,7 @@ $1 - \frac{1}{1 + e^{-z}} = \frac{e^{-z}}{1 + e^{-z}}$. Multiply top and bottom 
     It [multiplies the odds](#step-4-adding-to-a-logit-multiplies-the-odds) by e ≈ 2.7183. From $z = 0$ that adds about 0.2311 to p; from $z = 4$ it adds only about 0.0113.
   </Mistake>
   <Mistake wrong="Apply the sigmoid first, then give the probability to the loss.">
-    Give the logit to a loss built for logits, such as `BCEWithLogitsLoss`. In floats $1 - \operatorname{sigmoid}(40)$ is exactly 0, and log 0 has no value.
+    Give the logit to `BCEWithLogitsLoss` or another loss built for logits. In floats $1 - \operatorname{sigmoid}(40)$ is exactly 0, and log 0 has no value.
   </Mistake>
   <Mistake wrong="A logit of 0 means the model says no.">
     It means even odds, $p = 0.5$. No is a negative logit, and the further below 0, the surer.
