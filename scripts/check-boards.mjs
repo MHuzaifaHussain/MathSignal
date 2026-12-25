@@ -26175,5 +26175,165 @@ const vectorSpeech = renderOnServer(`
 	assert.ok(readText('src/styles/components.css').includes('.ms-reg-ticks.is-y .ms-reg-tick {\n\tright: 0.375rem;\n\ttransform: translateY(50%);'), 'a number is centered on its grid line');
 	assert.ok(readText('src/styles/components.css').includes('.ms-reg-term {\n\twhite-space: nowrap;'), 'the equation keeps its sign and number together');
 }
+// ---- VectorBoard2D batch 4: the vector norms page quotes its board word for word (decision 0029) ----
+// The page tells the reader what city-walk says and which control to press. Each quote is found on the page by its text
+// and among the visible lines of the state the prose sets, reached through the board's own reducer. Every quoted
+// or code span in the page's prose must be listed as a quote, a control or an exclusion with its reason, so a new quote
+// can't go unchecked.
+{
+	const vs = await import('../src/components/react/vectorBoard/setups.ts');
+	const vst = await import('../src/components/react/vectorBoard/state.ts');
+	const vd = await import('../src/components/react/vectorBoard/describe.ts');
+	const nd = await import('../src/components/react/vectorBoard/normsDescribe.ts');
+	const page = readText('src/content/docs/linear-algebra/vector-norms.mdx');
+
+	const setup = vs.getSetup('city-walk');
+	const START = vst.initialState('city-walk');
+	/** The state after the presses. A press that is refused, or changes nothing, means the prose sends the reader nowhere. */
+	const reach = (actions) =>
+		actions.reduce((state, action) => {
+			const next = vst.reducer(state, action);
+			assert.ok(!next.refusal, `${JSON.stringify(action)} is refused`);
+			assert.notDeepEqual(next, state, `${JSON.stringify(action)} changes nothing`);
+			return next;
+		}, START);
+	const CHECKED = [{ type: 'shape-guess', guess: 'diamond' }, { type: 'check' }];
+	const preset = (id) => [...CHECKED, { type: 'preset', id }];
+	const NUMBERS = { type: 'stage', stage: 'arrows' };
+	const allThreeAt = (to) => [...CHECKED, { type: 'measure', measure: 'all' }, { type: 'radius', value: 5 }, { type: 'move', id: 'a', to }];
+	const linesOf = (state) => [vd.statusSpokenLine(state), ...vd.readoutSpokenLines(state), vd.feedbackSpokenLine(state)].filter(Boolean).map(({ visible }) => visible);
+	const shows = ({ after, text }) => linesOf(reach(after)).some((line) => line.includes(text));
+
+	const FRIEND_NUMBERS = [...preset('friends-house'), NUMBERS];
+	const QUOTES = [
+		{ after: CHECKED, text: 'Yes. The 16 corners 4 blocks from home by the shortest walk make a diamond, with its tips on the four streets through home, 4 blocks out.' },
+		{ after: preset('straight-street'), text: 'On a straight street all three agree: 4. The three shapes touch here.' },
+		{ after: preset('nested-shapes'), text: 'At length 4 the diamond sits inside the circle, and the circle inside the square' },
+		{ after: [...preset('nested-shapes'), NUMBERS], text: 'At length 4 the diamond sits inside the circle, and the circle inside the square' },
+		{ after: FRIEND_NUMBERS, text: '‖v‖₁ = |3| + |4| = 7.' },
+		{ after: FRIEND_NUMBERS, text: '‖v‖₂ = √(3² + 4²) = √25 = 5.' },
+		{ after: FRIEND_NUMBERS, text: '‖v‖∞ = max(|3|, |4|) = 4.' },
+		{ after: allThreeAt([5, 0]), text: 'Your pin is on all three.' },
+		{ after: allThreeAt([3, 3]), text: 'Your pin is outside the diamond but inside the circle and the square.' },
+	];
+	for (const quote of QUOTES) {
+		assert.ok(page.includes(`"${quote.text}"`), `the page no longer quotes "${quote.text}"`);
+		assert.ok(shows(quote), `city-walk doesn't show "${quote.text}" where the page sends the reader`);
+	}
+	// Numbers the prose takes from the board without quote marks: the board's line, and the prose as written.
+	for (const { after, text, prose } of [
+		{ after: preset('friends-house'), text: 'The ochre circle: every point exactly 5 blocks from home, flying straight. Your pin is on it.', prose: 'The points exactly 5 blocks away in a straight line make a circle, and (3, 4) is on it.' },
+		{ after: preset('diagonal'), text: 'Walking the streets: 2 + 2 = 4 blocks.', prose: 'puts it at (2, 2). The walk is 4 blocks,' },
+		{ after: preset('diagonal'), text: 'Flying straight: about 2.8284 blocks.', prose: 'the flight about 2.8284' },
+		{ after: preset('diagonal'), text: 'A chess king: 2 moves', prose: "the king's count 2, only half the walk" },
+		{ after: preset('nested-shapes'), text: 'the square for the king', prose: 'The square belongs to the king.' },
+		{ after: allThreeAt([3, 3]), text: 'Flying straight: about 4.2426 blocks.', prose: '(3, 3) wins, about 4.2426 against 5' },
+	]) {
+		assert.ok(page.includes(prose), `the page no longer says "${prose}"`);
+		assert.ok(shows({ after, text }), `city-walk doesn't show "${text}" where the page says "${prose}"`);
+	}
+	// Deliberately wrong: each must fail, or the matcher is too loose.
+	for (const wrong of [
+		{ after: preset('diagonal'), text: 'Flying straight: about 2.8285 blocks.' },
+		{ after: allThreeAt([3, 3]), text: 'Your pin is on all three.' },
+		{ after: preset('friends-house'), text: '‖v‖₁ = |3| + |4| = 7.' },
+	]) assert.ok(!shows(wrong), `the matcher is too loose: "${wrong.text}"`);
+
+	// The controls the prose names, as the tray draws them in that state.
+	const checked = reach(CHECKED);
+	const presetLabels = vd.presetsFor(checked).map(({ label }) => label);
+	const CONTROLS = {
+		'Move your pin 1 east': vd.stepperName(START, 'a', 'x', 1),
+		Check: vd.CONTROL_LABELS.check,
+		'Show as': vd.CONTROL_LABELS.showAs,
+		Numbers: vd.stageLabel(setup, 'arrows'),
+		Bird: nd.measureOptions(checked).find(({ value }) => value === 'l2').label,
+		'All three': nd.measureOptions(checked).find(({ value }) => value === 'all').label,
+		'Length r': nd.NORMS_LABELS.radius,
+		// The option goes on: "Diamond: tips on the streets".
+		Diamond: nd.SHAPE_OPTIONS.find(({ value }) => value === 'diamond').label.split(':')[0],
+	};
+	for (const [name, drawn] of Object.entries(CONTROLS)) {
+		assert.equal(name, drawn, `the page's "${name}" is not the board's name`);
+		assert.ok(page.includes(name), `the page no longer names "${name}"`);
+	}
+
+	// The states the prose describes in its own words.
+	assert.deepEqual([START.a, vd.presetsFor(START), START.stage], [[3, 4], [], 'trips'], 'the pin starts 3 east and 4 north, and the presets wait for Check');
+	assert.equal(reach(preset('friends-house')).measure, 'l2', "Friend's house shows the shape the board calls Bird");
+	assert.deepEqual(['straight-street', 'diagonal'].map((id) => reach(preset(id)).a), [[4, 0], [2, 2]]);
+	const corners = nd.cornerDots(checked);
+	assert.equal(corners.length, 16);
+	assert.deepEqual(corners.filter(([x, y]) => x >= 0 && y >= 0).toSorted(([a], [b]) => b - a), [[4, 0], [3, 1], [2, 2], [1, 3], [0, 4]], 'the corners the fold lists');
+
+	// ---- Completeness: every quoted or code span in the prose is listed ----
+	const [, frontmatter, afterFrontmatter] = page.split(/^---$/m);
+	const body = afterFrontmatter
+		.replace(/<PyRunner[\s\S]*?`\}\s*\/>/g, '')
+		.replace(/^```[\s\S]*?^```$/gm, '')
+		.replace(/^import .*$/gm, '');
+	const prose = body.replace(/<[A-Za-z][^>]*>/g, ' ');
+	const EXCLUSIONS = {
+		'the L1 norm of v': 'how ‖v‖₁ is read',
+		eta: 'how η is said',
+		'L0 norm': "other authors' name for a count",
+		'incorrect terminology': "a book's words",
+		slightly: "the page's own word, one sentence earlier",
+		panda: 'a label in a paper',
+		gibbon: 'a label in a paper',
+		ord: 'a NumPy argument',
+		'axis=1': 'a NumPy argument',
+	};
+	const quoted = [...prose.matchAll(/"([^"\n]+)"|`([^`\n]+)`/g)].map(([, inQuotes, inCode]) => inQuotes ?? inCode);
+	const listed = new Set([...QUOTES.map(({ text }) => text), ...Object.keys(CONTROLS), ...Object.keys(EXCLUSIONS)]);
+	assert.deepEqual(quoted.filter((text) => !listed.has(text)), [], 'every quoted or code span is a checked quote, a control or an exclusion');
+	assert.deepEqual(Object.keys(EXCLUSIONS).filter((text) => !quoted.includes(text)), [], 'no exclusion outlives its span');
+	const board = body.indexOf('<VectorBoard2D client:visible setup="city-walk" />');
+	assert.ok(board > 0, 'the page shows city-walk');
+	const presetList = body.slice(board, body.indexOf('\n## ', board));
+	assert.deepEqual([...presetList.matchAll(/^- \*\*([^*]+)\*\*/gm)].map(([, label]) => label), presetLabels, 'the page lists the presets in the order the board draws them');
+
+	// ---- Nothing before the board names a shape ----
+	const SHAPE_WORD = /\b(?:diamonds?|circles?|squares?|nested|balls?|tilted|rotated)\b/i;
+	const beforeBoard = {
+		description: frontmatter.match(/^description: (.*)$/m)[1],
+		objectives: frontmatter.match(/^objectives:\n((?: {2}- .*\n)+)/m)[1],
+		'the text above the board': body.slice(0, board),
+		// "On this page" shows every heading beside the board.
+		headings: [...body.matchAll(/^#{2,3} .*$/gm)].join('\n'),
+	};
+	for (const [where, text] of Object.entries(beforeBoard)) assert.equal(text.match(SHAPE_WORD)?.[0], undefined, `${where} gives the answer away`);
+}
+
+// ---- NormBall: the penalty answers on the vector norms page (decision 0021) ----
+// The page prints NormBall's fence example before that board has a page: the same loss, solved at α = 2 and α = 1. Its
+// numbers are read from the page and must be the model's, so the two can't drift apart.
+{
+	const nb = await import('../src/components/react/normBall/model.ts');
+	const page = readText('src/content/docs/linear-algebra/vector-norms.mdx');
+	const says = (text) => assert.ok(page.includes(text), `the page no longer says "${text}"`);
+	const point = (weights) => `(${weights.map((weight) => fractionText(weight)).join(', ')})`;
+	const whole = (n) => fraction(n, 1);
+	const TWO = whole(2);
+
+	// ½(w₁ − 4)² + (w₂ − 1)²: the lowest point (4, 1), and curvatures 1 and 2, since ½ × 2 = 1.
+	assert.deepEqual(nb.FENCE_LOSS, { center: [whole(4), whole(1)], curvature: [whole(1), TWO] });
+	says('\\tfrac{1}{2}(w_1 - 4)^2 + (w_2 - 1)^2.');
+	says('with best fit $\\mathbf{c} = (4, 1)$ and curvatures $h = (1, 2)$');
+
+	const ridge = nb.ridge(nb.FENCE_LOSS, TWO);
+	const lasso = nb.lasso(nb.FENCE_LOSS, TWO);
+	assert.deepEqual([ridge, lasso], [[fraction(4, 3), fraction(1, 2)], [TWO, whole(0)]]);
+	says('Now set α = 2.');
+	says(`- **L2 penalty:** the best weights are ${point(ridge)}.`);
+	says(`- **L1 penalty:** the best weights are ${point(lasso)}.`);
+	says(`At α = 1 the best weights are ${point(nb.lasso(nb.FENCE_LOSS, whole(1)))}, and neither is 0`);
+
+	// The totals under the L1 penalty: loss + 2 × (|w₁| + |w₂|), at (4, 1) and at the best weights.
+	const totalOf = (weights) => addFractions(nb.lossAt(nb.FENCE_LOSS, weights), multiplyFractions(TWO, nb.fenceSize(weights, 'l1').size));
+	const [unpenalized, best] = [nb.FENCE_LOSS.center, lasso].map((weights) => fractionText(totalOf(weights)));
+	assert.deepEqual([unpenalized, best], ['10', '7']);
+	says(`keeping the weights at (4, 1) costs $0 + 2 \\times 5 = ${unpenalized}$, while (2, 0) costs $3 + 2 \\times 2 = ${best}$`);
+}
 
 console.log('Board check passed.');
