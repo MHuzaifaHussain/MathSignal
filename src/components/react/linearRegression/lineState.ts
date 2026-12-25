@@ -32,10 +32,16 @@ function snappedValue({ slider }: LineSetup, value: number): number {
 	return clampToRange(Math.round(value), slider);
 }
 
-/** Where a dragged handle may go: up and down at its own height, on the values its slider has. */
-export function constrainLine(setup: LineSetup, id: string, point: PlanePoint): PlanePoint {
+/** The side a handle of the plane stands for. */
+export function handleSide(id: string): LineSide {
 	const side = LINE_SIDES.find((known) => known === id);
 	if (!side) throw new Error(`LinearRegression: no handle "${id}"`);
+	return side;
+}
+
+/** Where a dragged handle may go: up and down at its own height, on the values its slider has. */
+export function constrainLine(setup: LineSetup, id: string, point: PlanePoint): PlanePoint {
+	const side = handleSide(id);
 	return [setup.handleHeights[side], snappedValue(setup, point[1])];
 }
 

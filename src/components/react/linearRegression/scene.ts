@@ -75,6 +75,17 @@ export interface Scene {
 	readonly key: readonly KeyEntry[];
 }
 
+/** What a family's board hands the plane. The plane knows no family: the board says where a handle may go. */
+export interface ScatterPlaneProps {
+	readonly scene: Scene;
+	/** The side of the square plane, in px. */
+	readonly size: number;
+	/** Where the handle `id` ends up when it is dragged to `point`. */
+	readonly constrain: (id: string, point: PlanePoint) => PlanePoint;
+	/** The handle `id` was moved to `point`, already constrained. */
+	readonly onMove: (id: string, point: PlanePoint) => void;
+}
+
 /**
  * What the plane paints, from back to front. Handles come last, so where the reader's line lies under another line, its
  * two handles still show where it is.

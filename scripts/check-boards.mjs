@@ -25698,4 +25698,293 @@ const vectorSpeech = renderOnServer(`
 	assert.deepEqual(added(), {}, 'no tab stop when the table fits');
 }
 
+// ---- Regression board (decision 0032): marks and files ----
+// The plane's one <Mafs> and its fixed view, the marks it draws from a scene in PLANE_LAYERS' order, and the rules every
+// file of the board keeps. The files are read from the directory, so later families' files are scanned too.
+{
+	const { readdirSync } = await import('node:fs');
+	const { PLANE_LAYERS } = await import('../src/components/react/linearRegression/scene.ts');
+	const { lineScene } = await import('../src/components/react/linearRegression/lineScene.ts');
+	const REACT = 'src/components/react';
+	const island = readText(`${REACT}/LinearRegression.tsx`);
+
+	// Mafs' own view would drift off the HTML numbers: padding moves every dot, panning and zooming slide the plane under
+	// them, and "contain" widens an axis.
+	assert.equal(island.split('<Mafs').length, 2, 'one plane');
+	const [, plane] = island.match(/<Mafs\b([\s\S]*?)\n\s*>/);
+	for (const pinned of ['padding: 0 }', 'pan={false}', 'zoom={false}', 'preserveAspectRatio={false}']) assert.ok(plane.includes(pinned), `the plane pins ${pinned}`);
+	assert.ok(plane.includes('view.x.min, view.x.max') && plane.includes('view.y.min, view.y.max'), 'the view comes from the scene');
+	assert.equal(island.match(/axis: false, labels: false/g)?.length, 2, "both axes leave Mafs' own line and numbers off");
+	assert.ok(island.includes('lines: gridStep.x') && island.includes('lines: gridStep.y') && island.includes('subdivisions={false}'));
+	assert.ok(!island.includes(['Guess', 'Check'].join('')), 'the island file does not name the button component: LineBoard.tsx uses it');
+	assert.ok(!/arm-span|least.squares|LINE_SETUPS|lineDescribe/i.test(island), 'the plane knows no setup');
+	assert.match(island, /switch \(familyOf\(setup\)\)/, 'the family is looked up first, so an unknown setup throws');
+	for (const gone of ['totalSquares', 'rSquared', 'INITIAL_POINTS', 'handleLabels', 'formatNumber']) assert.ok(!island.includes(gone), `the nine-point board's ${gone} is gone`);
+
+	// What is drawn, before and after the reveal, as the elements ScatterMarks returns.
+	const scenes = { before: lineScene(await regressionStateAt(125, 145)), after: lineScene(await regressionStateAt(123, 143, true)) };
+	const drawn = renderOnServer(`
+		const { createElement, Fragment, isValidElement } = await import('react');
+		const { MovablePoint, Point } = await import('mafs');
+		const { Segment } = await import('./src/components/react/planeLines.tsx');
+		const { default: ScatterMarks } = await import('./src/components/react/linearRegression/ScatterMarks.tsx');
+		const names = new Map([[MovablePoint, 'handle'], [Point, 'dot'], [Segment, 'segment']]);
+		const SCALE = 2;
+		const seen = (scene) => {
+			const calls = [];
+			const marks = [];
+			const walk = (node) => {
+				if (Array.isArray(node)) return node.forEach(walk);
+				if (!isValidElement(node)) return;
+				if (names.has(node.type)) {
+					const { constrain, onMove, ...props } = node.props;
+					if (onMove) { constrain([100, 131.4]); onMove([125, 131]); }
+					marks.push({ kind: names.get(node.type), ...props });
+				} else walk(typeof node.type === 'function' ? node.type(node.props) : node.props.children);
+			};
+			walk(createElement(ScatterMarks, { scene, scale: SCALE, constrain: (id, point) => { calls.push(['asked', id, ...point]); return point; }, onMove: (id, point) => calls.push(['moved', id, ...point]) }));
+			return { marks, calls };
+		};
+		const scenes = ${JSON.stringify(scenes)};
+		process.stdout.write(JSON.stringify({ before: seen(scenes.before), after: seen(scenes.after) }));
+	`);
+	const MUTED = 'var(--ms-board-ink-muted)';
+	const OCHRE = 'var(--ms-attention)';
+	assert.deepEqual([...PLANE_LAYERS], ['segments', 'lines', 'dots', 'handles']);
+	for (const [stage, { marks, calls }] of Object.entries(drawn)) {
+		const revealed = stage === 'after';
+		const kinds = marks.map(({ kind, lineStyle }) => (kind === 'segment' ? lineStyle : kind));
+		assert.deepEqual(kinds, [...Array(9).fill('dotted'), 'dashed', ...(revealed ? ['solid'] : []), ...Array(9).fill('dot'), 'handle', 'handle'], `${stage}: painted back to front, handles over every line`);
+		const look = (kind) => marks.filter((mark) => (mark.lineStyle ?? mark.kind) === kind).map(({ color, weight }) => [color, weight]);
+		assert.deepEqual(look('dotted'), Array(9).fill(['var(--ms-reg-miss)', 3]), `${stage}: misses, 1.5px times the scale`);
+		assert.deepEqual(look('dashed'), [revealed ? [MUTED, 4] : [OCHRE, 6]], `${stage}: your line`);
+		assert.deepEqual(look('solid'), revealed ? [[OCHRE, 6]] : [], `${stage}: the least-squares line`);
+		assert.deepEqual(marks.filter(({ kind }) => kind === 'handle').map(({ color }) => color), Array(2).fill(revealed ? MUTED : OCHRE));
+		for (const mark of marks.filter(({ kind }) => kind === 'dot')) {
+			assert.equal(mark.color, 'var(--ms-board-ink)');
+			assert.equal(mark.svgCircleProps.className, 'ms-plot-point', "the dots' radius comes from CSS, in rem");
+		}
+		// A line runs from edge to edge of the view.
+		const lines = marks.filter(({ lineStyle }) => lineStyle === 'dashed' || lineStyle === 'solid');
+		for (const { from, to } of lines) assert.deepEqual([from[0], to[0]], [107, 168]);
+		// Each handle passes its own id to the family's rule and to its move.
+		assert.deepEqual(calls, ['left', 'right'].flatMap((id) => [['asked', id, 100, 131.4], ['moved', id, 125, 131]]));
+	}
+	const [{ from: start, to: end }] = drawn.after.marks.filter(({ lineStyle }) => lineStyle === 'solid');
+	assert.deepEqual([start, end], [[107, 105], [168, 166]], 'height minus 2');
+
+	// The files.
+	const DIRECTORY = `${REACT}/linearRegression`;
+	const components = readdirSync(DIRECTORY).filter((name) => name.endsWith('.tsx'));
+	for (const name of ['LineBoard.tsx', 'PlaneFrame.tsx', 'ScatterMarks.tsx']) assert.ok(components.includes(name), `${name} is there`);
+	const scan = (name, source) => {
+		assertWeek3FileRules(name, source);
+		assert.ok(!/toLocaleString|Intl\.|toPrecision/.test(source), `${name} formats no number`);
+		assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(source), `${name} has no hex color`);
+		assert.ok(!/totalSquares === 0 \? 1/.test(source), `${name}: the fit that called a flat cloud perfect is gone`);
+		for (const [text, expression] of source.matchAll(/\bweight=\{([^{}]*)\}/g)) assert.ok(/scale/.test(expression), `${name}: ${text} doesn't grow with the board`);
+	};
+	for (const name of components) scan(`linearRegression/${name}`, readText(`${DIRECTORY}/${name}`));
+	scan('LinearRegression.tsx', island.replace('<Mafs', ''));
+	assert.ok(/\bweight=\{/.test(readText(`${DIRECTORY}/ScatterMarks.tsx`)));
+	for (const broken of ['color="#fff"', 'weight={3}', '<Mafs', 'plotColors.sigma', 'value.toFixed(2)']) assert.throws(() => scan('sample.tsx', broken), assert.AssertionError, `the scan catches ${broken}`);
+
+	// The draft lab page tries the setup, and its text gives nothing away.
+	const lab = readText('src/content/docs/lab/linear-regression.mdx');
+	assert.ok(lab.includes('\ndraft: true\n') && lab.includes('<LinearRegression client:visible setup="arm-span-loss" />'));
+	assert.ok(!/height − 2|\b324\b|\b123\b|\b143\b/.test(lab), 'the lab page holds no answer');
+}
+
+// ---- Regression board (decision 0032): styles ----
+// The board's two marked parts of components.css: where they sit, what they may style, the width at which every second
+// number goes, and the colors of forced-colors mode.
+{
+	const css = readText('src/styles/components.css');
+	const MARKERS = {
+		live: ['/* ---- Live lines (decision 0032) ---- */', '/* ---- end Live lines ---- */'],
+		main: ['/* ---- Regression board (decision 0032) ---- */', '/* ---- end Regression board ---- */'],
+		forced: ['/* ---- Regression board forced colors (decision 0032) ---- */', '/* ---- end Regression board forced colors ---- */'],
+	};
+	for (const marker of Object.values(MARKERS).flat()) assert.equal(css.split(marker).length, 2, `"${marker}" occurs once`);
+	const partOf = ([start, end]) => css.slice(css.indexOf(start), css.indexOf(end));
+	const bare = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '');
+	const [main, forced] = [bare(partOf(MARKERS.main)), bare(partOf(MARKERS.forced))];
+
+	// The main part follows the live lines; the other sits inside the last forced-colors block, which older checks read.
+	assert.equal(css.slice(css.indexOf(MARKERS.live[1]) + MARKERS.live[1].length, css.indexOf(MARKERS.main[0])).trim(), '');
+	const lastForced = css.lastIndexOf('@media (forced-colors: active)');
+	const curveEnd = '/* ---- end DistributionCurve forced colors ---- */';
+	assert.ok(css.indexOf(MARKERS.main[1]) < lastForced && lastForced < css.indexOf(MARKERS.forced[0]));
+	assert.ok(css.indexOf(curveEnd) < css.indexOf(MARKERS.forced[0]), 'after the curve boards');
+	const inBlock = bare(css.slice(lastForced, css.indexOf(MARKERS.forced[1])));
+	assert.equal(inBlock.split('{').length - inBlock.split('}').length, 1, 'still inside the block');
+
+	const selectorsOf = (text) => [...text.matchAll(/([^{};]+)\{/g)].map(([, selector]) => selector.trim()).filter((selector) => !selector.startsWith('@')).flatMap((selector) => selector.split(',')).map((selector) => selector.trim());
+	for (const part of [main, forced]) {
+		const selectors = selectorsOf(part);
+		assert.ok(selectors.length > 2);
+		for (const selector of selectors) assert.match(selector, /^\.ms-reg\b/, `${selector} stays inside the board`);
+		assert.ok(!/\dpx\b/.test(part), 'every size is in rem');
+		assert.ok(!/#[0-9a-fA-F]{3,8}\b|--ms-mu|--ms-sigma/.test(part), 'no hex color, no pink, no blue');
+	}
+	assert.equal(css.split('.ms-reg').length, main.split('.ms-reg').length + forced.split('.ms-reg').length - 1, 'no rule of the board is anywhere else');
+
+	const rule = (part, selector) => {
+		const found = part.replace(/\t/g, '').split(`\n${selector} {`);
+		assert.equal(found.length, 2, `one rule for ${selector}`);
+		return found[1].slice(0, found[1].indexOf('}'));
+	};
+	// A container query sees only an ancestor, so it asks about the frame: a 10rem plane and the gutter beside it.
+	const NARROWEST_FULL_PLANE_REM = 10;
+	const gutter = Number(rule(main, '.ms-reg-figure').match(/--ms-reg-gutter: ([\d.]+)rem;/)[1]);
+	const [, query] = main.match(/@container ms-reg-frame \(max-width: ([\d.]+)rem\) \{\s*\.ms-reg-tick\.is-minor \{\s*visibility: hidden;/);
+	assert.equal(gutter, 2.25);
+	assert.equal(Number(query), NARROWEST_FULL_PLANE_REM + gutter);
+	assert.ok(rule(main, '.ms-reg-frame').includes('container: ms-reg-frame / inline-size;'));
+	assert.ok(rule(main, '.ms-reg-figure').includes('max-inline-size: calc(27.5rem + var(--ms-reg-gutter));'), 'the plane is at most 27.5rem');
+	for (const part of ['aspect-ratio: 1;', 'min-block-size: 0;']) assert.ok(rule(main, '.ms-reg-plane').includes(part), `the square is kept before Mafs has measured it: ${part}`);
+	assert.ok(rule(main, '.ms-reg .ms-chalk-note').includes('position: static;'), 'the note never covers a dot');
+	assert.ok(rule(main, '.ms-reg').includes('--ms-reg-miss: var(--ms-board-ink-muted);'));
+	assert.ok(rule(main, '.ms-reg-tray').includes('display: contents;'), "the tray's own layout is unchanged");
+	assert.ok(rule(main, '.ms-reg-tray .ms-slider').includes('flex-basis: 100%;'), 'the two tracks are equally long at every width');
+	const caption = rule(main, '.ms-reg-tray .ms-dist-table caption');
+	for (const part of ['position: sticky;', 'inset-inline-start: 0;', 'max-inline-size: 100cqi;']) assert.ok(caption.includes(part), `the caption stays readable while the table scrolls: ${part}`);
+	const child = rule(main, '.ms-reg-tray .ms-dist-table th:first-child');
+	for (const part of ['position: sticky;', 'inset-inline-start: 0;', 'background-color: var(--ms-board-tray);']) assert.ok(child.includes(part), `the Child column: ${part}`);
+
+	// SVG strokes aren't forced. Child 3's miss lies on a grid line, so misses don't share the grid's GrayText.
+	const colors = rule(forced, '.ms-reg');
+	for (const [token, color] of [['--ms-board-ink', 'CanvasText'], ['--ms-board-ink-muted', 'GrayText'], ['--ms-attention', 'Highlight'], ['--ms-board', 'Canvas'], ['--ms-board-grid', 'GrayText'], ['--ms-reg-miss', 'CanvasText']]) {
+		assert.ok(colors.includes(`${token}: ${color};`), `${token} is ${color}`);
+	}
+	assert.ok(rule(forced, '.ms-reg-tray .ms-dist-table th:first-child').includes('background-color: Canvas;'));
+	assert.ok(rule(forced, '.ms-reg-tick').includes('color: CanvasText;'));
+	assert.ok(rule(forced, '.ms-reg-verdict:focus-visible').includes('outline-color: Highlight;'));
+}
+
+// ---- Regression board (decision 0032): sliders and drags ----
+// The two ways to move the line. The sliders are the keyboard path. A handle is a pointer shortcut that speaks once it is
+// let go, and only if it moved the line.
+{
+	const { createHandleMoves } = await import('../src/components/react/linearRegression/handleMoves.ts');
+	const { LINE_SETUPS } = await import('../src/components/react/linearRegression/lineSetups.ts');
+	const { constrainLine, handleSide, initialLineState, lineReducer } = await import('../src/components/react/linearRegression/lineState.ts');
+	const setup = LINE_SETUPS['arm-span-loss'];
+	assert.deepEqual({ ...setup.slider }, { min: 110, max: 165, step: 1, largeStep: 5 });
+
+	const moves = createHandleMoves();
+	assert.equal(moves.take(), false, 'a click with no move before it says nothing');
+	moves.moved();
+	moves.moved();
+	assert.equal(moves.take(), true, 'a drag speaks when it ends');
+	assert.equal(moves.take(), false, 'and only once');
+	moves.moved();
+	moves.drop();
+	assert.equal(moves.take(), false, 'a button pressed in between has its own answer');
+
+	assert.equal(handleSide('left'), 'left');
+	assert.equal(handleSide('right'), 'right');
+	assert.throws(() => handleSide('middle'), /LinearRegression: no handle "middle"/);
+
+	// Interactions as the board runs them: every point Mafs reports is snapped, and only a changed line counts as a move.
+	const interact = (id, points, from = initialLineState('arm-span-loss')) => {
+		const drag = createHandleMoves();
+		let state = from;
+		for (const point of points) {
+			const next = lineReducer(state, { type: 'line', side: handleSide(id), value: constrainLine(setup, id, point)[1] });
+			if (next !== state) drag.moved();
+			state = next;
+		}
+		return { state, speaks: drag.take() };
+	};
+	assert.equal(interact('left', []).speaks, false, 'a plain click');
+	const nudge = interact('left', [[125.3, 132.4], [126, 131.6]]);
+	assert.deepEqual([nudge.speaks, nudge.state.moved], [false, false], 'a click that slips by less than half a centimeter moves nothing');
+	const dragged = interact('right', [[150, 140.2], [160, 200]]);
+	assert.deepEqual([dragged.speaks, dragged.state.left, dragged.state.right], [true, 132, 165], 'a drag past the end stops at 165');
+	assert.equal(interact('right', [[145, 166]], dragged.state).speaks, false, 'an arrow key at the end moves nothing');
+	assert.equal(interact('right', [[145, 164]], dragged.state).speaks, true, 'an arrow key on a clicked handle speaks like a drag');
+
+	const board = readText('src/components/react/linearRegression/LineBoard.tsx');
+	for (const prop of ['min={slider.min}', 'max={slider.max}', 'step={slider.step}', 'largeStep={slider.largeStep}', 'format={sliderReadout}', 'describe={sliderValueText}']) assert.ok(board.includes(prop), `both sliders pass ${prop}`);
+	assert.ok(!board.includes('handleLabels'), 'the handles stay out of the tab order: the sliders are the keyboard path');
+	assert.ok(board.includes('dispatchSilently(') && board.includes('sliderGuard.interrupt()'), 'a drag is silent until it ends, and no slider talks over it');
+	assert.match(board, /onInteractionEnd=\{handleInteractionEnd\}/);
+	assert.match(board, /const handleInteractionEnd = useCallback\(\(\) => \{\n\s*if \(handleMoves\.take\(\)\) announce\(dragAnnouncement\(stateRef\.current\)\);/, 'a pointer and a key end a move the same way');
+	assert.match(board, /announceDelay: \(\) => 0,/, 'a refusal in the live region does not outlive the reveal');
+}
+
+// ---- Regression board (decision 0032): server markup ----
+// The page as it is sent, before any script runs: the opening in its order, every part in its place, and nothing of the
+// least-squares line in the text, the names or the kept room.
+{
+	const rendered = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+		const { default: LinearRegression } = await import('./src/components/react/LinearRegression.tsx');
+		const outcome = (setup) => {
+			try {
+				return { html: renderToString(createElement(LinearRegression, { setup })) };
+			} catch (error) {
+				return { error: error.message };
+			}
+		};
+		process.stdout.write(JSON.stringify({ own: outcome('arm-span-loss'), unknown: outcome('no-such-setup') }));
+	`);
+	assert.match(rendered.unknown.error, /^LinearRegression: unknown setup "no-such-setup"/);
+	const { html } = rendered.own;
+	assert.ok(html, `the island renders arm-span-loss: ${rendered.own.error}`);
+	assertIdsResolve(html, 'arm-span-loss');
+	let from = 0;
+	for (const text of [
+		'aria-label="Scatter plot of arm span against height for 9 children, with a line you can move.',
+		'class="ms-reg-status"', 'Your line predicts arm span (up) from height (across), in cm.',
+		'ms-chalk-note', 'big misses count most',
+		'class="ms-reg-key"', 'a child', 'your line', 'your line&#x27;s misses',
+		'class="ms-reg-figure" aria-hidden="true"', 'Arm span (cm)', 'class="ms-reg-plane"', 'Height (cm)',
+		'Total squared miss: 900 cm², 100 cm² per child.',
+		'class="ms-board-tray"', 'class="ms-reg-tray"', 'Your line at height 125 cm', 'Your line at height 145 cm',
+		'Show the least-squares line</button>', 'Move your line first.', 'Table view', '<div class="ms-dist-table-fit"><table', '>Reset<',
+	]) {
+		const at = html.indexOf(text, from);
+		assert.ok(at >= 0, `the opening shows "${text}", after what comes before it`);
+		from = at + text.length;
+	}
+
+	// The key: one drawn sample a name, hidden from screen readers; the names stay readable.
+	const [key] = html.match(/<ul class="ms-reg-key">[\s\S]*?<\/ul>/);
+	assert.equal(key.match(/<svg [^>]*aria-hidden="true"/g).length, 3);
+	assert.deepEqual([...key.matchAll(/<\/svg>([^<]*)<\/li>/g)].map(([, name]) => name), ['a child', 'your line', 'your line&#x27;s misses']);
+
+	// Six numbers on each axis, each at its place in the view, every second one marked to give way.
+	const ticks = [...html.matchAll(/<span class="ms-reg-tick( is-minor)?" style="(left|bottom):([\d.]+)%">(\d+)<\/span>/g)].map(([, minor, side, at, value]) => [side, Number(value), Boolean(minor), Number(at)]);
+	const { tickPercent } = await import('../src/components/react/linearRegression/scene.ts');
+	const numbers = [110, 120, 130, 140, 150, 160];
+	const expected = ['bottom', 'left'].flatMap((side) => numbers.map((value) => [side, value, value % 20 === 0, tickPercent(value, { min: 107, max: 168 })]));
+	assert.deepEqual(ticks.map(([side, value, minor]) => [side, value, minor]), expected.map(([side, value, minor]) => [side, value, minor]));
+	ticks.forEach(([, value, , at], i) => assert.ok(Math.abs(at - expected[i][3]) < 1e-9, `${value} sits where its grid line is`));
+
+	// The sliders, and a button that can be pressed but points at its reason.
+	const inputs = html.match(/<input [^>]*type="range"[^>]*>/g);
+	assert.equal(inputs.length, 2);
+	for (const input of inputs) for (const part of ['min="110"', 'max="165"', 'step="1"', 'aria-valuetext="arm span 132 cm"']) assert.ok(input.includes(part), `${part} is on each slider`);
+	const [button] = html.match(/<button[^>]*>Show the least-squares line<\/button>/);
+	assert.ok(button.includes('aria-disabled="true"') && /aria-describedby="/.test(button) && !/\sdisabled/.test(button));
+
+	// Nothing given away, in the text, the names or the kept room. The numbers are looked for as values of a total.
+	const page = html.replaceAll('&#x27;', "'").replace(/<!-- -->/g, '').toLowerCase();
+	for (const phrase of ['height − 2', 'height minus 2', 'least-squares line is', 'is the least-squares line', 'best line', 'lowest', 'straight line does better', 'misses every child', 'more than the least-squares line', 'least-squares miss', 'least-squares line predicts', 'ms-reg-verdict']) {
+		assert.ok(!page.includes(phrase), `the opening holds no "${phrase}"`);
+	}
+	assert.ok(!/\b(324|36) cm²/.test(page));
+	assert.deepEqual([...html.matchAll(/data-longest="([^"]*)"/g)].map(([, text]) => text), ['Total squared miss: 10,320.8625 cm², 1,003.3625 cm² per child.']);
+	// Every mention of the line before the reveal is the button's own name.
+	assert.equal(page.split('least-squares').length, page.split('show the least-squares line').length);
+
+	const board = readText('src/components/react/linearRegression/LineBoard.tsx');
+	assert.match(board, /\{verdict && \(\n\s*<p ref=\{feedbackRef\} className="ms-reg-verdict" tabIndex=\{-1\}>/, 'the verdict takes focus, and is drawn only once there is one');
+	const folds = [...board.matchAll(/<TableFold\b(?:=>|[^>])*>([\s\S]*?)<\/TableFold>/g)].map(([, inner]) => inner.trim());
+	assert.deepEqual(folds, ['<ValueTable {...tableFor(state)} />'], 'the value table is the one thing under Table view');
+}
+
 console.log('Board check passed.');
