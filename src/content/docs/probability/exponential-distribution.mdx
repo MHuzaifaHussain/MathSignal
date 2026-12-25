@@ -96,9 +96,11 @@ Your task: pick an answer under Your guess for the most likely stretch and press
 
 The first stretch. If you picked it, the board says "Yes, 0 to 2.5 minutes. The curve is tallest at 0, so short waits are the most likely: 0 to 2.5 minutes holds ≈ 0.2212, 5 to 7.5 minutes ≈ 0.1342, and 10 to 12.5 minutes ≈ 0.0814."
 
+Why? The three stretches are equally long, but the next bus comes in a later one only if no bus comes before that stretch starts. The first stretch has no such condition, so it is the likeliest.
+
 The height itself is not a chance. "Tallest at 0 minutes: 0.1 per minute." is a [chance per minute](/probability/probability-density-functions/#height-is-share-per-unit-area-is-share), and only areas are chances.
 
-The sharper answer is about two thirds: "From 0 to 10 minutes: the shaded area is ≈ 0.6321, so P(0 ≤ T ≤ 10) ≈ 0.6321." Most waits are shorter than the average, because a few very long ones pull the average up.
+How many waits end before the 10-minute average? About two thirds: "From 0 to 10 minutes: the shaded area is ≈ 0.6321, so P(0 ≤ T ≤ 10) ≈ 0.6321." Most waits are shorter than the average, because a few very long ones pull the average up.
 
 ## Chances as areas under the curve
 
@@ -151,6 +153,8 @@ For any wait that is never negative, the mean is the whole area under its surviv
 Cut time into thin slices and the wait becomes a geometric one, counted in slices. Let each slice be Δ minutes long and hold a bus with chance λΔ, independently of the others. Then the chance of no bus in 10 minutes is the chance that all 10/Δ slices are empty, (1 − λΔ)^(10/Δ).
 
 With λ = 1/10, slices of 1 minute give 0.9¹⁰ ≈ 0.3487. Slices of 0.1 minutes give 0.99¹⁰⁰ ≈ 0.3660, and slices of 0.01 minutes give 0.999¹⁰⁰⁰ ≈ 0.3677. They close in on e^(−1) ≈ 0.3679, the board's P(T > 10). This is the same limit as the Poisson page's [chance of no stars, slice by slice](/probability/poisson-distribution/#the-chance-of-no-stars-slice-by-slice).
+
+For any t the same slicing gives P(T > t) = e^(−λt). The rest, 1 − e^(−λt), is the CDF, the chance of a wait of at most t. [Its slope is the density](/probability/pmf-vs-pdf-vs-cdf/#from-the-ramp-back-to-the-density), λe^(−λt).
 
 ### Gaps between Poisson events
 
@@ -360,7 +364,7 @@ If drives wear out, their hazard rises with age, and this model is too kind to o
 
 You watch six customers for up to 12 months. Three cancel, after 2, 5 and 7 months. Three are still subscribed at 12 months, so all you know about their waits is that they are longer than 12. Assume the waits are independent and exponential with the same rate λ.
 
-A cancellation at t months adds log p(t) = log λ − λt to the log-likelihood, and a customer who stayed adds log S(12) = −12λ. Added up, that is (number of cancellations) × log λ − λ × (total months watched), where the months of all six customers count (Rodríguez, equation (7.8), p. 7) <Cite id="rodriguez-survival" />. Find the total, then the λ where the slope of the log-likelihood is 0. What do you get if you drop the three who stayed?
+A cancellation at t months adds log p(t) = log λ − λt to the [log-likelihood](/probability/probability-density-functions/#likelihoods-of-continuous-data-are-density-values), which the best-fitting λ makes as large as possible, and a customer who stayed adds log S(12) = −12λ. Added up, that is (number of cancellations) × log λ − λ × (total months watched), where the months of all six customers count (Rodríguez, equation (7.8), p. 7) <Cite id="rodriguez-survival" />. Find the total, then the λ where the slope of the log-likelihood is 0. What do you get if you drop the three who stayed?
 
 <div slot="solution">
 
@@ -544,7 +548,7 @@ assert log_likelihood(0.06) > log_likelihood(as_events) > log_likelihood(dropped
 
 # Check yourself, the first of two waits, and NumPy's call-center example.
 assert round(median(1 / 20), 4) == 13.8629 and round(survival(20, 1 / 20), 4) == 0.3679
-assert close((1 / 200) / (1 / 200 + 1 / 100), 1 / 3)
+assert close((1 / 200) / (1 / 100), 1 / 2) and close((1 / 200) / (1 / 200 + 1 / 100), 1 / 3)
 assert close(survival(7) * survival(7), survival(7, 2 * RATE)) and close(1 / (2 * RATE), 5)
 assert round(between(4, 5, 1 / 4), 2) == 0.08
 
@@ -603,7 +607,7 @@ The rate is λ = 1/20 per minute. The median is log 2/λ = 20 log 2 ≈ 13.8629 
 </CheckYourself>
 
 <CheckYourself level="standard" question="A 60-watt bulb has an exponential life with mean 200 hours, and a 100-watt bulb, independent of it, one with mean 100 hours. What is the chance that the 100-watt bulb outlasts the 60-watt bulb?">
-1/3. The 100-watt bulb outlasts the other when the 60-watt bulb fails first. The rates are 1/200 and 1/100 per hour, so that has chance (1/200)/(1/200 + 1/100) = (1/200)/(3/200) = 1/3. This is Grinstead and Snell's Exercise 5.2.34 (p. 223) <Cite id="grinstead2003" />.
+1/3. The 100-watt bulb outlasts the other when the 60-watt bulb fails first. The rates are 1/200 and 1/100 per hour. At every moment while both still work, the 60-watt bulb is half as likely to fail next as the 100-watt one, so it goes first one time in three: (1/200)/(1/200 + 1/100) = (1/200)/(3/200) = 1/3. This is Grinstead and Snell's Exercise 5.2.34 (p. 223) <Cite id="grinstead2003" />.
 </CheckYourself>
 
 <CheckYourself level="proof" question="Show that if P(T > t) = e^(−λt) for every t ≥ 0, then P(T > r + t | T > r) = P(T > t).">
