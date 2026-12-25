@@ -26338,4 +26338,512 @@ const vectorSpeech = renderOnServer(`
 	says(`keeping the weights at (4, 1) costs $0 + 2 \\times 5 = ${unpenalized}$, while (2, 0) costs $3 + 2 \\times 2 = ${best}$`);
 }
 
+// ---- Batch 3: page quotes, sigmoid and logits ----
+// The four batch-3 pages tell the reader what a board says and which control to use. These blocks keep that prose true to
+// the boards. A quote names the presses that lead to it, in the words the tray shows; it must be a whole visible line of
+// the state they reach, and of the full sweep of the board's states. Every quoted or code span in the prose must be
+// listed as a quote or as an exclusion with its reason, so a new quote can't go unchecked. A line only a screen reader
+// hears is no match: a sighted reader never sees it. No quote is table text, so the sweeps leave Table view closed.
+// The helpers below serve all four blocks.
+/** A no-break space reads as a space on both sides. */
+const pageQuoteNorm = (text) => text.replace(/\u00a0/g, ' ');
+/** The page as a reader sees it, and every quoted or code span of its prose. */
+function pageQuoteSource(path) {
+	const text = pageQuoteNorm(readText(path)).replace(/<Var name="sigma" \/>/g, 'σ').replace(/<Var name="mu" \/>/g, 'μ');
+	const [, frontmatter, ...rest] = text.split(/^---$/m);
+	// The objectives and takeaways are prose too. YAML uses the same marks around a value, so only those outer ones may stand.
+	for (const line of frontmatter.split('\n')) {
+		const value = line.replace(/^\s*(?:- )?(?:[A-Za-z]+: )?/, '').replace(/^"(.*)"$/, '$1');
+		assert.ok(!/["“”`]/.test(value), `${path}: the front matter quotes something these blocks don't read: ${line.trim()}`);
+	}
+	const written = rest.join('---')
+		.replace(/<PyRunner[\s\S]*?`\}\s*\/>/g, '')
+		.replace(/^```[\s\S]*?^```$/gm, '')
+		.replace(/^import .*$/gm, '');
+	assert.ok(!/<[A-Za-z][^<>]*='/.test(written), `${path}: an attribute in single quotes could hide a quote`);
+	// Attribute values are left out, but a question can hold ">", so the tag ends at the first ">" outside double quotes.
+	const prose = written.replace(/<[A-Za-z](?:"[^"]*"|[^">])*>/g, ' ');
+	for (const line of prose.split('\n')) assert.ok((line.split('"').length - 1) % 2 === 0, `${path}: a quotation mark has no partner: ${line.slice(0, 90)}`);
+	// Curly marks are read in attributes as well, where straight ones can't stand.
+	const spans = [
+		...[...prose.matchAll(/"([^"\n]+)"|`([^`\n]+)`/g)].map(([, quoted, code]) => ({ text: quoted ?? code, isCode: quoted === undefined })),
+		...[...written.matchAll(/“([^”]+)”/g)].map(([, text]) => ({ text, isCode: false })),
+	];
+	return { written, spans };
+}
+/**
+ * Checks one page against its boards. `boards` maps a setup id to { start, press, linesOf, namesOf, sweep }; a quote is
+ * { on, after, text }, with `opens` where the page gives only the start of the line. `numbers` are board values the prose
+ * states without quotation marks, `controls` the names it tells the reader to use, and `wrong` quotes that must fail.
+ */
+function pageQuoteCheck({ path, boards, quotes, numbers, controls, exclusions, wrong }) {
+	const began = performance.now();
+	const { written, spans } = pageQuoteSource(path);
+	const reach = (on, after) => after.reduce(boards[on].press, boards[on].start);
+	const linesAt = ({ on, after }) => boards[on].linesOf(reach(on, after)).map(pageQuoteNorm);
+	const matches = ({ text, opens }) => (line) => (opens ? line.startsWith(text) : line === text);
+	const sweeps = Object.fromEntries(Object.entries(boards).map(([on, board]) => [on, board.sweep()]));
+	const failures = [];
+	for (const quote of quotes) {
+		if (!written.includes(`"${quote.text}"`)) failures.push(`the page no longer quotes "${quote.text}"`);
+		if (!linesAt(quote).some(matches(quote))) failures.push(`${quote.on} doesn't show "${quote.text}" where the page sends the reader`);
+		if (![...sweeps[quote.on].lines].some(matches(quote))) failures.push(`no state of ${quote.on} shows "${quote.text}"`);
+	}
+	for (const { on, after, text, prose } of numbers) {
+		if (!written.includes(prose)) failures.push(`the page no longer says "${prose}"`);
+		if (!linesAt({ on, after }).some((line) => line.includes(text))) failures.push(`${on} doesn't show "${text}" where the page says "${prose}"`);
+	}
+	for (const { on, after, name, prose = name } of controls) {
+		if (!written.includes(prose) || !prose.includes(name)) failures.push(`the page no longer names "${name}" in "${prose}"`);
+		if (!boards[on].namesOf(reach(on, after)).map(pageQuoteNorm).includes(name)) failures.push(`${on} draws no control named "${name}" where the page names it`);
+	}
+	for (const quote of wrong) assert.ok(!linesAt(quote).some(matches(quote)), `the matcher is too loose: "${quote.text}"`);
+	const listed = new Set([...quotes.map(({ text }) => text), ...Object.keys(exclusions)]);
+	for (const { text } of spans) if (!listed.has(text)) failures.push(`"${text}" is neither a checked quote nor an exclusion`);
+	// An exclusion excuses one quoted span, so a later board quote of a short phrase can't hide behind it. Code may repeat.
+	for (const text of Object.keys(exclusions)) {
+		const excused = spans.filter((span) => span.text === text);
+		if (excused.length === 0 || (excused.length > 1 && !excused.every(({ isCode }) => isCode))) failures.push(`the exclusion "${text}" matches ${excused.length} spans`);
+	}
+	assert.deepEqual(failures, [], `${path}: every board quote is on the page and on its board, and every quoted span is listed`);
+	if (process.env.PAGE_QUOTES_TIMING) console.log(`${path}: ${quotes.length} quotes, ${spans.length} spans; states swept ${Object.entries(sweeps).map(([on, { states }]) => `${on} ${states}`).join(', ')}; ${Math.round(performance.now() - began)} ms`);
+}
+/** The state a press leads to. One that is refused, or changes nothing, means the prose sends the reader nowhere. */
+function pageQuotePress(state, next, step) {
+	assert.ok(!next.refusal, `${step.join(' ')} is refused`);
+	assert.notDeepEqual(next, state, `${step.join(' ')} changes nothing`);
+	return next;
+}
+/** Where a named value stands in a list the tray draws. */
+function pageQuoteIndex(shown, value, name) {
+	const index = shown.map(pageQuoteNorm).indexOf(value);
+	assert.ok(index >= 0, `${name} has no "${value}", only ${shown.join(', ')}`);
+	return index;
+}
+{
+	const { LOGIT_SETUP } = await import('../src/components/react/functionCurveLogit/logitSetups.ts');
+	const ls = await import('../src/components/react/functionCurveLogit/logitState.ts');
+	const ld = await import('../src/components/react/functionCurveLogit/logitDescribe.ts');
+	const { LOGIT_LABELS: LABELS } = ld;
+	const GUESS = LABELS.guess.visible;
+
+	/** The values a slider or choice shows, in order. */
+	const shownBy = (state) => {
+		const texts = ld.sliderTexts(state);
+		const upTo = (count, format) => Array.from({ length: count }, (_, position) => format(position));
+		return {
+			[GUESS]: upTo(LOGIT_SETUP.guess.maxIndex + 1, texts.guess.format),
+			[LABELS.h]: upTo(ls.allowedLogitH(state).length, texts.h.format),
+			[LABELS.point]: upTo(LOGIT_SETUP.probabilities.length, texts.point.format),
+			[LABELS.showAs]: LOGIT_SETUP.stages.map((stage) => LABELS.stages[stage]),
+		};
+	};
+	const CONTROL_IDS = { [GUESS]: 'guess', [LABELS.h]: 'h', [LABELS.point]: 'point', [LABELS.showAs]: 'show-as', [LABELS.check]: 'check' };
+	const ACTIONS = {
+		[GUESS]: (_, index) => ({ type: 'guess', index }),
+		[LABELS.h]: (state, position) => ({ type: 'h', index: ls.allowedLogitH(state)[position] }),
+		[LABELS.point]: (_, pIndex) => ({ type: 'point', pIndex }),
+		[LABELS.showAs]: (_, index) => ({ type: 'stage', stage: LOGIT_SETUP.stages[index] }),
+	};
+	const press = (state, step) => {
+		const [name, value] = step;
+		assert.ok(ld.controlsFor(state).includes(CONTROL_IDS[name]), `the tray draws no "${name}" here`);
+		const action = name === LABELS.check ? { type: 'check' } : ACTIONS[name](state, pageQuoteIndex(shownBy(state)[name], value, name));
+		return pageQuotePress(state, ls.logitReducer(state, action), step);
+	};
+	const linesOf = (state) => [ld.statusLine(state), ld.feedbackLine(state), ld.scopeLine(state), ...ld.readoutLines(state)].filter(Boolean).map(({ visible }) => visible);
+	const namesOf = (state) => Object.keys(CONTROL_IDS).filter((name) => ld.controlsFor(state).includes(CONTROL_IDS[name])).flatMap((name) => [name, ...(name === LABELS.showAs ? shownBy(state)[name] : [])]);
+	// allLogitStates is the reachable set (proved in "logit reducer" above). An open table changes no line.
+	const sweep = () => {
+		const states = ls.allLogitStates().filter(({ tableOpen }) => !tableOpen);
+		return { states: states.length, lines: new Set(states.flatMap(linesOf).map(pageQuoteNorm)) };
+	};
+
+	const on = 'sigmoid-logit';
+	const start = ls.initialLogitState();
+	const CHECKED = [[GUESS, '0.1875'], ['Check']];
+	const P = 'Probability p';
+	const H = 'Ruler length h';
+	const TANGENT = [...CHECKED, ['Show as', 'Tangent']];
+	const LOGIT_VIEW = [...CHECKED, ['Show as', 'Logit']];
+	const LOGIT_AT_QUARTER = [...LOGIT_VIEW, [P, '0.25']];
+	pageQuoteCheck({
+		path: 'src/content/docs/ml/sigmoid-and-logits.mdx',
+		boards: { [on]: { start, press, linesOf, namesOf, sweep } },
+		quotes: [
+			// The line goes on to compare the ruler, and the page says that it "starts" so.
+			{ on, after: TANGENT, opens: true, text: 'Tangent at z ≈ 1.0986: slope 0.1875, which is 0.75 × 0.25.' },
+			{ on, after: LOGIT_AT_QUARTER, text: 'p = 0.25: odds 1 to 3, logit ≈ −1.0986.' },
+			{ on, after: [...LOGIT_AT_QUARTER, [P, '0.75']], text: 'Tangent of logit(p) at p = 0.75: slope 16/3 ≈ 5.3333, which is 1 ÷ (0.75 × 0.25).' },
+			{ on, after: [...CHECKED, ['Show as', 'Loss'], [P, '0.01']], text: 'It rained (y = 1). At p = 0.01 the loss is −log 0.01 ≈ 4.6052; its slope along z is 0.01 − 1 = −0.99.' },
+		],
+		numbers: [
+			...['1', '0.5', '0.25'].map((h, index) => ({ on, after: h === '1' ? [] : [[H, h]], text: `slope ≈ ${['0.1408', '0.1636', '0.1756'][index]}.`, prose: 'Rulers to the right gave about 0.1408, 0.1636 and 0.1756' })),
+			...['−1', '−0.5', '−0.25'].map((h, index) => ({ on, after: [[H, h]], text: `slope ≈ ${['0.2254', '0.2093', '0.1989'][index]}.`, prose: 'rulers to the left about 0.2254, 0.2093 and 0.1989' })),
+			...['0.1', '0.01', '0.001'].map((h, index) => ({ on, after: [...CHECKED, [H, h]], text: `slope ≈ ${['0.1828', '0.1870', '0.1875'][index]}.`, prose: 'Rulers of length 0.1, 0.01 and 0.001 give slopes of about 0.1828, 0.1870 and 0.1875.' })),
+			{ on, after: CHECKED, text: 'Yes, 0.1875.', prose: "At 0.75 that is 0.1875, the board's answer." },
+			{ on, after: [...TANGENT, [P, '0.99']], text: 'slope 0.0099, which is 0.99 × 0.01.', prose: 'Move Probability p to 0.99 and the slope drops to 0.0099' },
+		],
+		controls: [
+			{ on, after: [], name: H, prose: 'the Ruler length h slider' },
+			{ on, after: [], name: 'Your slope where sigmoid(z) = 0.75', prose: 'set Your slope where sigmoid(z) = 0.75 (it moves in steps of 0.0625)' },
+			{ on, after: [], name: 'Check', prose: 'then press Check.' },
+			{ on, after: CHECKED, name: 'Tangent', prose: 'Set Show as to Tangent' },
+			{ on, after: CHECKED, name: 'Logit', prose: 'set Show as to Logit and Probability p to 0.25' },
+			{ on, after: LOGIT_AT_QUARTER, name: P, prose: "With Probability p back at 0.75, the board's Logit view" },
+			{ on, after: CHECKED, name: 'Loss', prose: 'set Show as to Loss and Probability p to 0.01' },
+		],
+		exclusions: {
+			'3 to 1': 'odds in words', '1 to 3': 'odds in words', '1 to 9': 'odds in words', '1 to 4': 'odds in words',
+			'rarely used in machine learning': "a book's words",
+			'I get $\\log 0.75 \\approx -0.2877$ as the logit.': "a student's words",
+			'logit lens': "a method's name", 'tuned lens': "a method's name",
+			dry: 'an outcome in the page\'s own words',
+			BCEWithLogitsLoss: 'a PyTorch class name', BCELoss: 'a PyTorch class name',
+		},
+		wrong: [
+			{ on, after: LOGIT_VIEW, text: 'p = 0.25: odds 1 to 3, logit ≈ −1.0986.' },
+			{ on, after: LOGIT_AT_QUARTER, text: 'p = 0.25: odds 1 to 3, logit ≈ −1.0987.' },
+			{ on, after: TANGENT, text: 'Tangent at z ≈ 1.0986: slope 0.1875, which is 0.75 × 0.25.' },
+		],
+	});
+
+	// What the prose says about the sliders before Check.
+	assert.deepEqual(shownBy(start)[GUESS].slice(0, 3), ['0', '0.0625', '0.125'], 'the guess moves in steps of 0.0625');
+	assert.deepEqual(shownBy(start)[H], ['−1', '−0.5', '−0.25', '0.25', '0.5', '1'], 'before Check the rulers are 0.25 or longer, on both sides');
+	assert.ok(!ld.controlsFor(start).includes('point'), 'the point stays put until Check');
+}
+
+// ---- Batch 3: page quotes, PMF, PDF and CDF ----
+// Both boards of the page. The helper below also serves the exponential and beta blocks: every DistributionCurve board
+// takes its presses from the tray's own names and stops.
+/** A DistributionCurve setup as pageQuoteCheck takes it, with `stops` for the values a slider or choice shows. */
+async function pageQuoteCurveBoard(setupId) {
+	const st = await import('../src/components/react/distributionCurve/curveState.ts');
+	const say = await import('../src/components/react/distributionCurve/curveDescribe.ts');
+	const { getCurveSetup, stretchPositions } = await import('../src/components/react/distributionCurve/curveSetups.ts');
+	const { TABLE_FOLD_LABEL } = await import('../src/components/react/guided/tableFold.ts');
+	const setup = getCurveSetup(setupId);
+	const start = st.initialCurveState(setupId);
+	const LABELS = say.controlLabels;
+	const nameOf = { ...LABELS, guess: setup.gate.question.visible ?? setup.gate.question, table: TABLE_FOLD_LABEL };
+	const SLIDERS = ['waited', 'heads', 'tails', 'readAt', 'from', 'to'];
+	const isFlips = (control) => control === 'heads' || control === 'tails';
+	const countOf = {
+		waited: () => setup.waits.length,
+		heads: () => setup.flips + 1,
+		tails: () => setup.flips + 1,
+		readAt: (state) => st.readStops(state).length,
+		from: () => stretchPositions(setup.axis).from,
+		to: () => stretchPositions(setup.axis).to,
+	};
+	const optionsOf = {
+		stage: () => setup.stages.map((stage) => say.STAGE_LABELS[stage]),
+		guess: () => setup.gate.options.map(({ label }) => label.visible),
+		presets: () => setup.presets.map(({ label }) => label.visible),
+		spread: () => ['off', 'on'],
+		readBack: () => ['smaller', 'larger'],
+	};
+	const stopsAt = (state, control) => (SLIDERS.includes(control) ? Array.from({ length: countOf[control](state) }, (_, index) => say.valueText(state, control, index).visible) : optionsOf[control]());
+	const actionFor = (control, index) => {
+		if (SLIDERS.includes(control)) return isFlips(control) ? { type: control, count: index } : { type: control, index };
+		if (control === 'stage') return { type: 'stage', stage: setup.stages[index] };
+		if (control === 'guess') return { type: 'guess', id: setup.gate.options[index].id };
+		if (control === 'presets') return { type: 'preset', id: setup.presets[index].id };
+		return control === 'spread' ? { type: 'spread', on: index === 1 } : { type: 'readBack', direction: index === 1 ? 1 : -1 };
+	};
+	const controlNamed = (state, name) => {
+		const control = st.controlsFor(state).find((id) => nameOf[id] === name);
+		assert.ok(control, `${setupId}: the tray draws no "${name}" here`);
+		return control;
+	};
+	const stops = (state, name) => stopsAt(state, controlNamed(state, name)).map(pageQuoteNorm);
+	const press = (state, step) => {
+		const [name, value] = step;
+		const control = controlNamed(state, name);
+		const action = control === 'check' ? { type: 'check' } : actionFor(control, pageQuoteIndex(stopsAt(state, control), value, name));
+		return pageQuotePress(state, st.curveReducer(state, action), step);
+	};
+	const linesOf = (state) => {
+		const drawn = st.controlsFor(state);
+		const lines = [say.statusLine(state), say.feedbackLine(state), say.scopeLine(state), ...say.readoutLines(state), drawn.includes('readBack') ? say.readBackOutput(state) : null];
+		return [...lines.filter(Boolean).map(({ visible }) => visible), ...(st.chartCovered(state) ? [say.coveredText(state)] : [])];
+	};
+	const namesOf = (state) => st.controlsFor(state).flatMap((control) => [nameOf[control], ...(['stage', 'guess', 'presets'].includes(control) ? stopsAt(state, control) : [])]);
+
+	const stretchMoves = (state) => st.controlsFor(state).includes('from') && !state.spreadShown;
+	/**
+	 * What the reader can see of a state. A value whose control isn't drawn shows nowhere, and its slider can still reach
+	 * every stop. Two parts change lines of their own only, so the walk doesn't cross them with the rest: after Check it goes
+	 * on with one guess and reads every verdict, and while the mean and spread show it leaves From and To where they are.
+	 */
+	const seenOf = (state) => {
+		const drawn = st.controlsFor(state);
+		const ifDrawn = (control, value) => (drawn.includes(control) ? value : null);
+		return [
+			state.preset, state.stage, state.checked || state.guess, state.reader, state.waited, state.heads, state.tails, state.spreadShown,
+			ifDrawn('readAt', state.readAt), ifDrawn('readBack', state.readBack), stretchMoves(state) && state.from, stretchMoves(state) && state.to, st.visibleGhost(state)?.preset,
+		].join();
+	};
+	/** A slider steps to its neighbors, which reaches every stop. */
+	const neighbors = (state, control) => [state[control] - 1, state[control] + 1].filter((index) => index >= 0 && index < countOf[control](state));
+	const actionsOf = (state) => st.controlsFor(state).flatMap((control) => {
+		if (control === 'table' || ((control === 'from' || control === 'to') && !stretchMoves(state))) return [];
+		if (control === 'check') return state.guess === null ? [] : [{ type: 'check' }];
+		const indices = SLIDERS.includes(control) ? neighbors(state, control) : optionsOf[control]().map((_, index) => index);
+		return indices.map((index) => actionFor(control, index)).filter((action) => action.type !== 'stage' || st.stageAllowed(state, action.stage));
+	});
+	const sweep = () => {
+		const seen = new Set([seenOf(start)]);
+		const queue = [start];
+		const lines = new Set();
+		for (const state of queue) {
+			for (const line of linesOf(state)) lines.add(pageQuoteNorm(line));
+			for (const action of actionsOf(state)) {
+				const next = st.curveReducer(state, action);
+				if (next.refusal) continue;
+				if (action.type === 'check') lines.add(pageQuoteNorm(say.feedbackLine(next).visible));
+				if (seen.has(seenOf(next))) continue;
+				seen.add(seenOf(next));
+				queue.push(next);
+			}
+		}
+		return { states: queue.length, lines };
+	};
+	return { start, press, stops, linesOf, namesOf, sweep };
+}
+{
+	const boards = { 'cdf-stairs': await pageQuoteCurveBoard('cdf-stairs'), 'cdf-sand': await pageQuoteCurveBoard('cdf-sand') };
+	const [stairs, sand] = Object.keys(boards);
+	const COINS_GUESS = 'Your guess for the running total at 2.5 heads';
+	const COINS = [[COINS_GUESS, '11/16'], ['Check']];
+	const TEN_COINS = [...COINS, ['Presets', '10 coins']];
+	const FIRST_SIX = [...COINS, ['Presets', 'First six']];
+	// "press 4 coins and set Show as to Running total", from a board left on another preset's bars.
+	const BACK_ON_COINS = [...FIRST_SIX, ['Show as', 'Bars'], ['Presets', '4 coins'], ['Show as', 'Running total']];
+	const READ_BACK = 'Read back from a chance';
+	const HALF_BACK = [...BACK_ON_COINS, [READ_BACK, 'larger']];
+	const readBack = (...directions) => [...HALF_BACK, ...directions.map((direction) => [READ_BACK, direction])];
+	const SAND = [['Your guess for where the running total climbs fastest', 'Near 1 cm'], ['Check']];
+	const U_HALF = 'u = 0.5: the running total first reaches the chance 0.5 at 2 heads: F(1) = 5/16 is below it, and F(2) = 11/16 is not.';
+	const CHANCES = 'The chances 0.05, 0.25, 0.5, 0.75 and 0.95 give 0, 1, 2, 3 and 4 heads.';
+	pageQuoteCheck({
+		path: 'src/content/docs/probability/pmf-vs-pdf-vs-cdf.mdx',
+		boards,
+		quotes: [
+			{ on: stairs, after: [], text: '2 heads: P(X = 2) = 3/8 = 0.375.' },
+			{ on: stairs, after: [['Read at', '2.5 heads']], text: '2.5 heads: between the bars for 2 and 3 heads.' },
+			{ on: stairs, after: COINS, text: 'At most 2.5 heads: F(2.5) = 11/16 = 0.6875.' },
+			{ on: stairs, after: COINS, text: 'Flat since 2 heads: no value lies between 2 and 2.5.' },
+			{ on: stairs, after: [...COINS, ['Read at', '2 heads']], text: 'Step at 2 heads: the running total jumps by P(X = 2) = 3/8 = 0.375, from 5/16 to 11/16.' },
+			{ on: stairs, after: TEN_COINS, text: 'At most 4 heads: F(4) = 193/512 ≈ 0.3770.' },
+			{ on: stairs, after: [...TEN_COINS, ['Read at', '5 heads']], text: 'At most 5 heads: F(5) = 319/512 ≈ 0.6230.' },
+			{ on: stairs, after: FIRST_SIX, text: 'At most 4 rolls: F(4) = 1 − (5/6)⁴ = 671/1296 ≈ 0.5177.' },
+			{ on: stairs, after: [...FIRST_SIX, ['Read at', '15.5 rolls']], text: 'Flat since roll 15: the rest, P(T ≥ 16) = (5/6)¹⁵ ≈ 0.0649, is in the 16-or-more column; with it the total is 1.' },
+			// "press either button once": both land on u = 0.5.
+			{ on: stairs, after: HALF_BACK, text: U_HALF },
+			{ on: stairs, after: [...BACK_ON_COINS, [READ_BACK, 'smaller']], text: U_HALF },
+			{ on: sand, after: [['Read at', '1.5 cm']], text: 'Height of the pile at 1.5 cm: 5/12 ≈ 0.4167 per cm.' },
+			{ on: sand, after: SAND, text: 'At 1 cm the running total climbs at 0.5 per cm, the height of the pile there.' },
+			{ on: sand, after: [...SAND, ['Read at', '1.5 cm']], text: 'Running total at 1.5 cm: F(1.5) = 23/48 ≈ 0.4792 of the sand.' },
+			{ on: sand, after: [...SAND, ['Read at', '1.75 cm']], text: 'Running total at 1.75 cm: F(1.75) = 37/64 ≈ 0.5781 of the sand.' },
+		],
+		numbers: [
+			{ on: stairs, after: [...COINS, ['Read at', '2 heads']], text: 'F(2) = 11/16', prose: 'At exactly 2 heads the reading is 11/16 as well' },
+			{ on: stairs, after: [...TEN_COINS, ['Read at', '6 heads']], text: 'F(6) = 53/64', prose: "On the first board's 10 coins preset, F(6) = 53/64 and F(3) = 11/64" },
+			{ on: stairs, after: [...TEN_COINS, ['Read at', '3 heads']], text: 'F(3) = 11/64', prose: "On the first board's 10 coins preset, F(6) = 53/64 and F(3) = 11/64" },
+			// The chance 0.5 is the quote above.
+			{ on: stairs, after: readBack('smaller', 'smaller'), text: 'u = 0.05: the running total first reaches 0.05 at 0 heads:', prose: CHANCES },
+			{ on: stairs, after: readBack('smaller'), text: 'u = 0.25: the running total first reaches 0.25 at 1 head:', prose: CHANCES },
+			{ on: stairs, after: readBack('larger'), text: 'u = 0.75: the running total first reaches 0.75 at 3 heads:', prose: CHANCES },
+			{ on: stairs, after: readBack('larger', 'larger'), text: 'u = 0.95: the running total first reaches 0.95 at 4 heads:', prose: CHANCES },
+		],
+		controls: [
+			{ on: stairs, after: [], name: 'Read at', prose: 'The Read at slider moves the reading in half steps, from −0.5 to 4.5 heads' },
+			{ on: stairs, after: [], name: 'Table view', prose: "Table view lists every bar's chance." },
+			{ on: stairs, after: [], name: COINS_GUESS, prose: `pick an answer under ${COINS_GUESS} and press Check` },
+			{ on: stairs, after: [], name: 'Check', prose: 'and press Check. Then move Read at from 2 to 2.5 to 3.' },
+			{ on: stairs, after: COINS, name: 'Show as', prose: 'After Check, Show as switches between Bars and Running total' },
+			{ on: stairs, after: COINS, name: 'Bars', prose: 'After Check, Show as switches between Bars and Running total' },
+			{ on: stairs, after: COINS, name: 'Running total', prose: 'After Check, Show as switches between Bars and Running total' },
+			{ on: stairs, after: COINS, name: '10 coins', prose: 'Press 10 coins for stairs with 11 steps.' },
+			{ on: stairs, after: COINS, name: 'First six', prose: 'After Check, press First six.' },
+			{ on: stairs, after: FIRST_SIX, name: '4 coins', prose: 'after Check, press 4 coins and set Show as to Running total' },
+			{ on: stairs, after: BACK_ON_COINS, name: READ_BACK, prose: `Under ${READ_BACK}, press either button once` },
+			{ on: sand, after: [], name: 'Read at', prose: 'Read at moves along the ruler in quarter centimeters' },
+			{ on: sand, after: [], name: 'Check', prose: 'pick where the running total climbs fastest and press Check' },
+		],
+		exclusions: {
+			'F of 2.5': 'how F(2.5) is read',
+			'at most 2': "the page's own words for the event",
+			'smaller than or equal to': "a book's words",
+			'X is at most x': "the page's own words for the event",
+			'At most': "the page's own word, at the start of a sentence",
+			'at most': 'how ≤ is read',
+			'less than': 'the other convention',
+			'continuous from the right': 'a term the page explains',
+			'the distribution function': "other books' name for the CDF",
+			below: "the page's own word",
+		},
+		wrong: [
+			{ on: stairs, after: COINS, text: 'At most 2.5 heads: F(2.5) = 11/16 = 0.6876.' },
+			{ on: stairs, after: BACK_ON_COINS, text: U_HALF },
+			{ on: sand, after: SAND, text: 'Running total at 1.5 cm: F(1.5) = 23/48 ≈ 0.4792 of the sand.' },
+		],
+	});
+
+	// What the prose says about the sliders and what waits.
+	const headsStops = boards[stairs].stops(boards[stairs].start, 'Read at');
+	assert.deepEqual([headsStops[0], headsStops[1], headsStops.at(-1)], ['−0.5 heads', '0 heads', '4.5 heads'], 'Read at goes in half steps from −0.5 to 4.5 heads');
+	assert.deepEqual(boards[sand].stops(boards[sand].start, 'Read at').slice(0, 3), ['0 cm', '0.25 cm', '0.5 cm'], 'Read at goes along the ruler in quarter centimeters');
+	for (const [id, waiting] of [[stairs, ['Show as', '10 coins']], [sand, ['Show as', 'Even sand']]]) {
+		for (const name of waiting) assert.ok(!boards[id].namesOf(boards[id].start).includes(name), `${id}: "${name}" waits for Check`);
+	}
+}
+
+// ---- Batch 3: page quotes, exponential distribution ----
+{
+	const boards = { 'bus-wait': await pageQuoteCurveBoard('bus-wait'), 'bus-memory': await pageQuoteCurveBoard('bus-memory') };
+	const [wait, memory] = Object.keys(boards);
+	const WAIT_GUESS = 'Your guess for the most likely stretch';
+	const CHECKED = [[WAIT_GUESS, '0 to 2.5 minutes'], ['Check']];
+	const UNDER_TEN = [...CHECKED, ['To', '10 minutes']];
+	const OVER_TEN = [...CHECKED, ['From', '10 minutes'], ['To', 'beyond 40 minutes']];
+	const SPREAD = [...CHECKED, ['Show the mean and spread', 'on']];
+	const EVERY_FIVE = [...SPREAD, ['Presets', 'Every 5 minutes']];
+	const WAITED = 'Minutes already waited';
+	const SAME = [[WAITED, '10 minutes'], ['Your guess: after 10 minutes with no bus, the chance of more than 10 more minutes is', 'The same as at the start'], ['Check']];
+	const HALVED = 'μ and σ become 5 minutes and the median ≈ 3.4657.';
+	pageQuoteCheck({
+		path: 'src/content/docs/probability/exponential-distribution.mdx',
+		boards,
+		quotes: [
+			{ on: wait, after: CHECKED, text: 'Yes, 0 to 2.5 minutes. The curve is tallest at 0, so short waits are the most likely: 0 to 2.5 minutes holds ≈ 0.2212, 5 to 7.5 minutes ≈ 0.1342, and 10 to 12.5 minutes ≈ 0.0814.' },
+			{ on: wait, after: UNDER_TEN, text: 'Tallest at 0 minutes: 0.1 per minute.' },
+			{ on: wait, after: UNDER_TEN, text: 'From 0 to 10 minutes: the shaded area is ≈ 0.6321, so P(0 ≤ T ≤ 10) ≈ 0.6321.' },
+			{ on: wait, after: OVER_TEN, text: 'From 10 minutes on: the shaded area and the more-than-40 column hold ≈ 0.3679, so P(T > 10) ≈ 0.3679.' },
+			{ on: wait, after: SPREAD, text: 'Mean: μ = 1/λ = 10 minutes: the curve balances there.' },
+			{ on: wait, after: SPREAD, text: 'Median: log 2/λ ≈ 6.9315 minutes: half the waits are shorter.' },
+			{ on: wait, after: SPREAD, text: 'Variance: 1/λ² = 100 minutes². Standard deviation: σ = 1/λ = 10 minutes.' },
+			{ on: memory, after: SAME, text: "Yes, the same as at the start. Given no bus in the first 10 minutes: P(T > 20 | T > 10) = e^(−1) ≈ 0.3679, the same as P(T > 10) from the start: the wait doesn't remember the minutes gone." },
+			{ on: memory, after: SAME, text: 'From 10 to 12.5 minutes, given 10 minutes waited: ≈ 0.2212, the same as 0 to 2.5 minutes from the start.' },
+			{ on: memory, after: SAME, text: 'Expected wait from now: 10 more minutes, the same as at the start.' },
+		],
+		numbers: [
+			{ on: wait, after: OVER_TEN, text: 'P(T > 10) ≈ 0.3679', prose: "They close in on e^(−1) ≈ 0.3679, the board's P(T > 10)." },
+			{ on: wait, after: EVERY_FIVE, text: 'Mean: μ = 1/λ = 5 minutes', prose: HALVED },
+			{ on: wait, after: EVERY_FIVE, text: 'σ = 1/λ = 5 minutes', prose: HALVED },
+			{ on: wait, after: EVERY_FIVE, text: 'Median: log 2/λ ≈ 3.4657 minutes', prose: HALVED },
+			{ on: wait, after: [], text: 'a rate of λ = 1/10 per minute. T = minutes', prose: 'The board calls the wait T, in minutes, and the rate λ: 1/10 of a bus per minute.' },
+			{ on: memory, after: [], text: 'At the start, P(T > 10) ≈ 0.3679.', prose: 'At the start, the chance of waiting more than 10 minutes was about 0.3679.' },
+			...['5', '15', '20'].map((minutes) => ({ on: memory, after: [...SAME, [WAITED, `${minutes} minutes`]], text: `given ${minutes} minutes waited: ≈ 0.2212, the same as 0 to 2.5 minutes from the start.`, prose: 'Every other step of Minutes already waited matches too.' })),
+		],
+		controls: [
+			{ on: wait, after: [], name: WAIT_GUESS, prose: `pick an answer under ${WAIT_GUESS} and press Check` },
+			{ on: wait, after: [], name: 'Check', prose: `pick an answer under ${WAIT_GUESS} and press Check` },
+			{ on: wait, after: CHECKED, name: 'From', prose: 'From and To shade a stretch' },
+			{ on: wait, after: CHECKED, name: 'To', prose: 'keep From at 0 and set To to 10 minutes' },
+			{ on: wait, after: CHECKED, name: 'Show the mean and spread', prose: 'Turn on Show the mean and spread, with Every 10 minutes showing.' },
+			{ on: wait, after: CHECKED, name: 'Every 10 minutes', prose: 'Turn on Show the mean and spread, with Every 10 minutes showing.' },
+			{ on: wait, after: SPREAD, name: 'Every 5 minutes', prose: 'Press Every 5 minutes:' },
+			{ on: memory, after: [], name: WAITED, prose: 'set Minutes already waited to 10 minutes, pick your guess and press Check' },
+			{ on: memory, after: [], name: 'Check', prose: 'set Minutes already waited to 10 minutes, pick your guess and press Check' },
+		],
+		exclusions: {
+			'No bus in 10 minutes': "the page's own words for the event",
+			'T > r + t and T > r': "the page's own words for the event",
+			'longer than 12 months': "the page's own words",
+			'random.expovariate': 'a Python function name',
+			'random.expovariate(0.1)': 'Python code',
+			Exponential: 'a PyTorch class name',
+			'Generator.exponential': 'a NumPy method name',
+			'rng.exponential(scale=10)': 'NumPy code',
+		},
+		wrong: [
+			{ on: wait, after: EVERY_FIVE, text: 'Tallest at 0 minutes: 0.1 per minute.' },
+			{ on: wait, after: UNDER_TEN, text: 'From 0 to 10 minutes: the shaded area is ≈ 0.6322, so P(0 ≤ T ≤ 10) ≈ 0.6322.' },
+			{ on: memory, after: [[WAITED, '10 minutes']], text: 'Expected wait from now: 10 more minutes, the same as at the start.' },
+		],
+	});
+
+	// What the prose says about the sliders, and that the chart waits.
+	const checked = CHECKED.reduce(boards[wait].press, boards[wait].start);
+	assert.equal(boards[wait].stops(checked, 'From')[0], '0 minutes');
+	assert.equal(boards[wait].stops(checked, 'To').at(-1), 'beyond 40 minutes', "To's last stop is beyond 40 minutes");
+	assert.ok(boards[wait].linesOf(boards[wait].start).includes('The curve appears once you lock in your guess.'), 'the chart stays covered until a guess is locked in');
+	assert.deepEqual(boards[memory].stops(boards[memory].start, WAITED), ['0', '5', '10', '15', '20'].map((minutes) => `${minutes} minutes`), 'Minutes already waited steps through 0, 5, 10, 15 and 20');
+}
+
+// ---- Batch 3: page quotes, beta distribution ----
+{
+	const boards = { 'beta-flips': await pageQuoteCurveBoard('beta-flips'), 'beta-sure': await pageQuoteCurveBoard('beta-sure') };
+	const [flips, sure] = Object.keys(boards);
+	const FLIPPED = [['Your guess for where the curve is tallest after 3 heads and 1 tail', 'At 3/4'], ['Check']];
+	const FIVE_HEADS = [...FLIPPED, ['Heads seen', '5 heads'], ['Tails seen', '0 tails']];
+	const FIVE_TAILS = [...FLIPPED, ['Heads seen', '0 heads'], ['Tails seen', '5 tails']];
+	const NO_FLIPS = [...FLIPPED, ['Heads seen', '0 heads'], ['Tails seen', '0 tails']];
+	const SURE = [['Your guess for the chance that X is below 1/2', 'About 1 in 5'], ['Check']];
+	const FORTY = [...SURE, ['Presets', '30 heads 10 tails']];
+	const AROUND_PEAK = [['To', '7/8'], ['From', '5/8']];
+	// The page moves from 30 heads 10 tails to the running total, and only then back to 3 heads 1 tail.
+	const TOTAL = [...FORTY, ['Show as', 'Running total'], ['Presets', '3 heads 1 tail'], ['Read at', '3/4']];
+	const SPREAD = [...TOTAL, ['Show as', 'Curve'], ['Show the mean and spread', 'on']];
+	const HOLDS = 'from 5/8 to 7/8 it holds about 0.9350 of the belief, against 0.4978 after four flips';
+	pageQuoteCheck({
+		path: 'src/content/docs/probability/beta-distribution.mdx',
+		boards,
+		quotes: [
+			{ on: flips, after: FLIPPED, text: '3 heads, 1 tail: Beta(4, 2). Tallest at 3/4: 135/64 ≈ 2.1094.' },
+			{ on: flips, after: FIVE_HEADS, text: '5 heads, 0 tails: Beta(6, 1). Tallest at 1: 6.' },
+			{ on: flips, after: NO_FLIPS, text: 'No flips yet: Beta(1, 1), height 1 everywhere.' },
+			{ on: sure, after: SURE, text: 'From 0 to 1/2: the shaded area is 3/16 = 0.1875, so P(0 ≤ X ≤ 1/2) = 3/16 = 0.1875.' },
+			{ on: sure, after: FORTY, text: 'From 0 to 1/2: the shaded area is ≈ 0.0007, so P(0 ≤ X ≤ 1/2) ≈ 0.0007.' },
+			{ on: sure, after: TOTAL, text: 'Running total at 3/4: F(3/4) = 81/128 ≈ 0.6328 of the belief.' },
+			{ on: sure, after: SPREAD, text: 'Mean: μ = 2/3 ≈ 0.6667: the curve balances there.' },
+			{ on: sure, after: [...SPREAD, ['Presets', '30 heads 10 tails']], text: 'Before: σ ≈ 0.1782 (3 heads 1 tail). Now: σ ≈ 0.0670 (30 heads 10 tails).' },
+		],
+		numbers: [
+			{ on: flips, after: FIVE_TAILS, text: 'Tallest at 0: 6.', prose: 'Five tails and no heads give its mirror image, tallest at 0.' },
+			{ on: sure, after: [...SURE, ['Presets', 'No flips']], text: 'the shaded area is 1/2', prose: 'With no flips at all, that chance was 1/2.' },
+			{ on: sure, after: [...FORTY, ...AROUND_PEAK], text: '≈ 0.9350', prose: HOLDS },
+			{ on: sure, after: [...SURE, ...AROUND_PEAK], text: '≈ 0.4978', prose: HOLDS },
+			{ on: sure, after: [], text: "X = the coin's chance of heads.", prose: "On this board X is the coin's chance of heads." },
+		],
+		controls: [
+			{ on: flips, after: [], name: 'Check', prose: 'Pick your guess and press Check.' },
+			{ on: flips, after: [], name: 'Table view', prose: "Table view lists the curve's height at every sixteenth" },
+			{ on: flips, after: FLIPPED, name: 'Heads seen', prose: 'Heads seen and Tails seen each go from 0 to 5' },
+			{ on: flips, after: FLIPPED, name: 'Tails seen', prose: 'Heads seen and Tails seen each go from 0 to 5' },
+			{ on: sure, after: [], name: 'Check', prose: 'until you pick a guess and press Check' },
+			{ on: sure, after: SURE, name: 'From', prose: 'From and To shade any stretch, in steps of 1/16' },
+			{ on: sure, after: SURE, name: 'To', prose: 'From and To shade any stretch, in steps of 1/16' },
+			...['No flips', '3 heads 1 tail', '30 heads 10 tails'].map((name) => ({ on: sure, after: SURE, name, prose: 'The presets are No flips, 3 heads 1 tail and 30 heads 10 tails.' })),
+			{ on: sure, after: SURE, name: 'Show the mean and spread', prose: 'Show the mean and spread marks the balance point in pink' },
+			{ on: sure, after: SURE, name: 'Show as', prose: 'Now set Show as to Running total' },
+			{ on: sure, after: SURE, name: 'Running total', prose: 'Now set Show as to Running total' },
+			{ on: sure, after: SURE, name: 'Curve', prose: 'Turn on Show the mean and spread in the Curve view' },
+			{ on: sure, after: TOTAL, name: 'Read at', prose: 'press 3 heads 1 tail and move Read at to 3/4' },
+		],
+		exclusions: {
+			'70% chance of rain': "a forecaster's words",
+			'somewhere between 60% and 80%, most likely near 70%': "a forecaster's words",
+			'about 0.9, after thousands of tries': "the page's own words for a belief",
+			'about 0.9, after ten tries': "the page's own words for a belief",
+			'this coin is either fair or two-headed': "the page's own words for a belief",
+			'Beta Density': "a book section's title",
+			'virtually rules out': "a survey's words",
+		},
+		wrong: [
+			{ on: flips, after: FIVE_HEADS, text: '5 heads, 0 tails: Beta(6, 1). Tallest at 1: 5.' },
+			{ on: sure, after: SURE, text: 'From 0 to 1/2: the shaded area is ≈ 0.0007, so P(0 ≤ X ≤ 1/2) ≈ 0.0007.' },
+			{ on: sure, after: SPREAD, text: 'Before: σ ≈ 0.1782 (3 heads 1 tail). Now: σ ≈ 0.0670 (30 heads 10 tails).' },
+		],
+	});
+
+	// What the prose says about the sliders.
+	const flipped = FLIPPED.reduce(boards[flips].press, boards[flips].start);
+	for (const [name, noun] of [['Heads seen', 'head'], ['Tails seen', 'tail']]) assert.deepEqual(boards[flips].stops(flipped, name), [0, 1, 2, 3, 4, 5].map((count) => `${count} ${noun}${count === 1 ? '' : 's'}`), `${name} goes from 0 to 5`);
+	assert.deepEqual(boards[sure].stops(SURE.reduce(boards[sure].press, boards[sure].start), 'From').slice(0, 3), ['0', '1/16', '1/8'], 'From goes in steps of 1/16');
+}
+
 console.log('Board check passed.');
