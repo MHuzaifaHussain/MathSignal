@@ -25093,4 +25093,53 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 	assert.throws(() => compareLogitRecord(fixture.slice(1)), /870 records, the fixture has 869/);
 }
 
+// ---- FunctionCurve forecast: registry and curves carried by a mark (decision 0036) ----
+{
+	const S = await import('../src/components/react/functionCurve/setups.ts');
+	const { FLOAT_CATALOG, LOGIT_FAMILY_CURVES } = await import('../src/components/react/functionCurve/floatCurves.ts');
+	const { WEIGHTS } = await import('../src/components/react/functionCurve/marks.ts');
+	const { drawnDomain, floatCurvePoints, floatCurveY } = await import('../src/components/react/functionCurve/planeModel.ts');
+	const { layoutLabels } = await import('../src/components/react/functionCurve/labelLayout.ts');
+
+	// LATER_SETUPS stays open for the next family, so it is read one id at a time, never as a whole.
+	assert.deepEqual(S.LATER_SETUPS['honest-forecast'], { family: 'forecast', island: 'FunctionCurveForecast' });
+	S.assertSetupFamily('FunctionCurveForecast', 'forecast', 'honest-forecast');
+	const refuses = (island, family, id, message) => assert.throws(() => S.assertSetupFamily(island, family, id), { message });
+	refuses('FunctionCurve', 'rulers', 'honest-forecast', 'FunctionCurve: setup "honest-forecast" belongs to FunctionCurveForecast');
+	refuses('FunctionCurveLogit', 'logit', 'honest-forecast', 'FunctionCurveLogit: setup "honest-forecast" belongs to FunctionCurveForecast');
+	refuses('FunctionCurveForecast', 'forecast', 'sigmoid-logit', 'FunctionCurveForecast: setup "sigmoid-logit" belongs to FunctionCurveLogit');
+	refuses('FunctionCurveForecast', 'forecast', 'exp-slope', 'FunctionCurveForecast: setup "exp-slope" belongs to FunctionCurve');
+	refuses('FunctionCurveForecast', 'forecast', 'toString', 'FunctionCurve: unknown setup "toString"');
+	const registeredIds = [S.SETUP_FAMILIES, S.LOGIT_SETUP_FAMILIES, S.LATER_SETUPS].flatMap(Object.keys);
+	assert.equal(new Set(registeredIds).size, registeredIds.length, 'no setup id is in two registries');
+
+	// A mark that carries its function draws the points the same curve draws by id, its value and its slope.
+	const range = (low, high) => [fraction(low, 1), fraction(high, 1)];
+	const plane = { view: { x: range(-4, 4), y: range(-2, 2) }, equalScale: false, xLines: 1, yLines: 1, axisNames: null, yScale: { kind: 'linear' } };
+	const markOf = (curve, of, domain) => ({ kind: 'float-curve', curve, of, domain, color: 'ink', lineStyle: 'solid', weight: WEIGHTS.curve });
+	for (const f of [FLOAT_CATALOG.sigmoid, LOGIT_FAMILY_CURVES['bce-positive']]) {
+		for (const of of ['value', 'slope']) {
+			const [byId, carried] = [markOf(f.id, of, [-4, 4]), markOf(f, of, [-4, 4])];
+			assert.deepEqual(floatCurvePoints(carried, plane), floatCurvePoints(byId, plane), `${f.id}'s ${of}, carried and by id`);
+		}
+	}
+	// The label layout reads the same points, so a label beside the curve lands in the same place.
+	const layoutWith = (curve) => {
+		const point = { kind: 'point', at: [0, 0.5], movable: false, color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: { text: '(0, 0.5)', at: [0, 0.5], attach: 'n', color: 'ink', alsoAt: [] } };
+		return layoutLabels({ plane, marks: [markOf(curve, 'value', [-4, 4]), point], optionalLabel: () => false }, 270);
+	};
+	assert.deepEqual(layoutWith(FLOAT_CATALOG.sigmoid), layoutWith('sigmoid'));
+	// The function comes from the mark, not from a catalog entry of the same name.
+	const doubled = { ...FLOAT_CATALOG.sigmoid, value: (x) => 2 * FLOAT_CATALOG.sigmoid.value(x) };
+	assert.equal(floatCurveY(markOf(doubled, 'value', [-4, 4]), plane.yScale)(0), 1);
+	// It goes through a log plane's scale as a curve by id does.
+	const logScale = { kind: 'log', base: 2, gridlines: [], labeled: [] };
+	assert.equal(floatCurveY(markOf(FLOAT_CATALOG.pow2, 'value', [0, 4]), logScale)(3), 3);
+	// Only a catalog log curve starts where it leaves the view: a carried function is drawn over its mark's own domain.
+	const ownDomain = [0.001, 0.999];
+	assert.deepEqual(drawnDomain(markOf({ ...FLOAT_CATALOG.log, id: 'own-log' }, 'value', ownDomain), plane.view), ownDomain);
+	assert.deepEqual(drawnDomain(markOf(FLOAT_CATALOG.log, 'value', ownDomain), plane.view), ownDomain);
+	assert.deepEqual(drawnDomain(markOf('log', 'value', ownDomain), plane.view), [Math.E ** -3, 0.999]);
+}
+
 console.log('Board check passed.');

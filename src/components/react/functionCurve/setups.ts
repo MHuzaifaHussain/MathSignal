@@ -54,8 +54,19 @@ export const LOGIT_ISLAND_OF: Readonly<Record<LogitFamily, string>> = {
 	logit: 'FunctionCurveLogit',
 };
 
-/** The family and island of a setup id from either registry, or null when neither holds it. */
-function setupHome(id: string): { family: Family | LogitFamily; island: string } | null {
+/**
+ * The open registry for every family from here on (decision 0036): one line per setup, with its family and the island
+ * that draws it. The records above are complete and stay as they are.
+ */
+export const LATER_SETUPS = {
+	'honest-forecast': { family: 'forecast', island: 'FunctionCurveForecast' },
+} as const;
+export type LaterSetupId = keyof typeof LATER_SETUPS;
+export type LaterFamily = (typeof LATER_SETUPS)[LaterSetupId]['family'];
+type AnyFamily = Family | LogitFamily | LaterFamily;
+
+/** The family and island of a setup id from any registry, or null when none holds it. */
+function setupHome(id: string): { family: AnyFamily; island: string } | null {
 	if (Object.hasOwn(SETUP_FAMILIES, id)) {
 		const family = SETUP_FAMILIES[id as AnySetupId];
 		return { family, island: ISLAND_OF[family] };
@@ -64,11 +75,12 @@ function setupHome(id: string): { family: Family | LogitFamily; island: string }
 		const family = LOGIT_SETUP_FAMILIES[id as LogitSetupId];
 		return { family, island: LOGIT_ISLAND_OF[family] };
 	}
+	if (Object.hasOwn(LATER_SETUPS, id)) return LATER_SETUPS[id as LaterSetupId];
 	return null;
 }
 
 /** Throws unless the setup exists and belongs to this island's family, naming the island that draws it. */
-export function assertSetupFamily(island: string, family: Family | LogitFamily, id: string): void {
+export function assertSetupFamily(island: string, family: AnyFamily, id: string): void {
 	const home = setupHome(id);
 	if (home === null) throw new Error(`FunctionCurve: unknown setup "${id}"`);
 	if (home.family !== family) throw new Error(`${island}: setup "${id}" belongs to ${home.island}`);
