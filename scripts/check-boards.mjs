@@ -28612,4 +28612,2286 @@ const scanForecastTexts = (texts, where) => {
 	}
 }
 
+// ---- VectorRank (decision 0030): setups ----
+// The three setups pages pick, and what validateRankSetup refuses. Each refusal is a broken copy with one thing wrong,
+// and its message names the setup. No setup's view is pinned for three-scores: its length-1 view has its own block.
+{
+	const rs = await import('../src/components/react/vectorRank/rankSetups.ts');
+	const vs = await import('../src/components/react/vectorBoard/setups.ts');
+	const { readdirSync } = await import('node:fs');
+
+	// The registry.
+	assert.deepEqual(rs.RANK_SETUP_IDS, ['three-scores', 'animal-map', 'shared-offset']);
+	assert.deepEqual(Object.keys(rs.RANK_SETUPS), rs.RANK_SETUP_IDS);
+	for (const id of rs.RANK_SETUP_IDS) {
+		assert.equal(rs.getRankSetup(id), rs.RANK_SETUPS[id]);
+		assert.equal(rs.getRankSetup(id).id, id);
+		rs.assertRankSetupId(id);
+	}
+	for (const id of ['city-walk', 'toString', undefined]) {
+		const unknown = (error) => error.message === `VectorRank: unknown setup "${id}".`;
+		assert.throws(() => rs.getRankSetup(id), unknown);
+		assert.throws(() => rs.assertRankSetupId(id), unknown);
+	}
+	// The two islands' setups stay apart: VectorBoard2D neither knows a rank setup nor loads the rank code.
+	assert.throws(() => vs.getSetup('three-scores'), (error) => error.message === `VectorBoard2D: unknown setup "three-scores". Known setups: ${Object.keys(vs.SETUPS).join(', ')}.`);
+	for (const file of ['VectorBoard2D.tsx', ...readdirSync('src/components/react/vectorBoard').map((name) => `vectorBoard/${name}`)]) {
+		assert.ok(!readText(`src/components/react/${file}`).includes('vectorRank'), `${file} imports from vectorRank/`);
+	}
+
+	// What each setup holds.
+	const { 'three-scores': scores, 'animal-map': animals, 'shared-offset': shared } = rs.RANK_SETUPS;
+	const plain = (name) => ({ visible: name, spoken: name });
+	const ANIMALS = ['dog', 'lion', 'goldfish', 'shark'].map(plain);
+	const rowFacts = (setup) => setup.rows.map(({ legend, measure, best }) => [legend, measure, best]);
+	assert.deepEqual(scores.names, { query: plain('q'), stored: [{ visible: 'x₁', spoken: 'x 1' }, { visible: 'x₂', spoken: 'x 2' }, { visible: 'x₃', spoken: 'x 3' }] });
+	assert.deepEqual(scores.opening, { query: [4, 0], stored: [[3, 1], [4, 3], [2, 0]] });
+	assert.deepEqual(rowFacts(scores), [['Largest dot product', 'dot', 'largest'], ['Largest cosine similarity', 'cosine', 'largest'], ['Nearest tip', 'distance', 'smallest']]);
+	assert.deepEqual([scores.readout, scores.ranking, scores.winnersDiffer, scores.crowd], [['dot', 'cosine', 'distance'], null, true, null]);
+	assert.deepEqual(scores.presets, [
+		{ id: 'start', label: 'Start', query: [4, 0], stored: [[3, 1], [4, 3], [2, 0]], lesson: null },
+		{ id: 'equal-lengths', label: 'All three agree', query: [4, 0], stored: [[5, 0], [4, 3], [3, 4]], lesson: 'equal-lengths' },
+		{ id: 'move-origin', label: 'Move the origin', query: [1, 0], stored: [[0, 1], [1, 3], [-1, 0]], lesson: 'move-origin' },
+		{ id: 'double-x3', label: 'Double x₃', query: [4, 0], stored: [[3, 1], [4, 3], [4, 0]], lesson: 'double-x3' },
+	]);
+	assert.deepEqual(scores.chalk, { long: 'same arrows, three rankings', short: 'three rankings' });
+
+	for (const setup of [animals, shared]) {
+		assert.deepEqual(setup.names, { query: plain('cat'), stored: ANIMALS });
+		assert.deepEqual([setup.readout, setup.ranking, setup.presets, setup.winnersDiffer], [['cosine', 'distance'], 'cosine', [], false]);
+	}
+	assert.deepEqual(animals.opening, { query: [1, 2], stored: [[1, 1], [-1, 1], [1, -3], [-2, -1]] });
+	assert.deepEqual(rowFacts(animals), [['Most similar to cat', 'cosine', 'largest'], ['Least similar to cat', 'cosine', 'smallest']]);
+	assert.deepEqual([animals.view, animals.crowd], [null, null]);
+	assert.deepEqual(animals.chalk, { long: 'alike things point alike', short: 'point alike' });
+	assert.deepEqual(shared.opening, { query: [5, 4], stored: [[5, 3], [3, 3], [5, -1], [2, 1]] });
+	assert.deepEqual(rowFacts(shared), [['Largest cosine with cat', 'cosine', 'largest']]);
+	assert.deepEqual([shared.view, shared.crowd], ['center', { above: fraction(97, 100) }]);
+	assert.deepEqual(shared.chalk, { long: 'a shared shove hides differences', short: 'shared shove' });
+
+	// Each rule of the validation, on a copy with one thing wrong.
+	const refuses = (setup, change, why) =>
+		assert.throws(
+			() => rs.validateRankSetup({ ...setup, ...change }),
+			(error) => {
+				assert.ok(error.message.startsWith(`VectorRank: setup "${setup.id}" `), error.message);
+				assert.match(error.message, why);
+				return true;
+			},
+		);
+	const withStored = (setup, index, v) => ({ ...setup.opening, stored: setup.opening.stored.map((old, at) => (at === index ? v : old)) });
+	const withPreset = (id, change) => ({ presets: scores.presets.map((preset) => (preset.id === id ? { ...preset, ...change } : preset)) });
+	const withNames = (setup, ...names) => ({ names: { ...setup.names, stored: names.map(plain) } });
+	for (const setup of [scores, animals, shared]) assert.equal(rs.validateRankSetup(setup), setup);
+
+	// Vectors.
+	refuses(scores, { opening: { ...scores.opening, query: [6, 0] } }, /opening: q = \(6, 0\) is outside ±5/);
+	refuses(scores, { opening: withStored(scores, 1, [4, 2.5]) }, /opening: x₂ = \(4, 2\.5\) must have whole numbers/);
+	refuses(scores, { opening: withStored(scores, 1, [4, NaN]) }, /opening: x₂ = \(4, NaN\) must have whole numbers/);
+	refuses(scores, withPreset('double-x3', { stored: [[3, 1], [4, 3], [4, -6]] }), /preset "double-x3": x₃ = \(4, -6\) is outside ±5/);
+	refuses(scores, withPreset('double-x3', { stored: [[3, 1], [4, 3]] }), /preset "double-x3" has 2 stored arrows for 3 names/);
+	// Arrows and names.
+	refuses(animals, { ...withNames(animals, 'dog', 'lion', 'goldfish', 'shark', 'owl'), opening: { ...animals.opening, stored: [...animals.opening.stored, [0, 1]] } }, /has 5 stored arrows; it needs 1 to 4/);
+	refuses(animals, { ...withNames(animals), opening: { ...animals.opening, stored: [] } }, /has 0 stored arrows; it needs 1 to 4/);
+	refuses(animals, withNames(animals, 'dog', 'lion', 'goldfish'), /opening has 4 stored arrows for 3 names/);
+	refuses(animals, withNames(animals, 'dog', 'lion', 'dog', 'shark'), /names two arrows "dog"/);
+	refuses(animals, withNames(animals, 'dog', 'cat', 'goldfish', 'shark'), /names two arrows "cat"/);
+	refuses(animals, withNames(animals, 'dog', 'lion', 'angelfish', 'shark'), /name "angelfish" is longer than 8 characters/);
+	// Rows and presets.
+	refuses(scores, { rows: [] }, /has 0 guess rows; it needs 1 to 3/);
+	refuses(scores, { rows: [...scores.rows, { ...scores.rows[0], id: 'fourth' }] }, /has 4 guess rows; it needs 1 to 3/);
+	refuses(scores, { rows: [scores.rows[0], { ...scores.rows[1], id: scores.rows[0].id }] }, /has two guess rows with the id "dot"/);
+	refuses(scores, { presets: [...scores.presets, { ...scores.presets[0], id: 'fifth' }] }, /has 5 presets; the most is 4/);
+	refuses(scores, { presets: [scores.presets[0], scores.presets[0]] }, /has two presets with the id "start"/);
+	// The opening's winners.
+	refuses(scores, { opening: withStored(scores, 2, [4, 3]) }, /row "Largest dot product" has a tie at the opening: x₂ and x₃/);
+	refuses(scores, { opening: { query: [1, 0], stored: [[3, 1], [4, 3], [0, 0]] } }, /row "Nearest tip" is won at the opening by x₃, the zero vector/);
+	refuses(animals, { opening: { ...animals.opening, query: [0, 0] } }, /row "Most similar to cat" has no winner at the opening/);
+	refuses(scores, { opening: { query: [4, 0], stored: [[5, 0], [4, 3], [3, 4]] } }, /needs a different winner in every row, but x₁ wins "Largest dot product" and "Largest cosine similarity"/);
+	// Subtract the average, and the crowd's sentence.
+	refuses(shared, { opening: withStored(shared, 0, [-5, -5]) }, /opening leaves the board \(±5\) once the average is subtracted/);
+	refuses(shared, { opening: animals.opening, crowd: null }, /has the same winner, dog, before and after the average is subtracted/);
+	refuses(shared, { crowd: { above: fraction(98, 100) } }, /crowd needs exactly one arrow at or below its cosine, and has 2: goldfish and shark/);
+	refuses(shared, { crowd: { above: fraction(1, 2) } }, /crowd needs exactly one arrow at or below its cosine, and has 0/);
+	// Each preset's lesson, false of its own vectors.
+	refuses(scores, withPreset('equal-lengths', { stored: [[5, 0], [4, 3], [3, 3]] }), /preset "equal-lengths": its lesson "equal-lengths" is false/);
+	refuses(scores, withPreset('equal-lengths', { stored: [[4, 3], [4, -3], [3, 4]] }), /lesson "equal-lengths" is false/);
+	refuses(scores, withPreset('move-origin', { stored: [[1, 1], [1, 3], [-1, 0]] }), /preset "move-origin": its lesson "move-origin" is false/);
+	refuses(scores, withPreset('move-origin', { query: [4, 0], stored: [[3, 1], [4, 3], [2, 0]] }), /lesson "move-origin" is false/);
+	refuses(scores, withPreset('double-x3', { stored: [[3, 1], [4, 3], [3, 0]] }), /preset "double-x3": its lesson "double-x3" is false/);
+	refuses(scores, withPreset('double-x3', { stored: [[3, 1], [5, 3], [4, 0]] }), /lesson "double-x3" is false/);
+	refuses(scores, withPreset('double-x3', { stored: [[3, 1], [3, 3], [4, 0]] }), /lesson "double-x3" is false/);
+	refuses(scores, withPreset('double-x3', { stored: [[5, 1], [4, 3], [5, 0]] }), /lesson "double-x3" is false/);
+}
+
+// ---- VectorRank (decision 0030): exact model ----
+// Every score the rank boards compare is a Fraction, so a tie is a true tie and no winner hangs on a float's last digit.
+// Floats appear only as the printed value of an irrational cosine or distance.
+
+/** A cosine or distance as the boards print it, through vectorNumbers.ts; null when there is none. */
+async function rankPrinter() {
+	const { exactText, floatText } = await import('../src/components/react/vectorBoard/vectorNumbers.ts');
+	return (number) => number && (number.kind === 'exact' ? exactText(number.value) : floatText(number.value));
+}
+
+{
+	const { RANK_SETUPS } = await import('../src/components/react/vectorRank/rankSetups.ts');
+	const rm = await import('../src/components/react/vectorRank/rankModel.ts');
+	const printed = await rankPrinter();
+	const f = fraction;
+	const whole = (...vectors) => rm.exactArrows(vectors);
+	const arrowsOf = ({ query, stored }) => whole(query, ...stored);
+	const cosineOf = (q, x) => rm.cosineOf(...whole(q, x));
+	const { 'three-scores': scores, 'animal-map': animals, 'shared-offset': shared } = RANK_SETUPS;
+	const presetArrows = (id) => arrowsOf(scores.presets.find((preset) => preset.id === id));
+
+	// Dot products, cosines and distances of every opening and preset, worked out separately with Python's fractions.
+	const scoresOf = (arrows) =>
+		arrows.slice(1).map((x) => {
+			const { squared, value } = rm.distanceOf(arrows[0], x);
+			assert.deepEqual(squared, rm.squaredDistanceOf(arrows[0], x));
+			return [formatFraction(rm.dotOf(arrows[0], x)), printed(rm.cosineOf(arrows[0], x)), formatFraction(squared), printed(value)];
+		});
+	const goldfishMoved = rm.centeredOf(whole([5, 4], [5, 3], [3, 3], [4, 0], [2, 1]));
+	const SCORES = [
+		['three-scores', arrowsOf(scores.opening), [['12', '≈ 0.9487', '2', '≈ 1.4142'], ['16', '0.8', '9', '3'], ['8', '1', '4', '2']]],
+		['All three agree', presetArrows('equal-lengths'), [['20', '1', '1', '1'], ['16', '0.8', '9', '3'], ['12', '0.6', '17', '≈ 4.1231']]],
+		['Move the origin', presetArrows('move-origin'), [['0', '0', '2', '≈ 1.4142'], ['1', '≈ 0.3162', '9', '3'], ['-1', '−1', '4', '2']]],
+		['Double x₃', presetArrows('double-x3'), [['12', '≈ 0.9487', '2', '≈ 1.4142'], ['16', '0.8', '9', '3'], ['16', '1', '0', '0']]],
+		['animal-map', arrowsOf(animals.opening), [['3', '≈ 0.9487', '1', '1'], ['1', '≈ 0.3162', '5', '≈ 2.2361'], ['-5', '≈ −0.7071', '25', '5'], ['-4', '−0.8', '18', '≈ 4.2426']]],
+		['shared-offset', arrowsOf(shared.opening), [['37', '≈ 0.9910', '1', '1'], ['27', '≈ 0.9939', '5', '≈ 2.2361'], ['21', '≈ 0.6432', '25', '5'], ['14', '≈ 0.9778', '18', '≈ 4.2426']]],
+		['goldfish at (4, 0), centered', goldfishMoved, [['72/25', '12/13 ≈ 0.9231', '1', '1'], ['12/25', '≈ 0.1961', '5', '≈ 2.2361'], ['-93/25', '≈ −0.7784', '17', '≈ 4.1231'], ['-108/25', '−12/13 ≈ −0.9231', '18', '≈ 4.2426']]],
+	];
+	for (const [name, arrows, expected] of SCORES) assert.deepEqual(scoresOf(arrows), expected, name);
+	assert.deepEqual(rm.squaredLengthOf(goldfishMoved[0]), f(117, 25), 'cat, centered: 4.68');
+
+	// Exact exactly when the product of the squared lengths is a rational square, even with neither length whole.
+	assert.deepEqual(cosineOf([1, 1], [2, 2]), { kind: 'exact', value: f(1, 1) }, '√2 × √8 = 4');
+	assert.deepEqual(cosineOf([-5, -4], [-5, 4]), { kind: 'exact', value: f(9, 41) });
+	assert.equal(printed(cosineOf([-5, -4], [-5, 4])), '9/41 ≈ 0.2195');
+	assert.deepEqual([1, 4].map((index) => rm.cosineOf(goldfishMoved[0], goldfishMoved[index])), [{ kind: 'exact', value: f(12, 13) }, { kind: 'exact', value: f(-12, 13) }]);
+	assert.equal(cosineOf([4, 0], [3, 1]).kind, 'float');
+	assert.deepEqual([cosineOf([0, 0], [1, 1]), cosineOf([1, 1], [0, 0]), cosineOf([0, 0], [0, 0])], [null, null, null]);
+	assert.deepEqual([rm.exactCosineOf(...whole([0, 0], [1, 1])), rm.exactCosineOf(...whole([1, 1], [0, 0]))], [null, null]);
+
+	// Winners, with 0 the query and 1 the first stored arrow, as the reader's picks count.
+	const winners = (setup, arrows) => setup.rows.map((row) => rm.winnersOf(arrows, row));
+	assert.deepEqual(winners(scores, arrowsOf(scores.opening)), [[2], [3], [1]]);
+	assert.deepEqual(winners(scores, presetArrows('equal-lengths')), [[1], [1], [1]]);
+	assert.deepEqual(winners(scores, presetArrows('move-origin')), [[2], [2], [1]]);
+	assert.deepEqual(winners(scores, presetArrows('double-x3')), [[2, 3], [3], [3]], 'a tie is kept');
+	assert.deepEqual(winners(animals, arrowsOf(animals.opening)), [[1], [4]]);
+	assert.deepEqual(winners(shared, arrowsOf(shared.opening)), [[2]]);
+	assert.deepEqual(winners(scores, whole([4, 0], [3, 1], [4, 3], [0, 0])), [[2], [1], [1]], 'a zero vector leaves the cosine row');
+	assert.deepEqual(winners(scores, whole([0, 0], [3, 1], [4, 3], [2, 0])), [[1, 2, 3], [], [3]], 'no direction, no cosine');
+	assert.deepEqual(winners(animals, whole([1, 2], [3, 3], [1, 1], [1, -3], [-2, -1])), [[1, 2], [4]], 'dog at (3, 3) and lion at (1, 1) tie');
+
+	// Rankings, best first: nearest first for the distance.
+	const opening = arrowsOf(shared.opening);
+	assert.deepEqual(rm.rankingOf(opening, 'cosine'), [[2], [1], [4], [3]]);
+	assert.deepEqual(rm.rankingOf(opening, 'dot'), [[1], [2], [3], [4]]);
+	assert.deepEqual(rm.rankingOf(opening, 'distance'), [[1], [2], [4], [3]]);
+	assert.deepEqual(rm.rankingOf(arrowsOf(animals.opening), 'cosine'), [[1], [2], [3], [4]]);
+	assert.deepEqual(rm.rankingOf(whole([1, 2], [1, 1], [0, 0], [3, 3], [-2, -1]), 'cosine'), [[1, 3], [4]], 'ties share a place, a zero vector has none');
+	assert.deepEqual(rm.rankingOf(whole([1, 2], [0, 0]), 'cosine'), []);
+	assert.deepEqual(rm.outsideCrowd(opening, f(97, 100)), [3]);
+	assert.deepEqual(rm.outsideCrowd(whole([1, 0], [1, 0], [3, 4], [-3, 4], [0, 0]), f(3, 5)), [2, 3, 4], 'a cosine equal to the bound, or none, is not above it');
+	assert.deepEqual(rm.outsideCrowd(whole([1, 0], [1, 0], [0, 1], [-3, 4]), f(-1, 2)), [3], 'a bound below 0');
+
+	// The average, and every arrow moved back by it.
+	assert.deepEqual(rm.averageOf(opening), [f(4, 1), f(2, 1)]);
+	assert.deepEqual(rm.averageOf(arrowsOf(animals.opening)), [f(0, 1), f(0, 1)]);
+	assert.deepEqual(rm.centeredOf(opening), arrowsOf(animals.opening), 'the moved map, centered, is the first map');
+	assert.deepEqual(goldfishMoved[0], [f(6, 5), f(9, 5)]);
+	assert.equal(rm.fitsBoard(rm.centeredOf(opening)), true);
+	assert.equal(rm.fitsBoard(rm.centeredOf(whole([5, 4], [-5, -5], [3, 3], [5, -1], [2, 1]))), false, 'dog at (−7, −5.4)');
+	assert.deepEqual([[[5, -5]], [[5, 6]], [[-6, 0]]].map((vectors) => rm.fitsBoard(whole(...vectors))), [true, false, false], 'the edge is on the board');
+
+	// Each lesson is true of its own preset and of no other arrows here.
+	const start = arrowsOf(scores.opening);
+	for (const lesson of ['equal-lengths', 'move-origin', 'double-x3']) {
+		for (const preset of scores.presets) assert.equal(rm.lessonHolds(lesson, arrowsOf(preset), start), preset.id === lesson, `${lesson} on ${preset.id}`);
+	}
+
+	// compareCosines against a BigInt order worked out here, over every pair of whole vectors on the board: 14,400 pairs,
+	// 702 different (dot product, product of squared lengths) and 289 different cosines among them.
+	const grid = [];
+	for (let x = -5; x <= 5; x += 1) for (let y = -5; y <= 5; y += 1) if (x !== 0 || y !== 0) grid.push([x, y]);
+	const exactGrid = whole(...grid);
+	const cosines = new Map();
+	exactGrid.forEach((q, at) =>
+		exactGrid.forEach((x, other) => {
+			const [[a, b], [c, d]] = [grid[at], grid[other]];
+			const parts = [a * c + b * d, (a * a + b * b) * (c * c + d * d)];
+			const number = rm.cosineOf(q, x);
+			const value = number.kind === 'exact' ? toNumber(number.value) : number.value;
+			assert.ok(Math.abs(value - parts[0] / Math.sqrt(parts[1])) < 1e-15, `cosine of (${a}, ${b}) and (${c}, ${d})`);
+			assert.equal(number.kind === 'exact', isPerfectSquare(parts[1]));
+			if (!cosines.has(parts.join())) cosines.set(parts.join(), { parts: parts.map(BigInt), cosine: rm.exactCosineOf(q, x), text: printed(number) });
+		}),
+	);
+	const all = [...cosines.values()];
+	assert.equal(all.length, 702);
+	const signedSquare = (d) => (d < 0n ? -d * d : d * d);
+	const reference = (first, second) => {
+		const gap = signedSquare(first.parts[0]) * second.parts[1] - signedSquare(second.parts[0]) * first.parts[1];
+		return gap > 0n ? 1 : gap < 0n ? -1 : 0;
+	};
+	for (const first of all) {
+		for (const second of all) {
+			if (rm.compareCosines(first.cosine, second.cosine) !== reference(first, second)) assert.fail(`compareCosines orders ${first.parts} and ${second.parts} wrongly`);
+		}
+	}
+	const inOrder = all.toSorted((first, second) => rm.compareCosines(first.cosine, second.cosine));
+	const steps = inOrder.slice(1).filter((cosine, at) => reference(cosine, inOrder[at]) !== 0).length;
+	assert.equal(steps + 1, 289);
+	assert.equal(rm.compareCosines(rm.exactCosineOf(...whole([1, 2], [1, 1])), rm.exactCosineOf(...whole([1, 2], [3, 3]))), 0, 'dog at (1, 1) and at (3, 3): both 3/√10');
+
+	// The farthest a centered tip can reach is 8: the exact arithmetic holds there too.
+	const farthest = rm.centeredOf(whole([5, 5], [-5, -5], [-5, -5], [-5, -5], [-5, -4]));
+	assert.deepEqual(farthest[0], [f(8, 1), f(39, 5)]);
+	assert.deepEqual(rm.rankingOf(farthest, 'cosine').flat().toSorted(), [1, 2, 3, 4]);
+	assert.deepEqual(rm.rankingOf(farthest, 'distance'), [[4], [1, 2, 3]]);
+}
+
+// ---- VectorRank (decision 0030): reducer ----
+// Before Check the arrows are the question: only the picks, Check and the table switch do anything. After it the arrows
+// move, and the verdict goes as soon as they are no longer the ones it judged.
+
+/** The states with one arrow moved away from `from`, the one the step buttons follow, in the arrows view. */
+const rankDrags = (states, from) =>
+	states.filter((state) => state.checked && state.view === 'arrows' && !state.refusal && state.arrows.every((v, at) => (at === state.mover) !== (v.join() === from[at].join())));
+
+{
+	const { RANK_SETUPS } = await import('../src/components/react/vectorRank/rankSetups.ts');
+	const { allRankStates, initialRankState, rankReducer } = await import('../src/components/react/vectorRank/rankState.ts');
+	const run = (state, ...actions) => actions.reduce(rankReducer, state);
+	const pick = (row, index) => ({ type: 'pick', row, index });
+	const move = (index, to) => ({ type: 'move', index, to });
+	const step = (axis, direction) => ({ type: 'step', axis, direction });
+	const mover = (index) => ({ type: 'mover', index });
+	const preset = (id) => ({ type: 'preset', id });
+	const view = (name) => ({ type: 'view', view: name });
+	const table = (open) => ({ type: 'table', open });
+	const [CHECK, RESET] = [{ type: 'check' }, { type: 'reset' }];
+	const same = (state, action, why) => assert.equal(rankReducer(state, action), state, why ?? JSON.stringify(action));
+
+	// The openings. Start is the preset three-scores opens on.
+	const [scores, animals, shared] = ['three-scores', 'animal-map', 'shared-offset'].map(initialRankState);
+	assert.deepEqual(scores, {
+		setupId: 'three-scores',
+		arrows: [[4, 0], [3, 1], [4, 3], [2, 0]],
+		picks: [null, null, null],
+		mover: 0,
+		view: 'arrows',
+		activePreset: 'start',
+		checked: false,
+		failedChecks: 0,
+		feedback: null,
+		refusal: null,
+		refused: false,
+		tableOpen: false,
+	});
+	assert.deepEqual([animals.arrows, animals.picks, animals.activePreset], [[[1, 2], [1, 1], [-1, 1], [1, -3], [-2, -1]], [null, null], null]);
+	assert.deepEqual([shared.arrows, shared.picks, shared.activePreset], [[[5, 4], [5, 3], [3, 3], [5, -1], [2, 1]], [null], null]);
+
+	// Before Check: what waits for it, and the picks.
+	for (const covered of [scores, animals, shared, run(scores, CHECK), run(shared, pick(0, 1))]) {
+		for (const action of [move(1, [0, 0]), step('x', 1), mover(1), preset('double-x3'), view('center'), view('arrows')]) same(covered, action);
+	}
+	const onePick = run(scores, pick(1, 3));
+	assert.deepEqual(onePick, { ...scores, picks: [null, 3, null] });
+	same(onePick, pick(1, 3), 'the pick already made');
+	assert.deepEqual(run(onePick, pick(1, 2)).picks, [null, 2, null], 'a pick can be changed');
+	assert.throws(() => run(scores, pick(3, 1)), /^Error: VectorRank: setup "three-scores" has no guess row 3\.$/);
+	for (const index of [0, 4, 1.5]) assert.throws(() => run(scores, pick(0, index)), /has no stored arrow/, `pick ${index}`);
+
+	// Check is refused until every row is picked. A repeated press returns the same object: the island then says the
+	// reason itself, once per press.
+	const refused = run(onePick, CHECK);
+	assert.deepEqual(refused, { ...onePick, refusal: 'no-pick', refused: true });
+	same(refused, CHECK);
+	assert.deepEqual(run(refused, pick(0, 2)), { ...scores, picks: [2, 3, null] }, 'a pick takes the refusal away');
+	assert.deepEqual(run(refused, pick(1, 3)), onePick, 'so does the same pick again');
+
+	// Once it is accepted, any answer opens the board, and Check is over.
+	const answered = (setup, ...picks) => run(setup, ...picks.map((index, row) => pick(row, index)), CHECK);
+	for (const [setup, picks, matched] of [[scores, [2, 3, 1], 3], [scores, [2, 3, 2], 2], [scores, [1, 3, 2], 1], [scores, [1, 1, 2], 0], [animals, [1, 4], 2], [animals, [2, 4], 1], [animals, [4, 1], 0], [shared, [2], 1], [shared, [1], 0]]) {
+		const state = answered(setup, ...picks);
+		assert.deepEqual(state, { ...setup, picks, checked: true, failedChecks: matched === picks.length ? 0 : 1, feedback: { matched } }, `${setup.setupId} ${picks}`);
+		for (const action of [CHECK, pick(0, 1), pick(0, 3)]) same(state, action);
+	}
+
+	// Moving an arrow.
+	const checked = answered(scores, 2, 3, 1);
+	const moved = run(checked, move(2, [5, 3]));
+	assert.deepEqual(moved, { ...checked, arrows: [[4, 0], [3, 1], [5, 3], [2, 0]], mover: 2, activePreset: null, feedback: null }, 'the verdict and the preset go, the step buttons follow');
+	for (const [to, kept] of [[[1.4, -2.6], [1, -3]], [[9, -9], [5, -5]], [[-5.4, 5.4], [-5, 5]], [[-0.4, 0.2], [0, 0]]]) {
+		const { arrows } = run(checked, move(3, to));
+		assert.deepEqual(arrows[3], kept, `x₃ dragged to (${to})`);
+	}
+	same(checked, move(2, [4, 3]), 'an arrow put back where it is');
+	same(checked, move(2, [4.3, 2.8]), 'or dragged by less than half a square');
+	assert.throws(() => run(checked, move(4, [0, 0])), /has no arrow 4/);
+	assert.throws(() => run(checked, move(1, [NaN, 0])), /VectorRank: \(NaN, 0\) is not a place for an arrow/);
+
+	// The Move choice and its step buttons.
+	const byX2 = run(checked, mover(2));
+	assert.deepEqual(byX2, { ...checked, mover: 2 }, 'choosing an arrow keeps the verdict');
+	same(byX2, mover(2));
+	assert.throws(() => run(checked, mover(4)), /has no arrow 4/);
+	assert.deepEqual(run(byX2, step('x', 1)), moved, 'a step and a drag to the same place agree');
+	assert.deepEqual([step('x', 1), step('x', -1), step('y', 1), step('y', -1)].map((action) => run(byX2, action).arrows[2]), [[5, 3], [3, 3], [4, 4], [4, 2]]);
+	assert.deepEqual(run(checked, step('y', 1)).arrows[0], [4, 1], 'the query moves until another arrow is chosen');
+	for (const [at, axis, direction] of [[[5, 3], 'x', 1], [[-5, 3], 'x', -1], [[0, 5], 'y', 1], [[0, -5], 'y', -1]]) {
+		const atEdge = run(checked, move(2, at));
+		const stopped = run(atEdge, step(axis, direction));
+		assert.deepEqual(stopped, { ...atEdge, refusal: { edge: { axis, direction } } }, `${axis} ${direction} from (${at})`);
+		assert.notEqual(run(stopped, step(axis, direction)), stopped, 'a new object each time, so every refused press is said');
+		for (const action of [step(axis, -direction), mover(1), move(1, [0, 0]), preset('start')]) assert.equal(run(stopped, action).refusal, null, `${action.type} takes the note away`);
+	}
+
+	// Presets.
+	for (const { id, query, stored } of RANK_SETUPS['three-scores'].presets.slice(1)) {
+		const shown = run(checked, preset(id));
+		assert.deepEqual(shown, { ...checked, arrows: [query, ...stored], activePreset: id, feedback: null }, id);
+		same(shown, preset(id));
+		assert.deepEqual(run(shown, preset('start')), { ...checked, feedback: null }, 'back to Start, with no verdict');
+		assert.equal(run(shown, move(1, [-4, -4])).activePreset, null);
+		const atEdge = run(shown, mover(1), move(1, [5, 5]), preset(id));
+		assert.deepEqual([atEdge.activePreset, atEdge.arrows], [id, shown.arrows], 'pressed again after a move, it comes back');
+	}
+	same(checked, preset('start'), 'the verdict stays: the arrows are still the ones it judged');
+	const noted = run(checked, preset('equal-lengths'), mover(1), step('x', 1));
+	assert.deepEqual(noted.refusal, { edge: { axis: 'x', direction: 1 } });
+	assert.deepEqual(run(noted, preset('equal-lengths')), { ...noted, refusal: null }, 'the same preset still takes a note away');
+	const byHand = run(checked, move(3, [4, 0]));
+	assert.deepEqual(run(byHand, preset('double-x3')), { ...byHand, activePreset: 'double-x3' }, 'arrows moved there by hand become the preset');
+	assert.throws(() => run(checked, preset('nope')), /VectorRank: setup "three-scores" has no preset "nope"\./);
+
+	// Subtract the average.
+	const seen = answered(shared, 1);
+	const centered = run(seen, view('center'));
+	assert.deepEqual(centered, { ...seen, view: 'center', feedback: null }, 'the arrows stay in whole numbers; only the view changes');
+	for (const action of [view('center'), move(1, [0, 0]), step('x', -1), mover(2), CHECK, pick(0, 2)]) same(centered, action);
+	assert.deepEqual(run(centered, view('arrows')), { ...seen, feedback: null });
+	same(seen, view('arrows'));
+	same(answered(animals, 1, 4), view('center'), 'a view the setup has no switch for');
+	same(checked, view('center'));
+	const tooFar = run(seen, move(1, [-5, -5]));
+	const stopped = run(tooFar, view('center'));
+	assert.deepEqual(stopped, { ...tooFar, refusal: 'off-board' });
+	assert.notEqual(run(stopped, view('center')), stopped, 'said again on the next press');
+	assert.equal(run(stopped, move(1, [5, 3])).refusal, null);
+
+	// The table switch changes nothing else, and Reset folds it.
+	for (const state of [scores, refused, checked, moved, centered, stopped]) {
+		const open = run(state, table(true));
+		assert.deepEqual(open, { ...state, tableOpen: true });
+		same(open, table(true));
+		same(state, table(false));
+		const opening = initialRankState(state.setupId);
+		assert.deepEqual(run(open, RESET), opening);
+		assert.deepEqual(run(state, RESET), opening);
+	}
+	same(scores, RESET);
+	same(run(scores, table(true), table(false)), RESET, 'nothing to reset');
+
+	// The walk that later blocks read their states from. Numbers per view, so a view added later leaves them standing.
+	const WALK = {
+		'three-scores': { picks: 64, unanswered: 37, verdicts: 27, presets: 4, movedTo: 480 },
+		'animal-map': { picks: 25, unanswered: 9, verdicts: 16, presets: 0, movedTo: 600 },
+		'shared-offset': { picks: 5, unanswered: 1, verdicts: 4, presets: 0, movedTo: 600 },
+	};
+	for (const [id, expected] of Object.entries(WALK)) {
+		const states = allRankStates(id);
+		assert.equal(new Set(states.map((state) => JSON.stringify(state))).size, states.length, `${id}: each state once`);
+		const picksOf = (some) => new Set(some.map(({ picks }) => picks.join())).size;
+		const before = states.filter((state) => !state.checked);
+		assert.equal(picksOf(before), expected.picks, `${id}: pick combinations`);
+		assert.equal(before.length, 2 * (expected.picks + expected.unanswered), `${id}: folded and open, with Check refused where a row is empty`);
+		assert.equal(before.filter(({ refusal }) => refusal === 'no-pick').length, 2 * expected.unanswered);
+		assert.ok(before.every(({ arrows, view: shown }) => arrows === initialRankState(id).arrows && shown === 'arrows'), `${id}: the question never changes`);
+		const verdicts = states.filter(({ feedback }) => feedback);
+		assert.equal(picksOf(verdicts), expected.verdicts, `${id}: a verdict on every answer`);
+		assert.equal(verdicts.length, 2 * expected.verdicts);
+		assert.deepEqual([...new Set(verdicts.map(({ feedback }) => feedback.matched))].sort(), RANK_SETUPS[id].rows.length === 1 ? [0, 1] : [...Array(RANK_SETUPS[id].rows.length + 1).keys()]);
+		const presetStates = states.filter(({ checked: done, feedback, activePreset }) => done && !feedback && activePreset);
+		assert.equal(presetStates.filter(({ view: shown }) => shown === 'arrows').length, 2 * expected.presets, `${id}: each preset, folded and open`);
+		assert.equal(rankDrags(states, initialRankState(id).arrows).length, expected.movedTo, `${id}: every arrow at each of its 120 other places`);
+		for (const state of states) {
+			assert.ok(state.arrows.every((v) => v.every((entry) => Number.isInteger(entry) && Math.abs(entry) <= 5 && !Object.is(entry, -0))), `${id}: whole numbers on the board`);
+			assert.equal(rankReducer(state, RESET).arrows, initialRankState(id).arrows);
+		}
+	}
+	// 382 of the 605 drags of shared-offset can be centered. The opening counts once per arrow there, and once here.
+	const sharedStates = allRankStates('shared-offset').filter(({ tableOpen }) => !tableOpen);
+	assert.equal(sharedStates.filter((state) => state.view === 'center').length, 382 - 4);
+	assert.equal(sharedStates.filter(({ refusal }) => refusal === 'off-board').length, 605 - 382);
+	assert.ok(sharedStates.some((state) => state.view === 'arrows' && state.checked && !state.feedback && state.arrows === shared.arrows), 'the switch turned off again');
+	// From a preset, the drags start at that preset's arrows.
+	for (const { id, query, stored } of RANK_SETUPS['three-scores'].presets) {
+		assert.equal(rankDrags(allRankStates('three-scores', { from: id }), [query, ...stored]).length, 480, id);
+	}
+	assert.throws(() => allRankStates('animal-map', { from: 'start' }), /VectorRank: setup "animal-map" has no preset "start"\./);
+}
+
+// ---- VectorRank (decision 0030): one runner-up, and names that sound different ----
+// "Just ahead of dog" names one arrow, so exactly one must come second. And two arrows that are said alike can't be told
+// apart in the guess rows or under Move, however they look.
+{
+	const { RANK_SETUPS, validateRankSetup } = await import('../src/components/react/vectorRank/rankSetups.ts');
+	const { 'three-scores': scores, 'animal-map': animals, 'shared-offset': shared } = RANK_SETUPS;
+	const refuses = (setup, change, detail) =>
+		assert.throws(() => validateRankSetup({ ...setup, ...change }), (error) => error.message === `VectorRank: setup "${setup.id}" ${detail}`, detail);
+
+	// Dog and goldfish on one spot share second place behind lion; a setup with one stored arrow has no second place.
+	refuses(shared, { opening: { query: [5, 4], stored: [[5, 3], [3, 3], [5, 3], [2, -1]] } }, 'row "Largest cosine with cat" needs exactly one arrow in second place at the opening, and has 2.');
+	refuses(
+		shared,
+		{ names: { ...shared.names, stored: shared.names.stored.slice(0, 1) }, opening: { query: [5, 4], stored: [[5, 3]] } },
+		'row "Largest cosine with cat" needs exactly one arrow in second place at the opening, and has 0.',
+	);
+	// A tie for second is fine where no sentence names the runner-up.
+	const tiedSecond = { ...animals, opening: { query: [1, 2], stored: [[1, 2], [-1, 1], [-1, 1], [-2, -1]] } };
+	assert.equal(validateRankSetup(tiedSecond), tiedSecond);
+
+	const saidAs = (setup, index, spoken) => ({ names: { ...setup.names, stored: setup.names.stored.map((name, at) => (at === index ? { ...name, spoken } : name)) } });
+	refuses(animals, saidAs(animals, 1, 'dog'), 'names two arrows "dog".');
+	refuses(animals, saidAs(animals, 3, 'cat'), 'names two arrows "cat".');
+	refuses(scores, saidAs(scores, 2, 'x 1'), 'names two arrows "x 1".');
+	for (const setup of [scores, animals, shared]) assert.equal(validateRankSetup(setup), setup);
+}
+
+// ---- VectorRank (decision 0030): strings ----
+// Every line a rank board shows or says, both halves, word for word. A line is a pair when it is said differently from
+// how it looks, else one string. The numbers were worked out separately with Python's fractions.
+
+/** What a screen reader skips or misreads. No spoken half may hold one. */
+const RANK_SYMBOLS = /[=≈√÷×·−‖|()₀-₉²]|\d\/\d/;
+
+/** The rank board's words and its reducer, with one shortcut: a setup answered by its opening winners, then moved. */
+async function rankWords() {
+	const words = await import('../src/components/react/vectorRank/rankDescribe.ts');
+	const { allRankStates, initialRankState, rankReducer } = await import('../src/components/react/vectorRank/rankState.ts');
+	const { RANK_SETUPS } = await import('../src/components/react/vectorRank/rankSetups.ts');
+	const run = (state, ...actions) => actions.reduce(rankReducer, state);
+	const answered = (id, ...picks) => run(initialRankState(id), ...picks.map((index, row) => ({ type: 'pick', row, index })), { type: 'check' });
+	const BEST = { 'three-scores': [2, 3, 1], 'animal-map': [1, 4], 'shared-offset': [2] };
+	/** After Check, with these arrows moved in turn: [index, tip]. */
+	const placed = (id, ...moves) => run(answered(id, ...BEST[id]), ...moves.map(([index, to]) => ({ type: 'move', index, to })));
+	return { words, allRankStates, initialRankState, RANK_SETUPS, run, answered, placed };
+}
+
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, run, answered, placed } = await rankWords();
+	const { ROUNDED_VALUES_NOTE } = await import('../src/components/react/functionCurve/curveTable.ts');
+	const pairOf = (pin) => (typeof pin === 'string' ? { visible: pin, spoken: pin } : { visible: pin[0], spoken: pin[1] });
+	const same = (line, pin, why) => assert.deepEqual(line, pin === null ? null : pairOf(pin), why);
+	const preset = (id) => ({ type: 'preset', id });
+	const view = (name) => ({ type: 'view', view: name });
+	const step = (axis, direction) => ({ type: 'step', axis, direction });
+	const IDS = Object.keys(RANK_SETUPS);
+
+	// Before Check: board label, status line, the reason Check is refused, and what the table holds.
+	const BEFORE = {
+		'three-scores': [
+			['A query arrow q and three stored arrows, x₁, x₂ and x₃. Pick a winner in each row under the plane, then press Check.', 'A query arrow q and three stored arrows, x 1, x 2 and x 3. Pick a winner in each row under the plane, then press Check.'],
+			["q = (4, 0). x₁ = (3, 1), x₂ = (4, 3), x₃ = (2, 0). Pick the stored arrow with the largest dot product with q, the one with the largest cosine similarity, and the one whose tip is nearest q's tip, then press Check.", "q equals 4, 0. x 1 equals 3, 1; x 2 equals 4, 3; x 3 equals 2, 0. Pick the stored arrow with the largest dot product with q, the one with the largest cosine similarity, and the one whose tip is nearest q's tip, then press Check."],
+			'Pick a winner in all three rows first.',
+			'It has a row for each stored arrow, with its coordinates.',
+		],
+		'animal-map': [
+			'Five animals as arrows from the origin: cat and four others. Pick the animal most similar to cat and the one least similar, then press Check.',
+			['cat = (1, 2). dog = (1, 1), lion = (−1, 1), goldfish = (1, −3), shark = (−2, −1). Which animal points most nearly the same way as cat, and which most nearly the opposite way? Pick in both rows, then press Check.', 'cat equals 1, 2. dog equals 1, 1; lion equals minus 1, 1; goldfish equals 1, minus 3; shark equals minus 2, minus 1. Which animal points most nearly the same way as cat, and which most nearly the opposite way? Pick in both rows, then press Check.'],
+			'Pick an animal in both rows first.',
+			'It has a row for each animal, with its vector.',
+		],
+		'shared-offset': [
+			'The five animals, every arrow moved by the same amount. Pick the animal with the largest cosine similarity with cat, then press Check.',
+			['cat = (5, 4). dog = (5, 3), lion = (3, 3), goldfish = (5, −1), shark = (2, 1). Which animal has the largest cosine similarity with cat? Pick one, then press Check.', 'cat equals 5, 4. dog equals 5, 3; lion equals 3, 3; goldfish equals 5, minus 1; shark equals 2, 1. Which animal has the largest cosine similarity with cat? Pick one, then press Check.'],
+			'Pick an animal first.',
+			'It has a row for each animal, with its vector.',
+		],
+	};
+	for (const [id, [label, status, refusal, table]] of Object.entries(BEFORE)) {
+		const opening = initialRankState(id);
+		same(rd.boardLabel(opening), label);
+		same(rd.statusLine(opening), status);
+		assert.equal(rd.checkRefusal(opening), refusal);
+		same(rd.refusalText(opening, run(opening, { type: 'check' }).refusal), refusal);
+		same(rd.tableBody(opening), table);
+		assert.deepEqual([rd.readoutLines(opening), rd.feedbackLine(opening), rd.chalkNote(opening), rd.handlesFor(opening), rd.viewSwitchLabel(opening), rd.presetsFor(opening)], [[], null, null, [], null, []]);
+		assert.equal(rd.checkRefusal(answered(id, ...opening.picks.map(() => 1))), null);
+	}
+
+	// The verdict: how many matched, the answer, then what was missed.
+	const ANSWERS = {
+		'three-scores': ['The dot product picks x₂ (16), cosine similarity picks x₃ (1: it points exactly along q) and the distance picks x₁ (√2 ≈ 1.4142).', 'The dot product picks x 2, with 16; cosine similarity picks x 3, with 1, since it points exactly along q; and the distance picks x 1, with the square root of 2, about 1.4142.'],
+		'animal-map': ['Most similar to cat: dog (cosine ≈ 0.9487). Least similar: shark (cosine −0.8).', 'Most similar to cat: dog, cosine about 0.9487. Least similar: shark, cosine minus 0.8.'],
+		'shared-offset': ['Largest cosine with cat: lion (≈ 0.9939), just ahead of dog (≈ 0.9910). Every animal but goldfish now scores above 0.97.', 'Largest cosine with cat: lion, about 0.9939, just ahead of dog, about 0.9910. Every animal but goldfish now scores above 0.97.'],
+	};
+	const VERDICTS = [
+		['three-scores', [2, 3, 1], 'Yes, all three.', null],
+		['three-scores', [1, 3, 1], '2 of 3.', ['Missed: the dot product (you picked x₁).', 'Missed: the dot product, where you picked x 1.']],
+		['three-scores', [1, 3, 2], '1 of 3.', ['Missed: the dot product (you picked x₁) and the distance (you picked x₂).', 'Missed: the dot product, where you picked x 1; and the distance, where you picked x 2.']],
+		[
+			'three-scores',
+			[1, 1, 2],
+			'None of the three.',
+			[
+				'Missed: the dot product (you picked x₁), cosine similarity (you picked x₁) and the distance (you picked x₂).',
+				'Missed: the dot product, where you picked x 1; cosine similarity, where you picked x 1; and the distance, where you picked x 2.',
+			],
+		],
+		['animal-map', [1, 4], 'Yes, both.', null],
+		['animal-map', [2, 4], '1 of 2.', ['Missed: most similar (you picked lion).', 'Missed: most similar, where you picked lion.']],
+		['animal-map', [2, 3], 'Neither.', ['Missed: most similar (you picked lion) and least similar (you picked goldfish).', 'Missed: most similar, where you picked lion; and least similar, where you picked goldfish.']],
+		['shared-offset', [2], 'Yes.', null],
+		['shared-offset', [1], 'Not quite.', 'You picked dog.'],
+	];
+	for (const [id, picks, lead, missed] of VERDICTS) {
+		const parts = [lead, ANSWERS[id], ...(missed ? [missed] : [])].map(pairOf);
+		assert.deepEqual(rd.feedbackLine(answered(id, ...picks)), { visible: parts.map((part) => part.visible).join(' '), spoken: parts.map((part) => part.spoken).join(' ') }, `${id} ${picks}`);
+	}
+	// Over all 27, 16 and 4 answers, the missed sentence names each missed row with its pick, and no other row.
+	const ROW_NAMES = { 'three-scores': ['the dot product', 'cosine similarity', 'the distance'], 'animal-map': ['most similar', 'least similar'], 'shared-offset': [null] };
+	const WINNERS = { 'three-scores': [2, 3, 1], 'animal-map': [1, 4], 'shared-offset': [2] };
+	let verdicts = 0;
+	for (const id of IDS) {
+		for (const state of allRankStates(id).filter(({ feedback, tableOpen }) => feedback && !tableOpen)) {
+			verdicts += 1;
+			for (const half of ['visible', 'spoken']) {
+				const answer = pairOf(ANSWERS[id])[half];
+				const [lead, tail] = rd.feedbackLine(state)[half].split(answer);
+				assert.ok(lead.endsWith(' ') && lead.length > 4);
+				const wrong = state.picks.flatMap((pick, row) => (pick === WINNERS[id][row] ? [] : [[ROW_NAMES[id][row], RANK_SETUPS[id].names.stored[pick - 1][half]]]));
+				if (wrong.length === 0) assert.equal(tail, '');
+				else if (id === 'shared-offset') assert.equal(tail, ` You picked ${wrong[0][1]}.`);
+				else {
+					const items = wrong.map(([row, name]) => (half === 'visible' ? `${row} (you picked ${name})` : `${row}, where you picked ${name}`));
+					const [comma, and] = half === 'visible' ? [', ', ' and '] : ['; ', '; and '];
+					assert.equal(tail, ` Missed: ${items.length === 1 ? items[0] : `${items.slice(0, -1).join(comma)}${and}${items.at(-1)}`}.`);
+				}
+			}
+		}
+	}
+	assert.equal(verdicts, 27 + 16 + 4);
+
+	// The readouts, whole and in order: who comes first opens them.
+	const READOUTS = {
+		start: [
+			['Largest dot product: x₂. Largest cosine similarity: x₃. Nearest tip: x₁.', 'Largest dot product: x 2. Largest cosine similarity: x 3. Nearest tip: x 1.'],
+			["x₃ lies on q's arrow.", "x 3 lies on q's arrow."],
+			['q = (4, 0), length 4.', 'q equals 4, 0, length 4.'],
+			["x₁ = (3, 1): q · x₁ = 4 × 3 + 0 × 1 = 12. Cosine 12 ÷ (4 × √10) ≈ 0.9487. Distance to q's tip √2 ≈ 1.4142.", "x 1 equals 3, 1: q dot x 1 equals 4 times 3 plus 0 times 1, which equals 12. Cosine: 12 divided by the product of 4 and the square root of 10, about 0.9487. Distance to q's tip: the square root of 2, about 1.4142."],
+			["x₂ = (4, 3): q · x₂ = 4 × 4 + 0 × 3 = 16. Cosine 16 ÷ (4 × 5) = 0.8. Distance to q's tip 3.", "x 2 equals 4, 3: q dot x 2 equals 4 times 4 plus 0 times 3, which equals 16. Cosine: 16 divided by the product of 4 and 5, which equals 0.8. Distance to q's tip: 3."],
+			["x₃ = (2, 0): q · x₃ = 4 × 2 + 0 × 0 = 8. Cosine 8 ÷ (4 × 2) = 1. Distance to q's tip 2.", "x 3 equals 2, 0: q dot x 3 equals 4 times 2 plus 0 times 0, which equals 8. Cosine: 8 divided by the product of 4 and 2, which equals 1. Distance to q's tip: 2."],
+		],
+		agree: [
+			['Largest dot product: x₁. Largest cosine similarity: x₁. Nearest tip: x₁.', 'Largest dot product: x 1. Largest cosine similarity: x 1. Nearest tip: x 1.'],
+			['Every stored arrow has length 5, so the three measures agree: x₁ wins all three.', 'Every stored arrow has length 5, so the three measures agree: x 1 wins all three.'],
+			["q lies on x₁'s arrow.", "q lies on x 1's arrow."],
+			['q = (4, 0), length 4.', 'q equals 4, 0, length 4.'],
+			["x₁ = (5, 0): q · x₁ = 4 × 5 + 0 × 0 = 20. Cosine 20 ÷ (4 × 5) = 1. Distance to q's tip 1.", "x 1 equals 5, 0: q dot x 1 equals 4 times 5 plus 0 times 0, which equals 20. Cosine: 20 divided by the product of 4 and 5, which equals 1. Distance to q's tip: 1."],
+			["x₂ = (4, 3): q · x₂ = 4 × 4 + 0 × 3 = 16. Cosine 16 ÷ (4 × 5) = 0.8. Distance to q's tip 3.", "x 2 equals 4, 3: q dot x 2 equals 4 times 4 plus 0 times 3, which equals 16. Cosine: 16 divided by the product of 4 and 5, which equals 0.8. Distance to q's tip: 3."],
+			["x₃ = (3, 4): q · x₃ = 4 × 3 + 0 × 4 = 12. Cosine 12 ÷ (4 × 5) = 0.6. Distance to q's tip √17 ≈ 4.1231.", "x 3 equals 3, 4: q dot x 3 equals 4 times 3 plus 0 times 4, which equals 12. Cosine: 12 divided by the product of 4 and 5, which equals 0.6. Distance to q's tip: the square root of 17, about 4.1231."],
+		],
+		origin: [
+			['Largest dot product: x₂. Largest cosine similarity: x₂. Nearest tip: x₁.', 'Largest dot product: x 2. Largest cosine similarity: x 2. Nearest tip: x 1.'],
+			['Compared with Start, every arrow moved 3 west. The distances are the same; the dot product and cosine changed, and cosine now picks x₂.', 'Compared with Start, every arrow moved 3 west. The distances are the same; the dot product and cosine changed, and cosine now picks x 2.'],
+			['q = (1, 0), length 1.', 'q equals 1, 0, length 1.'],
+			["x₁ = (0, 1): q · x₁ = 1 × 0 + 0 × 1 = 0. Cosine 0 ÷ (1 × 1) = 0. Distance to q's tip √2 ≈ 1.4142.", "x 1 equals 0, 1: q dot x 1 equals 1 times 0 plus 0 times 1, which equals 0. Cosine: 0 divided by the product of 1 and 1, which equals 0. Distance to q's tip: the square root of 2, about 1.4142."],
+			["x₂ = (1, 3): q · x₂ = 1 × 1 + 0 × 3 = 1. Cosine 1 ÷ (1 × √10) ≈ 0.3162. Distance to q's tip 3.", "x 2 equals 1, 3: q dot x 2 equals 1 times 1 plus 0 times 3, which equals 1. Cosine: 1 divided by the product of 1 and the square root of 10, about 0.3162. Distance to q's tip: 3."],
+			["x₃ = (−1, 0): q · x₃ = 1 × (−1) + 0 × 0 = −1. Cosine −1 ÷ (1 × 1) = −1. Distance to q's tip 2.", "x 3 equals minus 1, 0: q dot x 3 equals 1 times minus 1 plus 0 times 0, which equals minus 1. Cosine: minus 1 divided by the product of 1 and 1, which equals minus 1. Distance to q's tip: 2."],
+		],
+		double: [
+			['Largest dot product: x₂ and x₃ (tie). Largest cosine similarity: x₃. Nearest tip: x₃.', 'Largest dot product: x 2 and x 3, a tie. Largest cosine similarity: x 3. Nearest tip: x 3.'],
+			["Compared with Start, x₃ now ends on q's tip: distance 0, cosine still 1, and its dot product, 16, ties x₂'s.", "Compared with Start, x 3 now ends on q's tip: distance 0, cosine still 1, and its dot product, 16, ties x 2's."],
+			['x₃ and q are the same arrow.', 'x 3 and q are the same arrow.'],
+			['q = (4, 0), length 4.', 'q equals 4, 0, length 4.'],
+			["x₁ = (3, 1): q · x₁ = 4 × 3 + 0 × 1 = 12. Cosine 12 ÷ (4 × √10) ≈ 0.9487. Distance to q's tip √2 ≈ 1.4142.", "x 1 equals 3, 1: q dot x 1 equals 4 times 3 plus 0 times 1, which equals 12. Cosine: 12 divided by the product of 4 and the square root of 10, about 0.9487. Distance to q's tip: the square root of 2, about 1.4142."],
+			["x₂ = (4, 3): q · x₂ = 4 × 4 + 0 × 3 = 16. Cosine 16 ÷ (4 × 5) = 0.8. Distance to q's tip 3.", "x 2 equals 4, 3: q dot x 2 equals 4 times 4 plus 0 times 3, which equals 16. Cosine: 16 divided by the product of 4 and 5, which equals 0.8. Distance to q's tip: 3."],
+			["x₃ = (4, 0): q · x₃ = 4 × 4 + 0 × 0 = 16. Cosine 16 ÷ (4 × 4) = 1. Distance to q's tip 0.", "x 3 equals 4, 0: q dot x 3 equals 4 times 4 plus 0 times 0, which equals 16. Cosine: 16 divided by the product of 4 and 4, which equals 1. Distance to q's tip: 0."],
+		],
+		x3AtOrigin: [
+			['Largest dot product: x₂. Largest cosine similarity: x₁. Nearest tip: x₁.', 'Largest dot product: x 2. Largest cosine similarity: x 1. Nearest tip: x 1.'],
+			['q = (4, 0), length 4.', 'q equals 4, 0, length 4.'],
+			["x₁ = (3, 1): q · x₁ = 4 × 3 + 0 × 1 = 12. Cosine 12 ÷ (4 × √10) ≈ 0.9487. Distance to q's tip √2 ≈ 1.4142.", "x 1 equals 3, 1: q dot x 1 equals 4 times 3 plus 0 times 1, which equals 12. Cosine: 12 divided by the product of 4 and the square root of 10, about 0.9487. Distance to q's tip: the square root of 2, about 1.4142."],
+			["x₂ = (4, 3): q · x₂ = 4 × 4 + 0 × 3 = 16. Cosine 16 ÷ (4 × 5) = 0.8. Distance to q's tip 3.", "x 2 equals 4, 3: q dot x 2 equals 4 times 4 plus 0 times 3, which equals 16. Cosine: 16 divided by the product of 4 and 5, which equals 0.8. Distance to q's tip: 3."],
+			["x₃ is the zero vector: no direction, so no cosine similarity. Its dot product with q is 0 and its distance to q's tip is 4.", "x 3 is the zero vector: no direction, so no cosine similarity. Its dot product with q is 0 and its distance to q's tip is 4."],
+		],
+		qAtOrigin: [
+			['Largest dot product: x₁, x₂ and x₃ (tie). Largest cosine similarity: none. Nearest tip: x₃.', 'Largest dot product: x 1, x 2 and x 3, a tie. Largest cosine similarity: none. Nearest tip: x 3.'],
+			'q is the zero vector, so no arrow has a cosine similarity with it.',
+			["x₁ = (3, 1): q · x₁ = 0 × 3 + 0 × 1 = 0. Distance to q's tip √10 ≈ 3.1623.", "x 1 equals 3, 1: q dot x 1 equals 0 times 3 plus 0 times 1, which equals 0. Distance to q's tip: the square root of 10, about 3.1623."],
+			["x₂ = (4, 3): q · x₂ = 0 × 4 + 0 × 3 = 0. Distance to q's tip 5.", "x 2 equals 4, 3: q dot x 2 equals 0 times 4 plus 0 times 3, which equals 0. Distance to q's tip: 5."],
+			["x₃ = (2, 0): q · x₃ = 0 × 2 + 0 × 0 = 0. Distance to q's tip 2.", "x 3 equals 2, 0: q dot x 3 equals 0 times 2 plus 0 times 0, which equals 0. Distance to q's tip: 2."],
+		],
+		tie: [
+			['Largest dot product: x₃. Largest cosine similarity: x₂ and x₃ (tie). Nearest tip: x₃.', 'Largest dot product: x 3. Largest cosine similarity: x 2 and x 3, a tie. Nearest tip: x 3.'],
+			["x₂ lies on x₃'s arrow.", "x 2 lies on x 3's arrow."],
+			['q = (5, 4), length √41 ≈ 6.4031.', 'q equals 5, 4, length the square root of 41, about 6.4031.'],
+			["x₁ = (5, −4): q · x₁ = 5 × 5 + 4 × (−4) = 9. Cosine 9 ÷ (√41 × √41) = 9/41 ≈ 0.2195. Distance to q's tip 8.", "x 1 equals 5, minus 4: q dot x 1 equals 5 times 5 plus 4 times minus 4, which equals 9. Cosine: 9 divided by the product of the square root of 41 and the square root of 41, which equals 9 over 41, about 0.2195. Distance to q's tip: 8."],
+			["x₂ = (1, 0): q · x₂ = 5 × 1 + 4 × 0 = 5. Cosine 5 ÷ (√41 × 1) ≈ 0.7809. Distance to q's tip √32 ≈ 5.6569.", "x 2 equals 1, 0: q dot x 2 equals 5 times 1 plus 4 times 0, which equals 5. Cosine: 5 divided by the product of the square root of 41 and 1, about 0.7809. Distance to q's tip: the square root of 32, about 5.6569."],
+			["x₃ = (2, 0): q · x₃ = 5 × 2 + 4 × 0 = 10. Cosine 10 ÷ (√41 × 2) ≈ 0.7809. Distance to q's tip 5.", "x 3 equals 2, 0: q dot x 3 equals 5 times 2 plus 4 times 0, which equals 10. Cosine: 10 divided by the product of the square root of 41 and 2, about 0.7809. Distance to q's tip: 5."],
+		],
+		animals: [
+			'By cosine with cat: dog, lion, goldfish, shark.',
+			['cat = (1, 2), length √5 ≈ 2.2361.', 'cat equals 1, 2, length the square root of 5, about 2.2361.'],
+			['dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.', 'dog at 1, 1: cosine with cat, 3 divided by the product of the square root of 5 and the square root of 2, about 0.9487. Distance from cat: 1.'],
+			['lion (−1, 1): cosine with cat 1 ÷ (√5 × √2) ≈ 0.3162. Distance from cat √5 ≈ 2.2361.', 'lion at minus 1, 1: cosine with cat, 1 divided by the product of the square root of 5 and the square root of 2, about 0.3162. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (1, −3): cosine with cat −5 ÷ (√5 × √10) ≈ −0.7071. Distance from cat 5.', 'goldfish at 1, minus 3: cosine with cat, minus 5 divided by the product of the square root of 5 and the square root of 10, about minus 0.7071. Distance from cat: 5.'],
+			['shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8. Distance from cat √18 ≈ 4.2426.', 'shark at minus 2, minus 1: cosine with cat, minus 4 divided by the product of the square root of 5 and the square root of 5, which equals minus 0.8. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		farDog: [
+			'By cosine with cat: dog, lion, goldfish, shark.',
+			['cat = (1, 2), length √5 ≈ 2.2361.', 'cat equals 1, 2, length the square root of 5, about 2.2361.'],
+			['dog (3, 3): cosine with cat 9 ÷ (√5 × √18) ≈ 0.9487. Distance from cat √5 ≈ 2.2361.', 'dog at 3, 3: cosine with cat, 9 divided by the product of the square root of 5 and the square root of 18, about 0.9487. Distance from cat: the square root of 5, about 2.2361.'],
+			['lion (−1, 1): cosine with cat 1 ÷ (√5 × √2) ≈ 0.3162. Distance from cat √5 ≈ 2.2361.', 'lion at minus 1, 1: cosine with cat, 1 divided by the product of the square root of 5 and the square root of 2, about 0.3162. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (1, −3): cosine with cat −5 ÷ (√5 × √10) ≈ −0.7071. Distance from cat 5.', 'goldfish at 1, minus 3: cosine with cat, minus 5 divided by the product of the square root of 5 and the square root of 10, about minus 0.7071. Distance from cat: 5.'],
+			['shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8. Distance from cat √18 ≈ 4.2426.', 'shark at minus 2, minus 1: cosine with cat, minus 4 divided by the product of the square root of 5 and the square root of 5, which equals minus 0.8. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		lionAtOrigin: [
+			'By cosine with cat: dog, goldfish, shark. lion is the zero vector.',
+			['cat = (1, 2), length √5 ≈ 2.2361.', 'cat equals 1, 2, length the square root of 5, about 2.2361.'],
+			['dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.', 'dog at 1, 1: cosine with cat, 3 divided by the product of the square root of 5 and the square root of 2, about 0.9487. Distance from cat: 1.'],
+			['lion is the zero vector: no direction, so no cosine similarity with cat. Its distance from cat is √5 ≈ 2.2361.', 'lion is the zero vector: no direction, so no cosine similarity with cat. Its distance from cat is the square root of 5, about 2.2361.'],
+			['goldfish (1, −3): cosine with cat −5 ÷ (√5 × √10) ≈ −0.7071. Distance from cat 5.', 'goldfish at 1, minus 3: cosine with cat, minus 5 divided by the product of the square root of 5 and the square root of 10, about minus 0.7071. Distance from cat: 5.'],
+			['shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8. Distance from cat √18 ≈ 4.2426.', 'shark at minus 2, minus 1: cosine with cat, minus 4 divided by the product of the square root of 5 and the square root of 5, which equals minus 0.8. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		catAtOrigin: [
+			'cat is the zero vector, so no animal has a cosine similarity with it.',
+			['dog (1, 1): distance from cat √2 ≈ 1.4142.', 'dog at 1, 1: distance from cat, the square root of 2, about 1.4142.'],
+			['lion (−1, 1): distance from cat √2 ≈ 1.4142.', 'lion at minus 1, 1: distance from cat, the square root of 2, about 1.4142.'],
+			['goldfish (1, −3): distance from cat √10 ≈ 3.1623.', 'goldfish at 1, minus 3: distance from cat, the square root of 10, about 3.1623.'],
+			['shark (−2, −1): distance from cat √5 ≈ 2.2361.', 'shark at minus 2, minus 1: distance from cat, the square root of 5, about 2.2361.'],
+		],
+		lionOnDog: [
+			['By cosine with cat: dog and lion (tie), goldfish, shark.', 'By cosine with cat: dog and lion, a tie; goldfish; shark.'],
+			'lion and dog are the same arrow.',
+			['cat = (1, 2), length √5 ≈ 2.2361.', 'cat equals 1, 2, length the square root of 5, about 2.2361.'],
+			['dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.', 'dog at 1, 1: cosine with cat, 3 divided by the product of the square root of 5 and the square root of 2, about 0.9487. Distance from cat: 1.'],
+			['lion (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.', 'lion at 1, 1: cosine with cat, 3 divided by the product of the square root of 5 and the square root of 2, about 0.9487. Distance from cat: 1.'],
+			['goldfish (1, −3): cosine with cat −5 ÷ (√5 × √10) ≈ −0.7071. Distance from cat 5.', 'goldfish at 1, minus 3: cosine with cat, minus 5 divided by the product of the square root of 5 and the square root of 10, about minus 0.7071. Distance from cat: 5.'],
+			['shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8. Distance from cat √18 ≈ 4.2426.', 'shark at minus 2, minus 1: cosine with cat, minus 4 divided by the product of the square root of 5 and the square root of 5, which equals minus 0.8. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		moved: [
+			'By cosine with cat: lion, dog, shark, goldfish.',
+			['The ochre arrow is the average of the five vectors: (4, 2).', 'The ochre arrow is the average of the five vectors: 4, 2.'],
+			'shark lies on the average arrow.',
+			['cat = (5, 4), length √41 ≈ 6.4031.', 'cat equals 5, 4, length the square root of 41, about 6.4031.'],
+			['dog (5, 3): cosine with cat 37 ÷ (√41 × √34) ≈ 0.9910. Distance from cat 1.', 'dog at 5, 3: cosine with cat, 37 divided by the product of the square root of 41 and the square root of 34, about 0.9910. Distance from cat: 1.'],
+			['lion (3, 3): cosine with cat 27 ÷ (√41 × √18) ≈ 0.9939. Distance from cat √5 ≈ 2.2361.', 'lion at 3, 3: cosine with cat, 27 divided by the product of the square root of 41 and the square root of 18, about 0.9939. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (5, −1): cosine with cat 21 ÷ (√41 × √26) ≈ 0.6432. Distance from cat 5.', 'goldfish at 5, minus 1: cosine with cat, 21 divided by the product of the square root of 41 and the square root of 26, about 0.6432. Distance from cat: 5.'],
+			['shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778. Distance from cat √18 ≈ 4.2426.', 'shark at 2, 1: cosine with cat, 14 divided by the product of the square root of 41 and the square root of 5, about 0.9778. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		centered: [
+			['Average of the five vectors: (4, 2). Every arrow moved back by it.', 'Average of the five vectors: 4, 2. Every arrow moved back by it.'],
+			'By cosine with cat: dog, lion, goldfish, shark.',
+			['cat = (1, 2), length √5 ≈ 2.2361.', 'cat equals 1, 2, length the square root of 5, about 2.2361.'],
+			['dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.', 'dog at 1, 1: cosine with cat, 3 divided by the product of the square root of 5 and the square root of 2, about 0.9487. Distance from cat: 1.'],
+			['lion (−1, 1): cosine with cat 1 ÷ (√5 × √2) ≈ 0.3162. Distance from cat √5 ≈ 2.2361.', 'lion at minus 1, 1: cosine with cat, 1 divided by the product of the square root of 5 and the square root of 2, about 0.3162. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (1, −3): cosine with cat −5 ÷ (√5 × √10) ≈ −0.7071. Distance from cat 5.', 'goldfish at 1, minus 3: cosine with cat, minus 5 divided by the product of the square root of 5 and the square root of 10, about minus 0.7071. Distance from cat: 5.'],
+			['shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8. Distance from cat √18 ≈ 4.2426.', 'shark at minus 2, minus 1: cosine with cat, minus 4 divided by the product of the square root of 5 and the square root of 5, which equals minus 0.8. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		goldfish: [
+			'By cosine with cat: lion, dog, shark, goldfish.',
+			['The ochre arrow is the average of the five vectors: (3.8, 2.2).', 'The ochre arrow is the average of the five vectors: 3.8, 2.2.'],
+			['cat = (5, 4), length √41 ≈ 6.4031.', 'cat equals 5, 4, length the square root of 41, about 6.4031.'],
+			['dog (5, 3): cosine with cat 37 ÷ (√41 × √34) ≈ 0.9910. Distance from cat 1.', 'dog at 5, 3: cosine with cat, 37 divided by the product of the square root of 41 and the square root of 34, about 0.9910. Distance from cat: 1.'],
+			['lion (3, 3): cosine with cat 27 ÷ (√41 × √18) ≈ 0.9939. Distance from cat √5 ≈ 2.2361.', 'lion at 3, 3: cosine with cat, 27 divided by the product of the square root of 41 and the square root of 18, about 0.9939. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (4, 0): cosine with cat 20 ÷ (√41 × 4) ≈ 0.7809. Distance from cat √17 ≈ 4.1231.', 'goldfish at 4, 0: cosine with cat, 20 divided by the product of the square root of 41 and 4, about 0.7809. Distance from cat: the square root of 17, about 4.1231.'],
+			['shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778. Distance from cat √18 ≈ 4.2426.', 'shark at 2, 1: cosine with cat, 14 divided by the product of the square root of 41 and the square root of 5, about 0.9778. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		goldfishCentered: [
+			['Average of the five vectors: (3.8, 2.2). Every arrow moved back by it.', 'Average of the five vectors: 3.8, 2.2. Every arrow moved back by it.'],
+			'By cosine with cat: dog, lion, goldfish, shark.',
+			['cat = (1.2, 1.8), length ≈ 2.1633.', 'cat equals 1.2, 1.8, length about 2.1633.'],
+			['dog (1.2, 0.8): cosine with cat 12/13 ≈ 0.9231. Distance from cat 1.', 'dog at 1.2, 0.8: cosine with cat, 12 over 13, about 0.9231. Distance from cat: 1.'],
+			['lion (−0.8, 0.8): cosine with cat ≈ 0.1961. Distance from cat √5 ≈ 2.2361.', 'lion at minus 0.8, 0.8: cosine with cat, about 0.1961. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (0.2, −2.2): cosine with cat ≈ −0.7784. Distance from cat √17 ≈ 4.1231.', 'goldfish at 0.2, minus 2.2: cosine with cat, about minus 0.7784. Distance from cat: the square root of 17, about 4.1231.'],
+			['shark (−1.8, −1.2): cosine with cat −12/13 ≈ −0.9231. Distance from cat √18 ≈ 4.2426.', 'shark at minus 1.8, minus 1.2: cosine with cat, minus 12 over 13, about minus 0.9231. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+		offBoard: [
+			'By cosine with cat: lion, shark, goldfish, dog.',
+			['The ochre arrow is the average of the five vectors: (2, 0.4).', 'The ochre arrow is the average of the five vectors: 2, 0.4.'],
+			['cat = (5, 4), length √41 ≈ 6.4031.', 'cat equals 5, 4, length the square root of 41, about 6.4031.'],
+			['dog (−5, −5): cosine with cat −45 ÷ (√41 × √50) ≈ −0.9939. Distance from cat √181 ≈ 13.4536.', 'dog at minus 5, minus 5: cosine with cat, minus 45 divided by the product of the square root of 41 and the square root of 50, about minus 0.9939. Distance from cat: the square root of 181, about 13.4536.'],
+			['lion (3, 3): cosine with cat 27 ÷ (√41 × √18) ≈ 0.9939. Distance from cat √5 ≈ 2.2361.', 'lion at 3, 3: cosine with cat, 27 divided by the product of the square root of 41 and the square root of 18, about 0.9939. Distance from cat: the square root of 5, about 2.2361.'],
+			['goldfish (5, −1): cosine with cat 21 ÷ (√41 × √26) ≈ 0.6432. Distance from cat 5.', 'goldfish at 5, minus 1: cosine with cat, 21 divided by the product of the square root of 41 and the square root of 26, about 0.6432. Distance from cat: 5.'],
+			['shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778. Distance from cat √18 ≈ 4.2426.', 'shark at 2, 1: cosine with cat, 14 divided by the product of the square root of 41 and the square root of 5, about 0.9778. Distance from cat: the square root of 18, about 4.2426.'],
+		],
+	};
+	const shared = placed('shared-offset');
+	const goldfish = placed('shared-offset', [3, [4, 0]]);
+	const offBoard = placed('shared-offset', [1, [-5, -5]]);
+	const STATES = {
+		start: placed('three-scores'),
+		agree: run(placed('three-scores'), preset('equal-lengths')),
+		origin: run(placed('three-scores'), preset('move-origin')),
+		double: run(placed('three-scores'), preset('double-x3')),
+		x3AtOrigin: placed('three-scores', [3, [0, 0]]),
+		qAtOrigin: placed('three-scores', [0, [0, 0]]),
+		tie: placed('three-scores', [0, [5, 4]], [1, [5, -4]], [2, [1, 0]], [3, [2, 0]]),
+		animals: placed('animal-map'),
+		farDog: placed('animal-map', [1, [3, 3]]),
+		lionAtOrigin: placed('animal-map', [2, [0, 0]]),
+		catAtOrigin: placed('animal-map', [0, [0, 0]]),
+		lionOnDog: placed('animal-map', [2, [1, 1]]),
+		moved: shared,
+		centered: run(shared, view('center')),
+		goldfish,
+		goldfishCentered: run(goldfish, view('center')),
+		offBoard,
+	};
+	assert.deepEqual(Object.keys(STATES), Object.keys(READOUTS));
+	for (const [name, state] of Object.entries(STATES)) assert.deepEqual(rd.readoutLines(state), READOUTS[name].map(pairOf), name);
+	assert.deepEqual(rd.readoutLines(run(offBoard, view('center'))), rd.readoutLines(offBoard), 'a refused switch changes no readout');
+
+	// Single lines of rarer states, by their place among the readouts.
+	const lineAt = (state, at, pin) => same(rd.readoutLines(state)[at], pin);
+	const allAtOrigin = placed('three-scores', [1, [0, 0]], [2, [0, 0]], [3, [0, 0]]);
+	lineAt(allAtOrigin, 0, [
+		'Largest dot product: x₁, x₂ and x₃ (tie). Largest cosine similarity: none. Nearest tip: x₁, x₂ and x₃ (tie).',
+		'Largest dot product: x 1, x 2 and x 3, a tie. Largest cosine similarity: none. Nearest tip: x 1, x 2 and x 3, a tie.',
+	]);
+	lineAt(run(allAtOrigin, { type: 'move', index: 0, to: [0, 0] }), 2, ["x₁ is the zero vector: no direction, so no cosine similarity. Its dot product with q is 0 and its distance to q's tip is 0.", "x 1 is the zero vector: no direction, so no cosine similarity. Its dot product with q is 0 and its distance to q's tip is 0."]);
+	lineAt(placed('animal-map', [2, [0, 0]], [4, [0, 0]]), 0, 'By cosine with cat: dog, goldfish. lion and shark are zero vectors.');
+	lineAt(placed('animal-map', [1, [0, 0]], [2, [0, 0]], [3, [0, 0]], [4, [0, 0]]), 0, 'By cosine with cat: none. dog, lion, goldfish and shark are zero vectors.');
+	const mapAgain = placed('shared-offset', [0, [1, 2]], [1, [1, 1]], [2, [-1, 1]], [3, [1, -3]], [4, [-2, -1]]);
+	lineAt(mapAgain, 1, ['The average of the five vectors is (0, 0), so there is nothing to subtract.', 'The average of the five vectors is 0, 0, so there is nothing to subtract.']);
+	assert.equal(rd.readoutLines(mapAgain)[2].visible, 'cat = (1, 2), length √5 ≈ 2.2361.', 'no arrow lies on an average with no direction');
+	const readsOf = (...moves) => rd.readoutLines(placed('shared-offset', ...moves)).map(({ visible }) => visible);
+	assert.ok(readsOf([0, [1, 1]], [1, [1, 0]], [2, [0, 1]], [3, [-2, -2]], [4, [5, 5]]).includes("The average arrow lies on shark's arrow."));
+	assert.ok(readsOf([0, [0, 1]], [1, [1, 0]], [2, [2, 0]], [3, [1, 3]], [4, [1, 1]]).includes('shark and the average are the same arrow.'));
+	// Three arrows on one line give a sentence for each pair, in arrow order.
+	assert.deepEqual(
+		rd.readoutLines(placed('three-scores', [1, [5, 0]])).slice(1, 4).map(({ visible }) => visible),
+		["q lies on x₁'s arrow.", "x₃ lies on q's arrow.", "x₃ lies on x₁'s arrow."],
+	);
+
+	// A lesson is told against Start, because a preset can follow any other one, and it goes once an arrow moves.
+	const lessonOf = (state) => rd.readoutLines(state).map(({ visible }) => visible).filter((text) => /Compared with Start|measures agree/.test(text));
+	const { presets } = RANK_SETUPS['three-scores'];
+	for (const first of presets) {
+		for (const second of presets.filter(({ id }) => id !== first.id)) {
+			const shown = run(STATES.start, preset(first.id), preset(second.id));
+			assert.deepEqual(rd.readoutLines(shown), rd.readoutLines(run(STATES.start, preset(second.id))));
+			assert.equal(lessonOf(shown).length, second.lesson ? 1 : 0, second.id);
+			assert.deepEqual(lessonOf(run(shown, { type: 'move', index: 1, to: [-4, -4] })), []);
+		}
+	}
+
+	// Board label, status line and table sentence after Check.
+	const afterCheck = (state, label, status) => {
+		same(rd.boardLabel(state), label);
+		same(rd.statusLine(state), status);
+	};
+	afterCheck(STATES.start, 'A query arrow q and three stored arrows. Drag any tip, or choose an arrow under Move and use its step buttons; or try a preset.', 'Move any arrow, or try a preset.');
+	afterCheck(STATES.animals, 'Five animals as arrows. Drag any tip, or choose an animal under Move and use its step buttons.', "Move any animal's arrow.");
+	afterCheck(shared, 'Five animals as arrows, every one moved by the same amount. Drag any tip, choose an animal under Move, or subtract the average.', "Move any animal's arrow, or subtract the average.");
+	afterCheck(goldfish, 'Five animals as arrows. Drag any tip, choose an animal under Move, or subtract the average.', "Move any animal's arrow, or subtract the average.");
+	for (const state of [STATES.centered, STATES.goldfishCentered]) {
+		afterCheck(state, 'Five animals as arrows, every one moved back by the average. Turn off Subtract the average to move the arrows.', 'Turn off Subtract the average to move the arrows.');
+	}
+	const SCORES_TABLE = "It has a row for each stored arrow, with its coordinates, length, dot product with q, cosine similarity and distance to q's tip.";
+	const ANIMALS_TABLE = 'It has a row for each animal, with its vector, length, cosine with cat and distance from cat.';
+	const NOTE = [' Values with ≈ are rounded to 4 decimal places.', ' Values said with about are rounded to 4 decimal places.'];
+	assert.deepEqual(ROUNDED_VALUES_NOTE, pairOf(NOTE));
+	for (const [state, body] of [[STATES.start, SCORES_TABLE], [STATES.animals, ANIMALS_TABLE], [shared, ANIMALS_TABLE], [STATES.centered, ANIMALS_TABLE]]) same(rd.tableBody(state), NOTE.map((note) => body + note));
+	same(rd.tableBody(allAtOrigin), SCORES_TABLE, 'no rounded cell, no note');
+
+	// The table: coordinates only before Check, every score after it, and the arrows as drawn.
+	const ARROW_HEADERS = ['Arrow', 'Coordinates', 'Length', { visible: 'q · x', spoken: 'q dot x' }, 'Cosine', 'Distance to q'];
+	const ANIMAL_HEADERS = ['Animal', 'Vector', 'Length', 'Cosine with cat', 'Distance from cat'];
+	const cellsOf = (pin) => {
+		const { visible, spoken } = pairOf(pin);
+		return visible.split(' | ').map((text, at) => ({ visible: text, spoken: spoken.split(' | ')[at] }));
+	};
+	const table = (state, caption, headers, rows) => assert.deepEqual(rd.tableFor(state), { caption, headers, rows: rows.map(cellsOf), fit: true });
+	const [SCORES_CAPTION, ANIMALS_CAPTION] = ['Each stored arrow compared with q', 'Each animal compared with cat'];
+	const SCORES_ROWS = [
+		['x₁ | (3, 1) | √10 ≈ 3.1623 | 12 | ≈ 0.9487 | √2 ≈ 1.4142', 'x 1 | 3, 1 | the square root of 10, about 3.1623 | 12 | about 0.9487 | the square root of 2, about 1.4142'],
+		['x₂ | (4, 3) | 5 | 16 | 0.8 | 3', 'x 2 | 4, 3 | 5 | 16 | 0.8 | 3'],
+		['x₃ | (2, 0) | 2 | 8 | 1 | 2', 'x 3 | 2, 0 | 2 | 8 | 1 | 2'],
+	];
+	const ANIMALS_ROWS = [
+		['dog | (1, 1) | √2 ≈ 1.4142 | ≈ 0.9487 | 1', 'dog | 1, 1 | the square root of 2, about 1.4142 | about 0.9487 | 1'],
+		['lion | (−1, 1) | √2 ≈ 1.4142 | ≈ 0.3162 | √5 ≈ 2.2361', 'lion | minus 1, 1 | the square root of 2, about 1.4142 | about 0.3162 | the square root of 5, about 2.2361'],
+		['goldfish | (1, −3) | √10 ≈ 3.1623 | ≈ −0.7071 | 5', 'goldfish | 1, minus 3 | the square root of 10, about 3.1623 | about minus 0.7071 | 5'],
+		['shark | (−2, −1) | √5 ≈ 2.2361 | −0.8 | √18 ≈ 4.2426', 'shark | minus 2, minus 1 | the square root of 5, about 2.2361 | minus 0.8 | the square root of 18, about 4.2426'],
+	];
+	const SHARED_ROWS = [
+		['dog | (5, 3) | √34 ≈ 5.8310 | ≈ 0.9910 | 1', 'dog | 5, 3 | the square root of 34, about 5.8310 | about 0.9910 | 1'],
+		['lion | (3, 3) | √18 ≈ 4.2426 | ≈ 0.9939 | √5 ≈ 2.2361', 'lion | 3, 3 | the square root of 18, about 4.2426 | about 0.9939 | the square root of 5, about 2.2361'],
+		['goldfish | (5, −1) | √26 ≈ 5.0990 | ≈ 0.6432 | 5', 'goldfish | 5, minus 1 | the square root of 26, about 5.0990 | about 0.6432 | 5'],
+		['shark | (2, 1) | √5 ≈ 2.2361 | ≈ 0.9778 | √18 ≈ 4.2426', 'shark | 2, 1 | the square root of 5, about 2.2361 | about 0.9778 | the square root of 18, about 4.2426'],
+	];
+	table(STATES.start, SCORES_CAPTION, ARROW_HEADERS, SCORES_ROWS);
+	table(STATES.animals, ANIMALS_CAPTION, ANIMAL_HEADERS, ANIMALS_ROWS);
+	table(shared, ANIMALS_CAPTION, ANIMAL_HEADERS, SHARED_ROWS);
+	table(STATES.centered, ANIMALS_CAPTION, ANIMAL_HEADERS, ANIMALS_ROWS);
+	for (const [id, caption, headers, rows] of [['three-scores', SCORES_CAPTION, ARROW_HEADERS, SCORES_ROWS], ['animal-map', ANIMALS_CAPTION, ANIMAL_HEADERS, ANIMALS_ROWS], ['shared-offset', ANIMALS_CAPTION, ANIMAL_HEADERS, SHARED_ROWS]]) {
+		const covered = rows.map((pin) => cellsOf(pin).slice(0, 2));
+		assert.deepEqual(rd.tableFor(initialRankState(id)), { caption, headers: headers.slice(0, 2), rows: covered, fit: true });
+	}
+	assert.deepEqual(rd.tableFor(STATES.x3AtOrigin).rows[2], cellsOf(['x₃ | (0, 0) | 0 | 0 | none | 4', 'x 3 | 0, 0 | 0 | 0 | none | 4']));
+	assert.deepEqual(rd.tableFor(STATES.catAtOrigin).rows.map((row) => row[3].visible), ['none', 'none', 'none', 'none']);
+
+	// Handles, in drawing order: the query last, so the pointer takes it on a shared spot.
+	const handleOf = (name, at = name) => `Tip of ${at}. To move it with buttons, choose ${name} under Move`;
+	assert.deepEqual(rd.handlesFor(STATES.start), [[1, 'x 1'], [2, 'x 2'], [3, 'x 3'], [0, 'q']].map(([index, name]) => ({ index, label: handleOf(name) })));
+	for (const state of [STATES.animals, shared]) {
+		assert.deepEqual(rd.handlesFor(state), [[1, 'dog'], [2, 'lion'], [3, 'goldfish'], [4, 'shark'], [0, 'cat']].map(([index, name]) => ({ index, label: handleOf(name, `${name}'s arrow`) })));
+	}
+	assert.deepEqual(rd.handlesFor(STATES.centered), []);
+
+	// Controls, in reading order, by the name each is said with.
+	const controls = (state) => rd.controlsFor(state).map(({ kind, name, options }) => [kind, name.spoken, ...(options ? [options.map(({ spoken }) => spoken).join(', ')] : [])]);
+	const ANIMALS = 'dog, lion, goldfish, shark';
+	assert.deepEqual(controls(initialRankState('three-scores')), [['row', 'Largest dot product', 'x 1, x 2, x 3'], ['row', 'Largest cosine similarity', 'x 1, x 2, x 3'], ['row', 'Nearest tip', 'x 1, x 2, x 3'], ['check', 'Check'], ['table', 'Table view']]);
+	assert.deepEqual(controls(initialRankState('animal-map')), [['row', 'Most similar to cat', ANIMALS], ['row', 'Least similar to cat', ANIMALS], ['check', 'Check'], ['table', 'Table view']]);
+	assert.deepEqual(controls(initialRankState('shared-offset')), [['row', 'Largest cosine with cat', ANIMALS], ['check', 'Check'], ['table', 'Table view']]);
+	const stepsOf = (name) => ['west', 'east', 'south', 'north'].map((way) => ['step', `Move ${name} ${way}`]);
+	const byX2 = run(STATES.start, { type: 'mover', index: 2 });
+	const withoutSwitch = controls(byX2).filter(([kind]) => kind !== 'switch');
+	assert.deepEqual(withoutSwitch, [['move', 'Move', 'q, x 1, x 2, x 3'], ...stepsOf('x 2'), ['preset', 'Start'], ['preset', 'All three agree'], ['preset', 'Move the origin'], ['preset', 'Double x 3'], ['table', 'Table view']]);
+	assert.deepEqual(controls(run(STATES.animals, { type: 'mover', index: 1 })), [['move', 'Move', `cat, ${ANIMALS}`], ...stepsOf('dog'), ['table', 'Table view']]);
+	assert.deepEqual(controls(shared), [['move', 'Move', `cat, ${ANIMALS}`], ...stepsOf('cat'), ['switch', 'Subtract the average'], ['table', 'Table view']]);
+	assert.deepEqual(controls(STATES.centered), [['switch', 'Subtract the average'], ['table', 'Table view']]);
+	assert.deepEqual([rd.stepperGroupName(byX2, 'x'), rd.stepperGroupName(byX2, 'y')], ['Move x 2 east or west', 'Move x 2 north or south']);
+	assert.equal(rd.stepperGroupName(run(shared, { type: 'mover', index: 1 }), 'x'), 'Move dog east or west');
+	assert.deepEqual(rd.presetsFor(STATES.double).map(({ id, label, pressed }) => [id, label.visible, label.spoken, pressed]), [
+		['start', 'Start', 'Start', false],
+		['equal-lengths', 'All three agree', 'All three agree', false],
+		['move-origin', 'Move the origin', 'Move the origin', false],
+		['double-x3', 'Double x₃', 'Double x 3', true],
+	]);
+
+	// Refusals after Check.
+	const refusalOf = (state) => rd.refusalText(state, state.refusal);
+	const atEast = run(placed('three-scores', [2, [5, 3]]), step('x', 1));
+	const atWest = run(placed('three-scores', [2, [-5, 3]]), step('x', -1));
+	same(refusalOf(atEast), ["x₂ can't go further east: the board ends at 5.", "x 2 can't go further east: the board ends at 5."]);
+	same(refusalOf(atWest), ["x₂ can't go further west: the board ends at −5.", "x 2 can't go further west: the board ends at minus 5."]);
+	const noSwitch = run(offBoard, view('center'));
+	same(refusalOf(noSwitch), 'Moving back by the average would push an arrow off the board.');
+
+	// Announcements, spoken only.
+	const said = (state, action, text) => assert.equal(rd.announcementFor(state, action), text);
+	const afterMove = (id, index, to, text) => said(placed(id, [index, to]), { type: 'move', index, to }, text);
+	afterMove('three-scores', 2, [5, 3], 'x 2 at 5, 3. Dot product 20, cosine about 0.8575, distance about 3.1623. Largest dot product: x 2. Largest cosine similarity: x 3. Nearest tip: x 1. x 2 is at the right edge of the board.');
+	afterMove('three-scores', 0, [3, 0], 'q at 3, 0, length 3. Largest dot product: x 2. Largest cosine similarity: x 3. Nearest tip: x 1 and x 3, a tie.');
+	afterMove('three-scores', 0, [0, 0], 'q at 0, 0, the zero vector, so no arrow has a cosine similarity with it. Largest dot product: x 1, x 2 and x 3, a tie. Largest cosine similarity: none. Nearest tip: x 3.');
+	afterMove('three-scores', 3, [4, 0], 'x 3 at 4, 0. Dot product 16, cosine 1, distance 0. Largest dot product: x 2 and x 3, a tie. Largest cosine similarity: x 3. Nearest tip: x 3. x 3 and q both end at 4, 0.');
+	afterMove('three-scores', 3, [0, 0], 'x 3 at 0, 0, the zero vector, so no cosine similarity. Dot product 0, distance 4. Largest dot product: x 2. Largest cosine similarity: x 1. Nearest tip: x 1.');
+	said(STATES.start, preset('start'), 'Start. Largest dot product: x 2. Largest cosine similarity: x 3. Nearest tip: x 1.');
+	said(STATES.agree, preset('equal-lengths'), 'All three agree. Largest dot product: x 1. Largest cosine similarity: x 1. Nearest tip: x 1. Every stored arrow has length 5, so the three measures agree: x 1 wins all three.');
+	said(STATES.origin, preset('move-origin'), 'Move the origin. Largest dot product: x 2. Largest cosine similarity: x 2. Nearest tip: x 1. Compared with Start, every arrow moved 3 west. The distances are the same; the dot product and cosine changed, and cosine now picks x 2.');
+	said(STATES.double, preset('double-x3'), "Double x 3. Largest dot product: x 2 and x 3, a tie. Largest cosine similarity: x 3. Nearest tip: x 3. Compared with Start, x 3 now ends on q's tip: distance 0, cosine still 1, and its dot product, 16, ties x 2's.");
+	afterMove('animal-map', 1, [3, 3], 'dog at 3, 3. Cosine with cat about 0.9487, distance about 2.2361. By cosine with cat: dog, lion, goldfish, shark.');
+	afterMove('animal-map', 2, [0, 0], 'lion at 0, 0, the zero vector, so no cosine similarity. Distance from cat about 2.2361. By cosine with cat: dog, goldfish, shark. lion is the zero vector.');
+	afterMove('animal-map', 0, [2, 2], 'cat at 2, 2, length about 2.8284. By cosine with cat: dog, lion, goldfish, shark.');
+	afterMove('animal-map', 0, [0, 0], 'cat at 0, 0, the zero vector, so no animal has a cosine similarity with it.');
+	said(STATES.centered, view('center'), 'Average of the five vectors: 4, 2. Every arrow moved back by it. By cosine with cat: dog, lion, goldfish, shark.');
+	said(run(STATES.centered, view('arrows')), view('arrows'), 'Showing the moved arrows. By cosine with cat: lion, dog, shark, goldfish.');
+	said(byX2, { type: 'mover', index: 2 }, 'Moving x 2.');
+	said(run(STATES.animals, { type: 'mover', index: 1 }), { type: 'mover', index: 1 }, 'Moving dog.');
+	// A step to a place says what a drag there says; a refused one says why.
+	const stepped = run(STATES.start, { type: 'mover', index: 2 }, step('x', 1));
+	said(stepped, step('x', 1), rd.announcementFor(placed('three-scores', [2, [5, 3]]), { type: 'move', index: 2, to: [5, 3] }));
+	said(atWest, step('x', -1), "x 2 can't go further west: the board ends at minus 5.");
+	said(noSwitch, view('center'), 'Moving back by the average would push an arrow off the board.');
+	// Shared tips and corners.
+	const endingOf = (id, moves, index) => rd.announcementFor(placed(id, ...moves), { type: 'move', index, to: moves.at(-1)[1] }).split('. ').slice(-1)[0];
+	assert.equal(endingOf('three-scores', [[1, [2, 0]], [0, [2, 0]]], 0), 'q, x 1 and x 3 all end at 2, 0.');
+	assert.equal(endingOf('three-scores', [[1, [5, 5]]], 1), 'x 1 is at the top-right corner of the board.');
+	assert.equal(endingOf('animal-map', [[1, [-5, -5]]], 1), 'dog is at the bottom-left corner of the board.');
+	assert.equal(endingOf('animal-map', [[1, [0, 5]]], 1), 'dog is at the top edge of the board.');
+	assert.match(rd.announcementFor(placed('three-scores', [1, [5, 0]], [2, [5, 0]]), { type: 'move', index: 2, to: [5, 0] }), /x 2 and x 1 both end at 5, 0\. x 2 is at the right edge of the board\.$/);
+	// With cat at the origin nothing can be ranked, so both sides of the switch say why.
+	const catIsAverage = placed('shared-offset', [0, [1, 1]], [1, [1, 0]], [2, [1, 2]], [3, [2, 1]], [4, [0, 1]]);
+	said(run(catIsAverage, view('center')), view('center'), 'Average of the five vectors: 1, 1. Every arrow moved back by it. cat is the zero vector, so no animal has a cosine similarity with it.');
+	said(placed('shared-offset', [0, [0, 0]]), view('arrows'), 'Showing the moved arrows. cat is the zero vector, so no animal has a cosine similarity with it.');
+	// The rest: a pick, a refused Check, the table, Reset. An accepted Check says nothing, since focus goes to the verdict.
+	const fresh = initialRankState('three-scores');
+	said(run(fresh, { type: 'pick', row: 0, index: 2 }), { type: 'pick', row: 0, index: 2 }, 'Largest dot product: your pick is x 2.');
+	said(initialRankState('animal-map'), { type: 'pick', row: 0, index: 1 }, 'Most similar to cat: your pick is dog.');
+	said(initialRankState('shared-offset'), { type: 'pick', row: 0, index: 1 }, 'Largest cosine with cat: your pick is dog.');
+	said(run(fresh, { type: 'check' }), { type: 'check' }, 'Pick a winner in all three rows first.');
+	said(STATES.start, { type: 'check' }, null);
+	said(STATES.start, { type: 'pick', row: 0, index: 1 }, null);
+	said(STATES.centered, { type: 'move', index: 1, to: [0, 0] }, null);
+	said(run(fresh, { type: 'table', open: true }), { type: 'table', open: true }, 'Table shown under the switch. It has a row for each stored arrow, with its coordinates.');
+	said(STATES.start, { type: 'table', open: true }, `Table shown under the switch. ${SCORES_TABLE}${NOTE[1]}`);
+	said(STATES.start, { type: 'table', open: false }, 'Table hidden.');
+	said(fresh, { type: 'reset' }, `Board reset. ${rd.statusLine(fresh).spoken}`);
+
+	// The chalk note waits for Check, and "three rankings" shows only while there are three.
+	const chalkOf = (name) => rd.chalkNote(STATES[name])?.short ?? null;
+	assert.deepEqual(['start', 'agree', 'origin', 'double', 'qAtOrigin', 'animals', 'moved', 'centered'].map(chalkOf), ['three rankings', null, null, null, null, 'point alike', 'shared shove', 'shared shove']);
+
+	// A view change keeps the preset the arrows came from: no arrow moved.
+	for (const [from, to] of [['arrows', 'center'], ['center', 'arrows']]) {
+		assert.equal(run({ ...shared, view: from, activePreset: 'kept' }, view(to)).activePreset, 'kept', `${from} to ${to}`);
+	}
+	assert.equal(run({ ...shared, activePreset: 'kept' }, { type: 'move', index: 1, to: [0, 0] }).activePreset, null);
+
+	// Every q and x on the board, both templates and both halves, against lines written here with plain arithmetic.
+	const greatest = (a, b) => (b === 0 ? a : greatest(b, a % b));
+	const signed = (value, digits) => [`${value < 0 ? '−' : ''}${digits}`, `${value < 0 ? 'minus ' : ''}${digits}`];
+	const int = (n) => signed(n, String(Math.abs(n)));
+	const rounded = (value) => signed(value, Math.abs(value).toFixed(4));
+	const isSquare = (n) => Number.isInteger(Math.sqrt(n));
+	const sizeOf = (n) => (isSquare(n) ? int(Math.sqrt(n)) : [`√${n} ≈ ${rounded(Math.sqrt(n))[0]}`, `the square root of ${n}, about ${rounded(Math.sqrt(n))[1]}`]);
+	const under = (n) => (isSquare(n) ? int(Math.sqrt(n)) : [`√${n}`, `the square root of ${n}`]);
+	const quotientOf = (top, squares) => {
+		if (!isSquare(squares)) return [` ≈ ${rounded(top / Math.sqrt(squares))[0]}`, `, about ${rounded(top / Math.sqrt(squares))[1]}`];
+		const bottom = Math.sqrt(squares);
+		const shared = greatest(Math.abs(top), bottom);
+		const [p, r] = [Math.abs(top) / shared, bottom / shared];
+		if (terminatesWithin(fraction(p, r), 9)) return signed(top, String(p / r)).map((text, half) => (half === 0 ? ` = ${text}` : `, which equals ${text}`));
+		const [ratio, value] = [signed(top, `${p}/${r}`)[0], rounded(top / bottom)];
+		return [` = ${ratio} ≈ ${value[0]}`, `, which equals ${signed(top, `${p} over ${r}`)[1]}, about ${value[1]}`];
+	};
+	const both = (make) => ({ visible: make(0), spoken: make(1) });
+	const point = ([x, y]) => [`(${int(x)[0]}, ${int(y)[0]})`, `${int(x)[1]}, ${int(y)[1]}`];
+	const factor = (n) => (n < 0 ? [`(${int(n)[0]})`, int(n)[1]] : int(n));
+	const facts = (q, x) => {
+		const [dot, qq, xx] = [q[0] * x[0] + q[1] * x[1], q[0] ** 2 + q[1] ** 2, x[0] ** 2 + x[1] ** 2];
+		const cosine = qq * xx === 0 ? null : quotientOf(dot, qq * xx);
+		const formula = cosine && [`${int(dot)[0]} ÷ (${under(qq)[0]} × ${under(xx)[0]})${cosine[0]}`, `${int(dot)[1]} divided by the product of ${under(qq)[1]} and ${under(xx)[1]}${cosine[1]}`];
+		return { dot: int(dot), xx, formula, distance: sizeOf((q[0] - x[0]) ** 2 + (q[1] - x[1]) ** 2) };
+	};
+	const arrowLine = (name, q, x) => {
+		const { dot, xx, formula, distance } = facts(q, x);
+		return both((h) => {
+			if (xx === 0) return `${name[h]} is the zero vector: no direction, so no cosine similarity. Its dot product with q is 0 and its distance to q's tip is ${distance[h]}.`;
+			const [eq, dotted, times, plus, then, colon] = [[' = ', ' · ', ' × ', ' + ', ' = ', ''], [' equals ', ' dot ', ' times ', ' plus ', ', which equals ', ':']][h];
+			const sum = `${factor(q[0])[h]}${times}${factor(x[0])[h]}${plus}${factor(q[1])[h]}${times}${factor(x[1])[h]}`;
+			return `${name[h]}${eq}${point(x)[h]}: q${dotted}${name[h]}${eq}${sum}${then}${dot[h]}.${formula ? ` Cosine${colon} ${formula[h]}.` : ''} Distance to q's tip${colon} ${distance[h]}.`;
+		});
+	};
+	const animalLine = (name, cat, x) => {
+		const { xx, formula, distance } = facts(cat, x);
+		return both((h) => {
+			if (xx === 0) return `${name} is the zero vector: no direction, so no cosine similarity with cat. Its distance from cat is ${distance[h]}.`;
+			const start = `${name}${['', ' at'][h]} ${point(x)[h]}: `;
+			if (!formula) return `${start}distance from cat${['', ','][h]} ${distance[h]}.`;
+			return `${start}cosine with cat${['', ','][h]} ${formula[h]}. Distance from cat${['', ':'][h]} ${distance[h]}.`;
+		});
+	};
+	const grid = Array.from({ length: 121 }, (_, at) => [(at % 11) - 5, Math.floor(at / 11) - 5]);
+	const X_NAMES = [['x₁', 'x 1'], ['x₂', 'x 2'], ['x₃', 'x 3']];
+	const ANIMAL_NAMES = ['dog', 'lion', 'goldfish', 'shark'];
+	let pairs = 0;
+	for (const [base, names, expected] of [[{ ...STATES.start, activePreset: null, feedback: null }, X_NAMES, arrowLine], [{ ...STATES.animals, feedback: null }, ANIMAL_NAMES, animalLine]]) {
+		for (const q of grid) {
+			for (let at = 0; at < grid.length; at += names.length) {
+				const xs = names.map((_, offset) => grid[(at + offset) % grid.length]);
+				const lines = rd.readoutLines({ ...base, arrows: [q, ...xs] }).slice(-names.length);
+				names.forEach((name, offset) => {
+					const wanted = expected(name, q, xs[offset]);
+					const got = lines[offset];
+					if (at + offset < grid.length) pairs += 1;
+					if (got.visible !== wanted.visible || got.spoken !== wanted.spoken) assert.deepEqual(got, wanted, `q (${q}), ${name} (${xs[offset]})`);
+					if (RANK_SYMBOLS.test(got.spoken)) assert.fail(`a symbol is spoken: "${got.spoken}"`);
+				});
+			}
+		}
+	}
+	assert.equal(pairs, 2 * 14641);
+
+	// Every state of the walk: nothing throws, no spoken text holds a symbol, and what each line claims is so.
+	const spokenOf = (state) => {
+		const setup = RANK_SETUPS[state.setupId];
+		const lines = [rd.boardLabel(state), rd.statusLine(state), ...rd.readoutLines(state), rd.feedbackLine(state), rd.tableBody(state), state.refusal && rd.refusalText(state, state.refusal), ...rd.tableFor(state).rows.flat(), ...rd.controlsFor(state).flatMap(({ name, options = [] }) => [name, ...options])];
+		const pressed = setup.presets.filter(({ id }) => id === state.activePreset).map(({ id }) => preset(id));
+		const actions = [{ type: 'move', index: state.mover, to: state.arrows[state.mover] }, ...pressed, view(state.view), { type: 'table', open: true }, { type: 'check' }];
+		return [...lines.filter(Boolean).map(({ spoken }) => spoken), ...rd.handlesFor(state).map(({ label }) => label), ...actions.map((action) => rd.announcementFor(state, action)).filter(Boolean)];
+	};
+	const known = new Set();
+	for (const id of IDS) {
+		const opening = initialRankState(id);
+		for (const state of allRankStates(id)) {
+			for (const text of spokenOf(state)) {
+				if (known.has(text)) continue;
+				known.add(text);
+				if (RANK_SYMBOLS.test(text) || /—|undefined|NaN|\s\s|\.\.|minus 0(?![.\d])/.test(text)) assert.fail(`${id}: "${text}"`);
+			}
+			// A view with lines of its own has a block of its own.
+			if (!state.checked || !['arrows', 'center'].includes(state.view)) continue;
+			const [first, second] = rd.readoutLines(state);
+			const noDirection = rd.drawnArrows(state)[0].every((entry) => entry.numerator === 0);
+			const places = state.view === 'center' ? second : first;
+			if (id === 'three-scores') assert.match(places.visible, /^Largest dot product: .+\. Largest cosine similarity: .+\. Nearest tip: .+\.$/);
+			else assert.equal(places.visible.startsWith('By cosine with cat: '), !noDirection, places.visible);
+			if (id === 'shared-offset') assert.equal(rd.boardLabel(state).visible.includes('moved by the same amount'), state.view === 'arrows' && state.arrows.every((v, at) => v.join() === opening.arrows[at].join()));
+		}
+	}
+}
+
+// ---- VectorRank (decision 0030): nothing before Check gives the answer away ----
+// Every pick combination, with the table folded and open and with Check refused, over everything shown or said. The rows'
+// legends and the reader's own pick are the question, so they are taken out by name; nothing else is.
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
+	const WORDS = ['about', 'picks', 'wins', 'tie', 'lies on', 'along', 'apart', 'length', 'average', 'most similar is', 'nearest is'].map((word) => new RegExp(`\\b${word}\\b`, 'i'));
+	const SIGNS = [/≈/, /√/, /‖/, / · /];
+	const COORDINATES = /\(−?\d+, −?\d+\)|(?:minus )?\d+, (?:minus )?\d+/g;
+
+	/** What a text gives away: a sign or word of an answer, a legend followed by one, or a number that isn't a coordinate. */
+	function leaksIn(text, setup) {
+		const legends = rd.rowLegends(setup);
+		const names = setup.names.stored.flatMap(({ visible, spoken }) => [visible, spoken]);
+		const answers = legends.filter((legend) => new RegExp(`${legend}: (?!your pick is )`).test(text));
+		const unnamed = [...legends, ...names].reduce((rest, name) => rest.replaceAll(name, ''), text).replace(COORDINATES, '');
+		return [...answers, ...[...SIGNS, ...WORDS].filter((leak) => leak.test(unnamed)).map(String), ...(/\d/.test(unnamed) ? ['a number'] : [])];
+	}
+	/** Everything the board shows or says in a state, by where it is. */
+	function textsOf(state) {
+		const setup = RANK_SETUPS[state.setupId];
+		const halves = (...lines) => lines.filter(Boolean).flatMap(({ visible, spoken }) => [visible, spoken]);
+		const { caption, headers, rows } = rd.tableFor(state);
+		const words = (cell) => (typeof cell === 'string' ? [cell] : halves(cell));
+		const actions = [
+			...setup.rows.flatMap((_, row) => setup.names.stored.map((_name, at) => ({ type: 'pick', row, index: at + 1 }))),
+			...state.arrows.map((to, index) => ({ type: 'move', index, to })),
+			...setup.presets.map(({ id }) => ({ type: 'preset', id })),
+			...[{ type: 'check' }, { type: 'step', axis: 'x', direction: 1 }, { type: 'mover', index: 1 }, { type: 'view', view: 'center' }, { type: 'reset' }],
+			...[true, false].map((open) => ({ type: 'table', open })),
+		];
+		return {
+			label: halves(rd.boardLabel(state)),
+			status: halves(rd.statusLine(state)),
+			readouts: halves(...rd.readoutLines(state)),
+			verdict: halves(rd.feedbackLine(state)),
+			refusal: state.refusal ? halves(rd.refusalText(state, state.refusal)) : [],
+			table: [...words(caption), ...headers.flatMap(words), ...rows.flat().flatMap(words), ...halves(rd.tableBody(state))],
+			controls: rd.controlsFor(state).flatMap(({ name, options = [] }) => halves(name, ...options)),
+			handles: rd.handlesFor(state).map(({ label }) => label),
+			plane: rd.planeLabels(state).map(({ text }) => text),
+			announcements: actions.map((action) => rd.announcementFor(state, action)).filter(Boolean),
+		};
+	}
+
+	const COMBINATIONS = { 'three-scores': 64, 'animal-map': 25, 'shared-offset': 5 };
+	for (const [id, combinations] of Object.entries(COMBINATIONS)) {
+		const setup = RANK_SETUPS[id];
+		const covered = allRankStates(id).filter(({ checked }) => !checked);
+		for (const open of [false, true]) assert.equal(new Set(covered.filter(({ tableOpen }) => tableOpen === open).map(({ picks }) => picks.join())).size, combinations);
+		for (const state of covered) {
+			for (const [where, texts] of Object.entries(textsOf(state))) {
+				for (const text of texts) assert.deepEqual(leaksIn(text, setup), [], `${id}, ${state.picks}, ${where}: "${text}"`);
+			}
+			assert.deepEqual(rd.controlsFor(state).map(({ kind }) => kind), [...setup.rows.map(() => 'row'), 'check', 'table']);
+			assert.deepEqual([rd.readoutLines(state), rd.feedbackLine(state), rd.handlesFor(state), rd.casedArrows(state), rd.chalkNote(state)], [[], null, [], [], null]);
+			assert.deepEqual(rd.ochreOf(state), { kind: 'arrow', index: 0 }, 'the query is the one ochre element');
+		}
+		// The scan bites: once the answer is out, it finds a leak in every place that tells it.
+		const revealed = textsOf(placed(id));
+		for (const where of ['readouts', 'verdict', 'table', 'announcements']) assert.ok(revealed[where].some((text) => leaksIn(text, setup).length > 0), `${id}: no leak found in the ${where}`);
+		assert.ok(rd.controlsFor(placed(id)).some(({ kind }) => kind === 'move'));
+	}
+	assert.deepEqual(leaksIn('Largest dot product: x₂.', RANK_SETUPS['three-scores']), ['Largest dot product']);
+	assert.deepEqual(leaksIn('Largest dot product: your pick is x 2.', RANK_SETUPS['three-scores']), []);
+
+	// What the plane marks after Check. A casing keeps a stored arrow's dashes visible on a query at least as long.
+	const preset = (id) => run(placed('three-scores'), { type: 'preset', id });
+	const centered = run(placed('shared-offset'), { type: 'view', view: 'center' });
+	assert.deepEqual(['start', 'equal-lengths', 'move-origin', 'double-x3'].map((id) => rd.casedArrows(preset(id))), [[3], [], [], [3]]);
+	for (const state of [placed('animal-map'), placed('shared-offset'), centered]) assert.deepEqual(rd.casedArrows(state), []);
+	assert.deepEqual(rd.casedArrows(placed('three-scores', [1, [5, 0]], [2, [5, 0]])), [3], 'x₁ and x₂ on each other, both longer than q');
+	assert.deepEqual(rd.casedArrows(placed('three-scores', [0, [0, 3]], [1, [4, 0]], [3, [4, 0]])), [], 'only the query counts, never another stored arrow');
+	assert.deepEqual(rd.casedArrows(placed('three-scores', [3, [-2, 0]])), [], 'the opposite way');
+	assert.deepEqual(rd.casedArrows(placed('three-scores', [3, [0, 0]])), [], 'a zero vector');
+	assert.deepEqual(rd.casedArrows(placed('animal-map', [0, [2, 2]])), [], 'dog is ochre there, which shows by itself');
+	assert.deepEqual(rd.casedArrows(placed('animal-map', [0, [2, 2]], [2, [1, 1]])), [1, 2], 'dog and lion tie, so both are ink');
+
+	assert.deepEqual(['start', 'equal-lengths', 'move-origin', 'double-x3'].map((id) => rd.ochreOf(preset(id))), [
+		{ kind: 'segment', from: [3, 1], to: [4, 0] },
+		{ kind: 'segment', from: [5, 0], to: [4, 0] },
+		{ kind: 'segment', from: [0, 1], to: [1, 0] },
+		null,
+	]);
+	assert.equal(rd.ochreOf(placed('three-scores', [1, [4, 2]])), null, 'x₁ and x₃ are equally near');
+	assert.deepEqual(rd.ochreOf(placed('animal-map')), { kind: 'arrow', index: 1 });
+	assert.equal(rd.ochreOf(placed('animal-map', [2, [3, 3]])), null, 'dog and lion tie');
+	assert.equal(rd.ochreOf(placed('animal-map', [0, [0, 0]])), null);
+	assert.deepEqual(rd.ochreOf(placed('shared-offset')), { kind: 'average', tip: [4, 2] });
+	assert.deepEqual(rd.ochreOf(placed('shared-offset', [3, [4, 0]])), { kind: 'average', tip: [3.8, 2.2] });
+	assert.equal(rd.ochreOf(placed('shared-offset', [0, [1, 2]], [1, [1, 1]], [2, [-1, 1]], [3, [1, -3]], [4, [-2, -1]])), null, 'an average of no length');
+	assert.deepEqual(rd.ochreOf(centered), { kind: 'arrow', index: 1 }, 'dog, as on the first map');
+
+	assert.deepEqual(rd.planeLabels(initialRankState('three-scores')), [[0, 'q', [4, 0]], [1, 'x₁', [3, 1]], [2, 'x₂', [4, 3]], [3, 'x₃', [2, 0]]].map(([index, text, tip]) => ({ index, text, tip })));
+	assert.deepEqual(rd.planeLabels(centered).map(({ text, tip }) => [text, tip]), [['cat', [1, 2]], ['dog', [1, 1]], ['lion', [-1, 1]], ['goldfish', [1, -3]], ['shark', [-2, -1]]]);
+}
+
+// ---- VectorRank (decision 0030): the borrowed pieces ----
+// VectorRank draws on the published vector board's plane, with its arrow, its step buttons and its label search. The
+// published output is held by the vector fixtures; this block holds what the new board may ask for beyond it.
+{
+	const { execFileSync } = await import('node:child_process');
+	const { readdirSync } = await import('node:fs');
+	const rankShared = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const VECTOR_FOLDER = 'src/components/react/vectorBoard';
+
+	// One search, one plane.
+	const layoutSource = readText(`${VECTOR_FOLDER}/labelLayout.ts`);
+	const placeCrowdedAt = layoutSource.indexOf('function placeCrowded(');
+	assert.ok(placeCrowdedAt >= 0, 'labelLayout has placeCrowded');
+	assert.ok(layoutSource.slice(placeCrowdedAt, layoutSource.indexOf('\n}', placeCrowdedAt)).includes('layoutAmong('), 'placeCrowded calls layoutAmong');
+	assert.equal(layoutSource.match(/= 4000;/g)?.length, 1, 'one search limit, 4,000 steps');
+	assert.deepEqual(readdirSync(VECTOR_FOLDER).filter((name) => readText(`${VECTOR_FOLDER}/${name}`).includes('<Mafs')), ['VectorPlane.tsx'], '<Mafs is in VectorPlane.tsx alone');
+
+	// ---- layoutAmong ----
+	{
+		const { layoutAmong, lineObstacle, arrowObstacles, handleObstacle, axisNumberBoxes, boxesOverlap, fittedBox, obstacleHitsBox } = rankShared;
+		const PLANE_SIZE = 325;
+		const boxOf = (label) => fittedBox(label, label.text, PLANE_SIZE);
+		const request = (id, tip, spots, more = {}) => ({ id, text: id, names: [tip, tip], spots: spots.map((at) => ({ at, away: null })), ...more });
+		const place = (requests, { obstacles = [], arrows = [], numbersCount = false } = {}) => layoutAmong({ requests, obstacles, arrows, planeSize: PLANE_SIZE, numbersCount });
+		const spotOf = ({ labels }, index = 0) => labels[index].at;
+
+		// The axis numbers block a label only when they count.
+		const onNumber = [3, -0.5];
+		const offNumber = [3, 0.8];
+		const byAxis = [request('q', [3, 0], [onNumber, offNumber])];
+		assert.deepEqual(place(byAxis), { labels: [{ id: 'q', text: 'q', at: onNumber, attach: 'center' }], crowded: false }, 'a number gives way');
+		assert.ok(axisNumberBoxes(PLANE_SIZE).some((number) => boxesOverlap(number, boxOf(place(byAxis).labels[0]))), 'the first spot is on a number');
+		assert.deepEqual(spotOf(place(byAxis, { numbersCount: true })), offNumber, 'a counted number blocks');
+
+		// An obstacle blocks every label but the one that may cover it.
+		const shaft = arrowObstacles('q', [0, 0], [4, 4], 2.5, PLANE_SIZE);
+		const onShaft = [2, 2];
+		const besideShaft = [1, 3];
+		const byShaft = { obstacles: shaft };
+		const near = { names: [[0, 0], [4, 4]] };
+		assert.deepEqual(spotOf(place([request('q', [4, 4], [onShaft, besideShaft], near)], byShaft)), besideShaft, 'an arrow blocks its own label by default');
+		assert.deepEqual(spotOf(place([request('q', [4, 4], [onShaft, besideShaft], { ...near, mayCover: ['q'] })], byShaft)), onShaft, 'unless the label may cover it');
+		assert.deepEqual(spotOf(place([request('q', [4, 4], [onShaft, besideShaft], { ...near, mayCover: ['x'] })], byShaft)), besideShaft, 'mayCover names one obstacle, not all');
+
+		// Two labels keep apart, the first one asked for keeping its spot. Without the air between them it is crowded.
+		const twoLabels = (secondSpot) => place([request('q', [2, 2], [[2, 2]]), request('x', [2, 2], [[2, 2], secondSpot])]);
+		for (const [secondSpot, crowded] of [[[2, 3.2], false], [[2, 3], true]]) {
+			const pair = twoLabels(secondSpot);
+			assert.deepEqual([pair.labels.map(({ at }) => at), pair.crowded], [[[2, 2], secondSpot], crowded]);
+			assert.ok(!boxesOverlap(...pair.labels.map(boxOf)));
+		}
+
+		// Nearer another arrow's tip than its own: taken only when nothing better is left, and then it is crowded.
+		const tips = [{ id: 'q', from: [2, 2], to: [2, 2] }, { id: 'x', from: [2, 3.4], to: [2, 3.4] }];
+		assert.deepEqual(place([request('q', [2, 2], [[2, 3.4], [2, 1.2]])], { arrows: tips }), { labels: [{ id: 'q', text: 'q', at: [2, 1.2], attach: 'center' }], crowded: false });
+		assert.deepEqual(place([request('q', [2, 2], [[2, 3.4]])], { arrows: tips }), { labels: [{ id: 'q', text: 'q', at: [2, 3.4], attach: 'center' }], crowded: true });
+
+		// Nothing clear: the least crowded spot, and never a missing label.
+		const walls = [...lineObstacle('one', [-4, 2], [4, 2], 3, PLANE_SIZE), ...lineObstacle('two', [2, -4], [2, 4], 3, PLANE_SIZE)];
+		const boxedIn = place([request('q', [2, 2], [[2, 2], [3, 2]])], { obstacles: walls });
+		assert.deepEqual([spotOf(boxedIn), boxedIn.crowded], [[3, 2], true], 'one line crossed rather than two');
+		assert.throws(() => place([request('q', [0, 0], [])]), /layoutAmong: the "q" label has no spot to try/);
+
+		// A handle is the dot Mafs draws, 8px around its point.
+		const handle = handleObstacle('q', [2, 2], PLANE_SIZE);
+		assert.equal(handle.id, 'handle q');
+		const pixel = rankShared.unitsPerPixel(PLANE_SIZE);
+		const boxFrom = (left) => ({ left, right: left + 1, bottom: 1.5, top: 2.5 });
+		assert.ok(obstacleHitsBox(handle, boxFrom(2 + 7.9 * pixel)) && !obstacleHitsBox(handle, boxFrom(2 + 8.1 * pixel)), 'the dot is 8px in radius');
+	}
+
+	// ---- The plane, the arrow and the step buttons, as server markup ----
+	// Mafs draws nothing on the server until it knows its width, so the child hands it the plane's own size.
+	const script = `
+		const { registerHooks } = await import('node:module');
+		registerHooks({
+			resolve(specifier, context, nextResolve) {
+				const found = nextResolve(specifier, context);
+				return specifier === 'mafs' && !context.parentURL?.endsWith('?sized') ? { ...found, url: found.url + '?sized', format: 'module', shortCircuit: true } : found;
+			},
+			load(url, context, nextLoad) {
+				if (!url.endsWith('?sized')) return nextLoad(url, context);
+				const source = 'import { createElement } from "react"; import { Mafs as Real } from "mafs"; export * from "mafs"; export const Mafs = (props) => createElement(Real, { ...props, width: props.height });';
+				return { format: 'module', source, shortCircuit: true };
+			},
+		});
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const load = (file) => import('./' + '${VECTOR_FOLDER}/' + file);
+		const { default: VectorPlane, Arrow, PlaneFrame } = await load('VectorPlane.tsx');
+		const { AxisStepper } = await load('VectorSteppers.tsx');
+		const { initialState } = await load('state.ts');
+		const markup = (component, props, ...children) => renderToStaticMarkup(createElement(component, props, ...children));
+		const label = { id: 'q', text: 'q', at: [3, 1], attach: 'center' };
+		const handle = { id: 'q', point: [4, 0], onMove() {} };
+		const frame = (props) => markup(PlaneFrame, { size: 325, labels: [label], handles: [handle], ...props }, createElement(Arrow, { tip: [4, 0] }));
+		const refused = { name: 'Move q east or west', value: '5', buttonName: (direction) => (direction === 1 ? 'east' : 'west'), refusedByNote: (direction) => (direction === 1 ? 'note' : null), onStep() {} };
+		const steps = [];
+		const [down, , up] = AxisStepper({ ...refused, onStep: (direction) => steps.push(direction) }).props.children;
+		down.props.onClick();
+		up.props.onClick();
+		process.stdout.write(JSON.stringify({
+			plain: frame({}),
+			struck: frame({ axisNumberText: (axis, n) => (axis === 'x' && n === 3 ? '' : axis + n) }),
+			bare: frame({ axisNumbers: false }),
+			stepper: markup(AxisStepper, refused),
+			steps,
+			trips: markup(VectorPlane, { state: initialState('trips-add'), linkedId: null, size: 325, onMove() {} }),
+			align: markup(VectorPlane, { state: initialState('align'), linkedId: null, size: 325, onMove() {} }),
+		}));
+	`;
+	const drawn = JSON.parse(execFileSync(process.execPath, ['--import=./scripts/lib/tsx-hooks.mjs', '--input-type=module', '-e', script], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }));
+	// Mafs also writes a few numbers past the plane's edge, where they are cut off; the plane shows ±5.
+	const textsOf = (html) => [...html.matchAll(/<text\b[^>]*>([^<]*)</g)].map(([, text]) => text).filter((text) => text !== '' && !/[6-9]/.test(text)).sort();
+	const twice = (texts) => [...texts, ...texts];
+	const NONZERO = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5];
+	const NUMBERS = NONZERO.map((n) => String(n).replace('-', '−'));
+	assert.deepEqual(textsOf(drawn.plain), [...twice(NUMBERS), 'q'].sort(), 'both axes numbered as on the published boards');
+	assert.deepEqual(textsOf(drawn.align).filter((text) => NUMBERS.includes(text)), twice(NUMBERS).sort(), 'align numbers its axes');
+	assert.ok(!textsOf(drawn.trips).some((text) => NUMBERS.includes(text)), 'the trips stage has no axis numbers');
+	assert.deepEqual(textsOf(drawn.bare), ['q'], 'axes without numbers');
+	assert.deepEqual(textsOf(drawn.struck), [...NONZERO.filter((n) => n !== 3).map((n) => `x${n}`), ...NONZERO.map((n) => `y${n}`), 'q'].sort(), 'each axis prints its own text, and "" leaves a number out');
+
+	// The drawing and its words are hidden from screen readers; the handle is not. The handle comes last, on top.
+	const hiddenAt = drawn.plain.indexOf('<g aria-hidden="true">');
+	const handleAt = drawn.plain.indexOf('mafs-movable-point');
+	assert.ok(hiddenAt >= 0 && handleAt > drawn.plain.indexOf('>q<') && drawn.plain.indexOf('>q<') > drawn.plain.indexOf('marker-end') && drawn.plain.indexOf('marker-end') > hiddenAt, 'hidden group with the arrow then its label, then the handle');
+	const between = drawn.plain.slice(hiddenAt, drawn.plain.lastIndexOf('<g', handleAt));
+	assert.equal(between.match(/<g\b/g).length, between.match(/<\/g>/g).length, 'the hidden group closes before the handle');
+
+	assert.equal(
+		drawn.stepper,
+		'<span class="ms-vec-stepper" role="group" aria-label="Move q east or west"><button type="button" class="ms-vec-step" aria-label="west"><span aria-hidden="true">−</span></button><span class="ms-vec-value">5</span><button type="button" class="ms-vec-step" aria-label="east" aria-disabled="true" aria-describedby="note"><span aria-hidden="true">+</span></button></span>',
+	);
+	assert.deepEqual(drawn.steps, [-1, 1], 'each button steps its own way');
+}
+
+// ---- VectorRank (decision 0030): names at the tips ----
+// A name is clear when its box covers no other name (8 px apart), no other arrow's line, head or ring, no handle (its own
+// included), not the ochre segment or average, and no other tip is clearly nearer. Lines count with their width and 2 px
+// more. A state is crowded when no layout is found that way within the search's 4,000 steps; the counts below are of
+// that. Even then no name lies on another or leaves the plane, and an axis number under a name is left out.
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
+	const { isCrowded, rankLabels, rankLayout, struckNumbers } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const ll = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { labelReach } = await import('../src/components/react/vectorBoard/model.ts');
+	const { layoutPlaneSize } = await import('../src/components/react/boardScale.ts');
+	const PLANE_SIZES = [270, 325, 400, 440];
+	const boxesOf = (labels, size) => labels.map((label) => ll.fittedBox(label, label.text, size));
+	const grown = ({ left, right, bottom, top }, by) => ({ left: left - by, right: right + by, bottom: bottom - by, top: top + by });
+	const collisions = (boxes) => boxes.flatMap((box, at) => boxes.slice(at + 1).filter((other) => ll.boxesOverlap(box, other)));
+
+	const preset = (id) => run(placed('three-scores'), { type: 'preset', id });
+	const centered = (state) => run(state, { type: 'view', view: 'center' });
+	const goldfish = placed('shared-offset', [3, [4, 0]]);
+	// The pinned states, with the axis numbers each leaves out at 270, 325 and 440 px.
+	const PINNED = {
+		scoresBefore: [initialRankState('three-scores'), 'x3 x5', 'x3', ''],
+		animalsBefore: [initialRankState('animal-map'), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
+		sharedBefore: [initialRankState('shared-offset'), 'x3 x4', '', ''],
+		start: [placed('three-scores'), 'x3 x5', 'x3', ''],
+		agree: [preset('equal-lengths'), 'x5', '', ''],
+		origin: [preset('move-origin'), 'x-2 x-1 y1 x2 y2', 'x-2 x-1 y1 y2', 'x-1 y1 y2'],
+		double: [preset('double-x3'), 'x4 x5', 'x4', 'x4'],
+		x3AtOrigin: [placed('three-scores', [3, [0, 0]]), 'x5', '', ''],
+		qAtOrigin: [placed('three-scores', [0, [0, 0]]), 'x3', 'y1 x3', ''],
+		animals: [placed('animal-map'), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
+		farDog: [placed('animal-map', [1, [3, 3]]), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
+		lionAtOrigin: [placed('animal-map', [2, [0, 0]]), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
+		catAtOrigin: [placed('animal-map', [0, [0, 0]]), 'y-4 y-3 y-1 x1', 'y-4 y-3 y-1 x1', 'y-4 y-3 x1'],
+		shared: [placed('shared-offset'), 'x3 x4', '', ''],
+		centered: [centered(placed('shared-offset')), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
+		goldfish: [goldfish, 'y2 x3 y3 x4 x5', 'y2', ''],
+		goldfishCentered: [centered(goldfish), 'y-4 y-3', 'y-3', 'y-3'],
+		offBoard: [placed('shared-offset', [1, [-5, -5]]), '', '', ''],
+	};
+	for (const [name, [state, ...struck]] of Object.entries(PINNED)) {
+		[270, 325, 440].forEach((size, at) => {
+			const where = `${name} at ${size} px`;
+			const labels = rankLabels(state, size);
+			assert.deepEqual(labels.map(({ text }) => text), rd.planeLabels(state).map(({ text }) => text), where);
+			assert.equal(isCrowded(state, size), false, where);
+			assert.equal(struckNumbers(state, size).map(({ axis, n }) => `${axis}${n}`).join(' '), struck[at], where);
+			// At 150 % text the plane is laid out at its base size, so every name keeps its grid spot.
+			assert.deepEqual(rankLabels(state, layoutPlaneSize(size * 1.5, 1.5)), labels, where);
+			// Clear, measured again here: 4 px round each name, bare lines, and the 8 px handle dots.
+			const px = ll.unitsPerPixel(size);
+			const boxes = boxesOf(labels, size);
+			assert.deepEqual(collisions(boxes.map((box) => grown(box, 3.99 * px))), [], where);
+			const tips = rd.planeLabels(state).map(({ tip }) => tip);
+			const ochre = rd.ochreOf(state);
+			const marks = ochre?.kind === 'segment' ? [[ochre.from, ochre.to]] : ochre?.kind === 'average' ? [[[0, 0], ochre.tip]] : [];
+			boxes.forEach((box, own) => {
+				tips.forEach((tip, other) => {
+					const shares = tip.every((entry) => entry === 0) && tips[own].every((entry) => entry === 0);
+					if (other !== own && !shares) assert.ok(ll.segmentToBox([0, 0], tip, box) > px, `${where}: ${labels[own].text} on ${labels[other].text}'s arrow`);
+					if (rd.handlesFor(state).length > 0) assert.ok(ll.segmentToBox(tip, tip, box) >= 7.99 * px, `${where}: ${labels[own].text} on ${labels[other].text}'s handle`);
+				});
+				for (const [from, to] of marks) assert.ok(ll.segmentToBox(from, to, box) > px, `${where}: ${labels[own].text} on the ochre mark`);
+				assert.ok(ll.segmentToBox(tips[own], tips[own], box) <= ll.NAMING_REACH, `${where}: ${labels[own].text} is far from its tip`);
+			});
+		});
+	}
+
+	// One arrow at a time over the whole board, from the opening and from each preset. 270 px in full, every third state at
+	// the larger sizes; the full counts there, 11, 7 and 3 on shared-offset and else 0, were taken once outside this suite.
+	// Each row: the counts in the arrows view, then with the average subtracted, where the setup has that switch.
+	const CROWDED = {
+		'three-scores from start': [[0, 0, 0, 0], null],
+		'three-scores from equal-lengths': [[0, 0, 0, 0], null],
+		'three-scores from move-origin': [[0, 0, 0, 0], null],
+		'three-scores from double-x3': [[0, 0, 0, 0], null],
+		'animal-map': [[0, 0, 0, 0], null],
+		'shared-offset': [[27, 6, 1, 0], [0, 0, 0, 0]],
+	};
+	for (const [key, [inArrows, inCenter]] of Object.entries(CROWDED)) {
+		const [id, from] = key.split(' from ');
+		const start = from ? RANK_SETUPS[id].presets.find((candidate) => candidate.id === from) : null;
+		const base = start ? [start.query, ...start.stored] : initialRankState(id).arrows;
+		const states = allRankStates(id, { from }).filter((state) => state.checked && !state.tableOpen && !state.refusal && !state.feedback && state.arrows.filter((v, at) => v.join() !== base[at].join()).length <= 1);
+		for (const [view, counts] of [['arrows', inArrows], ['center', inCenter]]) {
+			const shown = states.filter((state) => state.view === view);
+			assert.equal(shown.length > 0, counts !== null, `${key}, ${view}`);
+			const found = PLANE_SIZES.map((size) => {
+				const numbers = ll.axisNumberBoxes(size);
+				const reach = labelReach(size) + 1e-9;
+				return shown.filter((_, at) => size === 270 || at % 3 === 0).filter((state) => {
+					const { labels, crowded } = rankLayout(state, size);
+					const boxes = boxesOf(labels, size);
+					const where = `${key}, ${view}, ${size} px, ${state.arrows.join(' | ')}`;
+					if (collisions(boxes).length > 0) assert.fail(`${where}: a name lies on another`);
+					if (boxes.some(({ left, right, bottom, top }) => Math.min(left, bottom) < -reach || Math.max(right, top) > reach)) assert.fail(`${where}: a name leaves the plane`);
+					const ochre = rd.ochreOf(state);
+					if (!crowded && ochre?.kind === 'segment' && boxes.some((box) => ll.segmentToBox(ochre.from, ochre.to, box) === 0)) assert.fail(`${where}: a name lies on the ochre segment`);
+					// The numbers are checked wherever a name is likeliest to meet one: crowded, or an arrow moved along the x-axis.
+					if (crowded || state.arrows[state.mover][1] === 0) {
+						const struck = new Set(struckNumbers(state, size).map(({ axis, n }) => `${axis}${n}`));
+						numbers.forEach((number, at) => {
+							const n = Math.floor(at / 2) - 5;
+							const drawn = `${at % 2 === 0 ? 'x' : 'y'}${n < 0 ? n : n + 1}`;
+							assert.equal(struck.has(drawn), boxes.some((box) => ll.boxesOverlap(box, number)), `${where}: ${drawn}`);
+						});
+					}
+					return crowded;
+				}).length;
+			});
+			if (counts) assert.deepEqual(found, counts, `${key}, ${view}`);
+		}
+	}
+}
+
+// ---- VectorRank (decision 0030): each name at its own arrow ----
+// Where names have no room, one may cross a line, but none may stand at another arrow's tip, where it reads as that
+// arrow's name. And two lines that must stay true: an average of (0, 0) moves nothing back, and no "three rankings" while
+// one of them is empty. The last assert keeps the handles on the board: nothing else reads that prop.
+{
+	const { words: rd, allRankStates, placed, run } = await rankWords();
+	const { rankLayout } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const ll = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const PLANE_SIZE = 270;
+	const MOST_LEAD_PX = 4.5;
+	for (const id of ['three-scores', 'animal-map', 'shared-offset']) {
+		for (const state of allRankStates(id).filter(({ checked, tableOpen }) => checked && !tableOpen)) {
+			const tips = rd.planeLabels(state).map(({ tip }) => tip);
+			rankLayout(state, PLANE_SIZE).labels.forEach((label, own) => {
+				const box = ll.fittedBox(label, label.text, PLANE_SIZE);
+				const lead = (tip) => (ll.segmentToBox(tips[own], tips[own], box) - ll.segmentToBox(tip, tip, box)) / ll.unitsPerPixel(PLANE_SIZE);
+				tips.forEach((tip, other) => assert.ok(tip.join() === tips[own].join() || lead(tip) <= MOST_LEAD_PX, `${id}, ${state.view}, ${tips.join(' | ')}: "${label.text}" stands at arrow ${other}'s tip`));
+			});
+		}
+	}
+
+	// The five arrows add up to nothing, so with the switch on every one is where it was.
+	const balanced = placed('shared-offset', [0, [1, 2]], [1, [1, 1]], [2, [-1, 1]], [3, [1, -3]], [4, [-2, -1]]);
+	const centered = run(balanced, { type: 'view', view: 'center' });
+	assert.equal(centered.view, 'center');
+	assert.deepEqual(rd.readoutLines(centered)[0], { visible: 'Average of the five vectors: (0, 0), so no arrow moved.', spoken: 'Average of the five vectors: 0, 0, so no arrow moved.' });
+	assert.match(rd.announcementFor(centered, { type: 'view', view: 'center' }), /^Average of the five vectors: 0, 0, so no arrow moved\. By cosine with cat: dog/);
+
+	assert.equal(rd.chalkNote(placed('three-scores', [0, [0, 0]])), null, 'no arrow has a cosine with q, so there are two rankings');
+	for (const state of allRankStates('three-scores').filter((state) => rd.chalkNote(state))) assert.ok(!rd.readoutLines(state)[0].visible.includes('none'));
+
+	assert.ok(readText('src/components/react/vectorBoard/VectorPlane.tsx').includes('constrain={handle.constrain}'), 'a handle keeps to its own limits');
+}
+
+// ---- VectorRank (decision 0030): what shows on the plane ----
+// The plane's marks, bottom to top, and how much of each stays visible under everything drawn over it: shafts, casings,
+// arrowheads and handle dots. One mark is ochre in every state, or none in exactly the named exceptions, and at least
+// 10 px² of it shows at 270 and 325 px, wherever a single arrow is dragged. The names keep clear of it (the block above).
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
+	const { CASING_WEIGHT, OCHRE_UNDER_WEIGHT, RANK_LAYERS, ochreLayer, rankMarks } = await import('../src/components/react/vectorRank/rankMarks.ts');
+	const { ARROW_WEIGHT, OCHRE_WEIGHT } = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	assert.deepEqual([OCHRE_UNDER_WEIGHT, CASING_WEIGHT, ARROW_WEIGHT, OCHRE_WEIGHT], [7, 5.5, 2.5, 3]);
+	assert.deepEqual([...RANK_LAYERS], ['ochre-under', 'query', 'stored', 'ochre-over', 'labels', 'handles']);
+	const preset = (id) => run(placed('three-scores'), { type: 'preset', id });
+	const centered = (state) => run(state, { type: 'view', view: 'center' });
+
+	// ---- The order, on the pinned states ----
+	// "~" is dashed, "!" ochre, "[7]" a wide ochre line and "[casing]" a plane-colored one directly under that arrow.
+	const NAMES = { 'three-scores': ['q', 'x₁', 'x₂', 'x₃'], 'animal-map': ['cat', 'dog', 'lion', 'goldfish', 'shark'], 'shared-offset': ['cat', 'dog', 'lion', 'goldfish', 'shark'] };
+	const nameOf = (mark, setupId) => (mark.id.startsWith('arrow ') ? NAMES[setupId][Number(mark.id.slice(6))] : mark.id);
+	const underOf = ({ under }) => (!under ? '' : under.tone === 'board' ? '[casing]' : `[${under.weight}]`);
+	const drawing = (state) => rankMarks(state).map((mark) => `${underOf(mark)}${nameOf(mark, state.setupId)}${mark.dashed ? '~' : ''}${mark.tone === 'ochre' ? '!' : ''}${mark.kind === 'segment' ? mark.weight : ''}`).join(' ');
+	for (const [state, expected] of [
+		[initialRankState('three-scores'), 'q! x₁~ x₂~ x₃~'],
+		[placed('three-scores'), 'segment!3 q x₁~ x₂~ [casing]x₃~'],
+		[preset('equal-lengths'), 'q x₁~ x₂~ x₃~ segment!3'],
+		[preset('move-origin'), 'segment!3 q x₁~ x₂~ x₃~'],
+		[preset('double-x3'), 'q x₁~ x₂~ [casing]x₃~'],
+		[placed('three-scores', [1, [0, 3]]), 'segment!7 q x₁~ x₂~ [casing]x₃~'],
+		[initialRankState('animal-map'), 'cat! dog~ lion~ goldfish~ shark~'],
+		[placed('animal-map'), 'cat dog~! lion~ goldfish~ shark~'],
+		[placed('animal-map', [0, [2, 2]]), 'cat dog~! lion~ goldfish~ shark~'],
+		[placed('shared-offset'), 'average! cat dog~ lion~ goldfish~ shark~'],
+		[placed('shared-offset', [0, [4, 2]], [3, [5, 0]], [4, [3, 0]]), 'average! cat dog~ lion~ goldfish~ shark~'],
+		[placed('shared-offset', [0, [4, 2]], [3, [4, 1]], [4, [4, 1]]), '[7]average! cat dog~ lion~ goldfish~ shark~'],
+		[centered(placed('shared-offset')), 'cat dog~! lion~ goldfish~ shark~'],
+	]) assert.equal(drawing(state), expected);
+	assert.deepEqual(rankMarks(placed('three-scores')).at(-1).under, { tone: 'board', weight: CASING_WEIGHT });
+	assert.deepEqual([placed('three-scores'), preset('equal-lengths'), preset('double-x3'), placed('animal-map'), initialRankState('three-scores')].map(ochreLayer), ['under', 'over', 'under', 'under', 'under'], 'only a segment one square long goes over the arrows');
+
+	// ---- What stays visible ----
+	const HANDLE_DOT_PX = 6;
+	const DASH_PX = 4;
+	const DASH_AND_GAP_PX = 7;
+	const SAMPLE_PX = 0.5;
+	const inner = ([ax, ay], [bx, by]) => ax * bx + ay * by;
+	/** A line of this width; a dashed one covers only its dashes. `points` samples it once in every SAMPLE_PX square. */
+	function lineShape(id, from, to, width, dashed = false) {
+		const reach = Math.hypot(to[0] - from[0], to[1] - from[1]);
+		const way = [(to[0] - from[0]) / reach, (to[1] - from[1]) / reach];
+		const covers = (x, y) => {
+			const along = (x - from[0]) * way[0] + (y - from[1]) * way[1];
+			const aside = way[0] * (y - from[1]) - way[1] * (x - from[0]);
+			return along >= 0 && along <= reach && Math.abs(aside) <= width / 2 && (!dashed || along % DASH_AND_GAP_PX < DASH_PX);
+		};
+		return { id, covers, points: () => samplesOf(from, way, reach, () => width / 2) };
+	}
+	/** Mafs' arrowhead: 8 stroke widths long and as wide, its point on the tip. */
+	function headShape(id, tip, weight) {
+		const reach = Math.hypot(...tip);
+		const back = [-tip[0] / reach, -tip[1] / reach];
+		const covers = (x, y) => {
+			const along = (x - tip[0]) * back[0] + (y - tip[1]) * back[1];
+			const aside = back[0] * (y - tip[1]) - back[1] * (x - tip[0]);
+			return along >= 0 && along <= 8 * weight && Math.abs(aside) <= along / 2;
+		};
+		return { id, covers, points: () => samplesOf(tip, back, 8 * weight, (along) => along / 2) };
+	}
+	function* samplesOf(from, way, end, halfWidthAt) {
+		for (let along = SAMPLE_PX / 2; along < end; along += SAMPLE_PX) {
+			for (let side = SAMPLE_PX / 2; side < halfWidthAt(along); side += SAMPLE_PX) {
+				for (const off of [side, -side]) yield [from[0] + along * way[0] - off * way[1], from[1] + along * way[1] + off * way[0]];
+			}
+		}
+	}
+	/** Every shape on a plane `size` px wide, bottom to top, in px from the origin. A zero vector's ring is left out. */
+	function shapesOn(state, size, marks = rankMarks(state)) {
+		const px = ([x, y]) => [(x * size) / 11, (y * size) / 11];
+		const drawn = marks.flatMap((mark) => {
+			if (mark.kind === 'segment') return [lineShape(mark.id, px(mark.from), px(mark.to), mark.weight)];
+			if (mark.tip.every((entry) => entry === 0)) return [];
+			const tip = px(mark.tip);
+			const under = mark.under ? [lineShape(mark.under.tone === 'board' ? 'casing' : mark.id, [0, 0], tip, mark.under.weight)] : [];
+			return [...under, lineShape(mark.id, [0, 0], tip, mark.weight, mark.dashed), headShape(mark.id, tip, mark.weight)];
+		});
+		const dots = rd.handlesFor(state).map(({ index }) => {
+			const [x, y] = px(state.arrows[index]);
+			return { id: 'handle', covers: (atX, atY) => Math.hypot(atX - x, atY - y) <= HANDLE_DOT_PX, points: () => [] };
+		});
+		return [...drawn, ...dots];
+	}
+	/** How much of a mark shows, in px², counted up to `enough`. */
+	function shownArea(shapes, id, enough = Infinity) {
+		let area = 0;
+		for (const [at, shape] of shapes.entries()) {
+			if (shape.id !== id) continue;
+			const over = shapes.slice(at + 1);
+			for (const [x, y] of shape.points()) {
+				// The gaps of a dashed line are sampled too, and show nothing of it.
+				if (!shape.covers(x, y) || over.some((above) => above.covers(x, y))) continue;
+				area += SAMPLE_PX * SAMPLE_PX;
+				if (area >= enough) return area;
+			}
+		}
+		return area;
+	}
+
+	// The model itself: a line's area, a head's, and a handle's bite out of one.
+	const near = (value, expected, slack, why) => assert.ok(Math.abs(value - expected) <= slack, `${why}: ${value}, about ${expected}`);
+	near(shownArea([lineShape('line', [0, 0], [100, 0], 3)], 'line'), 300, 1, 'a solid line');
+	near(shownArea([lineShape('line', [0, 0], [70, 0], 3, true)], 'line'), 120, 2, 'a dashed line shows its dashes');
+	near(shownArea([headShape('head', [100, 0], 2.5)], 'head'), 200, 12, 'an arrowhead 20 px long and wide');
+	near(shownArea([headShape('head', [100, 0], 2.5), { id: 'dot', covers: (x, y) => Math.hypot(x - 100, y) <= HANDLE_DOT_PX }], 'head'), 200 - 17, 14, 'less what a handle covers');
+
+	const ENOUGH_PX2 = 10;
+	const WIDTHS = [270, 325];
+	const agreeArea = shownArea(shapesOn(preset('equal-lengths'), 270), 'segment');
+	near(agreeArea, 39, 3, 'All three agree at 270 px');
+	// Without the rule for a one-square segment it would vanish there.
+	const arrowsLast = (marks) => [...marks.filter(({ layer }) => layer === 'ochre-over'), ...marks.filter(({ layer }) => layer !== 'ochre-over')];
+	assert.equal(shownArea(shapesOn(preset('equal-lengths'), 270, arrowsLast(rankMarks(preset('equal-lengths')))), 'segment'), 0, 'the measure bites');
+	// And at 3 px it would vanish along the query.
+	const firstDrag = placed('three-scores', [1, [0, 3]]);
+	const narrow = rankMarks(firstDrag).map((mark) => (mark.id === 'segment' ? { ...mark, weight: OCHRE_WEIGHT } : mark));
+	assert.ok(shownArea(shapesOn(firstDrag, 270, narrow), 'segment') < shownArea(shapesOn(firstDrag, 270), 'segment') / 4);
+
+	// Where names are packed, each stands nearest its own arrow's tip. Elsewhere another may be up to 4 px nearer.
+	const { rankLayout } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const { fittedBox, segmentToBox } = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const packed = allRankStates('shared-offset').filter((state) => state.checked && !state.tableOpen && state.view === 'arrows').map((state) => ({ state, layout: rankLayout(state, WIDTHS[0]) })).filter(({ layout }) => layout.crowded);
+	assert.ok(packed.length >= 27);
+	for (const { state, layout } of packed) {
+		layout.labels.forEach((label, own) => {
+			const box = fittedBox(label, label.text, WIDTHS[0]);
+			const gaps = state.arrows.map((tip) => segmentToBox(tip, tip, box));
+			assert.ok(gaps[own] <= Math.min(...gaps) + 1e-9, `${JSON.stringify(state.arrows)}: "${label.text}" is nearest its own tip`);
+		});
+	}
+
+	/** Whether the state should have no ochre mark, worked out here from plain numbers. */
+	function hasNoMark({ setupId, checked, view, arrows }) {
+		if (!checked) return false;
+		const mean = [0, 1].map((axis) => arrows.reduce((sum, tip) => sum + tip[axis], 0) / arrows.length);
+		if (setupId === 'shared-offset' && view === 'arrows') return mean.every((entry) => entry === 0);
+		const [query, ...stored] = view === 'center' ? arrows.map(([x, y]) => [x - mean[0], y - mean[1]]) : arrows;
+		const isTiny = (v) => Math.hypot(...v) < 1e-9;
+		const scores = setupId === 'three-scores' ? stored.map(([x, y]) => -Math.hypot(x - query[0], y - query[1])) : stored.filter((tip) => !isTiny(tip)).map((tip) => inner(query, tip) / (Math.hypot(...query) * Math.hypot(...tip)));
+		const best = Math.max(...scores);
+		if (setupId === 'three-scores' ? best === 0 : isTiny(query)) return true;
+		return scores.filter((score) => best - score < 1e-9).length !== 1;
+	}
+	const answered = (id, from) => allRankStates(id, from ? { from } : {}).filter(({ tableOpen, view }) => !tableOpen && view !== 'unit');
+	const sweeps = [...RANK_SETUPS['three-scores'].presets.map(({ id }) => ['three-scores', id]), ['animal-map'], ['shared-offset']];
+	for (const [id, from] of sweeps) {
+		// One state for each way the arrows can look: picks and the verdict change nothing on the plane.
+		const looks = new Map(answered(id, from).map((state) => [JSON.stringify([state.checked, state.view, state.arrows]), state]));
+		assert.ok(looks.size > 370, `${id} from ${from}: ${looks.size} looks`);
+		for (const state of looks.values()) {
+			const where = `${id}, ${state.view}, ${JSON.stringify(state.arrows)}`;
+			const marks = rankMarks(state);
+			const ochre = marks.filter(({ tone }) => tone === 'ochre');
+			assert.equal(ochre.length, hasNoMark(state) ? 0 : 1, `${where}: one ochre mark, or none in a named exception`);
+			assert.deepEqual(marks.map(({ layer }) => RANK_LAYERS.indexOf(layer)), marks.map(({ layer }) => RANK_LAYERS.indexOf(layer)).sort(), `${where}: bottom to top`);
+			assert.deepEqual(marks.filter(({ layer }) => layer === 'stored').map(({ dashed, id: mark }) => [dashed, mark]), state.arrows.slice(1).map((_, at) => [true, `arrow ${at + 1}`]), `${where}: stored arrows dashed, in order`);
+			for (const size of WIDTHS) {
+				const shapes = shapesOn(state, size, marks);
+				for (const { id: mark } of ochre) assert.ok(shownArea(shapes, mark, ENOUGH_PX2) >= ENOUGH_PX2, `${where} at ${size} px: ${shownArea(shapes, mark)} px² of ochre shows`);
+				const [query] = rd.planeLabels(state);
+				if (query.tip.every((entry) => entry === 0)) continue;
+				const coincides = rd.casedArrows(state).some((index) => state.arrows[index].join() === state.arrows[0].join());
+				if (!coincides) assert.ok(shownArea(shapes, 'arrow 0', SAMPLE_PX) > 0, `${where} at ${size} px: something of the query shows unless a cased arrow ends on its tip`);
+			}
+		}
+	}
+}
+
+// ---- VectorRank (decision 0030): files, styles and the lab page ----
+// The rules every file of the board keeps, read from the folder so that a later file can't skip them.
+{
+	const { readdirSync } = await import('node:fs');
+	const REACT = 'src/components/react';
+	const RANK_FILES = ['RankPlane.tsx', 'RankSteppers.tsx', 'rankDescribe.ts', 'rankLayout.ts', 'rankMarks.ts', 'rankModel.ts', 'rankSetups.ts', 'rankState.ts'];
+	assert.deepEqual(readdirSync(`${REACT}/vectorRank`).sort(), RANK_FILES, 'every file of vectorRank/ is listed');
+	const banned = new RegExp(['pro', 'mpt|swe', 'et'].join(''), 'i');
+	const british = /centre|colour|metre\b|normalis|standardis|summaris|neighbour|favour|greyed|greys\b|grey\b/i;
+	const scan = (name, source) => {
+		// The plane draws through PlaneFrame, so VectorPlane.tsx stays the one vector file with a Mafs plane.
+		for (const token of ['<Mafs', '<LaTeX', 'katex', '—', 'Line.Segment', 'strokeDasharray', '--ms-mu', '--ms-sigma', 'plotColors.mu', 'plotColors.sigma']) assert.ok(!source.includes(token), `${name} contains "${token}"`);
+		assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(source), `${name} has no hex color`);
+		assert.ok(!banned.test(source) && !british.test(source), `${name}: American spelling, no banned word`);
+		assert.ok(!/\b(toFixed|formatNumber|decimalText)\(|toLocaleString|toPrecision|Intl\./.test(source), `${name} formats no number itself`);
+		// Weights are base px. Arrow multiplies its own; whatever is handed to a Mafs shape is multiplied here.
+		for (const [element, tag] of source.matchAll(/<([A-Z]\w*)\b[^<]*?\bweight=\{[^{}]*\}/g)) {
+			const [, weight] = element.match(/\bweight=\{([^{}]*)\}/);
+			assert.equal(/\* boardScale$/.test(weight), tag !== 'Arrow', `${name}: <${tag} weight={${weight}}>`);
+		}
+		for (const [, size] of source.matchAll(/\bsize=\{([^{}]*)\}/g)) assert.ok(['size', 'planeSize'].includes(size), `${name}: size={${size}} is a plane's`);
+	};
+	for (const file of RANK_FILES) scan(file, readText(`${REACT}/vectorRank/${file}`));
+	const island = readText(`${REACT}/VectorRank.tsx`);
+	scan('VectorRank.tsx', island);
+	for (const broken of ['<Mafs>', '<Arrow color="#fff" />', '<Segment from={a} weight={3} />', '<Segment weight={OCHRE_WEIGHT} />', '<Arrow tip={tip} weight={weight * boardScale} />', 'value.toFixed(2)', 'plotColors.sigma', '<Text size={14} />']) {
+		assert.throws(() => scan('sample.tsx', broken), assert.AssertionError, `the scan catches ${broken}`);
+	}
+	const plane = readText(`${REACT}/vectorRank/RankPlane.tsx`);
+	assert.equal(plane.match(/\bweight=\{/g).length, 4, 'the segment, the circle, the line under an arrow, and the arrow');
+	assert.ok(plane.includes('layoutPlaneSize(size, boardScale)'), "names are placed at the plane's base size");
+	assert.ok(/import \{ Arrow, PlaneFrame \} from "\.\.\/vectorBoard\/VectorPlane\.tsx"/.test(plane));
+
+	assert.match(island, /^import useGuidedBoard from /m);
+	assert.ok(island.includes('assertRankSetupId(setupId);\n'), 'an unknown setup is refused before anything is drawn');
+	const folds = [...island.matchAll(/<TableFold\b(?:=>|[^>])*>([\s\S]*?)<\/TableFold>/g)].map(([, inside]) => inside.trim());
+	assert.deepEqual(folds, ['<ValueTable {...tableFor(state)} />'], 'the value table is the one thing under Table view, and tableFor sets fit');
+	// The published boards share a chunk with every file they borrow from each other, and one more importer can split it.
+	assert.ok(!/linearRegression\/|LiveLines|normalDistribution\//.test([...RANK_FILES.map((file) => readText(`${REACT}/vectorRank/${file}`)), island].join('\n')), "no other board's own file is loaded");
+
+	// The board's marked part of components.css, and nothing of the board outside it.
+	const css = readText('src/styles/components.css');
+	const [open, close] = ['/* ---- VectorRank (decision 0030) ---- */', '/* ---- end VectorRank ---- */'];
+	for (const marker of [open, close]) assert.equal(css.split(marker).length, 2, `"${marker}" occurs once`);
+	const tablesEnd = '/* ---- end VectorBoard2D tables ---- */';
+	assert.ok(css.indexOf(tablesEnd) < css.indexOf(open) && css.indexOf(close) < css.indexOf('/* Lists stage:'), "among the vector boards' own rules");
+	const part = css.slice(css.indexOf(open), css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
+	assert.equal(css.split('.ms-vec-rank').length, part.split('.ms-vec-rank').length, 'no rule of the board is anywhere else');
+	const selectors = [...part.matchAll(/([^{};]+)\{/g)].flatMap(([, selector]) => selector.split(',')).map((selector) => selector.trim()).filter((selector) => !selector.startsWith('@'));
+	assert.deepEqual([...new Set(selectors)], ['.ms-vec-rank .ms-vec-plane', '.ms-vec-rank .ms-vec-feedback', '.ms-vec-rank .ms-chalk-note', '.ms-vec-rank .MafsView .mafs-movable-point .mafs-movable-point-hitbox', '.ms-vec-rank .mafs-movable-point :not(.mafs-movable-point-hitbox)'], 'a published vector board matches none');
+	assert.ok(!/\dpx\b|#[0-9a-fA-F]{3,8}\b|--ms-mu|--ms-sigma/.test(part), 'rem only, no color of its own');
+	assert.ok(part.includes('min-block-size: 0;'), 'the square is kept before Mafs has measured it');
+	assert.ok(part.includes('max-inline-size: calc(50% - 1.5rem);'), 'the note stops short of the y-axis');
+
+	// The draft lab page: the three boards come after the seven published ones, whose captured ids count islands.
+	const lab = readText('src/content/docs/lab/vector-board.mdx');
+	assert.ok(lab.includes('\ndraft: true\n'));
+	const shown = [...lab.matchAll(/<div class="not-content">\n {2}<(\w+) client:visible setup="([\w-]+)" \/>\n<\/div>/g)].map(([, name, setup]) => [name, setup]);
+	const { SETUPS } = await import('../src/components/react/vectorBoard/setups.ts');
+	const { RANK_SETUP_IDS } = await import('../src/components/react/vectorRank/rankSetups.ts');
+	assert.deepEqual(shown, [...Object.keys(SETUPS).map((id) => ['VectorBoard2D', id]), ...RANK_SETUP_IDS.map((id) => ['VectorRank', id])]);
+}
+
+// ---- VectorRank (decision 0030): the board on the page ----
+// The island rendered in every pinned state, with the plane drawn, against its strings and its drawing; then its handlers
+// called one by one. The first part shows what a reader gets and in which order, the second that a drag is silent and
+// said once, a click is not said at all, and every control sends its own action.
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, answered, placed, run } = await rankWords();
+	const { rankLabels, struckNumbers } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const { rankMarks } = await import('../src/components/react/vectorRank/rankMarks.ts');
+	const SETUP_IDS = Object.keys(RANK_SETUPS);
+	const preset = (id) => ({ type: 'preset', id });
+	const center = { type: 'view', view: 'center' };
+	const table = { type: 'table', open: true };
+	const pinned = {
+		...Object.fromEntries(SETUP_IDS.map((id) => [`${id} opening`, initialRankState(id)])),
+		...Object.fromEntries(SETUP_IDS.map((id) => [`${id} refused`, run(initialRankState(id), { type: 'pick', row: 0, index: 1 }, ...(id === 'shared-offset' ? [] : [{ type: 'check' }]))])),
+		...Object.fromEntries(SETUP_IDS.map((id) => [`${id} table before`, run(initialRankState(id), table)])),
+		...Object.fromEntries(SETUP_IDS.map((id) => [`${id} answered`, placed(id)])),
+		missed: answered('three-scores', 1, 3, 2),
+		'missed animals': answered('animal-map', 2, 1),
+		'missed offset': answered('shared-offset', 1),
+		...Object.fromEntries(['start', 'equal-lengths', 'move-origin', 'double-x3'].map((id) => [id, run(placed('three-scores'), preset('move-origin'), preset(id))])),
+		'q at the origin': placed('three-scores', [0, [0, 0]]),
+		'x₃ at the origin': placed('three-scores', [3, [0, 0]]),
+		'x₁ in a corner': placed('three-scores', [1, [5, -5]]),
+		'a refused step': run(placed('three-scores', [2, [5, 3]]), { type: 'step', axis: 'x', direction: 1 }),
+		'cat at (2, 2)': placed('animal-map', [0, [2, 2]]),
+		'cat at the origin': placed('animal-map', [0, [0, 0]]),
+		centered: run(placed('shared-offset'), center),
+		'centered fifths': run(placed('shared-offset', [3, [4, 0]]), center, table),
+		'off the board': run(placed('shared-offset', [1, [-5, -5]]), center),
+		'table after': run(placed('three-scores'), table),
+	};
+	assert.equal(pinned['off the board'].refusal, 'off-board');
+
+	// Mafs draws on the server only once it knows its width; the states come in through the opening the island asks for.
+	const PLANE_SIZE = 343;
+	const hooks = `
+		const { registerHooks } = await import('node:module');
+		// By file name: what stands in for an import of VectorRank.tsx or RankPlane.tsx, given the real one's address.
+		const replaced = new Map();
+		const fileOf = (specifier) => specifier.split('/').at(-1).replace(/\\.tsx?$/, '');
+		registerHooks({
+			resolve(specifier, context, nextResolve) {
+				const found = nextResolve(specifier, context);
+				if (specifier === 'mafs' && !context.parentURL?.includes('?sized')) return { ...found, url: found.url + '?sized', format: 'module', shortCircuit: true };
+				if (/\\/(VectorRank|RankPlane)\\.tsx$/.test(context.parentURL ?? '') && replaced.has(fileOf(specifier))) return { ...found, url: found.url + '?replaced=' + fileOf(specifier), format: 'module', shortCircuit: true };
+				return found;
+			},
+			load(url, context, nextLoad) {
+				if (url.endsWith('?sized')) return { format: 'module', shortCircuit: true, source: 'import { createElement } from "react"; import { Mafs as Real } from "mafs"; export * from "mafs"; export const Mafs = (props) => createElement(Real, { ...props, width: props.height });' };
+				const [real, file] = url.split('?replaced=');
+				return file ? { format: 'module', shortCircuit: true, source: replaced.get(file)(real) } : nextLoad(url, context);
+			},
+		});
+		const { createElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+	`;
+	const pages = renderOnServer(`${hooks}
+		replaced.set('rankState', (real) => 'export * from ' + JSON.stringify(real) + '; export const initialRankState = () => globalThis.shownState;');
+		const { default: VectorRank } = await import('./src/components/react/VectorRank.tsx');
+		const pages = {};
+		for (const [name, state] of Object.entries(${JSON.stringify(pinned)})) {
+			globalThis.shownState = state;
+			pages[name] = renderToString(createElement(VectorRank, { setup: state.setupId }));
+		}
+		let unknown = null;
+		try { renderToString(createElement(VectorRank, { setup: 'city-walk' })); } catch (error) { unknown = error.message; }
+		process.stdout.write(JSON.stringify({ pages, unknown }));
+	`);
+	assert.equal(pages.unknown, 'VectorRank: unknown setup "city-walk".');
+
+	const plain = (html) => html.replace(/<!-- -->/g, '').replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+	/** How SpokenText writes a line. */
+	const written = ({ visible, spoken }) => (visible === spoken ? visible : `<span aria-hidden="true">${visible}</span><span class="sr-only">${spoken}</span>`);
+	/** What a screen reader hears of a piece of markup. */
+	const heard = (html) => html.replace(/<(\w+)[^>]*aria-hidden="true"[^>]*>[^<]*<\/\1>/g, '').replace(/<[^>]+>/g, '');
+	const COLORS = { 'var(--ms-board-ink)': 'ink', 'var(--ms-attention)': 'ochre', 'var(--ms-board)': 'board' };
+
+	for (const [name, state] of Object.entries(pinned)) {
+		const html = plain(pages.pages[name]);
+		const setup = RANK_SETUPS[state.setupId];
+		assertIdsResolve(html, name);
+		const verdict = rd.feedbackLine(state);
+		const note = rd.chalkNote(state);
+		const moves = state.checked && state.view === 'arrows';
+		const switchLabel = rd.viewSwitchLabel(state);
+
+		// Everything in its place on the page.
+		let from = 0;
+		for (const text of [
+			`aria-label="${rd.boardLabel(state).spoken}"`,
+			`<p class="ms-vec-status">${written(rd.statusLine(state))}</p>`,
+			'<div class="ms-vec-plane">', '<svg',
+			...(note ? ['ms-chalk-note', note.long, note.short] : []),
+			'<div class="ms-vec-side">' + (moves ? '<fieldset' : ''),
+			...(moves ? ['>Move</legend>', 'class="ms-vec-steppers"', '>x (east)<', '>y (north)<'] : []),
+			(verdict ? `<p class="ms-vec-feedback" tabindex="-1">${written(verdict)}</p>` : '') + '<div class="ms-vec-readouts">' + rd.readoutLines(state).map((line) => `<p class="ms-board-readout">${written(line)}</p>`).join('') + '</div>',
+			'class="ms-board-tray"',
+			...(state.checked ? [] : [...rd.rowLegends(setup).map((legend) => `>${legend}</legend>`), '>Check</button>']),
+			...(switchLabel ? [`>${switchLabel}</button>`] : []),
+			...(rd.presetsFor(state).length > 0 ? ['aria-label="Presets"'] : []),
+			'>Table view</button>', '<div class="ms-dist-table-fit"><table', '>Reset</button>',
+		]) {
+			const at = html.indexOf(text, from);
+			assert.ok(at >= 0, `${name}: shows "${text}", after what comes before it`);
+			from = at + text.length;
+		}
+		assert.equal(html.includes('ms-vec-feedback'), verdict !== null, `${name}: a verdict only while there is one`);
+		assert.equal(html.includes('ms-chalk-note'), note !== null, `${name}: a note only when the strings give one`);
+
+		// The controls a reader meets, in order, are the ones the spoiler scan reads.
+		const controls = [...html.matchAll(/<fieldset[\s\S]*?<\/fieldset>|<button\b[^>]*>[\s\S]*?<\/button>/g)].map(([element]) => {
+			if (!element.startsWith('<fieldset')) return element.match(/^<button[^>]*\saria-label="([^"]*)"/)?.[1] ?? heard(element);
+			return [heard(element.match(/<legend[^>]*>([\s\S]*?)<\/legend>/)[1]), ...[...element.matchAll(/<label[\s\S]*?<\/label>/g)].map(([option]) => heard(option))].join('|');
+		});
+		assert.deepEqual(controls, [...rd.controlsFor(state).map(({ name: control, options = [] }) => [control, ...options].map(({ spoken }) => spoken).join('|')), 'Reset'], `${name}: controls`);
+		const checkedRadios = [...html.matchAll(/<input type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => Number(input.match(/value="(\d+)"/)[1]));
+		assert.deepEqual(checkedRadios, state.checked ? (moves ? [state.mover] : []) : state.picks.filter((pick) => pick !== null), `${name}: chosen options`);
+
+		const values = [...html.matchAll(/class="ms-vec-value">([^<]*)</g)].map(([, value]) => value);
+		assert.deepEqual(values, moves ? state.arrows[state.mover].map((entry) => String(entry).replace('-', '−')) : [], `${name}: the step buttons show the chosen arrow`);
+
+		// The plane, bottom to top: marks, names, handles.
+		const plane = html.slice(html.indexOf('<div class="ms-vec-plane">'), html.indexOf('<div class="ms-vec-side">'));
+		const drawing = plane.slice(plane.lastIndexOf('</pattern>'));
+		const marks = [...drawing.matchAll(/<(polyline|line|ellipse)\b([^>]*)>/g)].flatMap(([, tag, attributes]) => {
+			const color = COLORS[attributes.match(/(?:stroke|--mafs-[\w-]+):(var\(--ms-[\w-]+\))/)?.[1] ?? attributes.match(/stroke="(var\(--ms-[\w-]+\))"/)?.[1]];
+			const weight = attributes.match(/stroke-width[=:]"?([\d.]+)/)?.[1];
+			return color && weight ? [`${color} ${weight}${/dash-style/.test(attributes) ? ' dashed' : ''}${tag === 'polyline' ? ' plain' : ''}`] : [];
+		});
+		const RING = 'ink 2';
+		const expected = rankMarks(state).flatMap((mark) => {
+			if (mark.kind === 'segment') return [`${mark.tone} ${mark.weight} plain`];
+			if (mark.tip.every((entry) => entry === 0)) return [RING];
+			return [...(mark.under ? [`${mark.under.tone} ${mark.under.weight} plain`] : []), `${mark.tone} ${mark.weight}${mark.dashed ? ' dashed' : ''}`];
+		});
+		assert.deepEqual(marks, expected, `${name}: marks`);
+		const texts = [...plane.matchAll(/<text\b[^>]*>([^<]*)</g)].map(([, text]) => text);
+		assert.deepEqual(texts.slice(-state.arrows.length), rankLabels(state, PLANE_SIZE).map(({ text }) => text), `${name}: every arrow is named`);
+		const numbers = texts.slice(0, -state.arrows.length).filter((text) => text !== '' && !/[6-9]/.test(text));
+		assert.equal(numbers.length, 20 - struckNumbers(state, PLANE_SIZE).length, `${name}: an axis number under a name is left out`);
+		assert.equal(plane.match(/<g\b[^>]*class="mafs-movable-point[\s"]/g)?.length ?? 0, rd.handlesFor(state).length, `${name}: handles`);
+
+		// Refusals are visible and named by what they refuse; nothing is ever disabled.
+		assert.ok(!/\sdisabled/.test(html));
+		const notes = [...html.matchAll(/<p id="([^"]+)" class="ms-board-refusal">([\s\S]*?)<\/p>/g)].map(([, id, text]) => [id, heard(text)]);
+		for (const [id] of notes) assert.ok(new RegExp(`<button[^>]*aria-disabled="true"[^>]*aria-describedby="${id}"`).test(html), `${name}: the note belongs to a button`);
+		assert.equal(notes.length, html.match(/aria-disabled="true"/g)?.length ?? 0);
+	}
+	const notesOf = (name) => [...plain(pages.pages[name]).matchAll(/class="ms-board-refusal">([\s\S]*?)<\/p>/g)].map(([, text]) => heard(text));
+	assert.deepEqual(notesOf('three-scores opening'), ['Pick a winner in all three rows first.']);
+	assert.deepEqual(notesOf('shared-offset refused'), [], 'every row has a pick, so Check is open');
+	assert.deepEqual(notesOf('x₁ in a corner'), ["x 1 can't go further east: the board ends at 5.", "x 1 can't go further south: the board ends at minus 5."]);
+	assert.deepEqual(notesOf('a refused step'), ["x 2 can't go further east: the board ends at 5."], 'said before and after the press');
+	assert.deepEqual(notesOf('off the board'), ["dog can't go further west: the board ends at minus 5.", "dog can't go further south: the board ends at minus 5.", 'Moving back by the average would push an arrow off the board.']);
+	assert.match(plain(pages.pages.centered), /role="switch" aria-checked="true"[^>]*>Subtract the average</);
+
+	// Nothing given away in the page as it is sent, table included.
+	const SPOILERS = /≈|√|‖| · |\b(?:about|picks|wins|tie|lies on|along|apart|length|average|average's|most similar is|nearest is)\b/i;
+	for (const id of SETUP_IDS) {
+		for (const name of [`${id} opening`, `${id} refused`, `${id} table before`]) {
+			const page = rd.rowLegends(RANK_SETUPS[id]).reduce((text, legend) => text.replaceAll(legend, ''), plain(pages.pages[name]).replace(/<svg[\s\S]*?<\/svg>/g, ''));
+			assert.ok(!SPOILERS.test(page), `${name}: "${page.match(SPOILERS)?.[0]}"`);
+		}
+		assert.ok(SPOILERS.test(plain(pages.pages[`${id} answered`])), 'the scan bites');
+	}
+
+	// ---- The handlers ----
+	// The hook and the frame are stand-ins that keep what they are given; the rest is the island itself.
+	const calls = renderOnServer(`${hooks}
+		const said = [];
+		globalThis.fake = { said, wiring: null, board: null, planeProps: null, stateRef: { current: null } };
+		const note = (kind) => (...values) => { said.push([kind, ...values]); };
+		Object.assign(globalThis.fake, { send: note('send'), pressCheck: note('pressCheck'), pickPreset: note('pickPreset'), dispatchSilently: note('silent'), announce: note('announce') });
+		replaced.set('useGuidedBoard', () => 'export default (wiring) => { const f = globalThis.fake; f.wiring = wiring; return { ...f, state: f.stateRef.current, announcement: "", feedbackRef: { current: null } }; };');
+		replaced.set('Board', () => 'export default (props) => { globalThis.fake.board = props; return null; };');
+		replaced.set('VectorPlane', (real) => 'export * from ' + JSON.stringify(real) + '; export const PlaneFrame = (props) => { globalThis.fake.frame = props; return null; };');
+		const { default: VectorRank } = await import('./src/components/react/VectorRank.tsx');
+		const { isValidElement } = await import('react');
+		const fake = globalThis.fake;
+		const states = ${JSON.stringify({ covered: run(initialRankState('three-scores'), { type: 'pick', row: 0, index: 2 }), open: placed('three-scores'), stepped: pinned['a refused step'], shared: placed('shared-offset'), centered: pinned.centered })};
+		const parts = (node, found = []) => {
+			if (Array.isArray(node)) node.forEach((child) => parts(child, found));
+			else if (isValidElement(node)) { found.push(node); parts(node.props.children, found); }
+			return found;
+		};
+		const show = (state) => {
+			fake.stateRef.current = structuredClone(state);
+			renderToString(createElement(VectorRank, { setup: state.setupId }));
+			const elements = [...parts(fake.board.children), ...parts(fake.board.tray)];
+			const named = (name) => elements.filter(({ type }) => (type.name ?? type) === name);
+			return { elements, named, props: (name, at = 0) => named(name)[at].props };
+		};
+		/** What an interaction makes the island say or send. */
+		const heard = (act) => { said.length = 0; act(); return structuredClone(said); };
+		const out = {};
+
+		// Each handle moves its own arrow, to a whole-number place on the board.
+		const { default: RankPlane } = await import('./src/components/react/vectorRank/RankPlane.tsx');
+		out.handles = heard(() => {
+			renderToString(createElement(RankPlane, { state: states.open, size: 325, onMove: note('move') }));
+			for (const { constrain, onMove } of fake.frame.handles) onMove(constrain([9.4, -2.6]));
+		});
+
+		const covered = show(states.covered);
+		out.picks = heard(() => covered.named('TrayChoice').forEach(({ props }) => props.onChange('3')));
+		out.values = covered.named('TrayChoice').map(({ props }) => [props.value, props.options.map(({ value }) => value)]);
+		out.check = heard(() => covered.props('CheckButtons').onCheck());
+		out.reset = heard(() => fake.board.onReset());
+		out.fold = heard(() => covered.props('TableFold').onToggle(true));
+
+		const open = show(states.open);
+		out.mover = heard(() => open.props('TrayChoice').onChange('2'));
+		out.step = heard(() => open.props('RankSteppers').onStep('y', -1));
+		out.preset = heard(() => open.props('PresetButtons').onPick('start'));
+		const plane = open.props('RankPlane');
+		const end = (source) => fake.board.onInteractionEnd(source);
+		out.click = heard(() => end('pointer'));
+		out.still = heard(() => { plane.onMove(1, [3, 1]); end('pointer'); });
+		out.drag = heard(() => { plane.onMove(1, [3, 2]); plane.onMove(1, [3, 2]); plane.onMove(1, [2, 3]); });
+		out.dragged = fake.stateRef.current.arrows;
+		out.ended = heard(() => { end('pointer'); end('pointer'); });
+		out.interrupted = heard(() => { plane.onMove(2, [4, 4]); fake.wiring.onSend(); end('pointer'); });
+		// The handles in the page, x₁ to x₃ and then q: the focused one speaks after an arrow key, moved or not.
+		const points = [{}, {}, {}, {}];
+		const [{ props: planeBox }] = open.elements.filter(({ props }) => props.className === 'ms-vec-plane');
+		planeBox.ref.current = { querySelectorAll: (selector) => (selector === '.mafs-movable-point' ? points : []) };
+		const focus = (element) => { globalThis.document = { activeElement: element }; };
+		focus(points[2]);
+		out.keyboard = heard(() => end('keyboard'));
+		focus(points[3]);
+		out.keyboardQuery = heard(() => end('keyboard'));
+		focus({});
+		out.radioArrow = heard(() => end('keyboard'));
+		out.labels = fake.board.handleLabels;
+		out.order = parts(fake.board.children).map(({ type, props }) => (typeof type === 'string' ? props.className : type.name)).filter(Boolean);
+
+		const { wiring } = fake;
+		out.delays = [[states.open, { type: 'step', axis: 'x', direction: 1 }], [states.stepped, { type: 'step', axis: 'x', direction: 1 }], [states.open, { type: 'mover', index: 1 }], [states.open, { type: 'check' }]].map(([state, action]) => wiring.announceDelay(state, action));
+		out.refusal = [states.covered, states.open].map((state) => wiring.checkRefusal(state));
+
+		const switchOf = (state) => show(state).elements.find(({ props }) => props.role === 'switch').props;
+		out.switches = [states.shared, states.centered].map((state) => heard(() => switchOf(state).onClick()));
+		process.stdout.write(JSON.stringify(out));
+	`);
+	const at = (index, to) => ({ type: 'move', index, to });
+	const open = pinned['three-scores answered'];
+	const dragged = run(open, at(1, [2, 3]));
+	const both = run(dragged, at(2, [4, 4]));
+	const saying = (state, index) => [['announce', rd.announcementFor(state, at(index, state.arrows[index]))]];
+	assert.deepEqual(calls.handles, [1, 2, 3, 0].map((index) => ['move', index, [5, -3]]));
+	assert.deepEqual(calls.picks, [0, 1, 2].map((row) => ['send', { type: 'pick', row, index: 3 }]));
+	assert.deepEqual(calls.values, [['2', ['1', '2', '3']], [null, ['1', '2', '3']], [null, ['1', '2', '3']]]);
+	assert.deepEqual([calls.check, calls.reset, calls.fold], [[['pressCheck', { type: 'check' }]], [['send', { type: 'reset' }]], [['send', { type: 'table', open: true }]]]);
+	assert.deepEqual([calls.mover, calls.step], [[['send', { type: 'mover', index: 2 }]], [['send', { type: 'step', axis: 'y', direction: -1 }]]]);
+	assert.deepEqual(calls.preset, [['pickPreset', preset('start'), rd.announcementFor(open, preset('start'))]], 'the preset in view is said again');
+	assert.match(calls.preset[0][2], /^Start\. Largest dot product: x 2\./);
+	assert.deepEqual([calls.click, calls.still], [[], []], 'a click says nothing, nor does a drag that moves nothing');
+	assert.deepEqual(calls.drag, [['silent', at(1, [3, 2])], ['silent', at(1, [2, 3])]], 'a drag is silent, and a place it already holds is no move');
+	assert.deepEqual(calls.dragged, dragged.arrows, 'its end reads the arrow just set');
+	assert.deepEqual(calls.ended, saying(dragged, 1), 'then it is said once');
+	assert.deepEqual(calls.interrupted, [['silent', at(2, [4, 4])]], 'a button pressed in between has its own answer');
+	assert.deepEqual([calls.keyboard, calls.keyboardQuery, calls.radioArrow], [saying(both, 3), saying(both, 0), []], 'the focused handle speaks, and an arrow key in the Move choice does not');
+	assert.deepEqual(calls.labels, rd.handlesFor(open).map(({ label }) => label));
+	assert.deepEqual(calls.order.filter((part) => /^(ms-vec-(status|plane|side|feedback|readouts)|RankPlane|ChalkNote|TrayChoice|RankSteppers)$/.test(part)), ['ms-vec-status', 'ms-vec-plane', 'RankPlane', 'ChalkNote', 'ms-vec-side', 'TrayChoice', 'RankSteppers', 'ms-vec-feedback', 'ms-vec-readouts']);
+	const { KEYBOARD_COMMIT_DELAY_MS } = await import('../src/components/react/boardTiming.ts');
+	assert.deepEqual(calls.delays, [KEYBOARD_COMMIT_DELAY_MS, 0, 0, 0], 'a run of steps is said once, after its pause');
+	assert.deepEqual(calls.refusal, ['Pick a winner in all three rows first.', null]);
+	assert.deepEqual(calls.switches, [[['send', center]], [['send', { type: 'view', view: 'arrows' }]]]);
+	assert.match(readText('src/components/react/VectorRank.tsx'), /<p ref=\{feedbackRef\} className="ms-vec-feedback" tabIndex=\{-1\}>/, 'Check moves focus to the verdict');
+
+	// A step button is refused exactly where the reducer refuses its step.
+	const { rankReducer, stepRefusal } = await import('../src/components/react/vectorRank/rankState.ts');
+	for (const state of allRankStates('three-scores').filter(({ checked, tableOpen }) => checked && !tableOpen)) {
+		for (const axis of ['x', 'y']) for (const direction of [-1, 1]) assert.deepEqual(rankReducer(state, { type: 'step', axis, direction }).refusal, stepRefusal(state, axis, direction));
+	}
+}
+
+// ---- VectorRank (decision 0030): the length-1 view ----
+// Three-scores' switch after Check. Every arrow becomes its copy of length 1, on one dotted circle, and there the nearest
+// copy to q's belongs to the largest cosine. Every line word for word, both halves; the exact numbers behind them; what is
+// drawn, and that the names keep clear of it and stay at their own tips. No copy's coordinates are ever printed.
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
+	const { exactArrows, unitCopiesOf } = await import('../src/components/react/vectorRank/rankModel.ts');
+	const { axisNumberText, rankLayout, struckNumbers } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const { rankMarks } = await import('../src/components/react/vectorRank/rankMarks.ts');
+	const ll = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { labelReach } = await import('../src/components/react/vectorBoard/model.ts');
+	const on = { type: 'view', view: 'unit' };
+	const off = { type: 'view', view: 'arrows' };
+	const preset = (id) => ({ type: 'preset', id });
+	const copies = (...moves) => run(placed('three-scores', ...moves), on);
+	const shown = (id) => run(copies(), preset('move-origin'), preset(id));
+	assert.equal(RANK_SETUPS['three-scores'].view, 'unit');
+	assert.equal(rd.UNIT_LENGTH, 4);
+
+	// ---- The numbers ----
+	const gaps = (...arrows) => unitCopiesOf(exactArrows(arrows));
+	const exact = (numerator, denominator = 1) => ({ kind: 'exact', value: { numerator, denominator } });
+	const [first, second, third] = gaps([4, 0], [3, 1], [4, 3], [2, 0]);
+	assert.deepEqual([second.squared, third.squared, third.apart], [exact(2, 5), exact(0), exact(0)]);
+	assert.equal(first.squared.kind, 'float');
+	assert.ok(Math.abs(first.squared.value - (2 - 6 / Math.sqrt(10))) < 1e-12 && Math.abs(first.apart.value ** 2 - first.squared.value) < 1e-12);
+	assert.deepEqual([gaps([1, 0], [-1, 0])[0].squared, gaps([1, 0], [-1, 0])[0].apart], [exact(4), exact(2)], 'opposite ways');
+	assert.deepEqual(gaps([5, 4], [5, -4])[0].squared, exact(64, 41));
+	assert.deepEqual(gaps([4, 0], [0, 0]), [null]);
+	assert.throws(() => gaps([0, 0], [1, 0]), /VectorRank: the zero vector has no length-1 copy/);
+
+	// ---- The lines ----
+	const pair = (visible, spoken = visible) => ({ visible, spoken });
+	const nearest = (visible, spoken) => pair(`Every copy has length 1, so the nearest copy to q's belongs to the arrow with the largest cosine similarity: ${visible}.`, `Every copy has length 1, so the nearest copy to q's belongs to the arrow with the largest cosine similarity: ${spoken}.`);
+	const gap = (n, apart, visible, spoken) => pair(`${'x₁ x₂ x₃'.split(' ')[n - 1]}: the length-1 copies are ${apart} apart. That distance squared is 2 − 2 × ${visible}.`, `x ${n}: the length 1 copies are ${apart} apart. That distance squared is 2 minus 2 times ${spoken}.`);
+	const X1 = gap(1, 'about 0.3204', 'cosine ≈ 0.1026', 'the cosine, about 0.1026');
+	const X2 = gap(2, 'about 0.6325', '0.8 = 0.4', '0.8, which equals 0.4');
+	const X3 = gap(3, '0', '1 = 0', '1, which equals 0');
+	const LINES = [
+		[copies(), [nearest('x₃', 'x 3'), X1, X2, X3]],
+		[shown('start'), [nearest('x₃', 'x 3'), X1, X2, X3]],
+		[shown('equal-lengths'), [nearest('x₁', 'x 1'), gap(1, '0', '1 = 0', '1, which equals 0'), X2, gap(3, 'about 0.8944', '0.6 = 0.8', '0.6, which equals 0.8')]],
+		[shown('move-origin'), [nearest('x₂', 'x 2'), gap(1, 'about 1.4142', '0 = 2', '0, which equals 2'), gap(2, 'about 1.1694', 'cosine ≈ 1.3675', 'the cosine, about 1.3675'), gap(3, '2', '(−1) = 4', 'minus 1, which equals 4')]],
+		[shown('double-x3'), [nearest('x₃', 'x 3'), X1, X2, X3]],
+		[copies([3, [0, 0]]), [nearest('x₁', 'x 1'), X1, X2, pair('x₃ is the zero vector, so it has no length-1 copy.', 'x 3 is the zero vector, so it has no length 1 copy.')]],
+		[copies([1, [0, 0]], [2, [0, 0]], [3, [0, 0]]), [pair('No stored arrow has a length-1 copy: every one is the zero vector.', 'No stored arrow has a length 1 copy: every one is the zero vector.')]],
+		[copies([0, [5, 4]], [1, [5, -4]], [2, [1, 0]], [3, [2, 0]]), [
+			pair("Every copy has length 1, so the nearest copies to q's belong to the arrows with the largest cosine similarity: x₂ and x₃ (tie).", "Every copy has length 1, so the nearest copies to q's belong to the arrows with the largest cosine similarity: x 2 and x 3, a tie."),
+			gap(1, 'about 1.2494', '(9/41) = 64/41 ≈ 1.5610', '9 over 41, which equals 64 over 41, about 1.5610'),
+			gap(2, 'about 0.6620', 'cosine ≈ 0.4383', 'the cosine, about 0.4383'),
+			gap(3, 'about 0.6620', 'cosine ≈ 0.4383', 'the cosine, about 0.4383'),
+		]],
+	];
+	for (const [state, lines] of LINES) assert.deepEqual(rd.readoutLines(state), lines);
+	assert.equal(rd.readoutLines(copies([0, [-5, 4]], [1, [5, 4]]))[1].visible, 'x₁: the length-1 copies are about 1.5617 apart. That distance squared is 2 − 2 × (−9/41) = 100/41 ≈ 2.4390.');
+
+	const START = copies();
+	assert.deepEqual(rd.boardLabel(START), pair('The length-1 copies of q and the three stored arrows, on the circle of radius 1. Turn off Scale to length 1 to move the arrows.', 'The length 1 copies of q and the three stored arrows, on the circle of radius 1. Turn off Scale to length 1 to move the arrows.'));
+	assert.deepEqual(rd.statusLine(START), pair('Turn off Scale to length 1 to move the arrows.'));
+	assert.deepEqual([initialRankState('three-scores'), placed('three-scores'), START, placed('animal-map')].map(rd.viewSwitchLabel), [null, 'Scale to length 1', 'Scale to length 1', null]);
+	assert.deepEqual(rd.controlsFor(START).map(({ kind }) => kind), ['switch', 'preset', 'preset', 'preset', 'preset', 'table'], 'Move and its buttons leave');
+	assert.deepEqual([rd.handlesFor(START), rd.chalkNote(START)], [[], null], 'no handle, and no "three rankings" over copies that all rank alike');
+	assert.deepEqual(rd.tableFor(START), rd.tableFor(placed('three-scores')), 'the table still lists the arrows');
+
+	// ---- The switch, its refusal and the presets ----
+	const arrows = placed('three-scores');
+	assert.deepEqual([START.view, START.activePreset, START.feedback, START.arrows], ['unit', 'start', null, arrows.arrows], 'no arrow moves, so the preset stays');
+	assert.equal(run(START, { type: 'move', index: 1, to: [0, 0] }), START);
+	assert.equal(run(START, off).view, 'arrows');
+	const agree = shown('equal-lengths');
+	assert.deepEqual([agree.view, agree.activePreset], ['unit', 'equal-lengths'], 'a preset works in the view');
+	assert.match(rd.readoutLines(run(agree, off))[1].visible, /^Every stored arrow has length 5/, 'its lesson is back with the arrows');
+	const refused = copies([0, [0, 0]]);
+	assert.deepEqual([refused.view, refused.refusal], ['arrows', 'no-direction']);
+	assert.deepEqual(rd.refusalText(refused, 'no-direction'), pair('Scale to length 1 needs q to have a direction.'));
+	assert.equal(run(refused, { type: 'move', index: 0, to: [1, 0] }).refusal, null);
+
+	const spokenOf = (state) => rd.readoutLines(state).map(({ spoken }) => spoken).join(' ');
+	assert.equal(rd.announcementFor(START, on), spokenOf(START));
+	assert.equal(rd.announcementFor(agree, preset('equal-lengths')), `All three agree. ${spokenOf(agree)}`);
+	assert.equal(rd.announcementFor(run(START, off), off), 'Showing the arrows. Largest dot product: x 2. Largest cosine similarity: x 3. Nearest tip: x 1.');
+	assert.equal(rd.announcementFor(refused, on), 'Scale to length 1 needs q to have a direction.');
+
+	// ---- What is drawn, over every single-arrow move from the opening and from each preset ----
+	const casedOn = (id) => rd.casedArrows(shown(id));
+	assert.deepEqual(['start', 'equal-lengths', 'move-origin', 'double-x3'].map(casedOn), [[3], [1], [], [3]], 'every copy is equally long, so one along q always needs a casing');
+	assert.deepEqual([-5, -4, -1, 1, 3, 4, 5].map((n) => axisNumberText(START, n)), ['', '−1', '', '', '', '1', '']);
+	assert.deepEqual([axisNumberText(arrows, 3), axisNumberText(arrows, -4)], ['3', '−4']);
+
+	// How much of the dotted circle shows on a plane `size` px wide, in px². Shafts count with their gaps, and casings,
+	// heads (20 px long and wide) and handle dots (none in this view) cover it too. A dot is 1 px long with round ends.
+	const DASH_PX = 1;
+	const DASH_AND_GAP_PX = 6;
+	const HANDLE_DOT_PX = 6;
+	const SAMPLE_PX = 0.5;
+	function circleArea(state, size, marks = rankMarks(state)) {
+		const px = size / 11;
+		const from = marks.findIndex(({ kind }) => kind === 'circle');
+		const { radius, weight } = marks[from];
+		const covers = marks.slice(from + 1).map(({ tip, weight: ink, under }) => {
+			const reach = Math.hypot(...tip) * px;
+			const way = tip.map((entry) => (entry * px) / reach);
+			const half = Math.max(ink, under?.weight ?? 0) / 2;
+			return (x, y) => {
+				const along = x * way[0] + y * way[1];
+				const aside = Math.abs(way[0] * y - way[1] * x);
+				const back = reach - along;
+				return back >= 0 && ((along >= 0 && aside <= half) || (back <= 8 * ink && aside <= back / 2));
+			};
+		});
+		covers.push(...rd.handlesFor(state).map(({ index }) => (x, y) => Math.hypot(x - state.arrows[index][0] * px, y - state.arrows[index][1] * px) <= HANDLE_DOT_PX));
+		let area = 0;
+		for (let along = SAMPLE_PX / 2; along < 2 * Math.PI * radius * px; along += SAMPLE_PX) {
+			const angle = along / (radius * px);
+			// From the middle of the nearest dot, along the circle.
+			const place = Math.abs(((along + DASH_AND_GAP_PX / 2 - DASH_PX / 2) % DASH_AND_GAP_PX) - DASH_AND_GAP_PX / 2);
+			for (let out = SAMPLE_PX / 2 - weight / 2; out < weight / 2; out += SAMPLE_PX) {
+				if (Math.hypot(Math.max(place - DASH_PX / 2, 0), out) > weight / 2) continue;
+				const [x, y] = [Math.cos(angle) * (radius * px + out), Math.sin(angle) * (radius * px + out)];
+				if (!covers.some((cover) => cover(x, y))) area += SAMPLE_PX * SAMPLE_PX;
+			}
+		}
+		return area;
+	}
+	const ENOUGH_PX2 = 10;
+	const FULL_SWEEP_PX = 270;
+	// The measure bites: a casing as wide as the plane hides half of the circle, and two opposite ones hide it all.
+	const [CIRCLE, query] = rankMarks(START);
+	const covering = [1, -1].map((side) => ({ ...query, tip: [side * 5, 0], under: { tone: 'board', weight: 2 * FULL_SWEEP_PX } }));
+	const whole = circleArea(START, FULL_SWEEP_PX);
+	assert.ok(whole > 700);
+	assert.ok(Math.abs(circleArea(START, FULL_SWEEP_PX, [CIRCLE, covering[0]]) / whole - 0.5) < 0.1);
+	assert.equal(circleArea(START, FULL_SWEEP_PX, [CIRCLE, ...covering]), 0);
+
+	// This sweep and the one in "what shows on the plane", which leaves this view out, hold every answered state between them.
+	const inOldSweep = ({ view }) => view !== 'unit';
+	const looks = new Map();
+	for (const [setupId, { presets }] of Object.entries(RANK_SETUPS)) {
+		for (const from of presets.length > 0 ? presets.map(({ id }) => id) : [undefined]) {
+			const answered = allRankStates(setupId, { from }).filter(({ checked, tableOpen }) => checked && !tableOpen);
+			const here = answered.filter(({ view }) => view === 'unit');
+			for (const state of here) looks.set(state.arrows.join(' | '), state);
+			assert.equal(here.length + answered.filter(inOldSweep).length, answered.length, `${setupId} from ${from}: no state falls between the sweeps`);
+			assert.equal(here.length > 400, setupId === 'three-scores', `${setupId} from ${from}: ${here.length} states in this view`);
+			assert.deepEqual([...new Set(answered.map(({ view }) => view))].sort(), ['arrows', RANK_SETUPS[setupId].view].filter(Boolean).sort());
+		}
+	}
+	assert.ok(looks.size > 1700, `${looks.size} looks`);
+	assert.deepEqual(CIRCLE, { kind: 'circle', id: 'circle', layer: 'ochre-under', radius: 4, tone: 'ochre', weight: 3 });
+	let at = 0;
+	for (const [where, state] of looks) {
+		const [circle, ...drawn] = rankMarks(state);
+		assert.deepEqual(circle, CIRCLE, `${where}: the circle, at the bottom`);
+		assert.ok(drawn.every(({ tone }) => tone === 'ink'), `${where}: nothing else is ochre`);
+		assert.deepEqual(drawn.map(({ id }) => Number(id.at(-1))), state.arrows.flatMap((tip, index) => (tip.join() === '0,0' ? [] : [index])), `${where}: a copy for every arrow but a zero vector`);
+		for (const { tip } of drawn) assert.ok(Math.abs(Math.hypot(...tip) - 4) < 1e-12, `${where}: every copy ends on the circle`);
+		for (const size of [FULL_SWEEP_PX, 325]) assert.ok(circleArea(state, size) >= ENOUGH_PX2, `${where} at ${size} px: the circle shows`);
+
+		const tips = rd.planeLabels(state).map(({ tip }) => tip);
+		for (const size of at++ % 4 === 0 ? [FULL_SWEEP_PX, 325, 400, 440] : [FULL_SWEEP_PX]) {
+			const { labels, crowded } = rankLayout(state, size);
+			assert.equal(crowded, false, `${where} at ${size} px: every name is clear`);
+			const reach = labelReach(size) + 1e-9;
+			labels.forEach((label, own) => {
+				const box = ll.fittedBox(label, label.text, size);
+				assert.ok(Math.min(box.left, box.bottom) >= -reach && Math.max(box.right, box.top) <= reach, `${where}: ${label.text} is on the plane`);
+				const distances = tips.map((tip) => ll.segmentToBox(tip, tip, box) / ll.unitsPerPixel(size));
+				assert.ok(distances[own] <= Math.min(...distances) + 4.5, `${where} at ${size} px: ${label.text} stands at its own tip`);
+			});
+		}
+		for (const line of [...rd.readoutLines(state), rd.boardLabel(state), rd.statusLine(state)]) {
+			assert.ok(!RANK_SYMBOLS.test(line.spoken), line.spoken);
+			assert.ok(!/\(−?[\d.]+, −?[\d.]+\)/.test(line.visible), `no coordinates: ${line.visible}`);
+		}
+	}
+	// Arrows of one direction get one tip, to the last digit, so neither name counts the other's as a rival.
+	for (const [a, b] of [[[1, 1], [3, 3]], [[1, 2], [2, 4]], [[-1, 0], [-5, 0]], [[0, -2], [0, -5]], [[-2, 1], [-4, 2]]]) {
+		const [, one, two] = rd.planeLabels(copies([1, a], [2, b])).map(({ tip }) => tip);
+		assert.deepEqual(one, two);
+	}
+	// The unit is still marked on both axes where names cover two of its four numbers.
+	const lost = [START, shown('equal-lengths'), shown('move-origin'), shown('double-x3')].map((state) => struckNumbers(state, 270).filter(({ n }) => axisNumberText(state, n) !== '').map(({ axis, n }) => `${axis}${n}`));
+	assert.deepEqual(lost, [[], [], ['x-4', 'y4'], []]);
+
+	// ---- On the page ----
+	const pages = renderOnServer(`
+		const { registerHooks } = await import('node:module');
+		registerHooks({
+			resolve(specifier, context, nextResolve) {
+				const found = nextResolve(specifier, context);
+				if (specifier === 'mafs' && !context.parentURL?.includes('?sized')) return { ...found, url: found.url + '?sized', format: 'module', shortCircuit: true };
+				return context.parentURL?.endsWith('/VectorRank.tsx') && specifier.includes('/rankState') ? { ...found, url: found.url + '?shown', format: 'module', shortCircuit: true } : found;
+			},
+			load(url, context, nextLoad) {
+				if (url.endsWith('?sized')) return { format: 'module', shortCircuit: true, source: 'import { createElement } from "react"; import { Mafs as Real } from "mafs"; export * from "mafs"; export const Mafs = (props) => createElement(Real, { ...props, width: props.height });' };
+				return url.endsWith('?shown') ? { format: 'module', shortCircuit: true, source: 'export * from ' + JSON.stringify(url.slice(0, -6)) + '; export const initialRankState = () => globalThis.shownState;' } : nextLoad(url, context);
+			},
+		});
+		const { createElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+		const { default: VectorRank } = await import('./src/components/react/VectorRank.tsx');
+		process.stdout.write(JSON.stringify(${JSON.stringify([START, refused])}.map((state) => {
+			globalThis.shownState = state;
+			return renderToString(createElement(VectorRank, { setup: 'three-scores' }));
+		})));
+	`).map((html) => html.replace(/<!-- -->/g, ''));
+	const [unitPage, refusedPage] = pages;
+	for (const [at, html] of pages.entries()) assertIdsResolve(html, `page ${at}`);
+	assert.match(unitPage, /role="switch" aria-checked="true"[^>]*>Scale to length 1<\/button>/);
+	assert.match(refusedPage, /role="switch" aria-checked="false"[^>]*aria-disabled="true" aria-describedby="([^"]+)"[^>]*>Scale to length 1<\/button><p id="\1" class="ms-board-refusal">Scale to length 1 needs q to have a direction\.<\/p>/);
+	assert.ok(!/ms-vec-steppers|mafs-movable-point|ms-vec-feedback|>Move</.test(unitPage), 'nothing to move, and no verdict');
+	const circles = [...unitPage.matchAll(/<ellipse\b[^>]*>/g)].map(([tag]) => tag).filter((tag) => tag.includes('var(--ms-attention)'));
+	assert.equal(circles.length, 1, 'the one ochre element');
+	assert.ok(circles[0].includes('var(--ms-plot-dotted-dash)') && circles[0].includes('stroke-width="3"'), circles[0]);
+	const texts = [...unitPage.matchAll(/<text\b[^>]*>([^<]+)</g)].map(([, text]) => text);
+	assert.deepEqual(texts.sort(), ['1', '1', 'q', 'x₁', 'x₂', 'x₃', '−1', '−1'].sort(), 'the axes are numbered in lengths');
+}
+
+// ---- VectorRank (decision 0030): the review's fixes ----
+// A finger on a dot moves that dot; the step buttons stay where they are from press to press; a name stands nearest its
+// own tip, and off its own arrowhead, wherever there is room for both; and the length-1 view's numbers are drawn over the
+// circle that runs through them.
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
+	const layout = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const ll = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const preset = (id) => ({ type: 'preset', id });
+	const unitView = { type: 'view', view: 'unit' };
+
+	// ---- The dots' grab circles ----
+	{
+		const css = readText('src/styles/components.css').replace(/\/\*[\s\S]*?\*\//g, '');
+		const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body, at: css.indexOf(selector) })).filter(({ selector }) => selector.endsWith('.mafs-movable-point-hitbox'));
+		assert.equal(rules.length, 2, 'every board\'s grab circle, and this one\'s');
+		const [published, own] = rules;
+		assert.ok(own.selector.startsWith('.ms-vec-rank ') && /^\s*r: 1\.875rem;\s*$/.test(published.body), 'the published boards keep theirs');
+		const classes = (selector) => selector.match(/\.[\w-]+/g).length;
+		assert.ok(classes(own.selector) >= classes(published.selector) && own.at > published.at, 'the rule wins over the one for every board');
+		const [, most, share] = own.body.match(/^\s*r: min\(([\d.]+)rem, ([\d.]+)cqi\);\s*$/).map(Number);
+		assert.equal(most, 1.875, 'never larger than on the other boards');
+		// The ring and the dot are sized in rem: with a large font on a phone they would reach the next dot themselves.
+		assert.match(css, /\n\.ms-vec-rank \.mafs-movable-point :not\(\.mafs-movable-point-hitbox\) \{\s*pointer-events: none;\s*\}/);
+		// The canvas is the container, 1rem wider than the plane, which stops growing at 27.5rem. A square is an 11th of it.
+		assert.match(css, /\.ms-board-canvas \{[^}]*container-type: inline-size;/);
+		const [SQUARES, WIDEST_PLANE_REM, SMALLEST_TARGET, FINGER_SLIP] = [11, 27.5, 24, 5];
+		const NARROWEST_CANVAS = 270;
+		for (const rem of [16, 24]) {
+			for (let canvas = NARROWEST_CANVAS; canvas <= 1000; canvas += 1) {
+				const radius = Math.min((share * canvas) / 100, most * rem);
+				assert.ok(2 * radius >= SMALLEST_TARGET, `${canvas} px: a target ${2 * radius} px wide`);
+				const square = Math.min(canvas - rem, WIDEST_PLANE_REM * rem) / SQUARES;
+				assert.ok(square - radius > FINGER_SLIP, `${canvas} px: a dot's middle is outside the circle of a dot one square away`);
+			}
+		}
+	}
+
+	// ---- The board as a reader gets it ----
+	const PLANE_SIZE = 343;
+	const shown = {
+		...Object.fromEntries(Object.keys(RANK_SETUPS).map((id) => [id, placed(id)])),
+		moved: placed('three-scores', [1, [0, 3]]),
+		'in a corner': placed('three-scores', [1, [5, -5]]),
+		unit: run(placed('three-scores'), unitView),
+		'unit, two numbers under names': run(placed('three-scores'), unitView, preset('move-origin')),
+	};
+	const pages = renderOnServer(`
+		const { registerHooks } = await import('node:module');
+		registerHooks({
+			resolve(specifier, context, nextResolve) {
+				const found = nextResolve(specifier, context);
+				if (specifier === 'mafs' && !context.parentURL?.includes('?sized')) return { ...found, url: found.url + '?sized', format: 'module', shortCircuit: true };
+				return context.parentURL?.endsWith('/VectorRank.tsx') && specifier.includes('/rankState') ? { ...found, url: found.url + '?shown', format: 'module', shortCircuit: true } : found;
+			},
+			load(url, context, nextLoad) {
+				if (url.endsWith('?sized')) return { format: 'module', shortCircuit: true, source: 'import { createElement } from "react"; import { Mafs as Real } from "mafs"; export * from "mafs"; export const Mafs = (props) => createElement(Real, { ...props, width: props.height });' };
+				return url.endsWith('?shown') ? { format: 'module', shortCircuit: true, source: 'export * from ' + JSON.stringify(url.slice(0, -6)) + '; export const initialRankState = () => globalThis.shownState;' } : nextLoad(url, context);
+			},
+		});
+		const { createElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+		const { default: VectorRank } = await import('./src/components/react/VectorRank.tsx');
+		const pages = {};
+		for (const [name, state] of Object.entries(${JSON.stringify(shown)})) {
+			globalThis.shownState = state;
+			pages[name] = renderToString(createElement(VectorRank, { setup: state.setupId }));
+		}
+		process.stdout.write(JSON.stringify(pages));
+	`);
+	for (const [name, state] of Object.entries(shown)) {
+		const side = pages[name].slice(pages[name].indexOf('<div class="ms-vec-side">'), pages[name].indexOf('class="ms-board-tray"'));
+		const moves = state.view === 'arrows';
+		// The first press takes the verdict away and changes the readouts, so nothing of either may stand above a button.
+		assert.equal(side.startsWith('<div class="ms-vec-side"><fieldset'), moves, `${name}: the Move choice comes first under the plane`);
+		const parts = [...(moves ? ['>Move</legend>', 'class="ms-vec-steppers"'] : []), ...(rd.feedbackLine(state) ? ['class="ms-vec-feedback"'] : []), 'class="ms-vec-readouts"'].map((part) => side.indexOf(part));
+		assert.ok(parts.every((part, at) => part >= 0 && (at === 0 || part > parts[at - 1])), `${name}: then the step buttons, the verdict and the readouts`);
+		// A refused step's note appears under the buttons, never above one of them.
+		assert.ok(side.lastIndexOf('class="ms-vec-step"') < side.indexOf('class="ms-board-refusal"') || !side.includes('ms-board-refusal'), `${name}: notes under the buttons`);
+	}
+	assert.ok(rd.feedbackLine(shown['three-scores']) && !rd.feedbackLine(shown.moved) && pages['in a corner'].includes('ms-board-refusal'), 'the states differ in what could push');
+
+	// ---- The names, over every single-arrow drag ----
+	// At most this many clear layouts have a name a little nearer another tip, or over its own arrowhead, for want of room.
+	const RARE = { 'shared-offset arrows': { nearer: 10, onHead: 31 } };
+	for (const [id, { presets }] of Object.entries(RANK_SETUPS)) {
+		const from = presets[0]?.id;
+		const looks = new Map(allRankStates(id, from ? { from } : {}).filter(({ tableOpen }) => !tableOpen).map((state) => [JSON.stringify([state.checked, state.view, state.arrows]), state]));
+		for (const size of [270, 325, 440]) {
+			const found = {};
+			for (const state of looks.values()) {
+				const { labels, crowded } = layout.rankLayout(state, size);
+				if (state.view === 'unit') {
+					// No name lies on a number that is drawn, and no more are left out than an axis would.
+					const names = labels.map((label) => ll.fittedBox(label, label.text, size));
+					const numbers = layout.unitNumbers(state, labels, size);
+					assert.ok(numbers.every((number) => names.every((name) => !ll.boxesOverlap(name, ll.fittedBox(number, number.text, size)))), `${state.arrows.join(' | ')} at ${size} px: numbers under no name`);
+					const struck = layout.struckNumbers(state, size).filter(({ n }) => layout.axisNumberText(state, n) !== '');
+					assert.ok(numbers.length >= 4 - struck.length, `${state.arrows.join(' | ')} at ${size} px`);
+				}
+				if (crowded) continue;
+				const tips = rd.planeLabels(state).map(({ tip }) => tip);
+				const boxes = labels.map((label) => ll.fittedBox(label, label.text, size));
+				const count = (found[`${id} ${state.view}`] ??= { nearer: 0, onHead: 0 });
+				if (boxes.some((box, own) => tips.some((tip) => ll.segmentToBox(tip, tip, box) < ll.segmentToBox(tips[own], tips[own], box) - 1e-9))) count.nearer += 1;
+				// An arrow's obstacles are its line and then its head; a zero vector has no head.
+				if (boxes.some((box, own) => ll.arrowObstacles('own', [0, 0], tips[own], ll.ARROW_WEIGHT, size).slice(1).some((head) => ll.obstacleHitsBox(head, box)))) count.onHead += 1;
+			}
+			for (const [view, count] of Object.entries(found)) {
+				const { nearer, onHead } = RARE[view] ?? { nearer: 0, onHead: 0 };
+				assert.ok(count.nearer <= nearer && count.onHead <= onHead, `${view} at ${size} px: ${JSON.stringify(count)}`);
+			}
+		}
+	}
+	// The review's case: "dog" lay on its own arrowhead before Check, on a phone.
+	const before = initialRankState('shared-offset');
+	const dog = layout.rankLabels(before, 325)[1];
+	assert.equal(dog.text, 'dog');
+	assert.ok(ll.arrowObstacles('dog', [0, 0], before.arrows[1], ll.ARROW_WEIGHT, 325).every((part) => !ll.obstacleHitsBox(part, ll.fittedBox(dog, dog.text, 325))));
+
+	// ---- The numbers of the length-1 view ----
+	const numbersOf = (state, size) => layout.unitNumbers(state, layout.rankLabels(state, size), size);
+	assert.deepEqual(numbersOf(shown['three-scores'], 325), [], 'only this view draws its numbers itself');
+	const AXIS_ENDS = [['x -4', '−1'], ['y -4', '−1'], ['x 4', '1'], ['y 4', '1']];
+	for (const [state, size, left] of [[shown.unit, 270, AXIS_ENDS], [shown.unit, 440, AXIS_ENDS], [shown['unit, two numbers under names'], 270, AXIS_ENDS.slice(1, 3)]]) {
+		const numbers = numbersOf(state, size);
+		assert.deepEqual(numbers.map(({ id, text }) => [id, text]), left);
+		const names = layout.rankLabels(state, size).map((name) => ll.fittedBox(name, name.text, size));
+		for (const number of numbers) {
+			const [axis, n] = number.id.split(' ');
+			// Under the x-axis where the circle crosses it. Right of the y-axis the circle runs level, and the number stands outside.
+			assert.equal(number.attach, 'center');
+			const outside = (Math.abs(number.at[1]) - 4) / ll.unitsPerPixel(size);
+			assert.ok(axis === 'x' ? number.at[0] === Number(n) && number.at[1] < 0 && number.at[1] > -1 : Math.sign(number.at[1]) === Math.sign(n) && outside > 10 && outside < 14 && number.at[0] > 0 && number.at[0] < 1.2, `${number.id} at ${number.at}`);
+			assert.ok(names.every((name) => !ll.boxesOverlap(name, ll.fittedBox(number, number.text, size))), `${number.id}: under no name`);
+		}
+	}
+	for (const name of ['unit', 'unit, two numbers under names']) {
+		const plane = pages[name].slice(pages[name].indexOf('<svg'), pages[name].indexOf('</svg>'));
+		const numbers = numbersOf(shown[name], PLANE_SIZE).map(({ text }) => text);
+		const texts = (markup) => [...markup.matchAll(/<text\b[^>]*>([^<]+)</g)].map(([, text]) => text);
+		const circle = plane.lastIndexOf('<ellipse');
+		assert.ok(plane.slice(circle).startsWith('<ellipse') && plane.slice(circle, plane.indexOf('>', circle)).includes('var(--ms-attention)'));
+		assert.deepEqual(texts(plane.slice(0, circle)), [], `${name}: the axes print nothing under the circle`);
+		assert.deepEqual(texts(plane.slice(circle)), [...numbers, ...layout.rankLabels(shown[name], PLANE_SIZE).map(({ text }) => text)], `${name}: the numbers over it, then the names`);
+	}
+}
+
 console.log('Board check passed.');

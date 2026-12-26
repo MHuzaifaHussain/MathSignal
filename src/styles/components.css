@@ -2671,6 +2671,41 @@
 }
 /* ---- end VectorBoard2D notes under the plane ---- */
 
+/* ---- VectorRank (decision 0030) ---- */
+/* Mafs is taller than a phone's plane until it has measured it. The square holds, so the board doesn't jump then. */
+.ms-vec-rank .ms-vec-plane {
+	min-block-size: 0;
+}
+
+/* The column's gap is the verdict's space. */
+.ms-vec-rank .ms-vec-feedback {
+	margin-block-start: 0;
+}
+
+/* In the plane's upper left quarter, so it reaches neither the y-axis nor its numbers. */
+.ms-vec-rank .ms-chalk-note {
+	max-inline-size: calc(50% - 1.5rem);
+	text-wrap: balance;
+}
+
+/* A quarter this small would break the note inside a word: a phone with a large font, or a page zoomed far in. */
+@container (max-width: 13rem) {
+	.ms-vec-rank .ms-chalk-note {
+		display: none;
+	}
+}
+/* Two dots can be one grid square apart, about 25px on a phone, where the 30px grab circle of the upper one would cover
+ * the other's dot and a finger on dog would move cat. A square is an 11th of the plane, so 5.5cqi stops short of the next
+ * dot at any font size. The ring and the dot grow with the font, so they take no presses of their own. */
+.ms-vec-rank .MafsView .mafs-movable-point .mafs-movable-point-hitbox {
+	r: min(1.875rem, 5.5cqi);
+}
+
+.ms-vec-rank .mafs-movable-point :not(.mafs-movable-point-hitbox) {
+	pointer-events: none;
+}
+/* ---- end VectorRank ---- */
+
 /* Lists stage: column vectors with bracket sides. The brackets are notation, not a decorative rule. */
 .ms-vec-columns {
 	display: flex;
