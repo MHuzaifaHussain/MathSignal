@@ -101,7 +101,7 @@ The dot product is the two lengths times the cosine of the angle, [**a** · **b*
 
 What the dot product misses is anything sideways. Both (4, 3) and (4, 0) reach 4 along **q**, so both score 16, though only one of them points along **q**. That is the tie in Double x₃.
 
-The query's own length never changes this ranking. With **q** = (8, 0) every score doubles, to 24, 32 and 16, and **x**₂ still wins.
+The query's own length never changes this ranking. With **q** = (2, 0) every score halves, to 6, 8 and 4, and **x**₂ still wins.
 
 ### Cosine similarity keeps only the direction
 
@@ -111,13 +111,13 @@ $$
 \cos(\mathbf{a}, \mathbf{b}) = \frac{\mathbf{a} \cdot \mathbf{b}}{\lVert \mathbf{a} \rVert\,\lVert \mathbf{b} \rVert}.
 $$
 
-It runs from −1 (opposite) through 0 (perpendicular) to 1 (same direction). Multiplying a vector by a positive number doesn't change it. So the short **x**₃ scores a perfect 1, and so do the two shopping baskets. [The zero vector has no direction](/linear-algebra/dot-product/#common-mistakes), so it has no cosine similarity with anything.
+It runs from −1 (opposite) through 0 (perpendicular) to 1 (same direction). Multiplying a vector by a positive number doesn't change it. So the short **x**₃ scores 1, and so do the two shopping baskets. [The zero vector has no direction](/linear-algebra/dot-product/#common-mistakes), so it has no cosine similarity with anything.
 
 ### Euclidean distance compares the tips
 
-The Euclidean distance ‖**a** − **b**‖ is the length of the straight line from one tip to the other (Definition 3.6, p. 75) <Cite id="deisenroth2020" />. It is the L2 case of [distance as the norm of a difference](/linear-algebra/vector-norms/#distance-is-the-norm-of-a-difference). Here small means alike, so a search looks for the smallest distance.
+The Euclidean distance ‖**a** − **b**‖ is the length of the straight line from one tip to the other (Definition 3.6, p. 75) <Cite id="deisenroth2020" />. It is the L2 case of [distance as the norm of a difference](/linear-algebra/vector-norms/#distance-is-the-norm-of-a-difference). Here small means alike: the board's colored line joins **q** to the nearest tip.
 
-Move every vector by the same amount and no distance changes, as Move the origin showed. But here the query's length can matter. With **q** = (8, 0) the squared distances are 26, 25 and 36, so the nearest tip is now **x**₂'s.
+Move every vector by the same amount and no distance changes, as Move the origin showed. But here the query's length can matter. With **q** = (2, 0) the squared distances are 2, 13 and 0, so the nearest tip is now **x**₃'s.
 
 ## When the three measures agree
 
@@ -133,13 +133,13 @@ If ‖**x**‖ is the same for every stored vector, only the last term differs b
 
 With different lengths the measures may agree for one query and split for another. Against **q** = (4, 0), the vector (4, 0) beats (1, 1) on all three. Against **q** = (1, 0), (1, 1) is nearer, while (4, 0) still has the larger dot product.
 
-You can also force equal lengths. Divide each vector by its own length to get a copy of length 1, **â** = **a** ÷ ‖**a**‖ (say "a hat"). The identity then becomes
+You can force equal lengths. Divide each vector by its own length to get a copy of length 1, **â** = **a** ÷ ‖**a**‖ (say "a hat"). The lengths are now 1 and the dot product is the cosine, so the identity becomes
 
 $$
 \lVert \hat{\mathbf{a}} - \hat{\mathbf{b}} \rVert^2 = 2 - 2\cos(\mathbf{a}, \mathbf{b}).
 $$
 
-The copies of **x**₁, **x**₂ and **x**₃ are about 0.3204, 0.6325 and 0 away from the copy of **q**. Now all three measures pick **x**₃, the cosine's winner. Scaling throws the lengths away, so all three rank as cosine does.
+The copies of **x**₁, **x**₂ and **x**₃ are about 0.3204, 0.6325 and 0 away from the copy of **q**. Press Start, then switch on Scale to length 1 to see them. Now all three measures pick **x**₃, the cosine's winner.
 
 <GoDeeper label="why 1 − cosine is not a true distance" id="cosine-distance">
 
@@ -206,7 +206,7 @@ For a query $\mathbf{q}$ and stored vectors $\mathbf{x}_1, \ldots, \mathbf{x}_m$
 
 <WorkedExample number={1} title="All three numbers for one pair">
 
-Take $\mathbf{a} = (1, 2, 2)$ and $\mathbf{b} = (2, 1, 2)$. The dot product is $2 + 2 + 4 = 8$. Both lengths are $\sqrt{9} = 3$, so the cosine is $8/9 \approx 0.8889$. The difference is $(-1, 1, 0)$, so the distance is $\sqrt{2} \approx 1.4142$. The identity agrees: $9 + 9 - 16 = 2$.
+Take $\mathbf{a} = (1, 2, 2)$ and $\mathbf{b} = (2, 1, 2)$. The dot product is $2 + 2 + 4 = 8$. Both lengths are $\sqrt{9} = 3$, so the cosine is $8/9 \approx 0.8889$. The difference is $(-1, 1, 0)$, so the distance is $\sqrt{2} \approx 1.4142$.
 
 </WorkedExample>
 
@@ -215,7 +215,7 @@ Take $\mathbf{a} = (1, 2, 2)$ and $\mathbf{b} = (2, 1, 2)$. The dot product is $
 Count three words in each document: $A = (2, 1, 0)$, $B = (6, 3, 0)$ and $C = (1, 2, 0)$. $B$ is $A$ three times over, like the baskets.
 
 - Cosine with $A$: $B$ gets 1 and $C$ gets $4/5 = 0.8$.
-- Distance from $A$: $B$ is $\sqrt{20} \approx 4.4721$ away, and $C$ only $\sqrt{2} \approx 1.4142$.
+- Distance from $A$: $B$ is $\sqrt{20} \approx 4.4721$ away, and $C$ only $\sqrt{2} \approx 1.4142.$
 
 If you want documents on the same topic, whatever their length, cosine's answer is the useful one.
 
@@ -241,7 +241,7 @@ Faiss computes squared distances or inner products, and gets cosine similarity f
 
 ### When cosine similarity can mislead
 
-Cosine similarity can mislead when training never fixed the angles it reads. Steck, Ekanadham and Kallus study this in matrix factorization, where a model learns a vector for each user and item and scores a pair by their dot product. Under one common training penalty, on the product of the two learned matrices, you can multiply one coordinate of every user vector by any nonzero number and divide the same coordinate of every item vector by it. The dot products stay the same and the model fits equally well, but the cosines can change (§2.1, pp. 3–4) <Cite id="steck2024" />.
+Cosine similarity can mislead when training leaves the angles free to change. Steck, Ekanadham and Kallus study this in matrix factorization, where a model learns a vector for each user and item and scores a pair by their dot product. Under one common training penalty, on the product of the two matrices holding those vectors, you can multiply one coordinate of every user vector by any nonzero number and divide the same coordinate of every item vector by it. The dot products stay the same and the model fits equally well, but the cosines can change (§2.1, pp. 3–4) <Cite id="steck2024" />.
 
 For example (our numbers), user (1, 2) and item (2, 1) have dot product 4 and cosine 0.8. Double the user's first entry and halve the item's. Now (2, 2) and (1, 1) still have dot product 4, but cosine 1.
 
@@ -249,7 +249,7 @@ A separate penalty on each matrix removes this freedom (§2.3). The authors sugg
 
 ## Check the three measures in code
 
-This runs in your browser and stops with an error if a computed number on this page is off. It also ranks the 12 whole-number vectors of length 5 against every nonzero query on the board's grid. The three rankings always match.
+This runs in your browser and stops with an error if a computed number on this page is off. It also ranks the 12 whole-number vectors of length 5 against 120 nonzero queries. The three rankings always match.
 
 <PyRunner
   title="three_measures.py"
@@ -342,11 +342,11 @@ for x in stored:
     assert squared_distance(q, x) == squared_length(q) + squared_length(x) - 2 * dot(q, x)
 assert (16 + 10 - 24, 16 + 25 - 32, 16 + 4 - 16) == (2, 9, 4)
 
-# A query twice as long: the dot product and cosine keep their winners, the distance doesn't.
-q_long = (8, 0)
-assert [dot(q_long, x) for x in stored] == [24, 32, 16]
-assert [squared_distance(q_long, x) for x in stored] == [26, 25, 36]
-assert winners(q_long, stored) == (1, 2, 1)
+# A query half as long: the dot product and cosine keep their winners, the distance doesn't.
+q_short = (2, 0)
+assert [dot(q_short, x) for x in stored] == [6, 8, 4]
+assert [squared_distance(q_short, x) for x in stored] == [2, 13, 0]
+assert winners(q_short, stored) == (1, 2, 2)
 
 # Preset "All three agree".
 equal = [(5, 0), (4, 3), (3, 4)]
@@ -495,7 +495,7 @@ print("Every computed number on this page checks out.")
 
 <ResearchFrontier reviewed="2026-12-25">
 
-**Distances can bunch together.** Take two random vectors whose entries are +1 or −1 with equal chance, all independent. With 768 entries, their squared distance typically strays from its average by only about 0.0361 of that average, and their cosine is typically about 0.0361 away from 0. Beyer and coauthors prove what follows for a fixed number of random points and a query drawn independently of them. If the spread of the distances shrinks toward 0 relative to their average as dimensions are added, the nearest and farthest points almost certainly end up almost equally far from the query (Theorem 1, p. 222). Search can still make sense, as when the query falls inside a cluster (§4.1) <Cite id="beyer1999" />.
+**Distances can bunch together.** Take two random vectors whose entries are +1 or −1 with equal chance, all independent. With 768 entries, their squared distance typically strays from its average by only about 0.0361 of that average, and their cosine is typically about 0.0361 away from 0. Beyer and coauthors take a fixed number of random points and an independent query. They prove that if the spread of the distances shrinks toward 0 relative to their average as dimensions are added, the nearest and farthest points almost certainly end up almost equally far from the query (Theorem 1, p. 222). Search can still make sense, as when the query falls inside a cluster (§4.1) <Cite id="beyer1999" />.
 
 **Hubs.** Radovanović and coauthors found hubs in most of the data sets they examined: a few points are near neighbors of very many others, and more so in many dimensions. With uniform random points this happened under Euclidean and cosine distance alike, in 20 and 100 dimensions but not in 3. With normally distributed points, cosine distance was an exception (§3, pp. 2490–2492) <Cite id="radovanovic2010" />. Bogolin and coauthors saw hubs in text-to-video search: a few videos came back extremely often and others never (§3.2, p. 4). Rescaling the scores with a bank of sample queries reduced the effect (Table 3, p. 7) <Cite id="bogolin2021" />.
 
