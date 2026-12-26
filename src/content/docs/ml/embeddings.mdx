@@ -89,7 +89,7 @@ On the board, cat is the solid arrow and the other animals are dashed arrows wit
   <VectorRank client:visible setup="animal-map" />
 </div>
 
-Dog is the most similar and shark the least. Check says "Most similar to cat: dog (cosine ≈ 0.9487). Least similar: shark (cosine −0.8)." So the second answer is negative, and yes, shark is closer to −1 than goldfish. It is a close call: goldfish scores about −0.7071.
+Dog is the most similar and shark the least. Check says "Most similar to cat: dog (cosine ≈ 0.9487). Least similar: shark (cosine −0.8)." So the second answer is negative, and yes, shark is closer to −1 than goldfish. It is a close call: goldfish has the lower dot product, −5 against −4, but its arrow is longer. Dividing by the lengths leaves about −0.7071.
 
 The board shows its work for each animal, such as "dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1." The 3 is the dot product of cat and dog, 1 × 1 + 2 × 1. The √5 is the length of cat's arrow and the √2 the length of dog's.
 
@@ -131,7 +131,7 @@ Words aren't special here. A layer inside an image network turns each picture in
 
 A learned embedding comes with no labels on its entries, and cosine similarity can't supply them. Turn every vector by the same rotation, and no length, angle or cosine similarity changes.
 
-Try it on the animal map. A quarter turn sends (x, y) to (−y, x), so cat moves to (−2, 1) and dog to (−1, 1). Their dot product is 2 + 1 = 3, as before, and their lengths are still √5 and √2. The cosine is still about 0.9487. But the first number used to stand for "tame", and now it stands for "water".
+Try it on the animal map. A quarter turn sends (x, y) to (−y, x), so cat moves to (−2, 1) and dog to (−1, 1). Their dot product is 2 + 1 = 3, as before, and their lengths are still √5 and √2. The cosine is still about 0.9487. But the first number used to stand for "tame", and now it stands for "water", since the turn swings south to east.
 
 Two maps that differ only by a rotation give exactly the same similarities. So a similarity score can't tell you what one entry means. To claim that entry 5 stands for size, you need other evidence.
 
@@ -165,7 +165,7 @@ What the score tells you is how nearly two vectors point the same way:
 - Near 0: almost perpendicular. On this measure, the two have little in common.
 - Below 0: they point more apart than together. That doesn't make the words opposites. Shark isn't the opposite of cat.
 
-Length plays no part. Make dog's arrow three times as long, (3, 3), and its cosine with cat is still about 0.9487. If you first scale both vectors to length 1, their dot product is the cosine similarity. The comparison page shows [when the dot product and the distance agree with it](/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance/#when-the-three-measures-agree).
+Length plays no part. If you first scale both vectors to length 1, their dot product is the cosine similarity. The comparison page shows [when the dot product and the distance agree with it](/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance/#when-the-three-measures-agree).
 
 <Simpler label="the animal map as a table" id="animal-table">
 
@@ -202,7 +202,7 @@ Lion, not dog. Check says "Largest cosine with cat: lion (≈ 0.9939), just ahea
 
 No distance changed. All five tips moved together, so each one is as far from the others as before ([distance is the length of the difference](/linear-algebra/vector-norms/#distance-is-the-norm-of-a-difference)). What changed is the place you look from. Stand in the middle of a group of people and they are all around you. Walk far away, and they all lie in nearly the same direction, though none of them moved. Cosine similarity always looks from the origin.
 
-Real word vectors are milder. Here the shared arrow is about 94% as long as the five arrows are on average. For word2vec and GloVe it was 34% and 38% (Table 1, p. 3) <Cite id="mu2017" />, and in another study two random words from such sets scored only about 0.13 and 0.10 on average (Table 1, p. 3) <Cite id="timkey2021" />.
+Real word vectors are milder. On our map the shared arrow is about 94% of the average arrow's length. In word2vec and GloVe it was only 34% and 38% (Table 1, p. 3) <Cite id="mu2017" />, and in another study two random words from such sets scored only about 0.13 and 0.10 on average (Table 1, p. 3) <Cite id="timkey2021" />.
 
 If the shared arrow is long enough compared with the animals' own arrows, every pair looks alike. Move the first map by (40, 20) instead, ten times as far, and every pair scores above 0.99.
 
@@ -210,17 +210,17 @@ To undo the move, subtract the average vector from every vector. This is called 
 
 ((5 + 5 + 3 + 5 + 2) ÷ 5, (4 + 3 + 3 − 1 + 1) ÷ 5) = (4, 2),
 
-which is the shared arrow. The board draws it in ochre. Switch on Subtract the average, and the board says "Average of the five vectors: (4, 2). Every arrow moved back by it." Dog is back at about 0.9487 and shark at −0.8.
+which is the shared arrow. The board draws it in ochre. Switch on Subtract the average. Now ochre marks dog, the closest to cat, and the board says "Average of the five vectors: (4, 2). Every arrow moved back by it." Dog is back at about 0.9487 and shark at −0.8.
 
-We got the first map back exactly because its own average was (0, 0). In general, centering removes whatever offset the vectors share, and the centered vectors always average to (0, 0). Take the average over the whole collection, such as every word the model knows, not just the few you compare: center two different vectors on their own and their cosine is always −1. And centering doesn't prove that the new scores are the right ones. The research section looks at how well it works on real models.
+We got the first map back exactly because its own average was (0, 0). In general, centering removes whatever offset the vectors share, and the centered vectors always average to (0, 0). Take the average over the whole collection, such as every word the model knows, not just the few you compare: center two different vectors on their own and their cosine is always −1, since the average lies halfway between them. And centering doesn't prove that the new scores are the right ones. The research section looks at how well it works on real models.
 
 ## Notation
 
-<NotationKey symbols={["vector", "vector-entry", "real-space", "word-vector", "standard-basis", "dot-product", "norm", "angle", "cosine-similarity", "mean-vector", "centered-vector", "zero-vector", "sum", "scalar"]} />
+<NotationKey symbols={["vector", "real-space", "word-vector", "dot-product", "norm", "cosine-similarity", "mean-vector", "centered-vector", "zero-vector", "sum", "scalar"]} />
 
 <PreciseStatement>
 
-An embedding gives each item $w$ of a finite vocabulary $V$ a vector $\mathbf{x}_w \in \mathbb{R}^d$. Its entries are fitted during training, and $d$ is usually much smaller than the number of items $\lvert V \rvert$. One-hot vectors are the standard basis of $\mathbb{R}^{\lvert V \rvert}$.
+An embedding gives each item $w$ of a finite vocabulary $V$ a vector $\mathbf{x}_w \in \mathbb{R}^d$. Its entries are fitted during training, and $d$ is usually much smaller than the number of items $\lvert V \rvert$. One-hot vectors are the standard basis of $\mathbb{R}^{\lvert V \rvert}$: one step of length 1 along each axis.
 
 For nonzero $\mathbf{a}, \mathbf{b} \in \mathbb{R}^d$,
 
@@ -246,7 +246,7 @@ This covers one fixed vector per item. The research section looks at models that
 
 <StepThrough title="A shared offset changes cosines but not distances" rigor="full">
 
-1. Take vectors $\mathbf{x}_1, \dots, \mathbf{x}_m$ and any shared offset $\mathbf{s}$. Set $\mathbf{y}_i = \mathbf{x}_i + \mathbf{s}$.
+1. Take vectors $\mathbf{x}_1, \dots, \mathbf{x}_m$ and any shared offset $\mathbf{s}$. Set $\mathbf{y}_i = \mathbf{x}_i + \mathbf{s}.$
 2. Distances: $\mathbf{y}_i - \mathbf{y}_j = \mathbf{x}_i - \mathbf{x}_j$, because $\mathbf{s}$ cancels. So every distance stays the same.
 3. Dot products: $\mathbf{y}_i \cdot \mathbf{y}_j = \mathbf{x}_i \cdot \mathbf{x}_j + \mathbf{s} \cdot (\mathbf{x}_i + \mathbf{x}_j) + \lVert \mathbf{s} \rVert^2$. The added terms are usually not 0, and the lengths change too, so in general the cosines change.
 4. Check with cat and lion, where $\mathbf{s} = (4, 2)$: the dot product goes from $1$ to $1 + (4, 2) \cdot (0, 3) + 20 = 1 + 6 + 20 = 27$, the number on the board.
@@ -326,7 +326,7 @@ At the other end of the model, a second table, or in some models the same one, t
 
 To find items similar to a query, a system embeds the query and returns the stored items whose embeddings score highest, often by cosine similarity. The words don't have to match. A search for "cheap flights" can find a page about "low-cost airfare" if the two get similar embeddings.
 
-Compare scores only when they come from the same model. As the second board shows, a score that is high in one space can be ordinary in another. The comparison page helps you [choose between cosine, dot product and distance](/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance/#which-one-to-use), and the dot product page covers [search by largest dot product](/linear-algebra/dot-product/#similarity-search).
+Compare scores only when they come from the same model. As the second board shows, a score that is high on one map can be ordinary on another. The comparison page helps you [choose between cosine, dot product and distance](/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance/#which-one-to-use), and the dot product page covers [search by largest dot product](/linear-algebra/dot-product/#similarity-search).
 
 ### Analogies as offsets
 
@@ -548,8 +548,8 @@ The second board shows how a shared offset can cause such a cone. It is a toy, n
 
 ## Check yourself
 
-<CheckYourself level="standard" question="A vocabulary has 50,000 words. How many numbers does a one-hot vector have, and what is the cosine similarity of the one-hot vectors for cat and kitten?">
-It has 50,000 numbers: a single 1, and 0 everywhere else. The cosine is 0, the same as for any two different words, because their 1s are in different places. So one-hot vectors can't show that cat and kitten are related.
+<CheckYourself level="standard" question="A vocabulary has 20,000 words. How many numbers does a one-hot vector have, and what is the cosine similarity of the one-hot vectors for cat and kitten?">
+It has 20,000 numbers: a single 1, and 0 everywhere else. The cosine is 0, the same as for any two different words, because their 1s are in different places. So one-hot vectors can't show that cat and kitten are related.
 </CheckYourself>
 
 <CheckYourself level="standard" question="Compute the cosine similarity of (2, 1) and (1, 3).">
@@ -564,7 +564,7 @@ The average is $(5, 4)$, so the centered vectors are $(1, 1)$, $(1, -1)$ and $(-
 
 <CommonMistakes>
   <Mistake wrong="A cosine similarity of 0.9 means the two words are very similar.">
-    It depends on the space. On the moved map, shark scores about 0.9778 with cat. Compare a score with what random pairs from the same model get. That tells you whether 0.9 is high, but not whether the ranking is right.
+    It depends on the model. On the moved map, shark scores about 0.9778 with cat. Compare a score with what random pairs from the same model get. That tells you whether 0.9 is high, but not whether the ranking is right.
   </Mistake>
   <Mistake wrong="Each number in an embedding stands for one feature, such as size.">
     Nothing in the training puts names on the entries, and [turning every vector](#rotation-keeps-cosine) gives different numbers with the same similarities. A single entry may line up with something you can name, but you have to show that separately.
