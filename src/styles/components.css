@@ -3060,7 +3060,7 @@
 /* A pressed button is bold on every board, and so a little wider, which can push the next rule onto another row. Here the
  * reader goes back and forth between the rules, so the pressed one is thickened by an outline, which takes no room. */
 .ms-forecast-rules .ms-board-presets .ms-board-button[aria-pressed='true'] {
-	font-weight: inherit;
+	font-weight: 500;
 	-webkit-text-stroke: 0.03em currentColor;
 }
 /* ---- end FunctionCurveForecast ---- */

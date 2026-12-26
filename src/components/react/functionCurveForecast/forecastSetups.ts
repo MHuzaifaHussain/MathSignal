@@ -58,7 +58,7 @@ export interface ForecastSetup {
 	planes: Readonly<Record<Rule, PlaneView>>;
 }
 
-/** Both planes run past 0 and 1, which leaves room for the axis numbers and for the point's label. */
+/** Both planes run past 0 and 1, which leaves room for the axis numbers, in large text too, and for the point's label. */
 const ACROSS = [f(-1, 5), f(23, 20)] as const;
 const SHARED_PLANE = {
 	xLines: 0.25,
@@ -69,9 +69,9 @@ const SHARED_PLANE = {
 	numbered: { x: [0.25, 0.5, 0.75, 1], y: [] },
 } as const satisfies Partial<PlaneView>;
 /** One unit is as long across as up, so a slope of −0.4 looks like −0.4. */
-const EXACT_PLANE: PlaneView = { ...SHARED_PLANE, view: { x: ACROSS, y: [f(-3, 20), f(6, 5)] }, equalScale: true, yLines: 0.25 };
+const EXACT_PLANE: PlaneView = { ...SHARED_PLANE, view: { x: ACROSS, y: [f(-1, 4), f(11, 10)] }, equalScale: true, yLines: 0.25 };
 /** The largest average the reader can reach is ≈ 2.7013, at a chance of 0.9 and a forecast of 0.05. */
-const LOG_PLANE: PlaneView = { ...SHARED_PLANE, view: { x: ACROSS, y: [f(-2, 5), f(16, 5)] }, equalScale: false, yLines: 1 };
+const LOG_PLANE: PlaneView = { ...SHARED_PLANE, view: { x: ACROSS, y: [f(-7, 10), f(16, 5)] }, equalScale: false, yLines: 1 };
 
 export const FORECAST_SETUP: ForecastSetup = {
 	id: 'honest-forecast',

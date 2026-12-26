@@ -72,13 +72,13 @@ function curveMark(rule: Rule, p: Fraction, isTangent: boolean): Mark {
 function honestMark(rule: Rule, p: Fraction): Mark {
 	const across = toNumber(p);
 	const height = heightOf(averageOf(rule, p, p));
-	const label = markLabel('honest', [across, height / 2], 'e', [[across, height / 3], [across, (height * 2) / 3]]);
+	const label = markLabel('honest', [across, height / 2], 'e', [[across, height / 3], [across, (height * 2) / 3], [across, height * 0.85]]);
 	return { kind: 'reading-line', from: [across, 0], to: [across, height], color: 'muted', lineStyle: 'dotted', weight: WEIGHTS.readingLine, label };
 }
 
-/** The tangent's word sits this far across from the dot, or nearer where the line would climb over a quarter of the plane. */
+/** The tangent's word sits this far across from the dot, or nearer where the line would climb over this part of the plane. */
 const WORD_STEP = 0.2;
-const WORD_CLIMB = 1 / 4;
+const WORD_CLIMB = 0.23;
 /** Where the word's anchor may be: these parts of the plane keep it clear of the edges and of the x-axis. */
 const WORD_ROOM = { x: [-0.1, 1.05], bottom: 0.05, topShare: 0.95 } as const;
 

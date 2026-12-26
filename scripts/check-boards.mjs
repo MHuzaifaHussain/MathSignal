@@ -25301,8 +25301,8 @@ const REGRESSION_UNSPOKEN = /[=≈+−×÷√²ρΣ/|]/;
 	assert.deepEqual(['absolute', 'squared', 'log'].map(Setup.forecastIndicesFor), [all, all, all.slice(1, -1)]);
 	const sharedPlane = { xLines: 0.25, axisNames: { x: 'q', y: 'average' }, yScale: { kind: 'linear' }, numbered: { x: [0.25, 0.5, 0.75, 1], y: [] } };
 	const across = [F(-1, 5), F(23, 20)];
-	const exactPlane = { ...sharedPlane, view: { x: across, y: [F(-3, 20), F(6, 5)] }, equalScale: true, yLines: 0.25 };
-	assert.deepEqual(FORECAST_SETUP.planes, { absolute: exactPlane, squared: exactPlane, log: { ...sharedPlane, view: { x: across, y: [F(-2, 5), F(16, 5)] }, equalScale: false, yLines: 1 } });
+	const exactPlane = { ...sharedPlane, view: { x: across, y: [F(-1, 4), F(11, 10)] }, equalScale: true, yLines: 0.25 };
+	assert.deepEqual(FORECAST_SETUP.planes, { absolute: exactPlane, squared: exactPlane, log: { ...sharedPlane, view: { x: across, y: [F(-7, 10), F(16, 5)] }, equalScale: false, yLines: 1 } });
 
 	// ---- validateForecastSetup: the real setup passes at import, and each rule fires on a broken copy ----
 	validateForecastSetup(FORECAST_SETUP);
@@ -25887,7 +25887,7 @@ const scanForecastTexts = (texts, where) => {
 	// ---- The planes ----
 	for (const { state, drawing: { plane } } of drawn.values()) {
 		const { x, y } = fcModel.viewNumbers(plane.view);
-		assert.deepEqual([x, y], [[-0.2, 1.15], state.rule === 'log' ? [-0.4, 3.2] : [-0.15, 1.2]]);
+		assert.deepEqual([x, y], [[-0.2, 1.15], state.rule === 'log' ? [-0.7, 3.2] : [-0.25, 1.1]]);
 		assert.deepEqual([plane.xLines, plane.yLines, plane.axisNames, plane.numbered], [0.25, state.rule === 'log' ? 1 : 0.25, { x: 'q', y: 'average' }, { x: [0.25, 0.5, 0.75, 1], y: [] }]);
 	}
 
@@ -25950,7 +25950,7 @@ const scanForecastTexts = (texts, where) => {
 		for (const { point: through, slope, label } of ofKind(drawing, 'tangent')) {
 			assert.deepEqual(through, point.at);
 			near(slope, slopeAt[rule](q), `the tangent's slope: ${where}`);
-			const step = Math.min(0.2, (rule === 'log' ? 3.6 : 1.35) / 4 / Math.abs(slope));
+			const step = Math.min(0.2, ((rule === 'log' ? 3.9 : 1.35) * 0.23) / Math.abs(slope));
 			near(Math.abs(label.at[0] - q), step, `the word's step: ${where}`);
 			near(label.at[1], point.at[1] + (label.at[0] - q) * slope, `the word sits along the tangent: ${where}`);
 			const { x, y } = fcModel.viewNumbers(drawing.plane.view);
@@ -25974,7 +25974,7 @@ const scanForecastTexts = (texts, where) => {
 	for (const { state, drawing } of drawn.values()) {
 		for (const { at, label } of ofKind(drawing, 'axis-number')) assert.deepEqual([at, label.at, label.attach, label.ownSideOnly], [[0, Number(label.text)], [0, Number(label.text)], 'w', true], 'an average is written left of its axis or not at all');
 		// Each name at the end of its axis; on the log plane 'average' starts a little right, past the curve's steep left end.
-		const [top, nameAt] = state.rule === 'log' ? [3.2, 0.05] : [1.2, 0];
+		const [top, nameAt] = state.rule === 'log' ? [3.2, 0.05] : [1.1, 0];
 		assert.deepEqual(ofKind(drawing, 'axis-name').map(({ at, label }) => [at, label.at, label.attach]), [[[1.15, 0], [1.15, 0], 's'], [[0, top], [nameAt, top], 'e']]);
 		// The dot's label repeats the readouts.
 		const [forecast, average] = /^\(([\d.]+), (.+)\)$/.exec(ofKind(drawing, 'point')[0].label.text).slice(1);
@@ -26043,7 +26043,7 @@ const scanForecastTexts = (texts, where) => {
 			if (x.length < 4) givesWay.push(`${describe(state)} ${size}px: x keeps ${x}`);
 		}
 	}
-	assert.deepEqual(givesWay, ['after log q=0.5 270px: (0.5, ≈ 0.6931)']);
+	assert.deepEqual(givesWay, ['after log q=0.8 270px: (0.8, ≈ 0.6390)']);
 
 	// Zoomed text makes a plane far narrower than its labels were laid out for. Labels give way, and the board stays.
 	for (const { state, drawing } of drawn.values()) {
@@ -26218,7 +26218,7 @@ const scanForecastTexts = (texts, where) => {
 	const [openMark, closeMark] = ['/* ---- FunctionCurveForecast (decision 0036) ---- */', '/* ---- end FunctionCurveForecast ---- */'];
 	for (const marker of [openMark, closeMark]) assert.equal(css.split(marker).length, 2, `"${marker}" occurs once`);
 	const own = css.slice(css.indexOf(openMark) + openMark.length, css.indexOf(closeMark)).replace(/\/\*[\s\S]*?\*\//g, '').trim();
-	assert.equal(own, ".ms-forecast-rules .ms-board-presets .ms-board-button[aria-pressed='true'] {\n\tfont-weight: inherit;\n\t-webkit-text-stroke: 0.03em currentColor;\n}");
+	assert.equal(own, ".ms-forecast-rules .ms-board-presets .ms-board-button[aria-pressed='true'] {\n\tfont-weight: 500;\n\t-webkit-text-stroke: 0.03em currentColor;\n}");
 	assert.equal(css.split('.ms-forecast').length, 2, 'components.css has no other rule for this board');
 	const classes = [...island.matchAll(/className="([^"]*)"/g)].flatMap(([, names]) => names.split(' '));
 	assert.deepEqual([...new Set(classes)].filter((name) => !/^ms-(?:fncurve|board)-?/.test(name)), ['ms-forecast-rules']);
@@ -26235,7 +26235,7 @@ const scanForecastTexts = (texts, where) => {
 
 // ---- FunctionCurve forecast: how often a label gives way (decision 0036) ----
 // Every state at a 0.7 chance of rain, not only those the page walks through. The counts hold the places the drawing
-// tries for a word: the tangent's on its higher side first, and "honest" at three heights of its line.
+// tries for a word: the tangent's on its higher side first, and "honest" at four heights of its line.
 {
 	const State = await import('../src/components/react/functionCurveForecast/forecastState.ts');
 	const { forecastDrawing } = await import('../src/components/react/functionCurveForecast/forecastMarks.ts');
@@ -26244,7 +26244,7 @@ const scanForecastTexts = (texts, where) => {
 	for (const state of forecastStatesAtSeven(State)) {
 		drawings.set([state.checked, state.rule, state.forecastIndex, state.tangentOn].join('|'), forecastDrawing(state));
 	}
-	const GIVES_WAY = [[270, { point: 13, 'reading-line': 3, tangent: 0, curve: 0 }], [325, { point: 5, 'reading-line': 2, tangent: 0, curve: 0 }], [400, { point: 0, 'reading-line': 0, tangent: 0, curve: 0 }]];
+	const GIVES_WAY = [[270, { point: 8, 'reading-line': 4, tangent: 0, curve: 0 }], [325, { point: 5, 'reading-line': 1, tangent: 0, curve: 0 }], [400, { point: 0, 'reading-line': 0, tangent: 0, curve: 0 }]];
 	for (const [size, expected] of GIVES_WAY) {
 		const counts = { point: 0, 'reading-line': 0, tangent: 0, curve: 0 };
 		for (const drawing of drawings.values()) {
@@ -26456,7 +26456,7 @@ const scanForecastTexts = (texts, where) => {
 		for (const size of [138, 111, 92, 76]) assert.ok(layoutLabels(drawing, size).filter(({ text }) => text === 'average' || text === 'q').length === 2, `${key} at ${size}px`);
 	}
 	// Counted over every layout, so a change in where the drawing tries to put a word shows here.
-	assert.deepEqual({ ...leftOut, fewNumbers }, { point: 216, 'reading-line': 273, tangent: 11, curve: 0, fewNumbers: 49 });
+	assert.deepEqual({ ...leftOut, fewNumbers }, { point: 213, 'reading-line': 235, tangent: 9, curve: 0, fewNumbers: 50 });
 	const drawings = new Map([...pictures].map(([key, state]) => [state, { key, drawing: forecastDrawing(state) }]));
 	const { collisions, layouts } = checkLeftOutLabels([...drawings.keys()], {
 		sizes: SIZES,
