@@ -30894,4 +30894,393 @@ async function rankWords() {
 	}
 }
 
+// ---- Batches 4 and 5: page quotes, dot product vs cosine vs distance ----
+// The comparison and embeddings pages tell the reader what a ranking board says and which control to use. These two
+// blocks keep that prose true, with batch 3's page-quote checks: a quote names the presses that lead to it, in the
+// tray's own words, and every quoted or code span in the prose is a checked quote or an exclusion with its reason. The
+// helper below serves both blocks.
+/**
+ * One VectorRank board for pageQuoteCheck. A press is [row legend, arrow], ['Check'], ['Move', arrow], ['Drag', arrow, tip],
+ * ['Presets', label], [the view switch, 'on' or 'off'] or [a step button's name].
+ */
+async function pageQuoteRankBoard(setupId) {
+	const { getRankSetup } = await import('../src/components/react/vectorRank/rankSetups.ts');
+	const st = await import('../src/components/react/vectorRank/rankState.ts');
+	const rd = await import('../src/components/react/vectorRank/rankDescribe.ts');
+	const setup = getRankSetup(setupId);
+	const shownNames = (names) => names.map(({ visible }) => visible);
+
+	const actionFor = (state, step) => {
+		const [name, value, tip] = step;
+		if (name === 'Drag') {
+			const index = pageQuoteIndex(shownNames(rd.moverOptions(setup)), value, name);
+			assert.ok(rd.handlesFor(state).some((handle) => handle.index === index), `${value} has no handle here`);
+			return { type: 'move', index, to: tip };
+		}
+		if (name === 'Presets') return { type: 'preset', id: setup.presets[pageQuoteIndex(shownNames(rd.presetsFor(state).map(({ label }) => label)), value, name)].id };
+		const drawn = rd.controlsFor(state).filter((control) => pageQuoteNorm(control.name.visible) === name);
+		assert.equal(drawn.length, 1, `the tray draws ${drawn.length} controls named "${name}" here`);
+		const [control] = drawn;
+		const option = () => pageQuoteIndex(shownNames(control.options), value, name);
+		switch (control.kind) {
+			case 'row':
+				// The options are the stored arrows, and index 0 is the query.
+				return { type: 'pick', row: rd.rowLegends(setup).indexOf(name), index: option() + 1 };
+			case 'move':
+				return { type: 'mover', index: option() };
+			case 'check':
+				return { type: 'check' };
+			case 'switch':
+				assert.ok(['on', 'off'].includes(value), `${name} is turned on or off, not "${value}"`);
+				return { type: 'view', view: value === 'on' ? setup.view : 'arrows' };
+			case 'step': {
+				const [axis, direction] = ['x', 'y'].flatMap((each) => [-1, 1].map((way) => [each, way])).find(([each, way]) => rd.stepperName(state, each, way) === name);
+				return { type: 'step', axis, direction };
+			}
+			default:
+				throw new Error(`no press is written for the ${control.kind} "${name}"`);
+		}
+	};
+	/** The verdict opens by judging the reader's picks, and the page quotes the answer after it: any run of its whole sentences. */
+	const verdictLines = (state) => {
+		const verdict = rd.feedbackLine(state);
+		if (!verdict) return [];
+		const sentences = verdict.visible.split(/(?<=\.) /);
+		return sentences.flatMap((_, from) => sentences.slice(from).map((__, more) => sentences.slice(from, from + more + 1).join(' ')));
+	};
+	const linesOf = (state) => [rd.statusLine(state).visible, ...verdictLines(state), ...shownNames(rd.readoutLines(state))];
+	return {
+		start: st.initialRankState(setupId),
+		press: (state, step) => pageQuotePress(state, st.rankReducer(state, actionFor(state, step)), step),
+		linesOf,
+		namesOf: (state) => rd.controlsFor(state).flatMap(({ name, options = [] }) => shownNames([name, ...options])),
+		presetsOf: (state) => shownNames(rd.presetsFor(state).map(({ label }) => label)),
+		rowsOf: (state) => rd.tableFor(state).rows.map(shownNames),
+		// allRankStates is the walk the ranking boards' own blocks use. An open table changes no line.
+		sweep: () => {
+			const states = st.allRankStates(setupId).filter(({ tableOpen }) => !tableOpen);
+			return { states: states.length, lines: new Set(states.flatMap(linesOf).map(pageQuoteNorm)) };
+		},
+	};
+}
+{
+	const on = 'three-scores';
+	const path = 'src/content/docs/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance.mdx';
+	const board = await pageQuoteRankBoard(on);
+	const reach = (after) => after.reduce(board.press, board.start);
+
+	const CHECKED = [['Largest dot product', 'x₂'], ['Largest cosine similarity', 'x₃'], ['Nearest tip', 'x₁'], ['Check']];
+	const MISSED = [['Largest dot product', 'x₁'], ['Largest cosine similarity', 'x₁'], ['Nearest tip', 'x₁'], ['Check']];
+	const AGREE = [...CHECKED, ['Presets', 'All three agree']];
+	const WEST = [...CHECKED, ['Presets', 'Move the origin']];
+	const DOUBLE = [...CHECKED, ['Presets', 'Double x₃']];
+	const UNIT = [...CHECKED, ['Scale to length 1', 'on']];
+	const ANSWER = 'The dot product picks x₂ (16), cosine similarity picks x₃ (1: it points exactly along q) and the distance picks x₁ (√2 ≈ 1.4142).';
+	const OPENING = 'the query is **q** = (4, 0), and three stored arrows are **x**₁ = (3, 1), **x**₂ = (4, 3) and **x**₃ = (2, 0)';
+	const COPIES = 'The copies of **x**₁, **x**₂ and **x**₃ are about 0.3204, 0.6325 and 0 away from the copy of **q**.';
+	const SQUARES = 'it gives 16 + 10 − 24 = 2, 16 + 25 − 32 = 9 and 16 + 4 − 16 = 4, the three squared distances';
+	const SHORTER = '$(4, 3)$ and $(4, 0)$ both score 16, and $(4, 0)$ is nearer, at 0 against 3';
+	const LESSONS = [
+		{ on, after: AGREE, text: 'Every stored arrow has length 5, so the three measures agree: x₁ wins all three.' },
+		{ on, after: WEST, text: 'Compared with Start, every arrow moved 3 west. The distances are the same; the dot product and cosine changed, and cosine now picks x₂.' },
+		{ on, after: DOUBLE, text: "Compared with Start, x₃ now ends on q's tip: distance 0, cosine still 1, and its dot product, 16, ties x₂'s." },
+	];
+	pageQuoteCheck({
+		path,
+		boards: { [on]: board },
+		// Whatever the reader picked, Check gives the same answer.
+		quotes: [{ on, after: CHECKED, text: ANSWER }, { on, after: MISSED, text: ANSWER }, ...LESSONS],
+		numbers: [
+			{ on, after: [], text: 'q = (4, 0). x₁ = (3, 1), x₂ = (4, 3), x₃ = (2, 0).', prose: OPENING },
+			{ on, after: CHECKED, text: 'Largest dot product: x₂. Largest cosine similarity: x₃. Nearest tip: x₁.', prose: 'Each measure picks a different arrow.' },
+			{ on, after: CHECKED, text: 'Cosine 16 ÷ (4 × 5) = 0.8.', prose: 'On the board **x**₂ has the lowest cosine, 0.8, and still wins, because its length is 5.' },
+			{ on, after: CHECKED, text: 'Cosine 8 ÷ (4 × 2) = 1.', prose: 'So the short **x**₃ scores 1' },
+			...["Distance to q's tip √2 ≈ 1.4142.", "Distance to q's tip 3.", "Distance to q's tip 2."].map((text) => ({ on, after: CHECKED, text, prose: SQUARES })),
+			{ on, after: DOUBLE, text: 'Largest dot product: x₂ and x₃ (tie).', prose: 'That is the tie in Double x₃.' },
+			{ on, after: DOUBLE, text: "x₂ = (4, 3): q · x₂ = 4 × 4 + 0 × 3 = 16. Cosine 16 ÷ (4 × 5) = 0.8. Distance to q's tip 3.", prose: SHORTER },
+			{ on, after: DOUBLE, text: "x₃ = (4, 0): q · x₃ = 4 × 4 + 0 × 0 = 16. Cosine 16 ÷ (4 × 4) = 1. Distance to q's tip 0.", prose: SHORTER },
+			{ on, after: CHECKED, text: 'Largest cosine similarity: x₃.', prose: "Moving every arrow 3 west changed the cosine's pick from $\\mathbf{x}_3$ to $\\mathbf{x}_2$." },
+			{ on, after: WEST, text: 'Largest cosine similarity: x₂.', prose: "Moving every arrow 3 west changed the cosine's pick from $\\mathbf{x}_3$ to $\\mathbf{x}_2$." },
+			{ on, after: UNIT, text: 'x₁: the length-1 copies are about 0.3204 apart.', prose: COPIES },
+			{ on, after: UNIT, text: 'x₂: the length-1 copies are about 0.6325 apart.', prose: COPIES },
+			{ on, after: UNIT, text: 'x₃: the length-1 copies are 0 apart.', prose: COPIES },
+			{ on, after: UNIT, text: "the nearest copy to q's belongs to the arrow with the largest cosine similarity: x₃.", prose: "Now all three measures pick **x**₃, the cosine's winner." },
+		],
+		controls: [
+			{ on, after: CHECKED, name: 'Scale to length 1', prose: 'Press Start, then switch on Scale to length 1 to see them.' },
+			...['Largest dot product', 'Largest cosine similarity', 'Nearest tip'].map((name) => ({ on, after: [], name, prose: 'the three rows under the plane, Largest dot product, Largest cosine similarity and Nearest tip' })),
+			{ on, after: [], name: 'Check', prose: 'then press Check.' },
+			{ on, after: CHECKED, name: 'Move', prose: 'choose an arrow under Move and use its step buttons' },
+			{ on, after: CHECKED, name: 'Move the origin', prose: 'as Move the origin showed' },
+			{ on, after: CHECKED, name: 'Double x₃', prose: 'The tie in Double x₃ is an example' },
+		],
+		exclusions: {
+			alike: "the page's own word, in question",
+			'a hat': 'how **â** is said',
+			'Cosine distance': "other authors' name for 1 − cosine",
+		},
+		wrong: [
+			{ on, after: DOUBLE, text: 'Every stored arrow has length 5, so the three measures agree: x₁ wins all three.' },
+			{ on, after: CHECKED, text: ANSWER.replace('1.4142', '1.4143') },
+			{ on, after: CHECKED, text: ANSWER.slice(0, -1) },
+		],
+	});
+
+	// What the prose says the reader can do.
+	const { written } = pageQuoteSource(path);
+	const checked = reach(CHECKED);
+	assert.deepEqual(board.namesOf(board.start).filter((name) => ['Move', ...board.presetsOf(checked)].includes(name)), [], 'moving and the presets wait for Check');
+	assert.deepEqual([...reach([...CHECKED, ['Move', 'x₁'], ['Move x 1 east']]).arrows[1]], [4, 1], 'the step buttons move the arrow chosen under Move');
+	assert.ok(written.includes(`<VectorRank client:visible setup="${on}" />`), `the page shows ${on}`);
+	const bullets = [...written.matchAll(/^- \*\*([^*]+)\*\* [^\n]*?"([^"\n]+)"/gm)].map(([, label, quote]) => [label, quote]);
+	assert.deepEqual(bullets, LESSONS.map(({ after, text }) => [after.at(-1)[1], text]), 'each preset stands beside its own quote');
+	assert.deepEqual(bullets.map(([label]) => label), board.presetsOf(checked).filter((label) => label !== 'Start'), 'the page lists the presets in the order the board draws them');
+
+	// "Drag q anywhere but the origin, and they still agree."
+	assert.ok(written.includes('Drag **q** anywhere but the origin, and they still agree.'), 'the page no longer says where q may go');
+	const agreeing = reach(AGREE);
+	const entries = Array.from({ length: 11 }, (_, at) => at - 5);
+	const queries = entries.flatMap((x) => entries.map((y) => [x, y])).filter((q) => q.join() !== '0,0');
+	for (const q of queries) {
+		const state = q.join() === agreeing.arrows[0].join() ? agreeing : board.press(agreeing, ['Drag', 'q', q]);
+		const winners = board.linesOf(state).find((line) => line.startsWith('Largest dot product: ')).match(/: [^.]+\./g);
+		assert.deepEqual([winners.length, new Set(winners).size], [3, 1], `with q at (${q.join(', ')}) the measures disagree: ${winners.join(' ')}`);
+	}
+}
+
+// ---- Batches 4 and 5: page quotes, embeddings ----
+{
+	const path = 'src/content/docs/ml/embeddings.mdx';
+	const boards = { 'animal-map': await pageQuoteRankBoard('animal-map'), 'shared-offset': await pageQuoteRankBoard('shared-offset') };
+	const [map, moved] = Object.keys(boards);
+	const reach = (on, after) => after.reduce(boards[on].press, boards[on].start);
+
+	const CHECKED = [['Most similar to cat', 'dog'], ['Least similar to cat', 'shark'], ['Check']];
+	const MISSED = [['Most similar to cat', 'lion'], ['Least similar to cat', 'goldfish'], ['Check']];
+	const LONG_DOG = [...CHECKED, ['Drag', 'dog', [3, 3]]];
+	const LION = [['Largest cosine with cat', 'lion'], ['Check']];
+	const DOG = [['Largest cosine with cat', 'dog'], ['Check']];
+	const CENTERED = [...LION, ['Subtract the average', 'on']];
+	const MAP_ANSWER = 'Most similar to cat: dog (cosine ≈ 0.9487). Least similar: shark (cosine −0.8).';
+	const MOVED_ANSWER = 'Largest cosine with cat: lion (≈ 0.9939), just ahead of dog (≈ 0.9910). Every animal but goldfish now scores above 0.97.';
+	const BACK = 'Dog is back at about 0.9487 and shark at −0.8.';
+	const QUOTES = [
+		// Whatever the reader picked, Check gives the same answer.
+		...[CHECKED, MISSED].map((after) => ({ on: map, after, text: MAP_ANSWER })),
+		{ on: map, after: CHECKED, text: 'dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.' },
+		...[LION, DOG].map((after) => ({ on: moved, after, text: MOVED_ANSWER })),
+		{ on: moved, after: LION, text: 'shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778. Distance from cat √18 ≈ 4.2426.' },
+		{ on: moved, after: CENTERED, text: 'Average of the five vectors: (4, 2). Every arrow moved back by it.' },
+	];
+	pageQuoteCheck({
+		path,
+		boards,
+		quotes: QUOTES,
+		numbers: [
+			{ on: map, after: [], text: 'cat = (1, 2). dog = (1, 1), lion = (−1, 1), goldfish = (1, −3), shark = (−2, −1).', prose: 'cat (1, 2), dog (1, 1), lion (−1, 1), goldfish (1, −3) and shark (−2, −1)' },
+			{ on: map, after: CHECKED, text: 'goldfish (1, −3): cosine with cat −5 ÷ (√5 × √10) ≈ −0.7071.', prose: 'Dividing by the lengths leaves about −0.7071.' },
+			{ on: map, after: LONG_DOG, text: 'dog (3, 3): cosine with cat 9 ÷ (√5 × √18) ≈ 0.9487.', prose: 'The cosine stays at about 0.9487, because' },
+			{ on: map, after: LONG_DOG, text: 'Distance from cat √5 ≈ 2.2361.', prose: 'The distance grows from 1 to $\\sqrt{5} \\approx 2.2361$' },
+			{ on: map, after: CHECKED, text: 'shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8.', prose: 'Shark and cat score −0.8 on our map' },
+			{ on: moved, after: [], text: 'cat = (5, 4). dog = (5, 3), lion = (3, 3), goldfish = (5, −1), shark = (2, 1).', prose: 'Now cat is (5, 4), dog (5, 3), lion (3, 3), goldfish (5, −1) and shark (2, 1).' },
+			{ on: moved, after: LION, text: 'By cosine with cat: lion, dog, shark, goldfish.', prose: 'Lion, not dog.' },
+			{ on: moved, after: LION, text: 'shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778.', prose: "Shark's cosine jumped from −0.8 to about 0.9778" },
+			{ on: moved, after: LION, text: 'shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778.', prose: 'On the moved map, shark scores about 0.9778 with cat.' },
+			{ on: moved, after: LION, text: 'lion (3, 3): cosine with cat 27 ÷ (', prose: '= 1 + 6 + 20 = 27$, the number on the board' },
+			{ on: moved, after: LION, text: 'The ochre arrow is the average of the five vectors: (4, 2).', prose: 'which is the shared arrow. The board draws it in ochre.' },
+			{ on: moved, after: CENTERED, text: 'dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487.', prose: BACK },
+			{ on: moved, after: CENTERED, text: 'shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8.', prose: BACK },
+		],
+		controls: [
+			...['Most similar to cat', 'Least similar to cat'].map((name) => ({ on: map, after: [], name, prose: 'pick an animal in each row, Most similar to cat and Least similar to cat, then press Check' })),
+			{ on: map, after: [], name: 'Check', prose: 'Least similar to cat, then press Check.' },
+			{ on: moved, after: [], name: 'Check', prose: 'pick one animal, then press Check.' },
+			...[[map, CHECKED], [moved, LION]].map(([on, after]) => ({ on, after, name: 'Move', prose: 'choose an animal under Move and use its step buttons' })),
+			{ on: moved, after: LION, name: 'Subtract the average', prose: 'Switch on Subtract the average. Now ochre marks dog, the closest to cat, and the board says' },
+		],
+		exclusions: {
+			cat: 'the word itself, not its vector',
+			'more like this': 'a kind of recommendation',
+			'I fed the ___ this morning': 'an example sentence',
+			'The water is hot': 'an example sentence',
+			'the water is cold': 'an example sentence',
+			tame: "a direction's meaning on the page's map",
+			water: "a direction's meaning on the page's map",
+			'cheap flights': 'an example search',
+			'low-cost airfare': 'an example search result',
+		},
+		wrong: [
+			{ on: moved, after: LION, text: 'Average of the five vectors: (4, 2). Every arrow moved back by it.' },
+			{ on: map, after: LONG_DOG, text: 'dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487. Distance from cat 1.' },
+			{ on: moved, after: LION, text: MOVED_ANSWER.replace('0.9910', '0.9911') },
+		],
+	});
+
+	// The prose says "the first board" and "the second board", and quotes a board below it, before the next one.
+	const { written } = pageQuoteSource(path);
+	const islands = [...written.matchAll(/<VectorRank client:visible setup="([^"]+)" \/>/g)];
+	assert.deepEqual(islands.map(([, setup]) => setup), [map, moved], 'the page shows the animal map first, then the moved one');
+	for (const { on, text } of QUOTES) assert.equal(islands.findLast(({ index }) => index < written.indexOf(`"${text}"`))?.[1], on, `"${text}" stands under the wrong board`);
+
+	// The page prints the animal map as a table: the board's own table, with a column for the dot product.
+	const boardRows = boards[map].rowsOf(reach(map, CHECKED));
+	const DOT_COLUMN = 2;
+	const pageRows = [...written.matchAll(/^\| (?:dog|lion|goldfish|shark) \|.*$/gm)].map(([row]) => row.split('|').slice(1, -1).map((cell) => cell.trim()));
+	assert.deepEqual(pageRows.map((row) => row.toSpliced(DOT_COLUMN, 1)), boardRows, "the page's table of animals is the board's");
+	// "No distance changed", and subtracting the average gives the first map back.
+	const distances = (rows) => rows.map((row) => row.at(-1));
+	assert.deepEqual(distances(boards[moved].rowsOf(reach(moved, LION))), distances(boardRows), 'moving every arrow changes no distance');
+	assert.deepEqual(boards[moved].rowsOf(reach(moved, CENTERED)), boardRows, 'subtracting the average gives the first map back');
+	assert.deepEqual([...reach(map, [...CHECKED, ['Move', 'dog'], ['Move dog east']]).arrows[1]], [2, 1], 'the step buttons move the animal chosen under Move');
+}
+
+// ---- Batches 4 and 5: page quotes, loss functions ----
+// The page's two boards, the least-squares line and the honest forecast, through batch 3's page-quote checks. The tables
+// and averages the prose gives without quotation marks are compared with the boards too.
+{
+	const path = 'src/content/docs/ml/loss-functions.mdx';
+	const lst = await import('../src/components/react/linearRegression/lineState.ts');
+	const ld = await import('../src/components/react/linearRegression/lineDescribe.ts');
+	const fst = await import('../src/components/react/functionCurveForecast/forecastState.ts');
+	const fd = await import('../src/components/react/functionCurveForecast/forecastDescribe.ts');
+	const [line, forecast] = ['arm-span-loss', 'honest-forecast'];
+	const { FORECAST_LABELS: LABELS } = fd;
+	const shown = (lines) => lines.filter(Boolean).map(({ visible }) => visible);
+
+	const [LEFT, RIGHT] = ['left', 'right'].map((side) => ld.sliderLabel(side, line));
+	const lineLines = (state) => shown([ld.statusLine(state), ld.verdictLine(state), ...ld.liveLines(state).map((kept) => kept.line)]);
+	const lineBoard = {
+		start: lst.initialLineState(line),
+		press: (state, step) => {
+			const [name, value] = step;
+			const action = name === ld.SHOW_LINE_LABEL ? { type: 'check' } : { type: 'line', side: { [LEFT]: 'left', [RIGHT]: 'right' }[name], value };
+			return pageQuotePress(state, lst.lineReducer(state, action), step);
+		},
+		linesOf: lineLines,
+		namesOf: ({ checked }) => [LEFT, RIGHT, ...(checked ? [] : [ld.SHOW_LINE_LABEL])],
+		sweep: () => {
+			const states = lst.allLineStates(line).filter(({ tableOpen }) => !tableOpen);
+			return { states: states.length, lines: new Set(states.flatMap(lineLines).map(pageQuoteNorm)) };
+		},
+	};
+
+	const SLIDERS = { [LABELS.forecast]: 'forecast', [LABELS.guess]: 'guess', [LABELS.chance]: 'chance' };
+	const STEPS = { forecast: 20, guess: 10, chance: 10 };
+	const RULES = Object.fromEntries(Object.entries(LABELS.rules).map(([rule, label]) => [label, rule]));
+	const forecastLines = (state) => shown([fd.statusLine(state), fd.feedbackLine(state), fd.ruleLine(state), fd.lowestLine(state), fd.logNote(state), ...fd.readoutLines(state)]);
+	const forecastBoard = {
+		start: fst.initialForecastState(),
+		press: (state, step) => {
+			const [name, value] = step;
+			assert.ok(forecastBoard.namesOf(state).includes(name), `the tray draws no "${name}" here`);
+			const key = SLIDERS[name];
+			const action = key ? { type: key, index: Math.round(value * STEPS[key]) } : name === LABELS.check ? { type: 'check' } : name === LABELS.tangent ? { type: 'tangent', on: value === 'on' } : { type: 'rule', rule: RULES[name] };
+			return pageQuotePress(state, fst.forecastReducer(state, action), step);
+		},
+		linesOf: forecastLines,
+		namesOf: (state) => fd.controlsFor(state).flatMap((control) => (control === 'rule' ? Object.keys(RULES) : [...fd.controlNames[control]])),
+		sweep: () => {
+			const states = fst.allForecastStates().filter(({ tableOpen }) => !tableOpen);
+			return { states: states.length, lines: new Set(states.flatMap(forecastLines).map(pageQuoteNorm)) };
+		},
+	};
+	const boards = { [line]: lineBoard, [forecast]: forecastBoard };
+	const reach = (on, after) => after.reduce(boards[on].press, boards[on].start);
+
+	const at = (left, right) => [[LEFT, left], [RIGHT, right]];
+	const SHOWN = [...at(125, 145), [ld.SHOW_LINE_LABEL]];
+	const PASSED = [[LABELS.guess, 1], ['Check']];
+	const SQUARED = [...PASSED, ['Squared']];
+	const LOG = [...PASSED, ['Log']];
+	const HONEST = 'With a 0.7 chance of rain, the average is lowest at 0.7, the honest forecast.';
+	pageQuoteCheck({
+		path,
+		boards,
+		quotes: [
+			{ on: line, after: [], text: 'Total squared miss: 900 cm², 100 cm² per child.' },
+			{ on: line, after: at(125, 145), text: 'Total squared miss: 360 cm², 40 cm² per child.' },
+			{ on: line, after: SHOWN, text: 'The least-squares line is arm span = height − 2 cm. Its total squared miss is 324 cm², 36 cm² per child. No straight line does better. It still misses every child, by 1 to 9 cm.' },
+			{ on: forecast, after: PASSED, text: 'Yes, 1. Under the absolute rule with a 0.7 chance of rain, each 0.1 you add saves 0.1 on 7 days in 10 and costs 0.1 on only 3. So the average keeps falling, to 0.3 at a forecast of 1. That rule pays for overstating.' },
+			{ on: forecast, after: SQUARED, text: HONEST },
+			{ on: forecast, after: [...SQUARED, [LABELS.forecast, 0.7], ['Tangent', 'on']], text: 'Tangent at forecast 0.7: slope 0, the lowest point.' },
+		],
+		numbers: [
+			{ on: forecast, after: LOG, text: HONEST, prose: 'again lowest at 0.7' },
+			{ on: forecast, after: SQUARED, text: 'the charge is (1 − q)² if it rains and q² if it stays dry.', prose: 'charges (1 − q)² if it rains and q² if it stays dry.' },
+			{ on: forecast, after: LOG, text: 'the charge is −log q if it rains and −log(1 − q) if it stays dry.', prose: 'charges −log q if it rains and −log(1 − q) if it stays dry.' },
+			{ on: forecast, after: [...LOG, [LABELS.forecast, 0.7]], text: 'Rain: charge ≈ 0.3567. Dry: charge ≈ 1.2040.', prose: 'rain costs −log 0.7 ≈ 0.3567 and a dry day costs −log 0.3 ≈ 1.2040' },
+			{ on: forecast, after: [...LOG, [LABELS.forecast, 0.95]], text: 'Dry: charge ≈ 2.9957.', prose: 'but from about 2.9957 to 4.6052 under Log' },
+			{ on: forecast, after: [...SQUARED, [LABELS.forecast, 0.95]], text: 'Dry: charge 0.9025.', prose: 'goes from 0.9025 to 0.9801 under Squared' },
+			{ on: forecast, after: [...PASSED, [LABELS.chance, 0.4]], text: 'the average is lowest at 0, not', prose: '0 for a chance below 0.5' },
+			{ on: forecast, after: [...PASSED, [LABELS.chance, 0.6]], text: 'the average is lowest at 1, not', prose: 'and 1 above it' },
+			{ on: forecast, after: [...PASSED, [LABELS.chance, 0.5]], text: 'every forecast has the same average', prose: 'At exactly 0.5 every forecast ties.' },
+		],
+		controls: [
+			{ on: line, after: [], name: LEFT, prose: 'use the sliders Your line at height 125 cm and Your line at height 145 cm' },
+			{ on: line, after: [], name: RIGHT, prose: 'use the sliders Your line at height 125 cm and Your line at height 145 cm' },
+			{ on: line, after: [], name: ld.SHOW_LINE_LABEL, prose: 'then press Show the least-squares line' },
+			{ on: forecast, after: [], name: 'Forecast q', prose: 'Move the forecast with the Forecast q slider' },
+			{ on: forecast, after: [], name: 'Your best forecast', prose: 'set your answer with Your best forecast, anywhere from 0 to 1' },
+			{ on: forecast, after: [], name: 'Check', prose: 'and press Check.' },
+			{ on: forecast, after: SQUARED, name: 'Tangent', prose: 'turn on Tangent and the board agrees' },
+			{ on: forecast, after: PASSED, name: 'Chance of rain', prose: 'Move the Chance of rain slider.' },
+			...['Squared', 'Log'].map((name) => ({ on: forecast, after: PASSED, name, prose: `- **${name}** charges` })),
+			{ on: forecast, after: PASSED, name: 'Absolute', prose: 'Absolute jumps to an end' },
+		],
+		exclusions: {
+			'how wrong': "the page's own words",
+			'70% chance of rain': 'an example forecast',
+			'70%': 'an example forecast',
+			Best: "the board's word, in question",
+			'y hat': 'how ŷ is said',
+			'per child': 'part of the total quoted above it',
+			honest: 'the word on the drawing, checked below',
+			'encourage the forecaster to make careful assessments and to be honest': "a paper's words",
+			rain: 'an outcome',
+		},
+		wrong: [
+			{ on: line, after: at(125, 145), text: 'Total squared miss: 900 cm², 100 cm² per child.' },
+			{ on: forecast, after: PASSED, text: HONEST },
+			{ on: forecast, after: SQUARED, text: 'With a 0.7 chance of rain, the average is lowest at 0.6, the honest forecast.' },
+		],
+	});
+
+	// The word is on the drawing, beside the dotted line, and not among the lines.
+	const { forecastDrawing } = await import('../src/components/react/functionCurveForecast/forecastMarks.ts');
+	assert.equal(forecastDrawing(reach(forecast, SQUARED)).marks.find(({ kind }) => kind === 'reading-line').label.text, 'honest');
+
+	// ---- The numbers in the page's tables and lists ----
+	const { written } = pageQuoteSource(path);
+	const totals = [...written.matchAll(/^\| (\d+) and (\d+) \| (−?\d) \| (\d+) cm² \|$/gm)];
+	assert.equal(totals.length, 5, 'the table of intercepts has five rows');
+	for (const [row, left, right, intercept, total] of totals) {
+		assert.ok(lineLines(reach(line, at(Number(left), Number(right))))[1].startsWith(`Total squared miss: ${total} cm²`), row);
+		assert.equal(Number(left) - 125, Number(intercept.replace('−', '-')), row);
+	}
+	const missRows = [...written.matchAll(/^\| (\d) \| (\d+) \| (\d+) \| (\d+) \| (−?\d+) \| (\d+) \|$/gm)].map((row) => row.slice(1, 7));
+	const cellText = (cell) => (typeof cell === 'string' ? cell : cell.visible);
+	// The nine children, without the closing totals; the last three columns are the least-squares line's.
+	assert.deepEqual(missRows, ld.tableFor(reach(line, SHOWN)).rows.slice(0, 9).map((row) => [0, 1, 2, 6, 7, 8].map((column) => cellText(row[column]))), 'the nine misses are the ones Table view shows');
+	const averages = (after) => [0.5, 0.6, 0.7, 0.8].map((q) => {
+		const state = reach(forecast, after);
+		return fd.readoutLines({ ...state, forecastIndex: Math.round(q * STEPS.forecast) })[1].visible.match(/([\d.]+)\.$/)[1];
+	});
+	const listed = (values) => `${values.slice(0, 3).join(', ')} and ${values[3]}`;
+	for (const [after, words] of [[PASSED, 'at 0.5, 0.6, 0.7 and 0.8 are '], [SQUARED, 'at 0.5, 0.6, 0.7 and 0.8 are '], [LOG, 'The averages are about ']]) assert.ok(written.includes(words + listed(averages(after))), `the page lists ${listed(averages(after))}`);
+
+	// ---- Nothing above a board gives its answer away ----
+	const [, frontmatter] = readText(path).replace(/\r\n/g, '\n').split(/^---$/m);
+	const headings = [...written.matchAll(/^#{2,3} .*$/gm)].join('\n');
+	const shownFirst = frontmatter.replace(/^takeaways:\n(?: {2}- .*\n)+/m, '');
+	const above = (tag) => {
+		const place = written.indexOf(tag);
+		assert.ok(place > 0, `the page shows ${tag}`);
+		return [shownFirst, headings, written.slice(0, place)].join('\n');
+	};
+	for (const [tag, spoiler] of [
+		['<LinearRegression client:visible setup="arm-span-loss" />', /\b324\b|\b36 cm²|height − 2|misses every|1 to 9 cm|No straight line/i],
+		['<FunctionCurveForecast client:visible setup="honest-forecast" />', /100 ?%|certain rain|overstat|overconfiden|exaggerat|always say|forecast of 1\b|pays for/i],
+	]) assert.equal(above(tag).match(spoiler)?.[0], undefined, `above ${tag}`);
+}
+
 console.log('Board check passed.');
