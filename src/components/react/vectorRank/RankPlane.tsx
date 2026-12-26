@@ -8,7 +8,7 @@ import { Arrow, PlaneFrame } from "../vectorBoard/VectorPlane.tsx";
 import { VIEW_LIMIT, snapInto, symmetricBox, type Vec2 } from "../vectorBoard/model.ts";
 import type { Axis } from "../vectorBoard/state.ts";
 import { handlesFor } from "./rankDescribe.ts";
-import { axisNumberText, numbersUnder, rankLabels } from "./rankLayout.ts";
+import { axisNumberText, numbersUnder, rankLabels, unitNumbers } from "./rankLayout.ts";
 import { rankMarks, type MarkTone, type RankMark } from "./rankMarks.ts";
 import type { RankState } from "./rankState.ts";
 
@@ -54,13 +54,15 @@ export default function RankPlane({ state, size, onMove }: RankPlaneProps) {
   // The names' places take a search, so it runs only for a new state or size.
   const labels = useMemo(() => rankLabels(state, baseSize), [state, baseSize]);
   const struck = numbersUnder(labels, baseSize);
+  const overCircle = unitNumbers(state, labels, baseSize);
   const arrowCount = state.arrows.length;
   const moveHandlers = useMemo(() => Array.from({ length: arrowCount }, (_, index) => (to: vec.Vector2) => onMove(index, to)), [arrowCount, onMove]);
-  const numberAt = (axis: Axis, n: number) => (struck.some((number) => number.axis === axis && number.n === n) ? "" : axisNumberText(state, n));
+  const isLeftOut = (axis: Axis, n: number) => state.view === "unit" || struck.some((number) => number.axis === axis && number.n === n);
+  const numberAt = (axis: Axis, n: number) => (isLeftOut(axis, n) ? "" : axisNumberText(state, n));
   const handles = handlesFor(state).map(({ index }) => ({ id: String(index), point: state.arrows[index], constrain: snapToBoard, onMove: moveHandlers[index] }));
 
   return (
-    <PlaneFrame size={size} labels={labels} handles={handles} axisNumberText={numberAt}>
+    <PlaneFrame size={size} labels={[...overCircle, ...labels]} handles={handles} axisNumberText={numberAt}>
       {rankMarks(state).map((mark) => (
         <Mark key={mark.id} mark={mark} />
       ))}

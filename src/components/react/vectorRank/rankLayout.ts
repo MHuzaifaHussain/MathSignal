@@ -199,4 +199,27 @@ export function numbersUnder(labels: readonly PlacedLabel[], planeSize: number):
 	return AXIS_NUMBERS.filter((_, at) => names.some((box) => boxesOverlap(box, numbers[at])));
 }
 
+/** How far out a y-axis number moves in the length-1 view, in pixels: half a digit's height, half the circle's line and some air. */
+const OUTSIDE_CIRCLE_PX = 11;
+
+/**
+ * The length-1 view's numbers, as labels over the circle, each on a label's halo; an axis would print them under it. The
+ * circle crosses the x-axis numbers upright, where they stay readable at their usual places. At the y-axis it runs level,
+ * into the minus of −1, so those two stand just outside it. A number under a name is left out.
+ */
+export function unitNumbers(state: RankState, names: readonly PlacedLabel[], planeSize: number): readonly PlacedLabel[] {
+	if (state.view !== 'unit') return [];
+	const taken = names.map((name) => fittedBox(name, name.text, planeSize));
+	const boxes = axisNumberBoxes(planeSize);
+	return AXIS_NUMBERS.flatMap(({ axis, n }, at): PlacedLabel[] => {
+		const text = axisNumberText(state, n);
+		if (text === '') return [];
+		const outward = axis === 'y' ? Math.sign(n) * OUTSIDE_CIRCLE_PX * unitsPerPixel(planeSize) : 0;
+		const { left, right, bottom, top } = boxes[at];
+		const box = { left, right, bottom: bottom + outward, top: top + outward };
+		if (taken.some((name) => boxesOverlap(name, box))) return [];
+		return [{ id: `${axis} ${n}`, text, at: [(left + right) / 2, (box.bottom + box.top) / 2], attach: 'center' }];
+	});
+}
+
 export const struckNumbers = (state: RankState, planeSize: number): readonly AxisNumber[] => numbersUnder(rankLabels(state, planeSize), planeSize);
