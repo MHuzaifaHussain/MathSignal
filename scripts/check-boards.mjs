@@ -28070,9 +28070,9 @@ async function rankWords() {
 			`<p class="ms-vec-status">${written(rd.statusLine(state))}</p>`,
 			'<div class="ms-vec-plane">', '<svg',
 			...(note ? ['ms-chalk-note', note.long, note.short] : []),
-			'<div class="ms-vec-side">' + (verdict ? `<p class="ms-vec-feedback" tabindex="-1">${written(verdict)}</p>` : ''),
-			'<div class="ms-vec-readouts">' + rd.readoutLines(state).map((line) => `<p class="ms-board-readout">${written(line)}</p>`).join('') + '</div>',
+			'<div class="ms-vec-side">' + (moves ? '<fieldset' : ''),
 			...(moves ? ['>Move</legend>', 'class="ms-vec-steppers"', '>x (east)<', '>y (north)<'] : []),
+			(verdict ? `<p class="ms-vec-feedback" tabindex="-1">${written(verdict)}</p>` : '') + '<div class="ms-vec-readouts">' + rd.readoutLines(state).map((line) => `<p class="ms-board-readout">${written(line)}</p>`).join('') + '</div>',
 			'class="ms-board-tray"',
 			...(state.checked ? [] : [...rd.rowLegends(setup).map((legend) => `>${legend}</legend>`), '>Check</button>']),
 			...(switchLabel ? [`>${switchLabel}</button>`] : []),
@@ -28240,7 +28240,7 @@ async function rankWords() {
 	assert.deepEqual(calls.interrupted, [['silent', at(2, [4, 4])]], 'a button pressed in between has its own answer');
 	assert.deepEqual([calls.keyboard, calls.keyboardQuery, calls.radioArrow], [saying(both, 3), saying(both, 0), []], 'the focused handle speaks, and an arrow key in the Move choice does not');
 	assert.deepEqual(calls.labels, rd.handlesFor(open).map(({ label }) => label));
-	assert.deepEqual(calls.order.filter((part) => /^(ms-vec-(status|plane|side|feedback|readouts)|RankPlane|ChalkNote|TrayChoice|RankSteppers)$/.test(part)), ['ms-vec-status', 'ms-vec-plane', 'RankPlane', 'ChalkNote', 'ms-vec-side', 'ms-vec-feedback', 'ms-vec-readouts', 'TrayChoice', 'RankSteppers']);
+	assert.deepEqual(calls.order.filter((part) => /^(ms-vec-(status|plane|side|feedback|readouts)|RankPlane|ChalkNote|TrayChoice|RankSteppers)$/.test(part)), ['ms-vec-status', 'ms-vec-plane', 'RankPlane', 'ChalkNote', 'ms-vec-side', 'TrayChoice', 'RankSteppers', 'ms-vec-feedback', 'ms-vec-readouts']);
 	const { KEYBOARD_COMMIT_DELAY_MS } = await import('../src/components/react/boardTiming.ts');
 	assert.deepEqual(calls.delays, [KEYBOARD_COMMIT_DELAY_MS, 0, 0, 0], 'a run of steps is said once, after its pause');
 	assert.deepEqual(calls.refusal, ['Pick a winner in all three rows first.', null]);

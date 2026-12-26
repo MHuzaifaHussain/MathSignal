@@ -203,6 +203,14 @@ export default function VectorRank({ setup: setupId }: VectorRankProps) {
             {note && <ChalkNote long={note.long} short={note.short} />}
           </div>
           <div className="ms-vec-side">
+            {/* First, right under the plane: the verdict leaves with the first move and the readouts change length, and neither
+                may shift a button between two presses. */}
+            {canMove(state) && (
+              <>
+                <TrayChoice legend={MOVE_LEGEND} options={arrowOptions(moverOptions(setup), 0)} value={String(state.mover)} onChange={(value) => send({ type: "mover", index: Number(value) })} />
+                <RankSteppers state={state} onStep={(axis, direction) => send({ type: "step", axis, direction })} />
+              </>
+            )}
             {verdict && (
               <p ref={feedbackRef} className="ms-vec-feedback" tabIndex={-1}>
                 <SpokenText line={verdict} />
@@ -215,12 +223,6 @@ export default function VectorRank({ setup: setupId }: VectorRankProps) {
                 </p>
               ))}
             </div>
-            {canMove(state) && (
-              <>
-                <TrayChoice legend={MOVE_LEGEND} options={arrowOptions(moverOptions(setup), 0)} value={String(state.mover)} onChange={(value) => send({ type: "mover", index: Number(value) })} />
-                <RankSteppers state={state} onStep={(axis, direction) => send({ type: "step", axis, direction })} />
-              </>
-            )}
           </div>
         </div>
       </div>

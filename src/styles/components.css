@@ -2603,7 +2603,7 @@
 	min-block-size: 0;
 }
 
-/* The verdict leads the column under the plane, whose gap is its space. */
+/* The column's gap is the verdict's space. */
 .ms-vec-rank .ms-vec-feedback {
 	margin-block-start: 0;
 }
