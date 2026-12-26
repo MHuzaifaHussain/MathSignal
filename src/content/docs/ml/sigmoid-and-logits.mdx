@@ -282,7 +282,7 @@ By step 4, raising an input by 1 adds its weight w to the logit, multiplying the
 
 ### Losses take the logit
 
-The log loss for one example is −log p if y = 1 and −log(1 − p) if y = 0, the [Bernoulli negative log-likelihood](/probability/binomial-distribution/#binary-cross-entropy-is-a-bernoulli-log-likelihood). By the chain rule, its slope along z is −1/p × p(1 − p) = p − 1 if y = 1, and 1/(1 − p) × p(1 − p) = p if y = 0. Both are p − y: the prediction minus the label.
+The [log loss](/ml/loss-functions/#log-loss-the-price-of-surprise) for one example is −log p if y = 1 and −log(1 − p) if y = 0, the [Bernoulli negative log-likelihood](/probability/binomial-distribution/#binary-cross-entropy-is-a-bernoulli-log-likelihood). By the chain rule, its slope along z is −1/p × p(1 − p) = p − 1 if y = 1, and 1/(1 − p) × p(1 − p) = p if y = 0. Both are p − y: the prediction minus the label.
 
 Say the model gave rain p = 0.01, and it rained. On the board, set Show as to Loss and Probability p to 0.01: "It rained (y = 1). At p = 0.01 the loss is −log 0.01 ≈ 4.6052; its slope along z is 0.01 − 1 = −0.99." Squared error, (p − y)², has slope 2(p − y) × p(1 − p) by the [chain rule](/calculus/chain-rule/). Here that is about −0.0196, some 50 times smaller, because the sigmoid is nearly flat at p = 0.01. With the log loss, the slope fades only once the model is right (Goodfellow et al., p. 180) <Cite id="goodfellow2016" />.
 

@@ -354,7 +354,7 @@ Solving F(x) = u gives x = 2√u for u up to 1/4, and x = 4 − √(12(1 − u))
 
 The τ-quantile of X is the value where the CDF first reaches τ, written F⁻¹(τ). At τ = 1/2 it is the median. For a continuous variable, that is where the CDF equals 0.5 (Deisenroth and coauthors, §6.4.1, p. 188) <Cite id="deisenroth2020" />. Stairs can jump past 0.5, as four coins do at 2 heads. At τ = 0.9 it is the 90th percentile.
 
-A model trained on squared error predicts a mean. To predict a quantile, train it on the pinball loss. For an outcome y and a guess ŷ,
+A model trained on [squared error](/ml/loss-functions/) predicts a mean. To predict a quantile, train it on the pinball loss. For an outcome y and a guess ŷ,
 
 $$
 \ell_\tau(y, \hat{y}) =
