@@ -26496,4 +26496,214 @@ const scanForecastTexts = (texts, where) => {
 	}
 }
 
+// ---- FunctionCurve forecast: the board in use (decision 0036) ----
+// The block on the island reads its source, so a fault that leaves the source's words in place gets past it. Here the
+// island is rendered in pinned states and compared with its strings, and its handlers are called one by one: a drag is
+// silent and said once, a click is not said, every control sends its own action, and nothing extra reaches the page.
+{
+	const Say = await import('../src/components/react/functionCurveForecast/forecastDescribe.ts');
+	const { allowedForecasts, forecastPosition, forecastReducer, initialForecastState } = await import('../src/components/react/functionCurveForecast/forecastState.ts');
+	const { forecastDrawing, pointAt } = await import('../src/components/react/functionCurveForecast/forecastMarks.ts');
+	const run = (state, ...actions) => actions.reduce(forecastReducer, state);
+	const opening = initialForecastState();
+	const guess = (index) => ({ type: 'guess', index });
+	const rule = (name) => ({ type: 'rule', rule: name });
+	const forecast = (index) => ({ type: 'forecast', index });
+	const chance = (index) => ({ type: 'chance', index });
+	const tangent = { type: 'tangent', on: true };
+	const table = { type: 'table', open: true };
+	const check = { type: 'check' };
+	const passed = run(opening, guess(10), check);
+	const pinned = {
+		opening,
+		'another forecast': run(opening, forecast(16)),
+		'one miss': run(opening, guess(7), check),
+		'two misses': run(opening, guess(7), check, guess(9), check),
+		'table before': run(opening, table),
+		passed,
+		'answer shown': run(opening, guess(7), check, guess(9), check, { type: 'show-answer' }),
+		'absolute at 1': run(passed, forecast(20), tangent),
+		squared: run(passed, rule('squared'), forecast(12)),
+		'squared with its tangent': run(passed, rule('squared'), forecast(14), tangent),
+		log: run(passed, rule('log'), forecast(19)),
+		'log moved off 1': run(passed, forecast(20), rule('log')),
+		'chance 0.5': run(passed, chance(5), forecast(12), tangent),
+		'log at chance 0.4': run(passed, chance(4), rule('log'), forecast(8), tangent, table),
+	};
+	assert.equal(pinned['answer shown'].answerShown, true);
+	assert.equal(pinned['log moved off 1'].notice, 'from-1');
+
+	// ---- What a reader gets ----
+	// The states come in through the opening the island asks for. Mafs draws nothing on the server, so the plane is
+	// compared below, by what it is given.
+	const hooks = `
+		const { registerHooks } = await import('node:module');
+		const replaced = new Map();
+		const fileOf = (specifier) => specifier.split('/').at(-1).replace(/\\.tsx?$/, '');
+		registerHooks({
+			resolve(specifier, context, nextResolve) {
+				const found = nextResolve(specifier, context);
+				if (/\\/FunctionCurveForecast\\.tsx$/.test(context.parentURL ?? '') && replaced.has(fileOf(specifier))) return { ...found, url: found.url + '?replaced=' + fileOf(specifier), format: 'module', shortCircuit: true };
+				return found;
+			},
+			load(url, context, nextLoad) {
+				const [real, file] = url.split('?replaced=');
+				return file ? { format: 'module', shortCircuit: true, source: replaced.get(file)(real) } : nextLoad(url, context);
+			},
+		});
+		const { createElement, isValidElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+	`;
+	const pages = renderOnServer(`${hooks}
+		replaced.set('forecastState', (real) => 'export * from ' + JSON.stringify(real) + '; export const initialForecastState = () => globalThis.shownState;');
+		const { default: FunctionCurveForecast } = await import('./src/components/react/FunctionCurveForecast.tsx');
+		const pages = {};
+		for (const [name, state] of Object.entries(${JSON.stringify(pinned)})) {
+			globalThis.shownState = state;
+			pages[name] = renderToString(createElement(FunctionCurveForecast, { setup: 'honest-forecast' }));
+		}
+		process.stdout.write(JSON.stringify(pages));
+	`);
+	const plain = (html) => html.replace(/<!-- -->/g, '').replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+	/** How SpokenText writes a line. */
+	const written = ({ visible, spoken }) => (visible === spoken ? visible : `<span aria-hidden="true">${visible}</span><span class="sr-only">${spoken}</span>`);
+	/** What a screen reader hears of a piece of markup. */
+	const heard = (html) => html.replace(/<(\w+)[^>]*aria-hidden="true"[^>]*>[^<]*<\/\1>/g, '').replace(/<[^>]+>/g, '');
+	const ownAttributes = (html) => [...new Set([...html.matchAll(/\s(data-[\w-]+)=/g)].map(([, name]) => name))];
+	for (const [name, state] of Object.entries(pinned)) {
+		const html = plain(pages[name]);
+		assertIdsResolve(html, name);
+		const status = Say.statusLine(state);
+		const verdict = Say.feedbackLine(state);
+		const note = Say.logNote(state);
+		const inOrder = [
+			`aria-label="${Say.boardLabel(state).spoken}"`,
+			...(status ? [`<p class="ms-fncurve-status">${written(status)}</p>`] : []),
+			...(verdict ? [`<p class="ms-fncurve-feedback" tabindex="-1">${written(verdict)}</p>`] : []),
+			...Say.statusLiveLines(state).flatMap(({ line }) => (line ? [written(line)] : [])),
+			'<div class="ms-fncurve-plane" aria-hidden="true">',
+			...Say.readoutLiveLines(state).flatMap(({ line }) => (line ? [written(line)] : [])),
+			'class="ms-board-tray"',
+			...Say.controlsFor(state).flatMap((control) => ({
+				forecast: ['>Forecast q<'],
+				guess: ['>Your best forecast<'],
+				chance: ['>Chance of rain<'],
+				check: ['>Check</button>', ...(Say.controlNames.check.length > 1 && state.misses >= 2 ? ['>Show the answer</button>'] : [])],
+				rule: ['>Absolute</button>', '>Squared</button>', '>Log</button>', ...(note ? [`<p class="ms-fncurve-note">${written(note)}</p>`] : [])],
+				tangent: ['>Tangent</button>'],
+				table: ['>Table view</button>', '<div class="ms-dist-table-fit"><table'],
+			})[control]),
+			'>Reset</button>',
+		];
+		let from = 0;
+		for (const text of inOrder) {
+			const at = html.indexOf(text, from);
+			assert.ok(at >= 0, `${name}: shows "${text}", after what comes before it`);
+			from = at + text.length;
+		}
+		assert.equal(html.includes('ms-fncurve-feedback'), verdict !== null, `${name}: a verdict only while there is one`);
+		assert.equal(html.includes('ms-fncurve-note'), note !== null, `${name}: the log note only under the log rule`);
+		assert.ok(!html.includes('<p>'), `${name}: every paragraph is one of the board's named parts`);
+		const values = [...html.matchAll(/<input[^>]*type="range"[^>]*>/g)].map(([input]) => Number(input.match(/\svalue="(\d+)"/)[1]));
+		assert.deepEqual(values, state.checked ? [forecastPosition(state), state.chanceIndex] : [forecastPosition(state), state.guessIndex], `${name}: the sliders stand at their values`);
+		const pressed = [...html.matchAll(/<button[^>]*aria-pressed="true"[^>]*>([\s\S]*?)<\/button>/g)].map(([, text]) => heard(text));
+		assert.deepEqual(pressed, state.checked ? [{ absolute: 'Absolute', squared: 'Squared', log: 'Log' }[state.rule]] : [], `${name}: the rule in view is pressed`);
+		if (state.checked) assert.ok(new RegExp(`role="switch" aria-checked="${state.tangentOn}"[^>]*>Tangent<`).test(html), `${name}: the switch shows the tangent`);
+		// Attributes are a place an answer could hide, so the board carries only the ones its parts are known to write.
+		assert.deepEqual(ownAttributes(html).filter((attribute) => !ownAttributes(plain(pages.opening)).includes(attribute)), [], `${name}: no attribute the opening doesn't have`);
+	}
+	assert.deepEqual(ownAttributes(plain(pages.opening)).filter((attribute) => !/^data-(?:longest|orientation|index|base-ui-[\w-]+|dragging|disabled|valid|invalid|touched|dirty|filled|focused)$/.test(attribute)), [], 'the opening carries no data attribute of its own');
+
+	// ---- The handlers ----
+	// The hook, the frame and the plane are stand-ins that keep what they are given; the rest is the island itself.
+	const calls = renderOnServer(`${hooks}
+		const said = [];
+		const note = (kind) => (...values) => { said.push([kind, ...values]); };
+		const fake = globalThis.fake = { wiring: null, board: null, stateRef: { current: null }, sliderGuard: { interrupt: note('interrupt') } };
+		Object.assign(fake, { send: note('send'), moveSlider: note('moveSlider'), commitSlider: note('commitSlider'), pickPreset: note('pickPreset'), dispatchSilently: note('silent'), announce: note('announce') });
+		replaced.set('useGuidedBoard', () => 'export default (wiring) => { const f = globalThis.fake; f.wiring = wiring; return { ...f, state: f.stateRef.current, announcement: "", feedbackRef: { current: null } }; };');
+		replaced.set('Board', () => 'export default (props) => { globalThis.fake.board = props; return null; };');
+		const { default: FunctionCurveForecast } = await import('./src/components/react/FunctionCurveForecast.tsx');
+		const states = ${JSON.stringify(pinned)};
+		const parts = (node, found = []) => {
+			if (Array.isArray(node)) node.forEach((child) => parts(child, found));
+			else if (isValidElement(node)) { found.push(node); parts(node.props.children, found); }
+			return found;
+		};
+		const show = (name) => {
+			fake.stateRef.current = structuredClone(states[name]);
+			renderToString(createElement(FunctionCurveForecast, { setup: 'honest-forecast' }));
+			const elements = [...parts(fake.board.children), ...parts(fake.board.tray)];
+			const named = (wanted) => elements.filter(({ type }) => (type.name ?? type) === wanted).map(({ props }) => props);
+			return { elements, named };
+		};
+		const heard = (act) => { said.length = 0; act(); return structuredClone(said); };
+		const slide = (props) => heard(() => { props.onValueChange(3); props.onValueCommitted(3); });
+		const end = () => fake.board.onInteractionEnd();
+		const out = {};
+
+		const before = show('two misses');
+		out.sliders = before.named('TraySlider').map((props) => [props.label, slide(props)]);
+		out.check = heard(() => { const [buttons] = before.named('CheckButtons'); buttons.onCheck(); buttons.onShowAnswer(); });
+		out.fold = heard(() => before.named('TableFold')[0].onToggle(true));
+		out.reset = heard(() => fake.board.onReset());
+
+		const after = show('squared');
+		out.slidersAfter = after.named('TraySlider').map((props) => [props.label, slide(props)]);
+		out.texts = after.named('TraySlider').map((props) => [props.format(props.value), props.describe(props.value)]);
+		out.rules = heard(() => after.named('PresetButtons')[0].presets.forEach(({ id }) => after.named('PresetButtons')[0].onPick(id)));
+		out.tangentOn = heard(() => after.elements.find(({ props }) => props.role === 'switch').props.onClick());
+		out.tangentOff = heard(() => show('squared with its tangent').elements.find(({ props }) => props.role === 'switch').props.onClick());
+
+		out.drags = {};
+		for (const name of ['opening', 'squared', 'log']) {
+			const [plane] = show(name).named('DrawnPlane');
+			const drag = { drawing: plane.drawing, constrained: plane.constrain([0.61, 9]) };
+			drag.click = heard(() => { end(); plane.onMovePoint(plane.constrain(${JSON.stringify([0, 0])}.map((_, axis) => (axis === 0 ? fake.stateRef.current.forecastIndex / 20 : 0)))); end(); });
+			drag.moves = heard(() => { plane.onMovePoint([0.7, 0]); plane.onMovePoint([0.7, 0]); plane.onMovePoint([0.8, 0]); });
+			drag.at = fake.stateRef.current;
+			drag.ended = heard(() => { end(); end(); });
+			drag.interrupted = heard(() => { plane.onMovePoint([0.6, 0]); fake.wiring.onSend(); end(); });
+			out.drags[name] = drag;
+		}
+		const { wiring } = fake;
+		const start = states.passed;
+		out.actions = [['forecast', 3], ['guess', 4], ['chance', 5]].map(([key, value]) => wiring.sliderAction(start, key, value));
+		out.held = [['forecast', 10], ['forecast', 9], ['guess', 10], ['guess', 9], ['chance', 7], ['chance', 6]].map(([key, value]) => wiring.sliderHolds(start, key, value));
+		out.delay = wiring.announceDelay(start, { type: 'check' });
+		process.stdout.write(JSON.stringify(out));
+	`);
+	const slides = (key) => [['moveSlider', key, 3], ['commitSlider', key, 3]];
+	assert.deepEqual(calls.sliders, [['Forecast q', slides('forecast')], ['Your best forecast', slides('guess')]]);
+	assert.deepEqual(calls.slidersAfter, [['Forecast q', slides('forecast')], ['Chance of rain', slides('chance')]]);
+	assert.deepEqual(calls.texts, [['0.6', '0.6'], ['0.7', '0.7, 7 wet days in 10']], 'each slider speaks for the state in view');
+	assert.deepEqual([calls.check, calls.fold, calls.reset], [[['send', { type: 'check' }], ['send', { type: 'show-answer' }]], [['send', { type: 'table', open: true }]], [['send', { type: 'reset' }]]]);
+	assert.deepEqual(calls.rules, ['absolute', 'squared', 'log'].map((name) => ['pickPreset', rule(name), Say.alreadyShowingLine(name)]));
+	assert.deepEqual([calls.tangentOn, calls.tangentOff], [[['send', tangent]], [['send', { type: 'tangent', on: false }]]]);
+	for (const name of ['opening', 'squared', 'log']) {
+		const { drawing, constrained, click, moves, at, ended, interrupted } = calls.drags[name];
+		const state = pinned[name];
+		assert.deepEqual(drawing, JSON.parse(JSON.stringify(forecastDrawing(state))), `${name}: the plane draws the state in view`);
+		assert.deepEqual(constrained, pointAt({ ...state, forecastIndex: 12 }), `${name}: a drag stays on the curve, at a forecast on offer`);
+		assert.deepEqual(click, [], `${name}: a click on the dot says nothing`);
+		const moved = run(state, forecast(14), forecast(16));
+		assert.deepEqual(moves, [['interrupt'], ['silent', forecast(14)], ['interrupt'], ['silent', forecast(16)]], `${name}: a drag is silent, and a place it already holds is no move`);
+		assert.deepEqual(at, JSON.parse(JSON.stringify(moved)), `${name}: the drag moves the state the next move is compared with`);
+		assert.deepEqual(ended, [['announce', Say.announcementFor(moved, forecast(16))]], `${name}: its end is said once`);
+		assert.deepEqual(interrupted, [['interrupt'], ['silent', forecast(12)]], `${name}: a button pressed in between has its own answer`);
+	}
+	assert.deepEqual(calls.actions, [{ type: 'forecast', index: allowedForecasts(passed)[3] }, guess(4), chance(5)]);
+	assert.deepEqual(calls.held, [true, false, true, false, true, false]);
+	assert.equal(calls.delay, 0);
+
+	// Room under the x-axis for its numbers in large text: a 320px page with a 24px font has a plane of 246px and text
+	// 36px high, whose box starts just under the axis.
+	const { FORECAST_SETUP } = await import('../src/components/react/functionCurveForecast/forecastSetups.ts');
+	const LARGE_TEXT = { plane: 246, box: 36 };
+	for (const [name, { view }] of Object.entries(FORECAST_SETUP.planes)) {
+		const [low, high] = view.y.map(toNumber);
+		assert.ok((-low / (high - low)) * LARGE_TEXT.plane > LARGE_TEXT.box, `the ${name} plane has room for its x numbers`);
+	}
+}
+
 console.log('Board check passed.');
