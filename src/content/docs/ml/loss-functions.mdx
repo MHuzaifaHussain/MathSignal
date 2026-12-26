@@ -63,7 +63,7 @@ import LinearRegression from "../../../components/react/LinearRegression.tsx";
 
 <Analogy breaks="You can see the bullseye. A model never sees the targets it will be tested on, only past examples, so a low score in practice can still mean poor predictions on new data. And some scores can't be practiced against directly, so models often train on a stand-in.">
 
-In this dart game, a throw 1 cm from the bullseye loses 1 point, and a throw 3 cm away loses 3. That is a loss function: a rule that turns "how wrong" into a number, with 0 for a perfect throw.
+In a simple dart game, a throw 1 cm from the bullseye loses 1 point, and a throw 3 cm away loses 3. That is a loss function: a rule that turns "how wrong" into a number, with 0 for a perfect throw.
 
 A coach who wants to stamp out wild throws changes the rule to the distance squared. Now 1 cm costs 1, 3 cm costs 9 and 10 cm costs 100. The throws are the same, but now one wild throw costs more than many near misses. A player who practices to lower the average over a whole game is doing what training does to a model.
 
@@ -72,7 +72,7 @@ A loss can also score a stated chance. A weather forecaster says "70% chance of 
 </Analogy>
 
 <WhyThisMatters>
-Most models are trained by making a loss small: a regression model often by its squared misses, a classifier usually by its log loss. The loss is what training works to lower, so choosing it shapes what the model learns: how hard wild misses are punished, whether it predicts a mean or a median, and whether its stated probabilities can be trusted.
+Most models are trained by making a loss small: a regression model, which predicts a number, often by its squared misses, and a classifier, which picks a class, usually by its log loss. The loss is what training works to lower, so choosing it shapes what the model learns: how hard wild misses are punished, whether it predicts a mean or a median, and whether its stated probabilities can be trusted.
 </WhyThisMatters>
 
 ## Fit a line by lowering its total squared miss
@@ -128,7 +128,7 @@ These are the misses of the best line, arm span = height − 2 cm. After the rev
 | 8 | 131 | 137 | 129 | 8 | 64 |
 | 9 | 142 | 142 | 140 | 2 | 4 |
 
-The last column adds up to 324. Two children, 7 and 1, make up 145 of it.
+The last column adds up to 324. Three children, 1, 7 and 8, make up 209 of it.
 
 </Simpler>
 
@@ -140,7 +140,7 @@ Dividing by 9 never changes which line is best, because it shrinks every line's 
 
 ### The loss is a curve over the model's settings
 
-Every line has one total, so the loss depends on the line's settings, its slope and its intercept. Keep the slope at 1, so arm span = height + b, and change only the intercept b. On the board, both handles move by the same amount.
+Every line has one total, nine times its loss, so the loss depends on the line's settings, its slope and its intercept. Keep the slope at 1, so arm span = height + b, and change only the intercept b. On the board, both handles move by the same amount.
 
 | Handles | b | Total squared miss |
 | --- | --- | --- |
@@ -164,7 +164,7 @@ $$
 
 The middle sum is 0, because $-2$ is the mean of the $d_i$. The first sum is 324. This is the variance page's argument that [the mean makes the squared distances smallest](/statistics/variance-and-standard-deviation/#formal-definition), used on the nine differences. Multiplied out, $9(b + 2)^2 = 9b^2 + 36b + 36$, so the slope is $18b + 36 = 18(b + 2)$.
 
-The same idea shows that no straight line beats 324, whatever its slope. The best line's misses add up to 0, and so do its misses multiplied by the heights. So the middle term vanishes for every other line too, and its total is 324 plus the squared gaps between the two lines at the nine heights.
+The same idea shows that no straight line beats 324, whatever its slope. The best line's misses add up to 0, and so do its misses multiplied by the heights. The gap between two lines is a number plus a multiple of the height, so the middle term vanishes for every other line too, and its total is 324 plus the squared gaps between the two lines at the nine heights.
 
 </GoDeeper>
 
@@ -180,7 +180,7 @@ A stand-in should also reward the right answer. The next board tests that for pr
 
 On days like today it rains 7 times in 10, and the forecaster knows it. She states a chance of rain, q, and pays a charge for how far q lands from what happens: |1 − q| if it rains, and |0 − q|, which is q, if it stays dry.
 
-Before you touch anything: which forecast keeps her average charge smallest? Going further: which charging rules make the honest 0.7 the best thing to say?
+Before you touch anything: which forecast keeps her average charge smallest? Going further: would squaring the charge make the honest 0.7 the best thing to say?
 
 Move the forecast with the Forecast q slider, or drag the dot.
 
@@ -213,7 +213,7 @@ Proper describes the best forecast, not every trained model. A forecaster can be
 
 - **Squared and Log are strictly proper.** For forecasts, the squared rule is known as the Brier score and the log rule as the logarithmic score (§3.1, pp. 362–363) <Cite id="gneiting2007" />.
 - **Absolute is not proper.** Its average is a straight line in q, so it is lowest at an end, 0 or 1, unless the chance is exactly 0.5.
-- **The error count is proper, but not strictly** (§3.1, pp. 362–363) <Cite id="gneiting2007" />. It reads any forecast above 0.5 as "rain". With a 0.7 chance of rain that is wrong 3 days in 10, so 0.51 and 0.99 score the same.
+- **The error count is proper, but not strictly** (§3.1, pp. 362–363) <Cite id="gneiting2007" />. It reads any forecast above 0.5 as "rain". With a 0.7 chance of rain that is wrong 3 days in 10, so 0.51, the honest 0.7 and 0.99 all tie for best.
 
 This is the mean and the median again. With rain as 1 and dry as 0, ten such days have mean 0.7, which squared error picks, and median 1, which absolute error picks.
 
@@ -221,7 +221,7 @@ This is the mean and the median again. With rain as 1 and dry as 0, ten such day
 
 The log rule charges minus the log of the chance you gave to what happened. After a forecast of 0.7, rain costs −log 0.7 ≈ 0.3567 and a dry day costs −log 0.3 ≈ 1.2040. The less likely you called it, the more you pay. As the chance you gave shrinks toward 0, the charge grows without limit.
 
-So a confident miss gets expensive much faster under Log. Raise the forecast from 0.95 to 0.99 and a dry day's charge goes from 0.9025 to 0.9801 under Squared, which never passes 1, but from about 2.9957 to 4.6052 under Log.
+So a confident miss gets expensive much faster under Log. Work it out by hand, since the slider moves in steps of 0.05: raise the forecast from 0.95 to 0.99 and a dry day's charge goes from 0.9025 to 0.9801 under Squared, which never passes 1, but from about 2.9957 to 4.6052 under Log.
 
 Averaged over many predictions, this charge is the log loss that classifiers train on. If the examples are independent, it is also the average [negative log-likelihood](/probability/binomial-distribution/#binary-cross-entropy-is-a-bernoulli-log-likelihood), so lowering it makes the labels you saw more probable under the model. The sigmoid page computes [log loss from a logit](/ml/sigmoid-and-logits/#losses-take-the-logit); there p is the model's predicted probability, which this page calls q.
 
@@ -273,7 +273,7 @@ Boundary cases: the log penalty is infinite at $q = 0$ if $y = 1$ and at $q = 1$
 
 <StepThrough title="The log rule is strictly proper" rigor="sketch">
 
-1. For $0 < p < 1$, $E(q) = -p \log q - (1 - p)\log(1 - q)$, with slope $E'(q) = -\frac{p}{q} + \frac{1 - p}{1 - q} = \frac{q - p}{q(1 - q)}$.
+1. For $0 < p < 1$, $E(q) = -p \log q - (1 - p)\log(1 - q)$. Since [log x has slope 1/x](/calculus/logarithms-and-exponentials/#slope-of-log-from-exp), and $\log(1 - q)$ has slope $-\frac{1}{1 - q}$ because $1 - q$ falls as $q$ rises, the slope is $E'(q) = -\frac{p}{q} + \frac{1 - p}{1 - q} = \frac{q - p}{q(1 - q)}$.
 2. The slope is negative for $q < p$ and positive for $q > p$, so $q = p$ is the only minimizer. At $p = 0.7$ the value is about 0.6109.
 3. If $p = 1$, $E(q) = -\log q$ is smallest only at $q = 1$. The case $p = 0$ is its mirror image.
 
@@ -305,7 +305,7 @@ The 30 °C day makes up 100 of the 113 squared, but only 10 of the 15 absolute. 
 
 <WorkedExample number={2} title="Two lines for the class">
 
-The flat line at 132 cm has a total of 900 cm². Its MSE is $900/9 = 100$ cm², and the square root is 10 cm. The least-squares line has 324, 36 and 6.
+The flat line at 132 cm has a total of 900 cm². Its MSE is $900/9 = 100$ cm², and the square root is 10 cm. The least-squares line has a total of 324 cm², an MSE of 36 cm² and a square root of 6 cm.
 
 </WorkedExample>
 
@@ -315,7 +315,7 @@ A spam filter gives four emails the spam chances 0.9, 0.6, 0.2 and 0.3. The firs
 
 <div slot="solution">
 
-Take the chance the filter gave to what is true: 0.9, 0.6, $1 - 0.2 = 0.8$ and 0.3. The losses are $-\log 0.9 \approx 0.1054$, $-\log 0.6 \approx 0.5108$, $-\log 0.8 \approx 0.2231$ and $-\log 0.3 \approx 1.2040$. They add up to about 2.0433, so the average is about 0.5108.
+Take the chance the filter gave to what is true: 0.9, 0.6, $1 - 0.2 = 0.8$ and 0.3. The losses are $-\log 0.9 \approx 0.1054$, $-\log 0.6 \approx 0.5108$, $-\log 0.8 \approx 0.2231$ and $-\log 0.3 \approx 1.2040$. They add up to about 2.0433, so the average is about 0.5108. That it equals the second email's loss is a coincidence.
 
 The filter flags emails 1 and 2 and misses email 4: 1 error in 4.
 
@@ -335,7 +335,7 @@ Probability gives another reason to use it. If each y is normally distributed ar
 
 ### Classification: train on log loss, report accuracy
 
-Log loss is what maximum likelihood gives when the examples are independent, and most modern neural networks are trained that way. The cost is then called cross-entropy (Goodfellow et al. §6.2.1.1, equation (6.12), p. 174) <Cite id="goodfellow2016" />.
+Picking the settings that make the seen labels most likely is called maximum likelihood, and most modern neural networks are trained that way. For independent examples it means lowering the log loss, also called cross-entropy (Goodfellow et al. §6.2.1.1, equation (6.12), p. 174) <Cite id="goodfellow2016" />. Accuracy is easier to read, but it has no useful slope, so it is only reported.
 
 ### Training loss is not test loss
 
@@ -343,11 +343,11 @@ The goal is a small loss on new examples, and the model with the lowest training
 
 ### Loss, metric and objective
 
-Three words are easy to mix up. The **loss** scores the predictions. A **metric**, such as accuracy, is the score you report. The **objective** is what training lowers, often the loss plus a term that keeps the weights small (Goodfellow et al. §6.2.1, p. 174) <Cite id="goodfellow2016" />. That term [moves the best weights](/linear-algebra/vector-norms/#penalties-that-keep-the-weights-small). Mean squared error can be all three.
+Three words are easy to mix up. The **loss** scores the predictions. A **metric**, such as accuracy, is the score you report. The **objective** is what training lowers: the loss alone, or the loss plus a term that keeps the weights small (Goodfellow et al. §6.2.1, p. 174) <Cite id="goodfellow2016" />. That term [moves the best weights](/linear-algebra/vector-norms/#penalties-that-keep-the-weights-small). Mean squared error can be all three.
 
 ## Compute losses in code
 
-This program uses only the Python standard library and stops with an error if a computed number on this page is off.
+This program uses only the Python standard library and stops with an error if a computed number on this page is off. The first line it prints is Python refusing to take log 0, the charge without limit.
 
 <PyRunner
   title="loss_functions.py"
@@ -419,6 +419,7 @@ assert (heights[6], arm_spans[6], best_misses[6]) == (137, 126, -9) and best_mis
 # 324 plus the squared gaps between the two lines, child by child.
 assert sum(misses(0, 132)) == 0 == sum(best_misses)  # plain misses cancel, for the flat line too
 assert sum(x * miss for x, miss in zip(heights, best_misses)) == 0
+assert sum(best_misses[child - 1] ** 2 for child in (1, 7, 8)) == 209
 # Checked on every line the sliders reach, in twentieths of a cm so that all numbers are whole.
 best20 = [int(20 * guess) for guess in predictions(*best)]
 totals = []
@@ -597,9 +598,9 @@ print("best forecast at a 0.7 chance: absolute", text(lowest(absolute_rule, p)[0
 
 **What is unsettled there.** An earlier study found that focal loss gave better-calibrated networks than log loss: their confidence was closer to how often they were right. Charoenphakdee and coauthors report that it did worse on most of 30 data sets, and better in some of their other experiments. They suggest why it can win: real networks can end up too confident, and the caution of focal loss may cancel part of that (§6.3, p. 5209) <Cite id="charoenphakdee2020" />.
 
-**Honest confidence from language models.** Damani and coauthors train a language model to answer a question and state its confidence. The reward is 1 for a right answer, minus the squared gap between the confidence and that 1 or 0. They prove that this rewards both honest confidence and answers more likely to be right (Theorem 1, p. 4) <Cite id="damani2025" />. On the HotpotQA question set, the calibration error, roughly the average gap between confidence and accuracy, was 0.03, against 0.37 when only right answers were rewarded, with similar accuracy (§1, p. 2).
+**Honest confidence from language models.** Damani and coauthors train a language model to answer a question and state its confidence. The reward is 1 if right or 0 if wrong, minus the squared gap between that and the confidence. They prove that this rewards both honest confidence and answers more likely to be right (Theorem 1, p. 4) <Cite id="damani2025" />. On the HotpotQA question set, the calibration error, roughly the average gap between confidence and accuracy, was 0.03, against 0.37 when only right answers were rewarded, with similar accuracy (§1, p. 2).
 
-Swapping in the log rule loses the guarantee, although that rule is proper, because its penalty has no limit (§3, p. 4). By this page's calculation, an answer with an even chance, honestly labeled 0.5, then earns about −0.1931 on average. A surely wrong answer labeled 0 earns 0, so giving up pays more. In a small test the model did learn to give up. On HotpotQA it didn't, and the log version came out only slightly worse (Appendix E, pp. 22–24). One open problem: on unfamiliar kinds of questions, the calibration error is often still high (§6, p. 11) <Cite id="damani2025" />.
+The log rule is proper too, but its penalty has no limit, so swapping it in loses the guarantee (§3, p. 4). By this page's calculation, an answer with an even chance, honestly labeled 0.5, then earns about −0.1931 on average. A surely wrong answer labeled 0 earns 0, so giving up pays more. In a small test the model did learn to give up. On HotpotQA it didn't, and the log version came out only slightly worse (Appendix E, pp. 22–24). One open problem: on unfamiliar kinds of questions, the calibration error is often still high (§6, p. 11) <Cite id="damani2025" />.
 
 </ResearchFrontier>
 
