@@ -70,9 +70,9 @@ export function logY(value: number, base: number): number {
 	return Math.log(value) / Math.log(base);
 }
 
-/** The y a float curve's mark plots at x: its value or slope, through log_b on a log plane. */
+/** The y a float curve's mark plots at x: its value or slope, through log_b on a log plane. The mark names or carries the curve. */
 export function floatCurveY(mark: FloatCurveMark, yScale: YScale): (x: number) => number {
-	const f = floatCurveOf(mark.curve);
+	const f = typeof mark.curve === 'string' ? floatCurveOf(mark.curve) : mark.curve;
 	const y = mark.of === 'value' ? f.value : f.slope;
 	if (yScale.kind === 'linear') return y;
 	return (x) => logY(y(x), yScale.base);
@@ -85,9 +85,10 @@ const LOG_BASES: Partial<Readonly<Record<AnyFloatCurveId, number>>> = { log2: 2,
  * The stretch of x a float curve is drawn over: its mark's domain, except that a log curve starts where it has just
  * left the view, so the asymptote leaves the edge as a steep line and is never sampled at or below 0. log_b x starts
  * at b^(y_min − 1), a unit below the bottom edge; its slope 1/(x ln b) at 1/((y_max + 1) ln b), a unit above the top.
+ * A mark that carries its function gives the exact domain to draw.
  */
 export function drawnDomain(mark: FloatCurveMark, view: View): Vec {
-	const base = LOG_BASES[mark.curve];
+	const base = typeof mark.curve === 'string' ? LOG_BASES[mark.curve] : undefined;
 	if (base === undefined) return mark.domain;
 	const { y } = viewNumbers(view);
 	const start = mark.of === 'value' ? base ** (y[0] - 1) : 1 / ((y[1] + 1) * Math.log(base));

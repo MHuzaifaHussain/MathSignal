@@ -17,8 +17,8 @@ export interface FloatFunction<Id extends string = FloatCurveId> {
 	kind: 'float';
 	id: Id;
 	name: SpokenLine;
-	/** Every FLOAT_CATALOG curve is in x; the logit is in p, the losses in z. */
-	variable: 'x' | 'p' | 'z';
+	/** Every FLOAT_CATALOG curve is in x; the logit is in p, the losses in z, an average charge in the forecast q. */
+	variable: 'x' | 'p' | 'z' | 'q';
 	/**
 	 * The curve exists only above `above` and, when set, below `below` (log x: x > 0; the logit: 0 < p < 1); null for
 	 * every value of its variable.

@@ -7,6 +7,7 @@ draft: true
 import FunctionCurve from "../../../components/react/FunctionCurve.tsx";
 import FunctionCurveArea from "../../../components/react/FunctionCurveArea.tsx";
 import FunctionCurveChain from "../../../components/react/FunctionCurveChain.tsx";
+import FunctionCurveForecast from "../../../components/react/FunctionCurveForecast.tsx";
 import FunctionCurveJar from "../../../components/react/FunctionCurveJar.tsx";
 import FunctionCurveLayers from "../../../components/react/FunctionCurveLayers.tsx";
 import FunctionCurveLogit from "../../../components/react/FunctionCurveLogit.tsx";
@@ -93,4 +94,12 @@ A ruler on sigmoid(z) from the point where it equals 0.75, opening with h = 1. B
 
 <div class="not-content">
   <FunctionCurveLogit client:visible setup="sigmoid-logit" />
+</div>
+
+## honest-forecast
+
+A forecaster says how likely rain is and is charged under a rule, opening on a forecast of 0.5. Before Check, try the four forecasts with the slider and by dragging the dot, then a guess of 0.7, of 0.9 and of 0.2 for their own miss sentences; miss twice to see Show the answer. After Check, go back and forth between the three rules, with the switch under them off and then on: the plane, the sliders and the rule buttons must stay where they are. Pick the last rule from a forecast of 0 and of 1 to hear the forecast move. Open the table at 320px with a 24px default font on the last rule: it scrolls inside its own box, never the page.
+
+<div class="not-content">
+  <FunctionCurveForecast client:visible setup="honest-forecast" />
 </div>
