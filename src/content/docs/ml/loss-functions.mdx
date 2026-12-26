@@ -1,0 +1,648 @@
+---
+title: "Loss functions in machine learning"
+description: "Make a line's total squared miss as small as you can, then see which loss functions reward a forecaster for giving honest probabilities."
+draft: true
+sidebar:
+  order: 4
+topic: ml/loss-functions
+type: B
+objectives:
+  - "Compute a squared and an absolute penalty for one prediction, and the mean squared error and its square root for a set of predictions, with units."
+  - "Explain training as a search for the settings that make the average penalty small, and read the loss as a curve over one setting whose lowest point has slope 0."
+  - "Explain why classifiers train on a stand-in such as log loss instead of the error count, which has no useful slope."
+  - "Decide whether a scoring rule for probabilities is proper, by finding the forecast that makes its expected penalty smallest."
+takeaways:
+  - "A loss function gives each prediction a penalty, such as the squared miss (y − ŷ)², and the training loss is the average over the examples. Squaring charges a 9 cm miss 81 cm² and a 1 cm miss only 1 cm²."
+  - "Training looks for the settings with a small training loss. On the nine children's arm spans no straight line beats a total squared miss of 324 cm², reached by arm span = height − 2 cm: a mean squared error of 36 cm², whose square root is 6 cm."
+  - "The loss is a curve over the model's settings. With the slope kept at 1, the total is 324 + 9(b + 2)² for intercept b, lowest where its slope 18(b + 2) is 0."
+  - "The score you care about is not always one you can train on. An error count is flat almost everywhere, so its slope says nothing; classifiers usually train on log loss instead, and are often judged by accuracy."
+  - "A scoring rule is proper when, whatever the true chance, stating it does best on average. With a 7-in-10 chance of rain, the average squared and log penalties are lowest at the honest forecast 0.7; the average absolute penalty is lowest at 1, so it rewards overstating."
+references:
+  - goodfellow2016opt
+  - goodfellow2016
+  - james2013
+  - gneiting2007
+  - charoenphakdee2020
+  - damani2025
+author: Muhammad Huzaifa Hussain
+reviewedAt: 2026-12-25
+aiAssisted: true
+primaryQuery: loss function machine learning
+searchIntent: learn
+depthStatus: complete
+---
+
+import Analogy from "../../../components/Analogy.astro";
+import CheckYourself from "../../../components/CheckYourself.astro";
+import Cite from "../../../components/Cite.astro";
+import CommonMistakes from "../../../components/CommonMistakes.astro";
+import ConceptHeader from "../../../components/ConceptHeader.astro";
+import ConceptMap from "../../../components/ConceptMap.astro";
+import FormalDefinition from "../../../components/FormalDefinition.astro";
+import GoDeeper from "../../../components/GoDeeper.astro";
+import Mistake from "../../../components/Mistake.astro";
+import NotationKey from "../../../components/NotationKey.astro";
+import PreciseStatement from "../../../components/PreciseStatement.astro";
+import PyRunner from "../../../components/PyRunner.astro";
+import References from "../../../components/References.astro";
+import ResearchFrontier from "../../../components/ResearchFrontier.astro";
+import Simpler from "../../../components/Simpler.astro";
+import StepThrough from "../../../components/StepThrough.astro";
+import Takeaways from "../../../components/Takeaways.astro";
+import WhyThisMatters from "../../../components/WhyThisMatters.astro";
+import WorkedExample from "../../../components/WorkedExample.astro";
+import FunctionCurveForecast from "../../../components/react/FunctionCurveForecast.tsx";
+import LinearRegression from "../../../components/react/LinearRegression.tsx";
+
+<ConceptHeader
+  oneLiner="A loss function turns how wrong a prediction is into one number, its penalty, and training looks for the model settings that make the average penalty small."
+  difficulty="beginner"
+/>
+
+## In everyday terms
+
+<Analogy breaks="You can see the bullseye. A model never sees the targets it will be tested on, only past examples, so a low score in practice can still mean poor predictions on new data. And some scores can't be practiced against directly, so models often train on a stand-in.">
+
+In this dart game, a throw 1 cm from the bullseye loses 1 point, and a throw 3 cm away loses 3. That is a loss function: a rule that turns "how wrong" into a number, with 0 for a perfect throw.
+
+A coach who wants to stamp out wild throws changes the rule to the distance squared. Now 1 cm costs 1, 3 cm costs 9 and 10 cm costs 100. The throws are the same, but now one wild throw costs more than many near misses. A player who practices to lower the average over a whole game is doing what training does to a model.
+
+A loss can also score a stated chance. A weather forecaster says "70% chance of rain" and is scored the next day. If the rule only looks at how far "70%" was from what happened (rain counts as 1, dry as 0), is saying what she believes still her best move? The second board lets you find out.
+
+</Analogy>
+
+<WhyThisMatters>
+Most models are trained by making a loss small: a regression model often by its squared misses, a classifier usually by its log loss. The loss is what training works to lower, so choosing it shapes what the model learns: how hard wild misses are punished, whether it predicts a mean or a median, and whether its stated probabilities can be trusted.
+</WhyThisMatters>
+
+## Fit a line by lowering its total squared miss
+
+The board shows the heights and arm spans of nine children, and a line that predicts arm span from height. A child's miss is the true arm span minus the predicted one, drawn as a dotted segment. Square the nine misses and add them up: that is the line's total squared miss.
+
+Your line starts flat at 132 cm, the average arm span, and the board says "Total squared miss: 900 cm², 100 cm² per child."
+
+Before you touch anything: can you move the line so that the total drops below 400 cm²? Going further: does the line with the smallest total pass close to every child?
+
+Drag the line's two handles up and down, or use the sliders Your line at height 125 cm and Your line at height 145 cm, which take the arrow keys.
+
+Your task: move your line until its total squared miss is as small as you can make it, then press Show the least-squares line, the line with the smallest total squared miss.
+
+<div class="not-content">
+  <LinearRegression client:visible setup="arm-span-loss" />
+</div>
+
+**The prediction.** Yes. Lower the left handle and raise the right one, because taller children tend to have longer arms. At 125 and 145 the board says "Total squared miss: 360 cm², 40 cm² per child."
+
+**The deeper answer.** No, not to every child: "The least-squares line is arm span = height − 2 cm. Its total squared miss is 324 cm², 36 cm² per child. No straight line does better. It still misses every child, by 1 to 9 cm." "Best" means the smallest total under this rule. Another rule could pick another line.
+
+**After the reveal.** Your line still moves. The dotted segments are still your line's misses; set 123 and 143 to see the least-squares line's.
+
+## From many misses to one number
+
+A loss function gives each prediction a penalty, and the training loss is the average penalty.
+
+### Each prediction gets a penalty
+
+Write y for the true value and ŷ, "y hat", for the prediction. The miss, or residual, is y − ŷ. It is positive when the model guessed too low (James and coauthors, §3.1.1, p. 62) <Cite id="james2013" />. Adding the misses as they are would tell you nothing, because they cancel: the flat line's nine misses add up to 0, and so do the best line's. So each miss first becomes a penalty that is never negative. Two are common:
+
+- **Squared error** is (y − ŷ)², the miss times itself.
+- **Absolute error** is |y − ŷ|, the size of the miss without its sign.
+
+Both are 0 for a perfect prediction, and both treat a miss above like the same miss below. They differ on big misses. Child 7 (height 137 cm, arm span 126 cm) lies 9 cm below the best line and costs 81 cm² of its 324. Child 3 lies 1 cm above it and costs 1. Under absolute error they would cost 9 cm and 1 cm. The units differ too: squared error is in cm², absolute error in cm.
+
+So the loss decides which answer is best. If you must give one guess for a whole list of numbers, squared error is lowest at their mean and absolute error at their median (with an even count, every number between the two middle ones ties). The [mean, median and mode page](/statistics/mean-vs-median-vs-mode/#squared-error-predicts-the-mean-absolute-error-the-median) works this out.
+
+<Simpler label="the nine misses as a table">
+
+These are the misses of the best line, arm span = height − 2 cm. After the reveal, the board's Table view shows them too, next to your own line's.
+
+| Child | Height | Arm span | Prediction | Miss | Miss squared |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 133 | 123 | 131 | −8 | 64 |
+| 2 | 122 | 124 | 120 | 4 | 16 |
+| 3 | 140 | 139 | 138 | 1 | 1 |
+| 4 | 128 | 132 | 126 | 6 | 36 |
+| 5 | 148 | 149 | 146 | 3 | 9 |
+| 6 | 125 | 116 | 123 | −7 | 49 |
+| 7 | 137 | 126 | 135 | −9 | 81 |
+| 8 | 131 | 137 | 129 | 8 | 64 |
+| 9 | 142 | 142 | 140 | 2 | 4 |
+
+The last column adds up to 324. Two children, 7 and 1, make up 145 of it.
+
+</Simpler>
+
+### Add the penalties, then average
+
+The best line's total, 324 cm², divided by the 9 children gives its mean squared error, or MSE: 36 cm². That is the board's "per child" number (James et al. §2.2.1, equation (2.5), p. 29) <Cite id="james2013" />. Its square root is 6 cm, the root mean squared error. It is back in centimeters, and reads as a typical miss, with big misses counting for more.
+
+Dividing by 9 never changes which line is best, because it shrinks every line's total alike. The average matters when lists differ in length: twice as many children with the same misses would double the total, but not the average.
+
+### The loss is a curve over the model's settings
+
+Every line has one total, so the loss depends on the line's settings, its slope and its intercept. Keep the slope at 1, so arm span = height + b, and change only the intercept b. On the board, both handles move by the same amount.
+
+| Handles | b | Total squared miss |
+| --- | --- | --- |
+| 125 and 145 | 0 | 360 cm² |
+| 124 and 144 | −1 | 333 cm² |
+| 123 and 143 | −2 | 324 cm² |
+| 122 and 142 | −3 | 333 cm² |
+| 121 and 141 | −4 | 360 cm² |
+
+The totals follow 324 + 9(b + 2)². Drawn against b, that is a bowl. Its slope is 18(b + 2), which is 0 at the bottom, b = −2. Training uses that slope to find its way down: [step against the slope of the loss](/calculus/derivatives/#which-way-to-move-a-weight), again and again, and the loss falls if the steps are small enough.
+
+For a straight line, a formula gives the lowest point over both settings (James et al., equation (3.4), p. 62) <Cite id="james2013" />. Many models have no such formula, so they walk downhill.
+
+<GoDeeper label="where 324 + 9(b + 2)² comes from" id="why-the-bowl">
+
+With slope 1 the misses are $d_i - b$, where $d_i$ is arm span minus height: $-10, 2, -1, 4, 1, -9, -11, 6, 0$. Their mean is $-18/9 = -2$. Write $d_i - b = (d_i + 2) - (b + 2)$, square and add:
+
+$$
+\sum_{i=1}^{9} (d_i - b)^2 = \sum_{i=1}^{9} (d_i + 2)^2 - 2(b + 2)\sum_{i=1}^{9} (d_i + 2) + 9(b + 2)^2.
+$$
+
+The middle sum is 0, because $-2$ is the mean of the $d_i$. The first sum is 324. This is the variance page's argument that [the mean makes the squared distances smallest](/statistics/variance-and-standard-deviation/#formal-definition), used on the nine differences. Multiplied out, $9(b + 2)^2 = 9b^2 + 36b + 36$, so the slope is $18b + 36 = 18(b + 2)$.
+
+The same idea shows that no straight line beats 324, whatever its slope. The best line's misses add up to 0, and so do its misses multiplied by the heights. So the middle term vanishes for every other line too, and its total is 324 plus the squared gaps between the two lines at the nine heights.
+
+</GoDeeper>
+
+### The score you care about may not be trainable
+
+A classifier is often judged by how many examples it gets wrong: the error count, or 0–1 loss. Nudge one weight a little and the count almost never changes. So its slope is 0 almost everywhere, with none at all where the count jumps, and training has nothing to follow (Goodfellow et al. §8.1.1, p. 273) <Cite id="goodfellow2016opt" />.
+
+So training uses a stand-in with a useful slope, called a surrogate loss. For classifiers the usual one is log loss: minus the [natural log](/calculus/logarithms-and-exponentials/) of the probability the model gave to the correct class (§8.1.2, p. 273) <Cite id="goodfellow2016opt" />. A slightly better probability gives a slightly smaller loss, even when the count hasn't moved.
+
+A stand-in should also reward the right answer. The next board tests that for probabilities.
+
+## Score a forecast so honesty pays
+
+On days like today it rains 7 times in 10, and the forecaster knows it. She states a chance of rain, q, and pays a charge for how far q lands from what happens: |1 − q| if it rains, and |0 − q|, which is q, if it stays dry.
+
+Before you touch anything: which forecast keeps her average charge smallest? Going further: which charging rules make the honest 0.7 the best thing to say?
+
+Move the forecast with the Forecast q slider, or drag the dot.
+
+Your task: try forecasts from 0.5 to 0.8 under this rule, then set your answer with Your best forecast, anywhere from 0 to 1, and press Check.
+
+<div class="not-content">
+  <FunctionCurveForecast client:visible setup="honest-forecast" />
+</div>
+
+**The prediction.** The best forecast is 1, not 0.7. The averages at 0.5, 0.6, 0.7 and 0.8 are 0.5, 0.46, 0.42 and 0.38, down by 0.04 each time. Check explains: "Yes, 1. Under the absolute rule with a 0.7 chance of rain, each 0.1 you add saves 0.1 on 7 days in 10 and costs 0.1 on only 3. So the average keeps falling, to 0.3 at a forecast of 1. That rule pays for overstating."
+
+**The deeper answer.** After Check you can pick two more rules:
+
+- **Squared** charges (1 − q)² if it rains and q² if it stays dry. The averages at 0.5, 0.6, 0.7 and 0.8 are 0.25, 0.22, 0.21 and 0.22. The board says "With a 0.7 chance of rain, the average is lowest at 0.7, the honest forecast."
+- **Log** charges −log q if it rains and −log(1 − q) if it stays dry. The averages are about 0.6931, 0.6325, 0.6109 and 0.6390, again lowest at 0.7.
+
+**Why Squared stops at 0.7.** Going from 0.6 to 0.7 saves 0.07 on each of 7 wet days and costs 0.13 on each of 3 dry ones: 0.49 saved, 0.39 lost. From 0.7 to 0.8 it saves 0.35 and loses 0.45. The gain runs out at 0.7. With the forecast at 0.7, turn on Tangent and the board agrees: "Tangent at forecast 0.7: slope 0, the lowest point."
+
+**Try other chances.** Move the Chance of rain slider. Squared and Log stay lowest at the chance itself, marked by the dotted "honest" line. Absolute jumps to an end: 0 for a chance below 0.5, and 1 above it. At exactly 0.5 every forecast ties.
+
+Compare where each rule is lowest, not how low it gets. The scales differ, so 0.21 under Squared isn't better than 0.3 under Absolute.
+
+A charge is a penalty, and the average charge is the loss: the first board averaged over children, this one over days.
+
+### Proper scoring rules reward the truth
+
+A scoring rule is proper when, whatever the true chance is, stating that chance gives the lowest expected penalty, the average in the long run. It is strictly proper when no other forecast ties. Gneiting and Raftery write that proper rules "encourage the forecaster to make careful assessments and to be honest" (abstract, p. 359) <Cite id="gneiting2007" />. Their scores are rewards, so this page flips the sign.
+
+Proper describes the best forecast, not every trained model. A forecaster can be honest and mistaken, and a network trained on log loss can still end up too confident (Charoenphakdee and coauthors, §6.3, p. 5209) <Cite id="charoenphakdee2020" />.
+
+- **Squared and Log are strictly proper.** For forecasts, the squared rule is known as the Brier score and the log rule as the logarithmic score (§3.1, pp. 362–363) <Cite id="gneiting2007" />.
+- **Absolute is not proper.** Its average is a straight line in q, so it is lowest at an end, 0 or 1, unless the chance is exactly 0.5.
+- **The error count is proper, but not strictly** (§3.1, pp. 362–363) <Cite id="gneiting2007" />. It reads any forecast above 0.5 as "rain". With a 0.7 chance of rain that is wrong 3 days in 10, so 0.51 and 0.99 score the same.
+
+This is the mean and the median again. With rain as 1 and dry as 0, ten such days have mean 0.7, which squared error picks, and median 1, which absolute error picks.
+
+### Log loss: the price of surprise
+
+The log rule charges minus the log of the chance you gave to what happened. After a forecast of 0.7, rain costs −log 0.7 ≈ 0.3567 and a dry day costs −log 0.3 ≈ 1.2040. The less likely you called it, the more you pay. As the chance you gave shrinks toward 0, the charge grows without limit.
+
+So a confident miss gets expensive much faster under Log. Raise the forecast from 0.95 to 0.99 and a dry day's charge goes from 0.9025 to 0.9801 under Squared, which never passes 1, but from about 2.9957 to 4.6052 under Log.
+
+Averaged over many predictions, this charge is the log loss that classifiers train on. If the examples are independent, it is also the average [negative log-likelihood](/probability/binomial-distribution/#binary-cross-entropy-is-a-bernoulli-log-likelihood), so lowering it makes the labels you saw more probable under the model. The sigmoid page computes [log loss from a logit](/ml/sigmoid-and-logits/#losses-take-the-logit); there p is the model's predicted probability, which this page calls q.
+
+## Notation
+
+<NotationKey symbols={["prediction", "residual", "example-loss", "loss", "weight", "sum", "sample-size", "absolute-value", "log", "forecast", "success-probability", "expectation", "argmin", "derivative"]} />
+
+<PreciseStatement>
+
+A loss function $\ell(\hat{y}, y)$ gives a number for a prediction $\hat{y}$ when the true value is $y$. The losses on this page are never negative, and they are 0 for a perfect prediction. Squared error is $(y - \hat{y})^2$ and absolute error is $|y - \hat{y}|$. For a model with settings $w$ and $n$ examples, the training loss, which Goodfellow and coauthors call the empirical risk (§8.1.1, equation (8.3), p. 273) <Cite id="goodfellow2016opt" />, is
+
+$$
+L(w) = \frac{1}{n} \sum_{i=1}^{n} \ell(\hat{y}_i, y_i),
+$$
+
+where $\hat{y}_i$ is the model's prediction for example $i$ and depends on $w$. Training looks for a $w$ that makes $L(w)$ small. If a smallest value exists, the settings that reach it are $\arg\min_{w} L(w)$, and dividing by $n$ doesn't change them.
+
+For a yes-or-no outcome $y$ (1 or 0) with true chance $p$ and a stated chance $q$ between 0 and 1, the expected penalty is
+
+$$
+\mathbb{E}[\ell] = p\,\ell(q, 1) + (1 - p)\,\ell(q, 0).
+$$
+
+The rule $\ell$ is proper if, for every $p$ from 0 to 1, $q = p$ makes $\mathbb{E}[\ell]$ as small as possible. It is strictly proper if $q = p$ is always the only minimizer.
+
+Boundary cases: the log penalty is infinite at $q = 0$ if $y = 1$ and at $q = 1$ if $y = 0$, and a term with probability 0 counts as 0. The error count charges 1 when the side you lean to doesn't happen, and $\tfrac{1}{2}$ at $q = \tfrac{1}{2}$. The least-squares line is unique unless every height is the same. Squared and absolute errors have different units, so don't compare their sizes.
+
+</PreciseStatement>
+
+<FormalDefinition>
+
+<StepThrough title="The squared rule is strictly proper" rigor="full">
+
+1. The expected penalty is $E(q) = p(1 - q)^2 + (1 - p)q^2 = p - 2pq + q^2$.
+2. Add and subtract $p^2$: $E(q) = p(1 - p) + (q - p)^2$.
+3. The second term is 0 only at $q = p$, so the honest forecast is the only minimizer, for every $p$. Its value there is $p(1 - p)$, which is 0.21 at $p = 0.7$.
+4. As a slope, $E'(q) = 2(q - p)$, which is 0 only at $q = p$.
+
+</StepThrough>
+
+<StepThrough title="The absolute rule is not proper" rigor="full">
+
+1. The expected penalty is $E(q) = p(1 - q) + (1 - p)q = p + q(1 - 2p)$, a straight line in $q$.
+2. Its slope is $1 - 2p$. If $p > \tfrac{1}{2}$ the line falls, so $q = 1$ is best. At $p = 0.7$ the slope is $-0.4$.
+3. If $p < \tfrac{1}{2}$ it rises, so $q = 0$ is best. At $p = \tfrac{1}{2}$ it is flat, and every $q$ ties.
+4. So $q = p$ fails to be best for every $p$ strictly between 0 and 1 except $\tfrac{1}{2}$.
+
+</StepThrough>
+
+<StepThrough title="The log rule is strictly proper" rigor="sketch">
+
+1. For $0 < p < 1$, $E(q) = -p \log q - (1 - p)\log(1 - q)$, with slope $E'(q) = -\frac{p}{q} + \frac{1 - p}{1 - q} = \frac{q - p}{q(1 - q)}$.
+2. The slope is negative for $q < p$ and positive for $q > p$, so $q = p$ is the only minimizer. At $p = 0.7$ the value is about 0.6109.
+3. If $p = 1$, $E(q) = -\log q$ is smallest only at $q = 1$. The case $p = 0$ is its mirror image.
+
+</StepThrough>
+
+| Penalty | Formula | Best single guess for a list | Best forecast at $p = 0.7$ | Proper? |
+| --- | --- | --- | --- | --- |
+| Squared | $(y - \hat{y})^2$ | mean | 0.7 | strictly |
+| Absolute | $\lvert y - \hat{y} \rvert$ | median | 1 | no |
+| Log | $-\log q$ or $-\log(1 - q)$ | yes/no only | 0.7 | strictly |
+| Error count | 1 if wrong | mode | any above 0.5 | not strictly |
+
+Sources: the [mean, median and mode page](/statistics/mean-vs-median-vs-mode/#formal-definition) for the best guess for a list; Goodfellow et al. §6.2.1.2, p. 177, for the same result when a model can fit any function of its inputs <Cite id="goodfellow2016" />; Gneiting and Raftery §3.1 for the squared, log and error-count rules <Cite id="gneiting2007" />.
+
+</FormalDefinition>
+
+## Worked examples
+
+<WorkedExample number={1} title="One forecast, three days">
+
+A forecast says 20 °C three days in a row. The highs turn out to be 23, 18 and 30 °C, so the misses are $3$, $-2$ and $10$.
+
+- Squared penalties: 9, 4 and 100, a total of 113 °C². The MSE is $113/3 \approx 37.6667$ °C², and its square root is about 6.1373 °C.
+- Absolute penalties: 3, 2 and 10, a total of 15 °C. The mean absolute error is 5 °C.
+
+The 30 °C day makes up 100 of the 113 squared, but only 10 of the 15 absolute. That changes the best answer too. As one forecast for all three days, squared error would pick their mean, $71/3 \approx 23.6667$, and absolute error their median, 23.
+
+</WorkedExample>
+
+<WorkedExample number={2} title="Two lines for the class">
+
+The flat line at 132 cm has a total of 900 cm². Its MSE is $900/9 = 100$ cm², and the square root is 10 cm. The least-squares line has 324, 36 and 6.
+
+</WorkedExample>
+
+<WorkedExample number={3} title="Log loss for four emails" faded>
+
+A spam filter gives four emails the spam chances 0.9, 0.6, 0.2 and 0.3. The first, second and fourth really are spam. Find each email's log loss and the average. Then flag every chance above 0.5 and count the errors.
+
+<div slot="solution">
+
+Take the chance the filter gave to what is true: 0.9, 0.6, $1 - 0.2 = 0.8$ and 0.3. The losses are $-\log 0.9 \approx 0.1054$, $-\log 0.6 \approx 0.5108$, $-\log 0.8 \approx 0.2231$ and $-\log 0.3 \approx 1.2040$. They add up to about 2.0433, so the average is about 0.5108.
+
+The filter flags emails 1 and 2 and misses email 4: 1 error in 4.
+
+</div>
+
+</WorkedExample>
+
+## Where loss functions show up in machine learning
+
+The usual loss is squared error for numbers and log loss for classes.
+
+### Regression: squared error by default
+
+Mean squared error is the most common measure for regression (James et al. §2.2.1, p. 29) <Cite id="james2013" />. Its curve is smooth, and its slope shrinks to 0 as a miss does.
+
+Probability gives another reason to use it. If each y is normally distributed around the model's prediction with the same spread, and the examples are independent, the settings that make the data most likely are the ones that minimize mean squared error (Goodfellow et al. §6.2.1.1, equation (6.13), p. 174) <Cite id="goodfellow2016" />. If a few wild values shouldn't pull the model, squared error is a poor choice.
+
+### Classification: train on log loss, report accuracy
+
+Log loss is what maximum likelihood gives when the examples are independent, and most modern neural networks are trained that way. The cost is then called cross-entropy (Goodfellow et al. §6.2.1.1, equation (6.12), p. 174) <Cite id="goodfellow2016" />.
+
+### Training loss is not test loss
+
+The goal is a small loss on new examples, and the model with the lowest training error need not have the lowest test error (James et al. §2.2.1, pp. 30–31) <Cite id="james2013" />.
+
+### Loss, metric and objective
+
+Three words are easy to mix up. The **loss** scores the predictions. A **metric**, such as accuracy, is the score you report. The **objective** is what training lowers, often the loss plus a term that keeps the weights small (Goodfellow et al. §6.2.1, p. 174) <Cite id="goodfellow2016" />. That term [moves the best weights](/linear-algebra/vector-norms/#penalties-that-keep-the-weights-small). Mean squared error can be all three.
+
+## Compute losses in code
+
+This program uses only the Python standard library and stops with an error if a computed number on this page is off.
+
+<PyRunner
+  title="loss_functions.py"
+  code={`
+from fractions import Fraction as F
+import math
+
+# ---- The class: heights and arm spans in cm, in the board's order ----
+heights = [133, 122, 140, 128, 148, 125, 137, 131, 142]
+arm_spans = [123, 124, 139, 132, 149, 116, 126, 137, 142]
+n = len(heights)
+
+
+def line_through(at_125, at_145):
+    """The line with these predictions at 125 cm and 145 cm, as (slope, intercept)."""
+    slope = F(at_145 - at_125, 20)
+    return slope, at_125 - 125 * slope
+
+
+def predictions(slope, intercept):
+    return [slope * height + intercept for height in heights]
+
+
+def misses(slope, intercept):
+    """The true value minus the prediction, child by child."""
+    return [y - guess for y, guess in zip(arm_spans, predictions(slope, intercept))]
+
+
+def total_squared_miss(slope, intercept):
+    return sum(miss ** 2 for miss in misses(slope, intercept))
+
+
+def text(value):
+    """An exact number as the board prints it: 324, 0.46."""
+    value = F(value)
+    return str(value.numerator) if value.denominator == 1 else str(float(value))
+
+
+def four(value):
+    return f"{value:.4f}"
+
+
+# ---- Board 1: the total and the average of each line on the page ----
+def total_line(at_125, at_145):
+    total = total_squared_miss(*line_through(at_125, at_145))
+    return "Total squared miss: " + text(total) + " cm², " + text(total / n) + " cm² per child."
+
+
+assert total_line(132, 132) == "Total squared miss: 900 cm², 100 cm² per child."
+assert total_line(125, 145) == "Total squared miss: 360 cm², 40 cm² per child."
+assert total_line(124, 144) == "Total squared miss: 333 cm², 37 cm² per child." == total_line(122, 142)
+assert total_line(123, 143) == "Total squared miss: 324 cm², 36 cm² per child."
+
+# The least-squares line, from the formulas: slope = Sxy / Sxx.
+mean_height, mean_span = F(sum(heights), n), F(sum(arm_spans), n)
+sxx = sum((x - mean_height) ** 2 for x in heights)
+sxy = sum((x - mean_height) * (y - mean_span) for x, y in zip(heights, arm_spans))
+assert (mean_height, mean_span, sxx, sxy) == (134, 132, 576, 576)
+best = (sxy / sxx, mean_span - sxy / sxx * mean_height)
+assert best == (1, -2) == line_through(123, 143)
+best_misses = misses(*best)
+assert predictions(*best) == [131, 120, 138, 126, 146, 123, 135, 129, 140]
+assert best_misses == [-8, 4, 1, 6, 3, -7, -9, 8, 2]
+assert [miss ** 2 for miss in best_misses] == [64, 16, 1, 36, 9, 49, 81, 64, 4]
+assert (min(map(abs, best_misses)), max(map(abs, best_misses))) == (1, 9)  # "by 1 to 9 cm"
+assert (heights[6], arm_spans[6], best_misses[6]) == (137, 126, -9) and best_misses[2] == 1
+
+# Why no straight line does better: these two sums are 0, so any other line's total is
+# 324 plus the squared gaps between the two lines, child by child.
+assert sum(misses(0, 132)) == 0 == sum(best_misses)  # plain misses cancel, for the flat line too
+assert sum(x * miss for x, miss in zip(heights, best_misses)) == 0
+# Checked on every line the sliders reach, in twentieths of a cm so that all numbers are whole.
+best20 = [int(20 * guess) for guess in predictions(*best)]
+totals = []
+for a in range(110, 166):
+    for b in range(110, 166):
+        line20 = [20 * a + (b - a) * (x - 125) for x in heights]
+        total400 = sum((20 * y - guess) ** 2 for y, guess in zip(arm_spans, line20))
+        assert total400 == 400 * 324 + sum((g - k) ** 2 for g, k in zip(line20, best20))
+        totals.append(total400)
+assert len(totals) == 3136 and min(totals) == 400 * 324 and totals.count(min(totals)) == 1
+
+# Mean squared error and its square root, for the best line and for the flat one.
+assert F(324, n) == 36 == 6 ** 2 and F(900, n) == 100 == 10 ** 2 and 333 - 324 == 9
+
+# ---- The loss as a curve: slope 1, intercept b ----
+differences = [y - x for x, y in zip(heights, arm_spans)]
+assert differences == [-10, 2, -1, 4, 1, -9, -11, 6, 0]
+assert sum(differences) == -18 and F(-18, n) == -2 and sum((d + 2) ** 2 for d in differences) == 324
+for b in range(-10, 7):
+    assert total_squared_miss(1, b) == 324 + 9 * (b + 2) ** 2
+    assert total_squared_miss(1, b) / F(n) == 36 + (b + 2) ** 2
+    assert 9 * (b + 2) ** 2 == 9 * b ** 2 + 36 * b + 36
+assert [total_squared_miss(1, b) for b in (-4, -3, -2, -1, 0)] == [360, 333, 324, 333, 360]
+h = F(1, 1000)
+for b in (-3, -2, 0):  # short rulers close in on the slope 18(b + 2)
+    assert (total_squared_miss(1, b + h) - total_squared_miss(1, b)) / h == 18 * (b + 2) + 9 * h
+
+# Check yourself: child 5 under the 333 line and the 360 line.
+assert (heights[4], arm_spans[4]) == (148, 149)
+assert misses(*line_through(124, 144))[4] == 2 and misses(*line_through(125, 145))[4] == 1
+
+# ---- Worked example 1: a forecast of 20 degrees ----
+actual, forecast = [23, 18, 30], 20
+squared = [(y - forecast) ** 2 for y in actual]
+absolute = [abs(y - forecast) for y in actual]
+assert squared == [9, 4, 100] and absolute == [3, 2, 10] and (sum(squared), sum(absolute)) == (113, 15)
+assert four(113 / 3) == "37.6667" and four(math.sqrt(113 / 3)) == "6.1373" and F(15, 3) == 5
+# The best single forecast for the three days: the mean for squares, the median for sizes.
+guesses = [F(k, 3) for k in range(45, 106)]
+assert min(guesses, key=lambda g: sum((y - g) ** 2 for y in actual)) == F(71, 3) == F(sum(actual), 3)
+assert min(guesses, key=lambda g: sum(abs(y - g) for y in actual)) == 23
+assert four(71 / 3) == "23.6667"
+
+# ---- Board 2: forecast q, chance of rain p ----
+p = F(7, 10)
+tenths = [F(k, 10) for k in range(11)]
+grid = [F(k, 20) for k in range(21)]
+tried = tenths[5:9]  # 0.5, 0.6, 0.7, 0.8
+
+
+def absolute_rule(q, chance=p):
+    return chance * (1 - q) + (1 - chance) * q
+
+
+def squared_rule(q, chance=p):
+    return chance * (1 - q) ** 2 + (1 - chance) * q ** 2
+
+
+def log_rule(q, chance=0.7):
+    return -chance * math.log(q) - (1 - chance) * math.log(1 - q)
+
+
+def lowest(rule, chance):
+    """Every forecast on the grid that ties for the smallest average."""
+    values = [rule(q, chance) for q in grid]
+    return [q for q, value in zip(grid, values) if value == min(values)]
+
+
+assert [text(1 - q) for q in tried] == ["0.5", "0.4", "0.3", "0.2"]
+assert [text(absolute_rule(q)) for q in tried] == ["0.5", "0.46", "0.42", "0.38"]
+assert absolute_rule(1) == F(3, 10) and absolute_rule(0) == F(7, 10)
+for q in tenths[:-1]:  # each 0.1 added saves 0.1 on 7 days in 10 and costs 0.1 on 3
+    assert absolute_rule(q + F(1, 10)) - absolute_rule(q) == F(-4, 100) == -(7 * F(1, 10) - 3 * F(1, 10)) / 10
+assert [text(squared_rule(q)) for q in tenths[5:10]] == ["0.25", "0.22", "0.21", "0.22", "0.25"]
+assert (text((1 - tenths[6]) ** 2), text(tenths[6] ** 2)) == ("0.16", "0.36")
+assert squared_rule(tenths[9]) - squared_rule(p) == F(4, 100) == (tenths[9] - p) ** 2
+
+# Why the squared rule stops at 0.7: saved on 7 wet days, lost on 3 dry ones.
+def trade(start, end):
+    return 7 * ((1 - start) ** 2 - (1 - end) ** 2), 3 * (end ** 2 - start ** 2)
+
+
+assert trade(F(6, 10), F(7, 10)) == (7 * F(7, 100), 3 * F(13, 100)) == (F(49, 100), F(39, 100))
+assert trade(F(7, 10), F(8, 10)) == (F(35, 100), F(45, 100))
+
+# The formulas behind both rules, and the best forecast at every chance on the slider.
+for chance in tenths[1:-1]:
+    for q in grid:
+        assert squared_rule(q, chance) == chance * (1 - chance) + (q - chance) ** 2
+        assert absolute_rule(q, chance) == chance + q * (1 - 2 * chance)
+    assert lowest(squared_rule, chance) == [chance]
+    assert min(grid[1:-1], key=lambda q: log_rule(q, float(chance))) == chance
+    ends = [0] if chance < F(1, 2) else [1] if chance > F(1, 2) else grid
+    assert lowest(absolute_rule, chance) == ends
+assert {absolute_rule(q, F(1, 2)) for q in grid} == {F(1, 2)}
+assert 1 - 2 * p == F(-4, 10) and 2 * (F(6, 10) - p) == F(-2, 10)  # the tangent slopes on the board
+
+# The log rule: rounded, so compared at 4 places.
+assert [four(log_rule(q)) for q in tried] == ["0.6931", "0.6325", "0.6109", "0.6390"]
+assert (four(-math.log(0.7)), four(-math.log(0.3))) == ("0.3567", "1.2040")
+assert -p / p + (1 - p) / (1 - p) == 0  # its slope at q = p
+assert F(95, 100) ** 2 == F(9025, 10000) and four(-math.log(1 - 0.95)) == "2.9957"
+assert F(99, 100) ** 2 == F(9801, 10000) and four(-math.log(1 - 0.99)) == "4.6052"
+try:
+    math.log(0.0)
+    raise AssertionError("log 0 should fail")
+except ValueError as error:
+    print("a forecast of 0 for rain that comes:", error)
+
+
+def error_rule(q, chance=p):
+    """Charge 1 when the likelier side doesn't happen, and 1/2 on an even forecast."""
+    if q == F(1, 2):
+        return F(1, 2)
+    return 1 - chance if q > F(1, 2) else chance
+
+
+assert {error_rule(q) for q in grid if q > F(1, 2)} == {F(3, 10)} == {min(map(error_rule, grid))}
+
+# ---- Worked example 3: four emails ----
+chances, labels = [F(9, 10), F(6, 10), F(2, 10), F(3, 10)], [1, 1, 0, 1]
+given = [q if y == 1 else 1 - q for q, y in zip(chances, labels)]  # chance given to what happened
+log_losses = [-math.log(g) for g in given]
+assert [four(loss) for loss in log_losses] == ["0.1054", "0.5108", "0.2231", "1.2040"]
+assert four(sum(log_losses)) == "2.0433" and four(sum(log_losses) / 4) == "0.5108"
+assert [(q > F(1, 2)) != (y == 1) for q, y in zip(chances, labels)] == [False, False, False, True]
+
+
+# ---- Research frontier: this page's own computations ----
+def focal_rule(q, gamma, chance=0.7):
+    rain = (1 - q) ** gamma * math.log(q)
+    dry = q ** gamma * math.log(1 - q)
+    return -chance * rain - (1 - chance) * dry
+
+
+def minimize(f, low=1e-6, high=1 - 1e-6):
+    """Ternary search: f must fall and then rise between low and high."""
+    for _ in range(200):
+        a, b = low + (high - low) / 3, high - (high - low) / 3
+        if f(a) < f(b):
+            high = b
+        else:
+            low = a
+    return low
+
+
+focal_best = [minimize(lambda q: focal_rule(q, gamma)) for gamma in (0, 1, 2)]
+assert abs(focal_best[0] - 0.7) < 1e-6  # gamma = 0 is the log rule
+assert [four(q) for q in focal_best[1:]] == ["0.6172", "0.5785"]
+
+
+# Reward for an answer that is right with chance c, stated with confidence c:
+# 1 if right, minus the squared or the log penalty.
+def reward_squared(c):
+    return c - squared_rule(c, c)
+
+
+def reward_log(c):
+    return c - (log_rule(c, c) if 0 < c < 1 else 0)
+
+
+assert reward_squared(F(1, 2)) == F(1, 4) and reward_squared(0) == 0
+assert all(reward_squared(c) == c ** 2 for c in tenths)  # a likelier answer always earns more
+assert four(reward_log(0.5)) == "-0.1931" and reward_log(0) == 0
+
+print("best line: arm span = height − 2, total", total_squared_miss(*best), "cm²")
+print("best forecast at a 0.7 chance: absolute", text(lowest(absolute_rule, p)[0]), "and squared", text(lowest(squared_rule, p)[0]))
+`}
+/>
+
+## Research frontier
+
+<ResearchFrontier reviewed="2026-12-25">
+
+**A popular loss that isn't proper.** The focal loss shrinks the penalty on examples a classifier already gets right with high confidence, so training concentrates on the hard ones. Its setting γ controls by how much, and γ = 0 gives back log loss (§2.3, p. 5203). Charoenphakdee and coauthors prove that its ideal minimizer still picks the most likely class, but that for γ > 0 the loss is not strictly proper (Theorems 3 and 5, p. 5204) <Cite id="charoenphakdee2020" />. By this page's own calculation, at a true chance of 0.7 the best forecast under focal loss is about 0.6172 for γ = 1 and 0.5785 for γ = 2: too cautious. With two classes it always is, unless the true chances are even or certain (Corollary 10, p. 5206). With many classes it can also be too confident (Theorem 8, p. 5205). A formula recovers the true probabilities from the ideal minimizer (Theorem 11, p. 5206).
+
+**What is unsettled there.** An earlier study found that focal loss gave better-calibrated networks than log loss: their confidence was closer to how often they were right. Charoenphakdee and coauthors report that it did worse on most of 30 data sets, and better in some of their other experiments. They suggest why it can win: real networks can end up too confident, and the caution of focal loss may cancel part of that (§6.3, p. 5209) <Cite id="charoenphakdee2020" />.
+
+**Honest confidence from language models.** Damani and coauthors train a language model to answer a question and state its confidence. The reward is 1 for a right answer, minus the squared gap between the confidence and that 1 or 0. They prove that this rewards both honest confidence and answers more likely to be right (Theorem 1, p. 4) <Cite id="damani2025" />. On the HotpotQA question set, the calibration error, roughly the average gap between confidence and accuracy, was 0.03, against 0.37 when only right answers were rewarded, with similar accuracy (§1, p. 2).
+
+Swapping in the log rule loses the guarantee, although that rule is proper, because its penalty has no limit (§3, p. 4). By this page's calculation, an answer with an even chance, honestly labeled 0.5, then earns about −0.1931 on average. A surely wrong answer labeled 0 earns 0, so giving up pays more. In a small test the model did learn to give up. On HotpotQA it didn't, and the log version came out only slightly worse (Appendix E, pp. 22–24). One open problem: on unfamiliar kinds of questions, the calibration error is often still high (§6, p. 11) <Cite id="damani2025" />.
+
+</ResearchFrontier>
+
+## Check yourself
+
+<CheckYourself level="intuition" question="A classifier gets 3 of 4 emails right. Any tiny change to one of its weights leaves it at 3 right. What is the slope of the error count along that weight, and why is that a problem for training?">
+It is 0: the count doesn't move, so a method that follows slopes gets no direction from it. Log loss usually changes a little, and the sign of that change says which way is better.
+</CheckYourself>
+
+<CheckYourself level="standard" question="Under the squared rule with a 0.7 chance of rain, what is the expected penalty of a forecast of 0.9, and how much worse is it than 0.7?">
+$0.7 \times 0.1^2 + 0.3 \times 0.9^2 = 0.007 + 0.243 = 0.25$. The honest forecast gets 0.21, so 0.9 is worse by 0.04, which is $(0.9 - 0.7)^2$.
+</CheckYourself>
+
+<CheckYourself level="standard" question="On the first board, handles at 124 and 144 give a total of 333 cm², and handles at 125 and 145 give 360 cm². Which line passes closer to child 5, with height 148 cm and arm span 149 cm?">
+The one with the larger total. It predicts 148 cm for child 5, a miss of 1 cm. The 333 line predicts 147 cm, a miss of 2 cm. A smaller total doesn't mean closer to every child.
+</CheckYourself>
+
+<CheckYourself level="proof" question="For lines of slope 1, the total squared miss is Σ(dᵢ − b)², where dᵢ is arm span minus height. Show that it is smallest when b is the mean of the dᵢ.">
+Its slope in $b$ is $-2\sum (d_i - b) = 2(nb - \sum d_i)$. That is negative for $b$ below $\sum d_i / n$ and positive above it, so the total falls until $b$ is the mean and then rises. For the class, $b = -18/9 = -2$.
+</CheckYourself>
+
+## Common mistakes
+
+<CommonMistakes>
+  <Mistake wrong="The line with the smallest training loss is the best model.">
+    It fits these nine children best. On new children another line may do better.
+  </Mistake>
+  <Mistake wrong="Any penalty that grows with the miss rewards honest probabilities.">
+    The absolute rule grows with the miss, and it still pays a forecaster who believes 0.7 to say 1. Only under [strictly proper rules](#proper-scoring-rules-reward-the-truth) is honesty always the one best answer.
+  </Mistake>
+  <Mistake wrong="An MSE of 36 means a typical miss of 36 cm.">
+    MSE is in squared units, here cm². Its square root, 6 cm, is in the units of the data.
+  </Mistake>
+</CommonMistakes>
+
+## Key takeaways
+
+<Takeaways />
+
+## How this connects
+
+<ConceptMap />
+
+## References
+
+<References />
