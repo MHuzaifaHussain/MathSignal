@@ -27037,7 +27037,7 @@ async function rankWords() {
 	const PINNED = {
 		scoresBefore: [initialRankState('three-scores'), 'x3 x5', 'x3', ''],
 		animalsBefore: [initialRankState('animal-map'), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
-		sharedBefore: [initialRankState('shared-offset'), 'x3 x4 x5', '', ''],
+		sharedBefore: [initialRankState('shared-offset'), 'x3 x4', '', ''],
 		start: [placed('three-scores'), 'x3 x5', 'x3', ''],
 		agree: [preset('equal-lengths'), 'x5', '', ''],
 		origin: [preset('move-origin'), 'x-2 x-1 y1 x2 y2', 'x-2 x-1 y1 y2', 'x-1 y1 y2'],

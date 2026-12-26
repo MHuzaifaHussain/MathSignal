@@ -139,15 +139,21 @@ export function rankLayout(state: RankState, planeSize: number): RankLayout {
 	const indices = labels.map(({ index }) => index);
 	const shafts = indices.map(arrowId);
 	const everything = obstacles.map(({ id }) => id);
-	/** A layout where the names of the `relaxed` arrows may also lie over `cover`. */
-	const layoutWith = (relaxed: readonly number[], cover: readonly string[], leadPx: number) => {
+	/** A layout where the names of the `relaxed` arrows may also lie over `cover`. A name may lie over its own arrow, its head included unless `offOwnHead`. */
+	const layoutWith = (relaxed: readonly number[], cover: readonly string[], leadPx: number, offOwnHead = false) => {
 		const requests = labels.map((label): LabelRequest => {
 			// Its own arrow, and the one ring that several zero vectors share.
-			const own = labels.filter(({ index, tip }) => index === label.index || (isZero(tip) && isZero(label.tip))).flatMap(({ index }) => [arrowId(index), headId(index)]);
+			const own = labels.filter(({ index, tip }) => index === label.index || (isZero(tip) && isZero(label.tip))).flatMap(({ index }) => (offOwnHead ? [arrowId(index)] : [arrowId(index), headId(index)]));
 			return { id: arrowId(label.index), text: label.text, names: [label.tip, label.tip], spots: ownSpots(label, labels, planeSize, leadPx), mayCover: relaxed.includes(label.index) ? [...own, ...cover] : own };
 		});
 		return layoutAmong({ requests, obstacles, arrows: tips, planeSize, numbersCount: false });
 	};
+	// Nearest its own tip and off its own arrowhead where there is room for both, then over the head, then with another
+	// tip a little nearer.
+	const clearest = layoutWith([], [], 0, true);
+	if (!clearest.crowded) return clearest;
+	const nearestOwn = layoutWith([], [], 0);
+	if (!nearestOwn.crowded) return nearestOwn;
 	const first = layoutWith([], [], RIVAL_LEAD_PX);
 	if (!first.crowded) return first;
 	// One name gives in, or all of them: over another arrow's line first, where it can still be read. Names are packed here,
@@ -157,7 +163,7 @@ export function rankLayout(state: RankState, planeSize: number): RankLayout {
 		const { labels: names, crowded } = layoutWith(relaxed, shafts, 0);
 		if (!crowded) return { labels: names, crowded: true };
 	}
-	for (const layout of [layoutWith([], [], 0), first]) {
+	for (const layout of [nearestOwn, first]) {
 		if (!namesCollide(layout.labels, planeSize)) return { labels: layout.labels, crowded: true };
 	}
 	for (const relaxed of givingIn) {
