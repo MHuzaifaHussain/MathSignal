@@ -28472,4 +28472,152 @@ async function rankWords() {
 	assert.deepEqual(texts.sort(), ['1', '1', 'q', 'x₁', 'x₂', 'x₃', '−1', '−1'].sort(), 'the axes are numbered in lengths');
 }
 
+// ---- VectorRank (decision 0030): the review's fixes ----
+// A finger on a dot moves that dot; the step buttons stay where they are from press to press; a name stands nearest its
+// own tip, and off its own arrowhead, wherever there is room for both; and the length-1 view's numbers are drawn over the
+// circle that runs through them.
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
+	const layout = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const ll = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const preset = (id) => ({ type: 'preset', id });
+	const unitView = { type: 'view', view: 'unit' };
+
+	// ---- The dots' grab circles ----
+	{
+		const css = readText('src/styles/components.css').replace(/\/\*[\s\S]*?\*\//g, '');
+		const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body, at: css.indexOf(selector) })).filter(({ selector }) => selector.endsWith('.mafs-movable-point-hitbox'));
+		assert.equal(rules.length, 2, 'every board\'s grab circle, and this one\'s');
+		const [published, own] = rules;
+		assert.ok(own.selector.startsWith('.ms-vec-rank ') && /^\s*r: 1\.875rem;\s*$/.test(published.body), 'the published boards keep theirs');
+		const classes = (selector) => selector.match(/\.[\w-]+/g).length;
+		assert.ok(classes(own.selector) >= classes(published.selector) && own.at > published.at, 'the rule wins over the one for every board');
+		const [, most, share] = own.body.match(/^\s*r: min\(([\d.]+)rem, ([\d.]+)cqi\);\s*$/).map(Number);
+		assert.equal(most, 1.875, 'never larger than on the other boards');
+		// The ring and the dot are sized in rem: with a large font on a phone they would reach the next dot themselves.
+		assert.match(css, /\n\.ms-vec-rank \.mafs-movable-point :not\(\.mafs-movable-point-hitbox\) \{\s*pointer-events: none;\s*\}/);
+		// The canvas is the container, 1rem wider than the plane, which stops growing at 27.5rem. A square is an 11th of it.
+		assert.match(css, /\.ms-board-canvas \{[^}]*container-type: inline-size;/);
+		const [SQUARES, WIDEST_PLANE_REM, SMALLEST_TARGET, FINGER_SLIP] = [11, 27.5, 24, 5];
+		const NARROWEST_CANVAS = 270;
+		for (const rem of [16, 24]) {
+			for (let canvas = NARROWEST_CANVAS; canvas <= 1000; canvas += 1) {
+				const radius = Math.min((share * canvas) / 100, most * rem);
+				assert.ok(2 * radius >= SMALLEST_TARGET, `${canvas} px: a target ${2 * radius} px wide`);
+				const square = Math.min(canvas - rem, WIDEST_PLANE_REM * rem) / SQUARES;
+				assert.ok(square - radius > FINGER_SLIP, `${canvas} px: a dot's middle is outside the circle of a dot one square away`);
+			}
+		}
+	}
+
+	// ---- The board as a reader gets it ----
+	const PLANE_SIZE = 343;
+	const shown = {
+		...Object.fromEntries(Object.keys(RANK_SETUPS).map((id) => [id, placed(id)])),
+		moved: placed('three-scores', [1, [0, 3]]),
+		'in a corner': placed('three-scores', [1, [5, -5]]),
+		unit: run(placed('three-scores'), unitView),
+		'unit, two numbers under names': run(placed('three-scores'), unitView, preset('move-origin')),
+	};
+	const pages = renderOnServer(`
+		const { registerHooks } = await import('node:module');
+		registerHooks({
+			resolve(specifier, context, nextResolve) {
+				const found = nextResolve(specifier, context);
+				if (specifier === 'mafs' && !context.parentURL?.includes('?sized')) return { ...found, url: found.url + '?sized', format: 'module', shortCircuit: true };
+				return context.parentURL?.endsWith('/VectorRank.tsx') && specifier.includes('/rankState') ? { ...found, url: found.url + '?shown', format: 'module', shortCircuit: true } : found;
+			},
+			load(url, context, nextLoad) {
+				if (url.endsWith('?sized')) return { format: 'module', shortCircuit: true, source: 'import { createElement } from "react"; import { Mafs as Real } from "mafs"; export * from "mafs"; export const Mafs = (props) => createElement(Real, { ...props, width: props.height });' };
+				return url.endsWith('?shown') ? { format: 'module', shortCircuit: true, source: 'export * from ' + JSON.stringify(url.slice(0, -6)) + '; export const initialRankState = () => globalThis.shownState;' } : nextLoad(url, context);
+			},
+		});
+		const { createElement } = await import('react');
+		const { renderToString } = await import('react-dom/server');
+		const { default: VectorRank } = await import('./src/components/react/VectorRank.tsx');
+		const pages = {};
+		for (const [name, state] of Object.entries(${JSON.stringify(shown)})) {
+			globalThis.shownState = state;
+			pages[name] = renderToString(createElement(VectorRank, { setup: state.setupId }));
+		}
+		process.stdout.write(JSON.stringify(pages));
+	`);
+	for (const [name, state] of Object.entries(shown)) {
+		const side = pages[name].slice(pages[name].indexOf('<div class="ms-vec-side">'), pages[name].indexOf('class="ms-board-tray"'));
+		const moves = state.view === 'arrows';
+		// The first press takes the verdict away and changes the readouts, so nothing of either may stand above a button.
+		assert.equal(side.startsWith('<div class="ms-vec-side"><fieldset'), moves, `${name}: the Move choice comes first under the plane`);
+		const parts = [...(moves ? ['>Move</legend>', 'class="ms-vec-steppers"'] : []), ...(rd.feedbackLine(state) ? ['class="ms-vec-feedback"'] : []), 'class="ms-vec-readouts"'].map((part) => side.indexOf(part));
+		assert.ok(parts.every((part, at) => part >= 0 && (at === 0 || part > parts[at - 1])), `${name}: then the step buttons, the verdict and the readouts`);
+		// A refused step's note appears under the buttons, never above one of them.
+		assert.ok(side.lastIndexOf('class="ms-vec-step"') < side.indexOf('class="ms-board-refusal"') || !side.includes('ms-board-refusal'), `${name}: notes under the buttons`);
+	}
+	assert.ok(rd.feedbackLine(shown['three-scores']) && !rd.feedbackLine(shown.moved) && pages['in a corner'].includes('ms-board-refusal'), 'the states differ in what could push');
+
+	// ---- The names, over every single-arrow drag ----
+	// At most this many clear layouts have a name a little nearer another tip, or over its own arrowhead, for want of room.
+	const RARE = { 'shared-offset arrows': { nearer: 10, onHead: 31 } };
+	for (const [id, { presets }] of Object.entries(RANK_SETUPS)) {
+		const from = presets[0]?.id;
+		const looks = new Map(allRankStates(id, from ? { from } : {}).filter(({ tableOpen }) => !tableOpen).map((state) => [JSON.stringify([state.checked, state.view, state.arrows]), state]));
+		for (const size of [270, 325, 440]) {
+			const found = {};
+			for (const state of looks.values()) {
+				const { labels, crowded } = layout.rankLayout(state, size);
+				if (state.view === 'unit') {
+					// No name lies on a number that is drawn, and no more are left out than an axis would.
+					const names = labels.map((label) => ll.fittedBox(label, label.text, size));
+					const numbers = layout.unitNumbers(state, labels, size);
+					assert.ok(numbers.every((number) => names.every((name) => !ll.boxesOverlap(name, ll.fittedBox(number, number.text, size)))), `${state.arrows.join(' | ')} at ${size} px: numbers under no name`);
+					const struck = layout.struckNumbers(state, size).filter(({ n }) => layout.axisNumberText(state, n) !== '');
+					assert.ok(numbers.length >= 4 - struck.length, `${state.arrows.join(' | ')} at ${size} px`);
+				}
+				if (crowded) continue;
+				const tips = rd.planeLabels(state).map(({ tip }) => tip);
+				const boxes = labels.map((label) => ll.fittedBox(label, label.text, size));
+				const count = (found[`${id} ${state.view}`] ??= { nearer: 0, onHead: 0 });
+				if (boxes.some((box, own) => tips.some((tip) => ll.segmentToBox(tip, tip, box) < ll.segmentToBox(tips[own], tips[own], box) - 1e-9))) count.nearer += 1;
+				// An arrow's obstacles are its line and then its head; a zero vector has no head.
+				if (boxes.some((box, own) => ll.arrowObstacles('own', [0, 0], tips[own], ll.ARROW_WEIGHT, size).slice(1).some((head) => ll.obstacleHitsBox(head, box)))) count.onHead += 1;
+			}
+			for (const [view, count] of Object.entries(found)) {
+				const { nearer, onHead } = RARE[view] ?? { nearer: 0, onHead: 0 };
+				assert.ok(count.nearer <= nearer && count.onHead <= onHead, `${view} at ${size} px: ${JSON.stringify(count)}`);
+			}
+		}
+	}
+	// The review's case: "dog" lay on its own arrowhead before Check, on a phone.
+	const before = initialRankState('shared-offset');
+	const dog = layout.rankLabels(before, 325)[1];
+	assert.equal(dog.text, 'dog');
+	assert.ok(ll.arrowObstacles('dog', [0, 0], before.arrows[1], ll.ARROW_WEIGHT, 325).every((part) => !ll.obstacleHitsBox(part, ll.fittedBox(dog, dog.text, 325))));
+
+	// ---- The numbers of the length-1 view ----
+	const numbersOf = (state, size) => layout.unitNumbers(state, layout.rankLabels(state, size), size);
+	assert.deepEqual(numbersOf(shown['three-scores'], 325), [], 'only this view draws its numbers itself');
+	const AXIS_ENDS = [['x -4', '−1'], ['y -4', '−1'], ['x 4', '1'], ['y 4', '1']];
+	for (const [state, size, left] of [[shown.unit, 270, AXIS_ENDS], [shown.unit, 440, AXIS_ENDS], [shown['unit, two numbers under names'], 270, AXIS_ENDS.slice(1, 3)]]) {
+		const numbers = numbersOf(state, size);
+		assert.deepEqual(numbers.map(({ id, text }) => [id, text]), left);
+		const names = layout.rankLabels(state, size).map((name) => ll.fittedBox(name, name.text, size));
+		for (const number of numbers) {
+			const [axis, n] = number.id.split(' ');
+			// Under the x-axis where the circle crosses it. Right of the y-axis the circle runs level, and the number stands outside.
+			assert.equal(number.attach, 'center');
+			const outside = (Math.abs(number.at[1]) - 4) / ll.unitsPerPixel(size);
+			assert.ok(axis === 'x' ? number.at[0] === Number(n) && number.at[1] < 0 && number.at[1] > -1 : Math.sign(number.at[1]) === Math.sign(n) && outside > 10 && outside < 14 && number.at[0] > 0 && number.at[0] < 1.2, `${number.id} at ${number.at}`);
+			assert.ok(names.every((name) => !ll.boxesOverlap(name, ll.fittedBox(number, number.text, size))), `${number.id}: under no name`);
+		}
+	}
+	for (const name of ['unit', 'unit, two numbers under names']) {
+		const plane = pages[name].slice(pages[name].indexOf('<svg'), pages[name].indexOf('</svg>'));
+		const numbers = numbersOf(shown[name], PLANE_SIZE).map(({ text }) => text);
+		const texts = (markup) => [...markup.matchAll(/<text\b[^>]*>([^<]+)</g)].map(([, text]) => text);
+		const circle = plane.lastIndexOf('<ellipse');
+		assert.ok(plane.slice(circle).startsWith('<ellipse') && plane.slice(circle, plane.indexOf('>', circle)).includes('var(--ms-attention)'));
+		assert.deepEqual(texts(plane.slice(0, circle)), [], `${name}: the axes print nothing under the circle`);
+		assert.deepEqual(texts(plane.slice(circle)), [...numbers, ...layout.rankLabels(shown[name], PLANE_SIZE).map(({ text }) => text)], `${name}: the numbers over it, then the names`);
+	}
+}
+
 console.log('Board check passed.');
