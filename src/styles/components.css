@@ -2728,6 +2728,12 @@
 	}
 }
 
+/* On paper no arrow is being moved, and every arrow is in the readouts. */
+@media print {
+	.ms-vec-rank .ms-vec-steppers {
+		display: none;
+	}
+}
 
 /* The note keeps its room while it has nothing to say, or the buttons under a narrow plane would jump. */
 .ms-vec-rank .ms-chalk-note.is-away {
@@ -3323,7 +3329,30 @@
 	inset-inline-start: 0;
 	background-color: var(--ms-board-tray);
 }
+
+/* A sticky cell's background paints over a collapsed border, and some rows lost their line. */
+.ms-reg-tray .ms-dist-table {
+	border-collapse: separate;
+	border-spacing: 0;
+}
+
+/* On paper the table starts on a new sheet rather than leave its header alone at the foot of one. */
+@media print {
+	.ms-reg-tray .ms-board-table-fold {
+		break-inside: avoid;
+	}
+}
 /* ---- end Regression board ---- */
+
+/* ---- Tables that scroll in their box (decision 0037) ---- */
+/* The caption keeps to the tray's width and stays in view while the columns scroll under it, or its end is cut off. */
+.ms-dist-table-fit caption,
+.ms-vec-table-wrap caption {
+	position: sticky;
+	inset-inline-start: 0;
+	max-inline-size: 100cqi;
+}
+/* ---- end Tables that scroll in their box ---- */
 
 /* ── FunctionCurve: rulers that shrink toward the tangent, and corners (decision 0020) ──
  * The curve and the point are ink, the rise and run legs muted and dotted, the ruler dashed. At most one element is
