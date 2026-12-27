@@ -32041,4 +32041,50 @@ async function importMarkdown() {
 	assert.throws(() => withLiveRegionEmptied(fixture.replace('<!-- exp-slope, hydrated, guess', '<!-- exp-slope, guess')), /must hold ".*exp-slope.*" once/);
 }
 
+// ---- Polish: a mouse press puts no focus on a hidden plane (decision 0037) ----
+// The planes of the boards with sliders are aria-hidden. A press on a handle, or on the plane beside it, used to put the
+// browser's focus in there, and Edge then listed the plane's loose numbers for screen readers. The press is told not to
+// focus; the pointer events that drag the handle are others and go on.
+{
+	const heard = renderOnServer(`
+		const { keepFocusOffHiddenPlane } = await import('./src/components/react/Board.tsx');
+		/** A chain of elements, the pressed one first: its attributes, and whether it lies inside the canvas. */
+		const press = (...chain) => {
+			const canvas = { contains: (element) => element.inside };
+			const elements = chain.map(({ tabindex, hidden, inside = true }) => ({ tabindex, hidden, inside }));
+			elements.forEach((element, index) => {
+				element.closest = (selector) => {
+					const test = { '[tabindex]': (e) => e.tabindex !== undefined, '[aria-hidden="true"]': (e) => e.hidden === true }[selector];
+					if (!test) throw new Error('unknown selector ' + selector);
+					return elements.slice(index).find(test) ?? null;
+				};
+			});
+			let stopped = false;
+			keepFocusOffHiddenPlane({ target: elements[0], currentTarget: canvas, preventDefault: () => { stopped = true; } });
+			return stopped;
+		};
+		const dot = {};
+		process.stdout.write(JSON.stringify({
+			hiddenHandle: press(dot, { tabindex: -1, hidden: true }, { tabindex: -1 }, { hidden: true }),
+			hiddenPlane: press(dot, { tabindex: -1 }, { hidden: true }),
+			namedHandle: press(dot, { tabindex: 0 }, { tabindex: -1 }, {}),
+			openPlane: press({ hidden: true }, { tabindex: -1 }, {}),
+			table: press(dot, {}, {}),
+			outside: press(dot, { tabindex: -1, hidden: true, inside: false }),
+		}));
+	`);
+	assert.deepEqual(heard, {
+		hiddenHandle: true,
+		hiddenPlane: true,
+		// VectorBoard2D names its handles: a press or a tap still focuses them, and the arrow keys then move them.
+		namedHandle: false,
+		openPlane: false,
+		table: false,
+		outside: false,
+	});
+	const board = readText('src/components/react/Board.tsx');
+	assert.match(board, /<div ref=\{canvasRef\} className="ms-board-canvas" [^>]*onMouseDownCapture=\{keepFocusOffHiddenPlane\}/, 'every canvas listens');
+	assert.ok(!/onPointerDown\w*=\{keepFocus/.test(board), 'the pointer events, which drag, are not stopped');
+}
+
 console.log('Board check passed.');

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 const MOVE_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
@@ -30,6 +30,17 @@ interface BoardProps {
    * so the handles are removed from the tab order and the accessibility tree.
    */
   handleLabels?: readonly string[];
+}
+
+/**
+ * Mafs gives its plane and each handle a tabindex, so a mouse press puts focus there. On a plane that is hidden from screen
+ * readers the browser answers by listing everything in it, loose axis numbers included (decision 0037). So such a press
+ * leaves focus where it was; the drag runs on pointer events and goes on. The sliders are those boards' keyboard path.
+ * Exported for scripts/check-boards.mjs.
+ */
+export function keepFocusOffHiddenPlane(event: MouseEvent<HTMLDivElement>): void {
+  const focused = (event.target as Element).closest("[tabindex]");
+  if (focused && event.currentTarget.contains(focused) && focused.closest('[aria-hidden="true"]')) event.preventDefault();
 }
 
 /** The frame every interactive plot sits in. Styles: src/styles/components.css (.ms-board). */
@@ -130,7 +141,7 @@ export default function Board({
 
   return (
     <figure className="ms-board" role="group" aria-label={label}>
-      <div ref={canvasRef} className="ms-board-canvas" onPointerDownCapture={handlePointerDown} onKeyUpCapture={handleKeyUp}>
+      <div ref={canvasRef} className="ms-board-canvas" onPointerDownCapture={handlePointerDown} onMouseDownCapture={keepFocusOffHiddenPlane} onKeyUpCapture={handleKeyUp}>
         {children}
       </div>
       {hasTray && (
