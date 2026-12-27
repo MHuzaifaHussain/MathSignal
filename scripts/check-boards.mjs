@@ -4979,7 +4979,7 @@ const labelsOverlap = (first, second, size) => {
 			}
 		}
 		assert.deepEqual(draggedTally, { 270: 505, 325: 129, 440: 2 });
-		assert.deepEqual(nearerTally, { presets: 197, shape: 68, dragged: 633 });
+		assert.deepEqual(nearerTally, { presets: 197, shape: 68, dragged: 631 });
 	}
 	{
 		const flag = vd.planeLabels(reachOpen).find((label) => label.id === 'flag');
@@ -31591,6 +31591,143 @@ async function pageQuoteRankBoard(setupId) {
 	for (const plane of NARROW_PLANES) {
 		for (const a of CROWDED_A) for (const x of values) for (const y of values) assertNamesApart({ ...answered, a, b: [x, y] }, plane);
 		for (const { a, b } of getSetup('span-reach').presets) for (const scalar of [-2, -0.5, 0.5, 1.5]) for (const scalarD of [-0.5, 1, 2.5]) assertNamesApart({ ...answered, a, b, scalar, scalarD }, plane);
+	}
+}
+
+// ---- Vector boards: an arrow's head takes at most about half of it (decision 0037) ----
+{
+	const layout = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const vectorState = await import('../src/components/react/vectorBoard/state.ts');
+	const { shortenedArrowhead, ARROW_WEIGHT, OCHRE_WEIGHT, MUTED_WEIGHT } = layout;
+	const BOARD_UNITS = 11;
+	const MAFS_HEAD = { length: 8, halfWidth: 4 };
+	const CLEARANCE_PX = 2;
+	/** About half: no head takes more of its arrow than this. */
+	const MOST_OF_ARROW = 0.55;
+	/** A full-size plane, a phone's, the narrowest at the usual text size, and 320px wide with a 24px font. */
+	const PLANES = [440, 325, 270, 164];
+	const WEIGHTS = [MUTED_WEIGHT, ARROW_WEIGHT, OCHRE_WEIGHT];
+
+	// ---- The size ----
+	assert.equal(shortenedArrowhead(40, ARROW_WEIGHT), null, "one square on a full-size plane keeps Mafs' head");
+	const headOf = (arrowPx) => Object.values(shortenedArrowhead(arrowPx, ARROW_WEIGHT)).map((strokes) => Number(strokes.toFixed(6)));
+	assert.deepEqual(headOf(25), [5.5, 2.75], 'a shorter head keeps its shape');
+	assert.deepEqual(headOf(10), [2.2, 2.5], 'and stays wider than its line');
+	for (const plane of PLANES) {
+		for (const weight of WEIGHTS) {
+			for (let x = 0; x <= 5; x += 0.5) {
+				for (let y = 0; y <= 5; y += 0.5) {
+					if (x === 0 && y === 0) continue;
+					const arrowPx = (Math.hypot(x, y) * plane) / BOARD_UNITS;
+					const head = shortenedArrowhead(arrowPx, weight);
+					const where = `(${x}, ${y}) at ${weight} px on a ${plane}px plane`;
+					if (!head) {
+						assert.ok(MAFS_HEAD.length * weight <= MOST_OF_ARROW * arrowPx + 1e-9, `${where}: Mafs' head fits`);
+						continue;
+					}
+					assert.ok(head.length * weight <= MOST_OF_ARROW * arrowPx + 1e-9 && head.length * weight >= arrowPx / 2, `${where}: about half`);
+					assert.ok(head.length < MAFS_HEAD.length && head.halfWidth <= MAFS_HEAD.halfWidth && head.halfWidth >= 2.5, `${where}: smaller than Mafs' head, wider than the line`);
+				}
+			}
+		}
+	}
+
+	// ---- Nothing published changes at 1280px ----
+	// Every arrow in the captured pages keeps the head it was captured with.
+	let captured = 0;
+	for (const file of ['vector-islands-0029-hydrated.html', 'vector-links-0029-hydrated.html']) {
+		const lines = [...readText(`scripts/fixtures/${file}`).matchAll(/<line x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)" stroke-width="([^"]+)" marker-end/g)];
+		for (const [, ...numbers] of lines) {
+			const [x1, y1, x2, y2, weight] = numbers.map(Number);
+			assert.equal(shortenedArrowhead(Math.hypot(x2 - x1, y2 - y1), weight), null, `${file}: an arrow ${Math.hypot(x2 - x1, y2 - y1)} px long at ${weight} px`);
+			captured += 1;
+		}
+	}
+	assert.equal(captured, 451);
+
+	// ---- What is drawn, and what the labels keep clear of ----
+	// Mafs draws nothing on the server unless it is told its width, so each arrow is drawn on a plane of its own.
+	const drawings = PLANES.flatMap((plane) => [1, 1.5].flatMap((scale) => [[1, 0], [0, -1], [1, 1], [-1, 2], [2, 1], [4, -3]].flatMap((tip) => WEIGHTS.map((weight) => ({ plane, scale, tip, weight, dashed: weight === ARROW_WEIGHT })))));
+	const drawn = renderOnServer(`
+		const { registerHooks } = await import('node:module');
+		registerHooks({
+			resolve(specifier, context, nextResolve) {
+				const found = nextResolve(specifier, context);
+				return specifier.endsWith('/useBoardScale.ts') ? { ...found, url: found.url + '?held', format: 'module', shortCircuit: true } : found;
+			},
+			load(url, context, nextLoad) {
+				return url.endsWith('?held') ? { format: 'module', shortCircuit: true, source: 'export default () => globalThis.heldScale;' } : nextLoad(url, context);
+			},
+		});
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { Mafs, Vector } = await import('mafs');
+		const { Arrow } = await import('./src/components/react/vectorBoard/VectorPlane.tsx');
+		const pages = ${JSON.stringify(drawings)}.map(({ plane, scale, tip, weight, dashed }) => {
+			globalThis.heldScale = scale;
+			const size = plane * scale;
+			const half = ${BOARD_UNITS / 2};
+			const onPlane = (arrow) => renderToStaticMarkup(createElement(Mafs, { width: size, height: size, viewBox: { x: [-half, half], y: [-half, half], padding: 0 }, pan: false, zoom: false }, arrow));
+			return {
+				ours: onPlane(createElement(Arrow, { tip, weight, dashed, color: 'ink' })),
+				mafs: onPlane(createElement(Vector, { tip, weight: weight * scale, color: 'ink', style: dashed ? 'dashed' : 'solid' })),
+			};
+		});
+		process.stdout.write(JSON.stringify(pages));
+	`);
+	const unnumbered = (html) => html.replace(/mafs-triangle-\d+/g, 'mafs-triangle');
+	let shortened = 0;
+	drawings.forEach(({ plane, scale, tip, weight }, index) => {
+		const { ours, mafs } = drawn[index];
+		const where = `(${tip}) at ${weight} px on a ${plane}px plane at scale ${scale}`;
+		const pixel = BOARD_UNITS / plane;
+		const [, head] = layout.arrowObstacles('arrow', [0, 0], tip, weight, plane);
+		const [, left, right] = head.points;
+		const back = [(left[0] + right[0]) / 2, (left[1] + right[1]) / 2];
+		const clearedPx = { length: Math.hypot(tip[0] - back[0], tip[1] - back[1]) / pixel, halfWidth: Math.hypot(left[0] - right[0], left[1] - right[1]) / 2 / pixel };
+		const markerId = ours.match(/marker-end="url\(#([^)]+)\)"/)[1];
+		const marker = ours.match(new RegExp(`<marker id="${markerId}" markerWidth="([^"]+)" markerHeight="([^"]+)" refX="([^"]+)" refY="([^"]+)" orient="auto"><path d="([^"]+)" fill="ink"`));
+		assert.ok(marker, `${where}: the line ends in a head of its own color`);
+		const [width, height, refX, refY] = marker.slice(1, 5).map(Number);
+		for (const [side, drawnPx] of [['length', width * weight], ['halfWidth', (height / 2) * weight]]) {
+			const spare = clearedPx[side] - drawnPx;
+			assert.ok(spare >= 0 && spare <= CLEARANCE_PX, `${where}: the labels keep clear of the head that is drawn; its ${side} is ${drawnPx} px, and theirs ${clearedPx[side]} px`);
+		}
+		assert.deepEqual([refX, refY], [width, height / 2], `${where}: the head's point is at the tip`);
+		assert.equal(marker[5], `M 0 0 L ${width} ${height / 2} L 0 ${height} z`);
+		if (shortenedArrowhead((Math.hypot(...tip) * plane) / BOARD_UNITS, weight)) {
+			shortened += 1;
+			assert.notEqual(unnumbered(ours), unnumbered(mafs));
+		} else assert.equal(unnumbered(ours), unnumbered(mafs), `${where}: markup exactly as Mafs draws it`);
+	});
+	assert.ok(shortened > 0 && shortened < drawings.length, 'both kinds are drawn');
+
+	// On the embeddings page's map, 320px wide with a 24px font, cat's head used to lie over the middle of dog's arrow.
+	const LARGE_TEXT_PLANE = 164;
+	const [, catHead] = layout.arrowObstacles('cat', [0, 0], [1, 2], OCHRE_WEIGHT, LARGE_TEXT_PLANE);
+	assert.ok(!layout.obstacleHitsBox(catHead, { left: 0.49, right: 0.51, bottom: 0.49, top: 0.51 }), "the middle of dog's arrow shows beside cat's head");
+
+	// ---- Names ----
+	// Where the walked states draw a shorter head, no name lies on another name, number, line or head.
+	const setups = await import('../src/components/react/vectorBoard/setups.ts');
+	for (const id of ['span-reach', 'span-shape']) {
+		const opening = vectorState.initialState(id);
+		const answered = { ...opening, checked: true };
+		for (const state of [opening, answered, ...setups.getSetup(id).presets.map((preset) => vectorState.reducer(answered, { type: 'preset', id: preset.id }))]) {
+			for (const plane of [270, 325, 343, 440]) {
+				const labels = layout.placedLabels(state, plane);
+				const boxes = labels.map((label) => layout.fittedBox(label, label.text, plane));
+				const obstacles = layout.planeObstacles(state, plane);
+				const rows = layout.axisNumberRows(plane);
+				boxes.forEach((box, index) => {
+					const where = `${id}, a = (${state.a}), b = (${state.b}), ${plane}px: "${labels[index].text}"`;
+					// Two zero vectors share one long name, wider than a narrow plane's room beside the numbers (decision 0014).
+					if (labels[index].id !== 'zero') assert.ok(!rows.some((row) => layout.boxesOverlap(row, box)), `${where} is on an axis number`);
+					assert.ok(!obstacles.some((obstacle) => layout.obstacleHitsBox(obstacle, box)), `${where} is on something drawn`);
+					assert.ok(!boxes.some((other, at) => at > index && layout.boxesOverlap(other, box)), `${where} is on another name`);
+				});
+			}
+		}
 	}
 }
 

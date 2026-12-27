@@ -1,6 +1,5 @@
-import { useMemo, type ReactNode } from "react";
-import { Circle, Coordinates, Mafs, MovablePoint, Plot, Polygon, Polyline, Text, Vector } from "mafs";
-import type { vec } from "mafs";
+import { useId, useMemo, type ComponentProps, type ReactNode } from "react";
+import { Circle, Coordinates, Mafs, MovablePoint, Plot, Polygon, Polyline, Text, Vector, useTransformContext, vec } from "mafs";
 import { layoutPlaneSize } from "../boardScale.ts";
 import { DOTTED, Segment } from "../planeLines";
 import { plotColors } from "../plotColors";
@@ -20,6 +19,8 @@ import {
   ZERO_RING_RADIUS,
   ZERO_RING_WEIGHT,
   placedLabels,
+  shortenedArrowhead,
+  type Arrowhead,
   type PlacedLabel,
 } from "./labelLayout.ts";
 import {
@@ -62,11 +63,34 @@ interface VectorPlaneProps {
 
 const unit = (v: Vec2): Vec2 => scale(1 / Math.sqrt(lengthSquared(v)), v);
 
-/** An arrow, or a labeled ring for a zero vector: Mafs would point a zero-length arrow's head east. `weight` is base px. */
+/** A Mafs arrow with a head of our own: Mafs draws only one size, eight strokes long. */
+function ShortHeadArrow({ head, ...arrow }: ComponentProps<typeof Vector> & { head: Arrowhead }) {
+  const id = useId();
+  const { length, halfWidth } = head;
+  return (
+    <>
+      <defs>
+        <marker id={id} markerWidth={length} markerHeight={2 * halfWidth} refX={length} refY={halfWidth} orient="auto">
+          <path d={`M 0 0 L ${length} ${halfWidth} L 0 ${2 * halfWidth} z`} fill={arrow.color} strokeWidth={0} />
+        </marker>
+      </defs>
+      <Vector {...arrow} svgLineProps={{ markerEnd: `url(#${id})` }} />
+    </>
+  );
+}
+
+/**
+ * An arrow, or a labeled ring for a zero vector: Mafs would point a zero-length arrow's head east. `weight` is base px.
+ * The head takes at most about half of the arrow; labelLayout.ts sizes it, so the labels keep clear of what is drawn.
+ */
 export function Arrow({ tail = [0, 0], tip, color = plotColors.ink, weight = ARROW_WEIGHT, dashed = false }: { tail?: Vec2; tip: Vec2; color?: string; weight?: number; dashed?: boolean }) {
   const boardScale = useBoardScale();
+  const { viewTransform } = useTransformContext();
   if (isZero(subtract(tip, tail))) return <Circle center={[tail[0], tail[1]]} radius={ZERO_RING_RADIUS} color={color} fillOpacity={0} weight={ZERO_RING_WEIGHT * boardScale} />;
-  return <Vector tail={[tail[0], tail[1]]} tip={[tip[0], tip[1]]} color={color} weight={weight * boardScale} style={dashed ? "dashed" : "solid"} />;
+  const arrow = { tail: [tail[0], tail[1]], tip: [tip[0], tip[1]], color, weight: weight * boardScale, style: dashed ? "dashed" : "solid" } satisfies ComponentProps<typeof Vector>;
+  const drawnPx = vec.dist(vec.transform(arrow.tail, viewTransform), vec.transform(arrow.tip, viewTransform));
+  const head = shortenedArrowhead(drawnPx / boardScale, weight);
+  return head ? <ShortHeadArrow {...arrow} head={head} /> : <Vector {...arrow} />;
 }
 
 /** A small open square at `corner`, with sides along the two unit directions. */

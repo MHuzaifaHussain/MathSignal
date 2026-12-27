@@ -48,6 +48,14 @@ export const SUM_DOT_RADIUS = 0.12;
 /** Mafs' arrowhead is an 8 by 8 marker in stroke widths, so it grows with the arrow's weight. */
 const ARROWHEAD_LENGTH_STROKES = 8;
 const ARROWHEAD_HALF_WIDTH_STROKES = 4;
+/**
+ * The most of its arrow a head may take. A head is sized by the line's weight alone, so on a small plane a short arrow
+ * would be all head and point nowhere. Just over half, so that on a full-size plane every arrow a page opens with, walks
+ * through or steps to in the captures keeps Mafs' own head (decision 0037).
+ */
+const ARROWHEAD_MAX_SHARE = 0.55;
+/** A shortened head stays at least this wide on each side, in strokes, or it would melt into its own line. */
+const ARROWHEAD_MIN_HALF_WIDTH_STROKES = 2.5;
 /** Mafs' handle dot radius, in pixels, plus room for its hover ring. */
 const HANDLE_RADIUS_PX = 8;
 /**
@@ -176,7 +184,27 @@ export function lineObstacle(id: string, from: Vec2, to: Vec2, weightPx: number,
 	return [polygon(id, [add(start, across), add(end, across), subtract(end, across), subtract(start, across)])];
 }
 
-/** The arrowhead Mafs draws at `tip`, as a triangle grown by the clearance. */
+/** An arrowhead's size, in strokes of its arrow. */
+export interface Arrowhead {
+	length: number;
+	halfWidth: number;
+}
+
+const MAFS_ARROWHEAD: Arrowhead = { length: ARROWHEAD_LENGTH_STROKES, halfWidth: ARROWHEAD_HALF_WIDTH_STROKES };
+
+/** The head of an arrow too short for Mafs' own, or null when that one fits. Both sizes are in base px. */
+export function shortenedArrowhead(arrowPx: number, weightPx: number): Arrowhead | null {
+	const longest = (ARROWHEAD_MAX_SHARE * arrowPx) / weightPx;
+	if (longest >= ARROWHEAD_LENGTH_STROKES) return null;
+	const evenly = (ARROWHEAD_HALF_WIDTH_STROKES * longest) / ARROWHEAD_LENGTH_STROKES;
+	return { length: longest, halfWidth: Math.max(evenly, ARROWHEAD_MIN_HALF_WIDTH_STROKES) };
+}
+
+/**
+ * The arrowhead VectorPlane draws at `tip`, as a triangle with the clearance in front. Behind and beside it there is next
+ * to none (`clearance` is already in grid units and is scaled again), and that stays: with full air there, "c a" leaves
+ * the middle of its own arrow on span-reach and lands beside "a" (decision 0037).
+ */
 function headObstacle(id: string, from: Vec2, tip: Vec2, weightPx: number, planeSize: number): Obstacle[] {
 	const direction = subtract(tip, from);
 	const size = length(direction);
@@ -186,8 +214,9 @@ function headObstacle(id: string, from: Vec2, tip: Vec2, weightPx: number, plane
 	const normal: Vec2 = [-unit[1], unit[0]];
 	const clearance = LINE_CLEARANCE_PX * pixel;
 	const front = add(tip, scale(clearance, unit));
-	const back = subtract(tip, scale((ARROWHEAD_LENGTH_STROKES * weightPx + clearance) * pixel, unit));
-	const half = (ARROWHEAD_HALF_WIDTH_STROKES * weightPx + clearance) * pixel;
+	const head = shortenedArrowhead(size / pixel, weightPx) ?? MAFS_ARROWHEAD;
+	const back = subtract(tip, scale((head.length * weightPx + clearance) * pixel, unit));
+	const half = (head.halfWidth * weightPx + clearance) * pixel;
 	return [polygon(id, [front, add(back, scale(half, normal)), subtract(back, scale(half, normal))])];
 }
 
