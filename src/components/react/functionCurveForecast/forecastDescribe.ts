@@ -14,10 +14,10 @@ import { averageOf, chargeOf, lowestOf, slopeOf, type Rule } from './forecastMod
 import { FORECAST_SETUP, chanceAt, forecastAt, guessAt } from './forecastSetups.ts';
 import { allowedForecasts, chanceOf, forecastCovered, forecastOf, type ForecastAction, type ForecastState } from './forecastState.ts';
 
-/** A live line (guided/LiveLines.tsx) that always says something and always keeps its room. */
+/** A live line (guided/LiveLines.tsx) that always keeps its room; null while it says nothing. */
 export interface KeptLine {
 	id: string;
-	line: SpokenLine;
+	line: SpokenLine | null;
 	longest: readonly string[];
 }
 
@@ -201,10 +201,14 @@ function keptLines(state: ForecastState, lines: readonly (readonly [KeptId, Spok
 /** Above the plane, what the rule does: the rule line, and after Check where its average is lowest. */
 export const statusLiveLines = (state: ForecastState): readonly KeptLine[] => keptLines(state, [['rule', ruleLine(state)], ['lowest', lowestLine(state)]]);
 
-/** Under the plane, what this forecast costs. */
+/**
+ * Under the plane, what this forecast costs. After Check the tangent's line keeps its room while the switch is off: without
+ * it the tray would move up by that line, and a second tap on Tangent would land on Reset.
+ */
 export function readoutLiveLines(state: ForecastState): readonly KeptLine[] {
 	const [charges, average, tangent = null] = readoutLines(state);
-	return keptLines(state, [['charges', charges], ['average', average], ['tangent', tangent]]);
+	const lines = keptLines(state, [['charges', charges], ['average', average], ['tangent', tangent]]);
+	return forecastCovered(state) || tangent ? lines : [...lines, { id: 'tangent', line: null, longest: OPEN_ROOM.tangent }];
 }
 
 // ---- Check ----

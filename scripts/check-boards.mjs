@@ -27423,7 +27423,7 @@ const forecastStatesAtSeven = ({ allForecastStates, chanceOf }) => allForecastSt
 /** Every { visible, spoken } pair the board shows in a state, plus its board label. */
 const forecastPairs = (Say, state) => [
 	Say.statusLine(state), Say.boardLabel(state), Say.ruleLine(state), Say.lowestLine(state), Say.logNote(state), Say.feedbackLine(state),
-	...Say.readoutLines(state), ...[...Say.statusLiveLines(state), ...Say.readoutLiveLines(state)].map(({ line }) => line),
+	...Say.readoutLines(state), ...[...Say.statusLiveLines(state), ...Say.readoutLiveLines(state)].flatMap(({ line }) => line ?? []),
 	...forecastTablePairs(Say.forecastTable(state)), Say.tableFoldBody(state),
 ].filter((pair) => pair !== null);
 const forecastTablePairs = ({ caption, columns, rows }) => [caption, ...columns, ...rows.flatMap(({ header, cells }) => [header, ...cells.map(({ line }) => line)])];
@@ -27538,7 +27538,8 @@ const forecastTablePairs = ({ caption, columns, rows }) => [caption, ...columns,
 		const where = JSON.stringify(state);
 		assert.deepEqual(Say.readoutLines(state), expected, where);
 		assert.deepEqual(Say.statusLiveLines(state).map(({ id, line }) => [id, line]), [['rule', RULE_LINES[state.rule]], ...(state.checked ? [['lowest', same(LOWEST_LINES[state.rule])]] : [])], where);
-		assert.deepEqual(Say.readoutLiveLines(state).map(({ id, line }) => [id, line]), ['charges', 'average', 'tangent'].slice(0, expected.length).map((id, index) => [id, expected[index]]), where);
+		// After Check the tangent's line keeps its room while it says nothing, or a second tap on Tangent would land on Reset.
+		assert.deepEqual(Say.readoutLiveLines(state).map(({ id, line }) => [id, line]), ['charges', 'average', 'tangent'].slice(0, state.checked ? 3 : 2).map((id, index) => [id, expected[index] ?? null]), where);
 		// What doesn't hang on the forecast is the same in every state of its rule and side of Check.
 		const plain = state.checked ? after({ rule: state.rule }) : opening;
 		for (const part of ['statusLine', 'boardLabel', 'ruleLine', 'lowestLine', 'logNote']) assert.deepEqual(Say[part](state), Say[part](plain), `${part}: ${where}`);
@@ -27663,7 +27664,7 @@ const forecastTablePairs = ({ caption, columns, rows }) => [caption, ...columns,
 		for (const { id, line, longest } of [...Say.statusLiveLines(state), ...Say.readoutLiveLines(state)]) {
 			const entry = lines.get(id) ?? { texts: new Set(), longest };
 			assert.equal(entry.longest, longest, `the ${id} line keeps one room, worked out once`);
-			entry.texts.add(line.visible);
+			if (line) entry.texts.add(line.visible);
 			lines.set(id, entry);
 		}
 	}
@@ -28313,7 +28314,7 @@ const scanForecastTexts = (texts, where) => {
 	const assertRooms = (states) => {
 		const kept = new Map(roomsOf(states[0]));
 		const said = new Map([...kept.keys()].map((id) => [id, new Set()]));
-		for (const state of states) for (const { id, line } of Say.readoutLiveLines(state)) said.get(id).add(line.visible);
+		for (const state of states) for (const { id, line } of Say.readoutLiveLines(state)) if (line) said.get(id).add(line.visible);
 		for (const [id, wordings] of said) {
 			if (wordings.size === 0) continue;
 			const lengths = new Map();
