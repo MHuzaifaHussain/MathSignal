@@ -31300,8 +31300,16 @@ async function pageQuoteRankBoard(setupId) {
 // A browser may break a line beside KaTeX's pieces, whatever character stands there, so a full stop after a formula
 // could start the next line alone. A build step puts both in a span that doesn't break, and the build reads every
 // finished page to see that it did.
+/** The site's Markdown package. Its highlighter leaves a global Prism, which would stay for the blocks that run after. */
+async function importMarkdown() {
+	const before = Object.getOwnPropertyDescriptor(globalThis, 'Prism');
+	const markdown = await import('@astrojs/markdown-remark');
+	if (before) Object.defineProperty(globalThis, 'Prism', before);
+	else delete globalThis.Prism;
+	return markdown;
+}
 {
-	const { createMarkdownProcessor } = await import('@astrojs/markdown-remark');
+	const { createMarkdownProcessor } = await importMarkdown();
 	const { default: remarkMath } = await import('remark-math');
 	const { default: rehypeKatex } = await import('rehype-katex');
 	const { katexOptions } = await import('../src/design/katex.mjs');
@@ -31416,7 +31424,7 @@ async function pageQuoteRankBoard(setupId) {
 // Astro's typographer can't see a formula, so it curled a quote beside one by what stood on its far side. A step after it
 // turns those quotes, and the build reads every finished page to see that it did.
 {
-	const { createMarkdownProcessor } = await import('@astrojs/markdown-remark');
+	const { createMarkdownProcessor } = await importMarkdown();
 	const { default: remarkMath } = await import('remark-math');
 	const { default: rehypeKatex } = await import('rehype-katex');
 	const { katexOptions } = await import('../src/design/katex.mjs');
