@@ -1,6 +1,6 @@
 // Verifies the content registries and the ids pages use (decision 0009), before every build:
 //   - topics: unique ids, every prerequisite / leadsTo id exists, no prerequisite cycles,
-//     prerequisites and leadsTo agree in both directions, and a topic's status matches its page:
+//     prerequisites and leadsTo agree in both directions (backward once both topics are published), and a topic's status matches its page:
 //     published = a page that isn't a draft, planned = no page yet or a draft
 //   - notation and references: unique ids; every reference has an https URL and a `checked` date, and lists
 //     `surnames` when an author's name has a particle ("de Amorim"), so short citations keep it
@@ -65,6 +65,13 @@ function topicProblems(pagesById) {
 		for (const id of topic.leadsTo) {
 			if (byId.get(id) && !byId.get(id).prerequisites.includes(topic.id)) {
 				problems.push(`topics.mjs: "${topic.id}" leads to "${id}", but "${id}" doesn't list it as a prerequisite`);
+			}
+		}
+		// Until both are published the earlier page doesn't point ahead, so the reader never meets a page that isn't there.
+		for (const id of topic.prerequisites) {
+			const earlier = byId.get(id);
+			if (topic.status === 'published' && earlier?.status === 'published' && !earlier.leadsTo.includes(topic.id)) {
+				problems.push(`topics.mjs: "${topic.id}" lists "${id}" as a prerequisite, but "${id}" doesn't lead to it`);
 			}
 		}
 		problems.push(...releaseProblems(topic, pagesById.get(topic.id)));
