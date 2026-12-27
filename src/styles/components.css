@@ -3437,6 +3437,54 @@
 }
 /* ---- end Polish: room for the knob beside a slider's label ---- */
 
+/* ---- Polish: trays on the narrowest pages (decision 0037) ---- */
+/* A 188px page with a 24px font, or 320px with 32px: a tray has room for about eight letters. Its parts may get narrower
+ * than their longest word or their usual minimum, so the board cuts none of them off. */
+@media (max-width: 10.5rem) {
+	.ms-board-tray {
+		padding-inline: 0.5rem;
+	}
+
+	.ms-board-tray > *,
+	.ms-slider,
+	.ms-choice,
+	.ms-choice-options,
+	.ms-choice-option,
+	.ms-board-button {
+		min-inline-size: 0;
+		max-inline-size: 100%;
+		overflow-wrap: anywhere;
+		hyphens: auto;
+	}
+
+	.ms-board-button,
+	.ms-choice-option {
+		padding-inline: 0.375rem;
+	}
+
+	.ms-slider {
+		flex-basis: 100%;
+	}
+
+	/* The room the tray's padding no longer gives the knob and its focus halo. */
+	.ms-slider-control {
+		padding-inline: 0.5rem;
+	}
+
+	.ms-slider-readout {
+		min-width: 0;
+		padding-inline-start: 0;
+	}
+}
+
+/* A readout breaks between its pairs, but here one pair ("P(A | B) = 0.774") is wider than the tray. */
+@container (max-width: 9rem) {
+	.ms-board-tray .ms-readout-pair {
+		white-space: normal;
+	}
+}
+/* ---- end Polish: trays on the narrowest pages ---- */
+
 /* Every table fits the tray's 254px inner width at 320px without scrolling sideways. The ruler table has three
  * columns with the row header holding only h, which wraps " (shown)" under h; the gaps are 0.75rem, and the last
  * column has none. Every other cell keeps to one line, and so does a long week-3 cell marked ms-fncurve-wrap while its

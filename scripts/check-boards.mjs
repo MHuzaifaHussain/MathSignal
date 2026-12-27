@@ -32125,4 +32125,31 @@ async function importMarkdown() {
 	for (const [page, font, inside] of [[188, 24, true], [320, 32, true], [188, 16, false], [320, 24, false]]) assert.equal(page / font <= 10.5, inside);
 }
 
+// ---- Polish: trays stay inside their board on the narrowest pages (decision 0037) ----
+// At 188 px with a 24px font a tray's controls kept a minimum width wider than the board, which cut off the knob at the last
+// stop, the slider's value and the right border of options and buttons.
+{
+	const css = readText('src/styles/components.css');
+	const [open, close] = ['/* ---- Polish: trays on the narrowest pages (decision 0037) ---- */', '/* ---- end Polish: trays on the narrowest pages ---- */'];
+	for (const marker of [open, close]) assert.equal(css.split(marker).length, 2, `"${marker}" occurs once`);
+	const own = css.slice(css.indexOf(open), css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
+	assert.deepEqual([...own.matchAll(/^@.*(?= \{$)/gm)].map(([query]) => query), ['@media (max-width: 10.5rem)', '@container (max-width: 9rem)'], 'nothing changes on a wider page');
+	const [page, tray] = own.split('@container');
+	assert.ok(readText('src/components/Fold.astro').includes('@media (max-width: 10.5rem) {'), 'the same pages as the folds');
+	const ruleOf = (selector) => {
+		const found = page.split(`${selector} {`);
+		assert.equal(found.length, 2, `one rule for ${selector}`);
+		return found[1].split('}')[0];
+	};
+	const rem = (rule, property) => Number(ruleOf(rule).match(new RegExp(`${property}: ([\\d.]+)rem;`))[1]);
+	for (const part of ['min-inline-size: 0;', 'max-inline-size: 100%;', 'overflow-wrap: anywhere;', 'hyphens: auto;']) assert.ok(ruleOf('.ms-board-button').includes(part), part);
+	assert.match(page, /\.ms-board-tray > \*,\s*\.ms-slider,\s*\.ms-choice,\s*\.ms-choice-options,\s*\.ms-choice-option,\s*\.ms-board-button \{/);
+	assert.ok(ruleOf('.ms-slider-readout').includes('min-width: 0;'), "the readout's eight characters are wider than the tray");
+	// The knob and its focus halo stay inside the board at both ends of the track.
+	const base = (selector) => css.split(`\n${selector} {`)[1].split('}')[0];
+	const reach = Number(base('.ms-slider-thumb').match(/width: ([\d.]+)rem;/)[1]) / 2 + 6 / 16;
+	assert.ok(rem('.ms-board-tray', 'padding-inline') + rem('.ms-slider-control', 'padding-inline') >= reach);
+	assert.match(tray, /\.ms-board-tray \.ms-readout-pair \{\s*white-space: normal;/, 'a pair wider than its tray breaks and is not cut off');
+}
+
 console.log('Board check passed.');
