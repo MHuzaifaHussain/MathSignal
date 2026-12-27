@@ -355,6 +355,23 @@ mark {
 	color: inherit;
 }
 
+/* ---- Polish: punctuation stays with its formula (decision 0037) ---- */
+/* A browser may break a line on either side of KaTeX's pieces, whatever character stands there. formula-marks.mjs puts
+ * this span around an inline formula and the marks that touch it. Lines still break between the formula's other pieces
+ * and in the text of a link or emphasis that ends in a formula. Safari reads `white-space` from the formula and
+ * Firefox from the piece's parent, so both are set. */
+.ms-with-mark,
+.ms-with-mark .katex,
+.ms-with-mark .katex-html.ms-held-part {
+	white-space: nowrap;
+}
+
+.ms-with-mark > :not(.katex),
+.ms-with-mark .katex-html {
+	white-space: normal;
+}
+/* ---- end polish: punctuation stays with its formula ---- */
+
 /* A display formula wider than a phone scrolls inside its own box instead of widening the whole page.
  * The small vertical padding keeps tall pieces (integrals, fractions) from being clipped by the overflow. */
 .katex-display {

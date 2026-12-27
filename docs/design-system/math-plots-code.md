@@ -25,6 +25,8 @@ The macros expand to `\htmlClass{ms-mu}{\mu}` and `\htmlClass{ms-sigma}{\sigma}`
 
 A broken formula fails the build. rehype-katex on its own only logs a warning and ships red error text, so `rehypeKatexFailOnError` (in `src/design/katex.mjs`) turns those warnings into a build error that names the formula.
 
+Write punctuation right after an inline formula, outside the dollars: `$x$.`, `($x$)`. The build keeps the formula and the marks that touch it on one line (`src/design/formula-marks.mjs`), and it fails when a finished page holds a mark that could wrap away (decision 0037). A long formula still breaks between its pieces.
+
 Color a variable only where the page is teaching it. In a long derivation, color the first and the key occurrences, not every one.
 
 ### Independence and perpendicular

@@ -2,6 +2,7 @@
 // link, and how a cell of prose with $…$ math becomes HTML. Every bad input throws, naming the family and the id, so a
 // page can't ship a table with holes. Checked by scripts/check-boards.mjs.
 import { propertiesFamily } from '../../data/distributions.mjs';
+import { closingMarksOf, formulaHtmlWithMarks, openingMarksOf } from '../../design/formula-marks.mjs';
 import { renderTex } from '../../design/renderTex.mjs';
 
 /** @typedef {{ kind: 'text' | 'math', value: string }} Segment */
@@ -60,10 +61,28 @@ export function checkedProse(source, where) {
 	return segments;
 }
 
-/** HTML for a cell: text escaped, each math segment rendered by KaTeX with the site's macros. */
+/** A text segment as the marks the formula before it holds, the marks the formula after it holds, and the rest. */
+function splitMarks(value, { afterMath, beforeMath }) {
+	const closing = afterMath ? closingMarksOf(value) : '';
+	const rest = value.slice(closing.length);
+	const opening = beforeMath ? openingMarksOf(rest) : '';
+	return { closing, middle: rest.slice(0, rest.length - opening.length), opening };
+}
+
+/**
+ * HTML for a cell: text escaped, each math segment rendered by KaTeX with the site's macros and kept on one line with
+ * the punctuation that touches it, as in a page's own text.
+ */
 export function proseHtml(source, where) {
-	return splitMath(source, where)
-		.map((segment) => (segment.kind === 'math' ? renderTex(segment.value) : escapeHtml(segment.value)))
+	const segments = splitMath(source, where);
+	const isMath = (index) => segments[index]?.kind === 'math';
+	const marks = segments.map(({ kind, value }, index) => (kind === 'text' ? splitMarks(value, { afterMath: isMath(index - 1), beforeMath: isMath(index + 1) }) : null));
+	return segments
+		.map(({ value }, index) => {
+			const own = marks[index];
+			if (own) return escapeHtml(own.middle);
+			return formulaHtmlWithMarks(escapeHtml(marks[index - 1]?.opening ?? ''), renderTex(value), escapeHtml(marks[index + 1]?.closing ?? ''));
+		})
 		.join('');
 }
 

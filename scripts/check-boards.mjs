@@ -31296,4 +31296,120 @@ async function pageQuoteRankBoard(setupId) {
 	]) assert.equal(above(tag).match(spoiler)?.[0], undefined, `above ${tag}`);
 }
 
+// ---- Page formulas: punctuation stays with its formula (decision 0037) ----
+// A browser may break a line beside KaTeX's pieces, whatever character stands there, so a full stop after a formula
+// could start the next line alone. A build step puts both in a span that doesn't break, and the build reads every
+// finished page to see that it did.
+{
+	const { createMarkdownProcessor } = await import('@astrojs/markdown-remark');
+	const { default: remarkMath } = await import('remark-math');
+	const { default: rehypeKatex } = await import('rehype-katex');
+	const { katexOptions } = await import('../src/design/katex.mjs');
+	const { CLOSING_MARKS, OPENING_MARKS, formulaHtmlWithMarks, rehypeFormulaMarks } = await import('../src/design/formula-marks.mjs');
+	const { findLooseMarks, formulaMarksCheck } = await import('../src/design/loose-marks.mjs');
+	const { renderTex } = await import('../src/design/renderTex.mjs');
+	const { proseHtml } = await import('../src/components/properties/resolveRows.mjs');
+
+	// The site's own Markdown pipeline, with and without the step.
+	const pipeline = (...steps) => createMarkdownProcessor({ syntaxHighlight: false, remarkPlugins: [remarkMath], rehypePlugins: [[rehypeKatex, katexOptions], ...steps] });
+	const pipelines = { without: await pipeline(), with: await pipeline(rehypeFormulaMarks) };
+	const page = async (markdown, withStep) => (await pipelines[withStep ? 'with' : 'without'].render(markdown)).code;
+	const plainText = (html) => html.replace(/<[^>]*>/g, '');
+
+	// Every mark, on both sides, in a sentence, a link, emphasis, a list and a heading: joined, with the same text.
+	const cases = [
+		...[...CLOSING_MARKS].map((mark) => `Take $x$${mark.replace(']', '\\]')} Then go on.`),
+		...[...OPENING_MARKS].map((mark) => `Take ${mark.replace('[', '\\[')}$x$ and go on.`),
+		'So ($a + b = c$), and "$x$".',
+		'An *emphasis with $x$*, a **strong $y$**.',
+		'See [the rule for $a = b$](/rules/); it holds.',
+		'- first $x$;\n- then $y$.',
+		'## What is $x$?',
+		'The $k$-th term, $a$,$b$ and ($c$).',
+	];
+	for (const markdown of cases) {
+		const before = await page(markdown, false);
+		const after = await page(markdown, true);
+		assert.ok(findLooseMarks(before).loose.length > 0, `"${markdown}" has a loose mark without the step`);
+		assert.deepEqual(findLooseMarks(after).loose, [], `"${markdown}" has none with it`);
+		assert.equal(plainText(after), plainText(before), `"${markdown}" keeps its text`);
+	}
+
+	// Nothing to hold: a formula between spaces and a display formula come out as they were.
+	for (const markdown of ['Take $x$ and go on.', 'Then\n\n$$\nx = 1.\n$$\n\n. A mark of its own.', 'No formula, (at all).']) {
+		assert.equal(await page(markdown, true), await page(markdown, false), `"${markdown}" is unchanged`);
+		assert.deepEqual(findLooseMarks(await page(markdown, false)).loose, []);
+	}
+
+	// A long formula still breaks between its pieces: only the piece beside a mark is held.
+	const pieces = (html) => [...html.matchAll(/<span class="katex-html( ms-held-part)?" aria-hidden="true">(.*?)(?=<span class="katex-html|$)/gs)].map(([, held, own]) => [held ? 'held' : 'free', own.split('class="katex-base"').length - 1]);
+	const LONG = 'a + b + c = d';
+	for (const [opening, tex, closing, expected] of [
+		['', 'x', '.', [['held', 1]]],
+		['(', 'x', '', [['held', 1]]],
+		['', LONG, '.', [['free', 3], ['held', 1]]],
+		['(', LONG, '', [['held', 1], ['free', 3]]],
+		['(', LONG, ').', [['held', 1], ['free', 2], ['held', 1]]],
+		// Two held pieces side by side could not break apart, so the closing mark goes first.
+		['(', 'x = y', ')', [['free', 1], ['held', 1]]],
+		['(', 'x = y', '', [['held', 1], ['free', 1]]],
+	]) {
+		assert.deepEqual(pieces(await page(`Take ${opening}$${tex}$${closing} Go on.`, true)), expected, `${opening}${tex}${closing} on a page`);
+		const html = formulaHtmlWithMarks(opening, renderTex(tex), closing);
+		assert.deepEqual(pieces(html), expected, `${opening}${tex}${closing} in a table`);
+		assert.equal(plainText(html), `${opening}${plainText(renderTex(tex))}${closing}`);
+		assert.deepEqual(findLooseMarks(html).loose, []);
+	}
+	assert.equal(formulaHtmlWithMarks('', renderTex('x'), ''), renderTex('x'));
+	assert.throws(() => formulaHtmlWithMarks('', '<span class="katex">x</span>', '.'), /check the KaTeX class names/);
+
+	// The properties tables write their formulas themselves.
+	const cell = proseHtml('For $a$, <b> ("$x = y$"); $z$ & $w$.', 'test');
+	assert.deepEqual(findLooseMarks(cell), { loose: [], formulas: 4 });
+	assert.equal(plainText(cell), `For ${plainText(renderTex('a'))}, &lt;b&gt; (&quot;${plainText(renderTex('x = y'))}&quot;); ${plainText(renderTex('z'))} &amp; ${plainText(renderTex('w'))}.`);
+
+	// The check on the finished pages can fail, and says where.
+	const x = renderTex('x');
+	for (const [html, count] of [
+		[`<p>Take ${x}. Then</p>`, 1],
+		[`<p>Take <em>so ${x}</em>, then</p>`, 1],
+		[`<p>Take (${x} then</p>`, 1],
+		[`<p>Take &quot;${x}&quot; then</p>`, 2],
+		[`<p>Take ${x}<!-- note -->. Then</p>`, 1],
+		[`<p><span class="ms-with-mark">${x}</span>. Then</p>`, 1],
+		[`<p><span class="ms-with-mark">${x}.</span> Then</p>`, 0],
+		[`<p>Take ${x}</p><p>. Then</p>`, 0],
+		[`<p>Take ${x}<br>. Then</p>`, 0],
+		[`<script>"(<span class='katex'>"</script><p>${x} then</p>`, 0],
+	]) assert.equal(findLooseMarks(html).loose.length, count, html.replaceAll(x, 'F'));
+
+	const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+	const { tmpdir } = await import('node:os');
+	const { join, sep } = await import('node:path');
+	const { pathToFileURL } = await import('node:url');
+	const folder = await mkdtemp(join(tmpdir(), 'formula-marks-'));
+	try {
+		const file = pathToFileURL(join(folder, 'index.html'));
+		const said = [];
+		const check = async (html) => {
+			await writeFile(file, html);
+			await formulaMarksCheck().hooks['astro:build:done']({ dir: pathToFileURL(folder + sep), assets: new Map([['/', [file]]]), logger: { info: (line) => said.push(line) } });
+		};
+		await check(await page('Take $x$.', true));
+		assert.deepEqual(said, ['1 inline formulas on 1 pages keep their punctuation.']);
+		await assert.rejects(check(await page('Take $x$.', false)), /1 mark\(s\) can wrap away from their formula[^]*index\.html/, 'a build without the step fails');
+		await assert.rejects(check('<p>No formulas.</p>'), /no inline formula in the built pages/, 'so does one whose formulas it can\'t find');
+	} finally {
+		await rm(folder, { recursive: true });
+	}
+
+	// Both are wired into the site, the step after KaTeX, and the styles name the same classes.
+	const config = readText('astro.config.mjs');
+	assert.match(config, /rehypePlugins: \[\[rehypeKatex, katexOptions\], rehypeKatexFailOnError, rehypeFormulaMarks\]/);
+	assert.match(config, /\n\t\tformulaMarksCheck\(\),\n/);
+	const css = readText('src/styles/global.css');
+	assert.match(css, /\.ms-with-mark,\s*\.ms-with-mark \.katex,\s*\.ms-with-mark \.katex-html\.ms-held-part \{\s*white-space: nowrap;\s*\}/);
+	assert.match(css, /\.ms-with-mark > :not\(\.katex\),\s*\.ms-with-mark \.katex-html \{\s*white-space: normal;\s*\}/);
+}
+
 console.log('Board check passed.');

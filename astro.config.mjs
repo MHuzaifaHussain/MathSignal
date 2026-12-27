@@ -6,6 +6,8 @@ import { unified } from '@astrojs/markdown-remark';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { katexOptions, rehypeKatexFailOnError } from './src/design/katex.mjs';
+import { rehypeFormulaMarks } from './src/design/formula-marks.mjs';
+import { formulaMarksCheck } from './src/design/loose-marks.mjs';
 import { DOMAINS } from './src/design/domains.mjs';
 import { REPOSITORY_URL, SITE_DESCRIPTION, SITE_URL, SOCIAL_CARD } from './src/seo/site.mjs';
 import { palette } from './src/design/palette.mjs';
@@ -29,7 +31,7 @@ export default defineConfig({
 		// The unified pipeline keeps remark-math + rehype-katex working.
 		processor: unified({
 			remarkPlugins: [remarkMath],
-			rehypePlugins: [[rehypeKatex, katexOptions], rehypeKatexFailOnError],
+			rehypePlugins: [[rehypeKatex, katexOptions], rehypeKatexFailOnError, rehypeFormulaMarks],
 		}),
 	},
 	integrations: [
@@ -95,6 +97,8 @@ export default defineConfig({
 			],
 		}),
 		react(),
+		// Fails the build when a page's formulas can lose their punctuation to the next line.
+		formulaMarksCheck(),
 	],
 	vite: {
 		// Exact match only, so 'katex/dist/katex.min.css' (customCss) still resolves to the real package.
