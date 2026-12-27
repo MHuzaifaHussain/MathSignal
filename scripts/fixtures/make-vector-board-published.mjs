@@ -45,6 +45,30 @@ export async function loadModules(root = REPO) {
 	return { vs, vst, vd, nd, layout };
 }
 
+// ---- Names that moved (decision 0037) ----
+// Decision 0037 changes where a name may stand on the span setups in two cases: beside an arrowhead it shortens, which the
+// names keep clear of, and where two names shared a spot. Those are the only differences allowed, and they are proved: with
+// the two rules taken out of labelLayout.ts, every name must still stand exactly where the fixture has it. If a rule is
+// worded differently one day, it isn't taken out and the compare fails.
+
+const BEFORE_0037 = '?before-0037';
+const RULES_0037 = [
+	[/^const ARROWHEAD_MAX_SHARE = [\d.]+;$/m, 'const ARROWHEAD_MAX_SHARE = Infinity;'],
+	['return namesCollide(greedy) ? (namesApartLayout(options) ?? greedy) : greedy;', 'return greedy;'],
+];
+
+/** labelLayout.ts without the two rules. */
+async function loadLayoutBefore() {
+	registerHooks({
+		load(url, context, nextLoad) {
+			if (!url.endsWith(BEFORE_0037)) return nextLoad(url, context);
+			const loaded = nextLoad(url.slice(0, -BEFORE_0037.length), context);
+			return { ...loaded, source: RULES_0037.reduce((source, [rule, none]) => source.replace(rule, none), String(loaded.source)) };
+		},
+	});
+	return import(new URL(`${REACT}/vectorBoard/labelLayout.ts${BEFORE_0037}`, REPO).href);
+}
+
 const HELD = Symbol.for('vector-board-held-state');
 let hooked = false;
 
@@ -89,6 +113,7 @@ export async function loadIsland(root = REPO) {
 
 const modules = await loadModules();
 const { vs, vst } = modules;
+const layoutBefore = await loadLayoutBefore();
 
 // ---- States ----
 
@@ -544,6 +569,21 @@ export function drawingOf(board, state) {
 
 const placedLabelsOf = (board, state) => Object.fromEntries(PLANE_SIZES.map((size) => [String(size), board.layout.placedLabels(state, size)]));
 
+/** True when two of these labels share a spot on a plane this wide. */
+function namesShareSpot(labels, size) {
+	const boxes = labels.map((label) => layoutBefore.fittedBox(label, label.text, size));
+	return boxes.some((box, index) => boxes.slice(index + 1).some((other) => layoutBefore.boxesOverlap(box, other)));
+}
+
+/** What proves a moved name (compareLabels): the labels without the two rules, and the plane sizes where a rule applies. */
+function movesOf(state) {
+	const labelsBefore = placedLabelsOf({ layout: layoutBefore }, state);
+	if (!['combine', 'span-choice'].includes(vst.setupOf(state).kind)) return { labelsBefore, movingSizes: [] };
+	const obstaclesIn = (layout, size) => JSON.stringify(layout.planeObstacles(state, size));
+	const moving = PLANE_SIZES.filter((size) => obstaclesIn(modules.layout, size) !== obstaclesIn(layoutBefore, size) || namesShareSpot(labelsBefore[size], size));
+	return { labelsBefore, movingSizes: moving.map(String) };
+}
+
 /** Every record of a setup, in state order, each keyed by its whole state. Renders the island, so see loadIsland. */
 export async function vectorRecord(setupId, root = REPO) {
 	const board = root === REPO ? modules : await loadModules(root);
@@ -552,7 +592,7 @@ export async function vectorRecord(setupId, root = REPO) {
 		key,
 		strings: { ...stringsOf(board, state, [...actions.values()]), ...(page ? { island: render(state) } : {}) },
 		drawing: drawingOf(board, state),
-		...(page ? { placedLabels: placedLabelsOf(board, state) } : {}),
+		...(page ? { placedLabels: placedLabelsOf(board, state), ...(root === REPO ? movesOf(state) : {}) } : {}),
 	}));
 }
 
@@ -623,6 +663,21 @@ function compareString(field, old, found, context, where) {
 }
 
 /**
+ * Labels stand where the fixture has them. Only on a plane where a rule of decision 0037 applies may the same labels stand
+ * elsewhere, and only if they stand where the fixture has them once the rules are taken out.
+ */
+function compareLabels(old, { placedLabels: found = null, labelsBefore, movingSizes = [] }, where) {
+	if (old === null || found === null || !labelsBefore) return assertSame(old, found, where);
+	assertSame(old, labelsBefore, `${where}, without the rules of decision 0037`);
+	assertSame(Object.keys(old), Object.keys(found), `${where}, their sizes`);
+	const named = (labels) => labels.map(({ id, text }) => [id, text]);
+	for (const size of Object.keys(old)) {
+		const moves = movingSizes.includes(size);
+		assertSame(moves ? named(old[size]) : old[size], moves ? named(found[size]) : found[size], `${where} at ${size}px`);
+	}
+}
+
+/**
  * Compares a state's record with its fixture record, and counts the changes by class (vector-board-classes.mjs). With no
  * part of decision 0029 in force the two must be equal. Throws, naming the record and the field, on any other difference.
  */
@@ -636,7 +691,7 @@ export function compareFormatterOnly(oldRecord, newRecord, parts = partsInForce(
 	for (const field of Object.keys(oldRecord.strings)) compareString(field, oldRecord.strings[field], newRecord.strings[field], context, `${key} strings.${field}`);
 	assertSame(Object.keys(oldRecord.drawing), Object.keys(newRecord.drawing), `${key} drawing, its names`);
 	for (const field of Object.keys(oldRecord.drawing)) assertSame(oldRecord.drawing[field], newRecord.drawing[field], `${key} drawing.${field}`);
-	assertSame(oldRecord.placedLabels ?? null, newRecord.placedLabels ?? null, `${key} placedLabels`);
+	compareLabels(oldRecord.placedLabels ?? null, newRecord, `${key} placedLabels`);
 	return counts;
 }
 

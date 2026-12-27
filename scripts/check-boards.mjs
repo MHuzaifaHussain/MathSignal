@@ -31544,4 +31544,26 @@ async function pageQuoteRankBoard(setupId) {
 	assert.match(config, /^\t\tformulaQuotesCheck\(\),$/m);
 }
 
+// ---- Vector boards: the snapshots allow a name to move only where a rule moved it (decision 0037) ----
+{
+	const { compareFormatterOnly } = await import('./fixtures/make-vector-board-published.mjs');
+	const label = (id, x) => ({ id, text: id, at: [x, 1], attach: 'center' });
+	const old = { key: JSON.stringify({ setupId: 'span-reach' }), strings: {}, drawing: {}, placedLabels: { 270: [label('a', 1), label('b', 2)], 440: [label('a', 1), label('b', 2)] } };
+	const found = { ...old, labelsBefore: old.placedLabels, movingSizes: ['270'] };
+	const at = (size, labels) => ({ placedLabels: { ...old.placedLabels, [size]: labels } });
+	compareFormatterOnly(old, found);
+	compareFormatterOnly(old, { ...found, ...at(270, [label('a', 3), label('b', 2)]) });
+	for (const [what, change] of [
+		['a name moves where no rule applies', at(440, [label('a', 3), label('b', 2)])],
+		['a name moves with no proof beside it', { ...at(270, [label('a', 3), label('b', 2)]), labelsBefore: undefined }],
+		['a name is gone', at(270, [label('a', 1)])],
+		['a name is another', at(270, [label('a', 1), label('c a', 2)])],
+		['a plane size is gone', { placedLabels: { 440: old.placedLabels[440] } }],
+		["a name stands elsewhere without the rules too", { labelsBefore: at(270, [label('a', 3), label('b', 2)]).placedLabels }],
+		['something else is drawn', { drawing: { sumDot: [1, 1] } }],
+	]) {
+		assert.throws(() => compareFormatterOnly(old, { ...found, ...change }), what);
+	}
+}
+
 console.log('Board check passed.');
