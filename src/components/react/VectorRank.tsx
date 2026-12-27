@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import Board, { type InteractionSource } from "./Board";
 import ChalkNote from "./ChalkNote";
 import TrayChoice from "./TrayChoice";
@@ -13,6 +13,7 @@ import TableFold from "./guided/TableFold.tsx";
 import useGuidedBoard from "./guided/useGuidedBoard.ts";
 import { CONTROL_LABELS } from "./vectorBoard/describe.ts";
 import type { Vec2 } from "./vectorBoard/model.ts";
+import { createStepRun } from "./vectorBoard/stepRun.ts";
 import useSquarePlane from "./vectorBoard/useSquarePlane.ts";
 import Plane from "./vectorRank/RankPlane.tsx";
 import RankSteppers from "./vectorRank/RankSteppers.tsx";
@@ -71,10 +72,19 @@ export default function VectorRank({ setup: setupId }: VectorRankProps) {
   const setup = getRankSetup(setupId);
   /** The arrow moved on the plane since the last interaction ended; a press elsewhere leaves it null. */
   const movedArrow = useRef<number | null>(null);
+  const [stepRun] = useState(createStepRun);
   const { state, stateRef, dispatchSilently, announcement, announce, feedbackRef, send, pickPreset, pressCheck } = useGuidedBoard<RankState, RankAction, never, RankSetupId>(
     {
       reducer: rankReducer,
-      announcementFor,
+      announcementFor: (current, action) => {
+        const said = announcementFor(current, action);
+        if (action.type !== "step") stepRun.ended();
+        else if (stepRun.pressed(current.refusal !== null, performance.now())) {
+          // The edge came before the last steps were said: first where the arrow is, then why it can't go on.
+          return `${announcementFor({ ...current, refusal: null }, action)} ${said}`;
+        }
+        return said;
+      },
       sliderAction: noSlider,
       sliderHolds: noSlider,
       checkRefusal,

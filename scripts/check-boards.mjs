@@ -32152,4 +32152,42 @@ async function importMarkdown() {
 	assert.match(tray, /\.ms-board-tray \.ms-readout-pair \{\s*white-space: normal;/, 'a pair wider than its tray breaks and is not cut off');
 }
 
+// ---- Vector boards: a refused step says the place it cut off (decision 0037) ----
+// Quick steps are said once, after the last. A step the edge refuses speaks at once and would drop that line, so a listener
+// never heard where the arrow had gone. Now the place comes first, on the published boards and on VectorRank.
+{
+	const { createStepRun, STEP_LINE_WAIT_MS } = await import('../src/components/react/vectorBoard/stepRun.ts');
+	const { KEYBOARD_COMMIT_DELAY_MS } = await import('../src/components/react/boardTiming.ts');
+	assert.ok(STEP_LINE_WAIT_MS > KEYBOARD_COMMIT_DELAY_MS, 'the line still waits while the live region refills');
+	/** What each press answers: [refused, milliseconds since the press before it]. */
+	const answers = (...presses) => {
+		const run = createStepRun();
+		let now = 1000;
+		return presses.map(([refused, gap]) => run.pressed(refused, (now += gap)));
+	};
+	assert.deepEqual(answers([false, 0], [false, 100], [true, 100]), [false, false, true], 'the edge ends a quick run');
+	assert.deepEqual(answers([false, 0], [true, STEP_LINE_WAIT_MS]), [false, false], 'the place was already said');
+	assert.deepEqual(answers([false, 0], [true, STEP_LINE_WAIT_MS - 1]), [false, true]);
+	assert.deepEqual(answers([true, 0], [true, 100]), [false, false], 'nothing moved, so there is no place to say');
+	assert.deepEqual(answers([false, 0], [true, 100], [true, 100]), [false, true, false], 'the place is said once');
+	assert.deepEqual(answers([false, 0], [true, 100], [false, 100], [true, 100]), [false, true, false, true], 'a new run starts anew');
+	const spokenOver = createStepRun();
+	spokenOver.pressed(false, 0);
+	spokenOver.ended();
+	assert.equal(spokenOver.pressed(true, 100), false, 'another control has spoken since');
+
+	// Both boards ask it for every step, end it for anything else, and say the place before the reason.
+	for (const [file, state] of [['VectorBoard2D.tsx', 'state'], ['VectorRank.tsx', 'current']]) {
+		const source = readText(`src/components/react/${file}`).replace(/\r\n/g, '\n');
+		assert.ok(source.includes('const [stepRun] = useState(createStepRun);'), `${file} keeps one run`);
+		for (const part of ['stepRun.ended();', `stepRun.pressed(${state}.refusal !== null, performance.now())`, `\`\${announcementFor({ ...${state}, refusal: null }, action)} \${said}\``]) assert.equal(source.split(part).length, 2, `${file}: ${part}`);
+	}
+	// The two sentences, as a listener gets them.
+	const { words: rd, placed, run } = await rankWords();
+	const east = { type: 'step', axis: 'x', direction: 1 };
+	const atEdge = run(placed('animal-map'), { type: 'mover', index: 1 }, east, east, east, east, east);
+	assert.ok(atEdge.refusal, 'five steps from (1, 1): the last is refused');
+	assert.match(`${rd.announcementFor({ ...atEdge, refusal: null }, east)} ${rd.announcementFor(atEdge, east)}`, /^dog at 5, 1\. .* dog is at the right edge of the board\. dog can't go further east: the board ends at 5\.$/);
+}
+
 console.log('Board check passed.');

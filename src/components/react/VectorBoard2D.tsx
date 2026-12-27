@@ -46,6 +46,7 @@ import {
 import type { Vec2 } from "./vectorBoard/model.ts";
 import { getSetup, type SetupId } from "./vectorBoard/setups.ts";
 import { handleIds, initialState, reducer, sliderWeights, stageAllowed, weightValue, type Action, type HandleId, type Weight } from "./vectorBoard/state.ts";
+import { createStepRun } from "./vectorBoard/stepRun.ts";
 import useSquarePlane from "./vectorBoard/useSquarePlane.ts";
 
 const WEIGHT_DESCRIPTIONS: Readonly<Record<Weight, (value: number) => string>> = { c: weightDescription("c"), d: weightDescription("d") };
@@ -81,6 +82,7 @@ export default function VectorBoard2D({ setup: setupId }: VectorBoard2DProps) {
   const checkReasonId = useId();
   const lastAction = useRef<Action | null>(null);
   /** The handle moved since the last interaction ended; a press elsewhere in the board leaves it null. */
+  const [stepRun] = useState(createStepRun);
   const movedHandle = useRef<HandleId | null>(null);
   /** A late commit from one weight slider never talks over the other slider, a button or a handle moved since. */
   const sliderGuard = useCommittedSlider<SliderKey>();
@@ -173,11 +175,17 @@ export default function VectorBoard2D({ setup: setupId }: VectorBoard2DProps) {
   useEffect(() => {
     const action = lastAction.current;
     if (!action) return;
-    const burst = action.type === "step" && !state.refusal;
-    announce(announcementFor(state, action), burst ? KEYBOARD_COMMIT_DELAY_MS : 0);
+    const said = announcementFor(state, action);
+    if (action.type !== "step") {
+      stepRun.ended();
+      announce(said, 0);
+    } else if (stepRun.pressed(state.refusal !== null, performance.now())) {
+      // The edge came before the last steps were said: first where the arrow is, then why it can't go on.
+      announce(`${announcementFor({ ...state, refusal: null }, action)} ${said}`, 0);
+    } else announce(said, state.refusal ? 0 : KEYBOARD_COMMIT_DELAY_MS);
     // Check and "Show the answer" disappear once they've answered, so keyboard focus moves to the verdict.
     if ((action.type === "check" || action.type === "show-answer") && state.checked) feedbackRef.current?.focus();
-  }, [state, announce]);
+  }, [state, announce, stepRun]);
 
   const verdict = feedbackSpokenLine(state);
   const checkReason = checkRefusal(state);
