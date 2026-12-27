@@ -1,8 +1,9 @@
+import type { ReactElement } from "react";
 import { Coordinates, Mafs } from "mafs";
 import LineBoard from "./linearRegression/LineBoard.tsx";
 import ScatterMarks from "./linearRegression/ScatterMarks.tsx";
 import type { ScatterPlaneProps } from "./linearRegression/scene.ts";
-import { familyOf, type RegressionSetupId } from "./linearRegression/setupIds.ts";
+import { familyOf, type RegressionSetupId, type SetupOf } from "./linearRegression/setupIds.ts";
 import useBoardScale from "./useBoardScale.ts";
 
 /**
@@ -37,11 +38,13 @@ interface LinearRegressionProps {
 
 /**
  * Scatter plots with lines. Each setup belongs to a family with its own state, words and marks; this island picks the
- * family's board and hands it the plane. Design and reasoning: decision 0032.
+ * family's board and hands it the plane. A switch on familyOf doesn't narrow `setup` itself, so each case names its
+ * family's setups, which FAMILIES' type vouches for; the return type stops a family without a case. Design and
+ * reasoning: decision 0032.
  */
-export default function LinearRegression({ setup }: LinearRegressionProps) {
+export default function LinearRegression({ setup }: LinearRegressionProps): ReactElement {
   switch (familyOf(setup)) {
     case "line":
-      return <LineBoard setup={setup} Plane={ScatterPlane} />;
+      return <LineBoard setup={setup as SetupOf<"line">} Plane={ScatterPlane} />;
   }
 }
