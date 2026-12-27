@@ -30237,7 +30237,7 @@ async function rankWords() {
 	const part = css.slice(css.indexOf(open), css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
 	assert.equal(css.split('.ms-vec-rank').length, part.split('.ms-vec-rank').length, 'no rule of the board is anywhere else');
 	const selectors = [...part.matchAll(/([^{};]+)\{/g)].flatMap(([, selector]) => selector.split(',')).map((selector) => selector.trim()).filter((selector) => !selector.startsWith('@'));
-	assert.deepEqual([...new Set(selectors)], ['.ms-vec-rank .ms-vec-plane', '.ms-vec-rank .ms-vec-feedback', '.ms-vec-rank .ms-chalk-note', '.ms-vec-rank .ms-vec-plane:has(> .ms-chalk-note)', '.ms-vec-rank .MafsView .mafs-movable-point .mafs-movable-point-hitbox', '.ms-vec-rank .mafs-movable-point :not(.mafs-movable-point-hitbox)'], 'a published vector board matches none');
+	assert.deepEqual([...new Set(selectors)], ['.ms-vec-rank .ms-vec-plane', '.ms-vec-rank .ms-vec-feedback', '.ms-vec-rank .ms-chalk-note', '.ms-vec-rank .ms-vec-plane:has(> .ms-chalk-note)'], 'a published vector board matches none');
 	assert.ok(!/\dpx\b|#[0-9a-fA-F]{3,8}\b|--ms-mu|--ms-sigma/.test(part), 'rem only, no color of its own');
 	assert.ok(part.includes('min-block-size: 0;'), 'the square is kept before Mafs has measured it');
 	assert.ok(part.includes('max-inline-size: calc(50% - 1.5rem);'), 'the note stops short of the y-axis');
@@ -30765,15 +30765,15 @@ async function rankWords() {
 	{
 		const css = readText('src/styles/components.css').replace(/\/\*[\s\S]*?\*\//g, '');
 		const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body, at: css.indexOf(selector) })).filter(({ selector }) => selector.endsWith('.mafs-movable-point-hitbox'));
-		assert.equal(rules.length, 2, 'every board\'s grab circle, and this one\'s');
+		assert.equal(rules.length, 2, 'every board\'s grab circle, and the vector boards\'');
 		const [published, own] = rules;
-		assert.ok(own.selector.startsWith('.ms-vec-rank ') && /^\s*r: 1\.875rem;\s*$/.test(published.body), 'the published boards keep theirs');
+		assert.ok(own.selector.startsWith('.ms-vec ') && /^\s*r: 1\.875rem;\s*$/.test(published.body), 'the boards without arrows keep theirs');
 		const classes = (selector) => selector.match(/\.[\w-]+/g).length;
 		assert.ok(classes(own.selector) >= classes(published.selector) && own.at > published.at, 'the rule wins over the one for every board');
 		const [, most, share] = own.body.match(/^\s*r: min\(([\d.]+)rem, ([\d.]+)cqi\);\s*$/).map(Number);
 		assert.equal(most, 1.875, 'never larger than on the other boards');
 		// The ring and the dot are sized in rem: with a large font on a phone they would reach the next dot themselves.
-		assert.match(css, /\n\.ms-vec-rank \.mafs-movable-point :not\(\.mafs-movable-point-hitbox\) \{\s*pointer-events: none;\s*\}/);
+		assert.match(css, /\n\.ms-vec \.mafs-movable-point :not\(\.mafs-movable-point-hitbox\) \{\s*pointer-events: none;\s*\}/);
 		// The canvas is the container, 1rem wider than the plane, which stops growing at 27.5rem. A square is an 11th of it.
 		assert.match(css, /\.ms-board-canvas \{[^}]*container-type: inline-size;/);
 		const [SQUARES, WIDEST_PLANE_REM, SMALLEST_TARGET, FINGER_SLIP] = [11, 27.5, 24, 5];
