@@ -48,13 +48,10 @@ export function exactCosineOf(q: ExactVec, x: ExactVec): ExactCosine | null {
 }
 
 /** cos² with the cosine's own sign: it rises exactly as the cosine does, and it is always a Fraction. */
-function signedSquare({ dot, squaredLengths }: ExactCosine): Fraction {
+export function signedSquare({ dot, squaredLengths }: ExactCosine): Fraction {
 	const squared = divideFractions(multiplyFractions(dot, dot), squaredLengths);
 	return fractionSign(dot) < 0 ? subtractFractions(ZERO, squared) : squared;
 }
-
-/** −1, 0 or 1, as a is less than, equal to or greater than b. */
-export const compareCosines = (a: ExactCosine, b: ExactCosine): -1 | 0 | 1 => compareFractions(signedSquare(a), signedSquare(b));
 
 /**
  * The cosine as the board prints it, or null when either arrow is the zero vector. It is exact when the product of the

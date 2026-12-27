@@ -28813,7 +28813,7 @@ async function rankPrinter() {
 		for (const preset of scores.presets) assert.equal(rm.lessonHolds(lesson, arrowsOf(preset), start), preset.id === lesson, `${lesson} on ${preset.id}`);
 	}
 
-	// compareCosines against a BigInt order worked out here, over every pair of whole vectors on the board: 14,400 pairs,
+	// signedSquare, which the board ranks cosines by, against a BigInt order worked out here, over every pair of whole vectors on the board: 14,400 pairs,
 	// 702 different (dot product, product of squared lengths) and 289 different cosines among them.
 	const grid = [];
 	for (let x = -5; x <= 5; x += 1) for (let y = -5; y <= 5; y += 1) if (x !== 0 || y !== 0) grid.push([x, y]);
@@ -28833,19 +28833,20 @@ async function rankPrinter() {
 	const all = [...cosines.values()];
 	assert.equal(all.length, 702);
 	const signedSquare = (d) => (d < 0n ? -d * d : d * d);
+	const compareCosines = (first, second) => compareFractions(rm.signedSquare(first), rm.signedSquare(second));
 	const reference = (first, second) => {
 		const gap = signedSquare(first.parts[0]) * second.parts[1] - signedSquare(second.parts[0]) * first.parts[1];
 		return gap > 0n ? 1 : gap < 0n ? -1 : 0;
 	};
 	for (const first of all) {
 		for (const second of all) {
-			if (rm.compareCosines(first.cosine, second.cosine) !== reference(first, second)) assert.fail(`compareCosines orders ${first.parts} and ${second.parts} wrongly`);
+			if (compareCosines(first.cosine, second.cosine) !== reference(first, second)) assert.fail(`signedSquare orders ${first.parts} and ${second.parts} wrongly`);
 		}
 	}
-	const inOrder = all.toSorted((first, second) => rm.compareCosines(first.cosine, second.cosine));
+	const inOrder = all.toSorted((first, second) => compareCosines(first.cosine, second.cosine));
 	const steps = inOrder.slice(1).filter((cosine, at) => reference(cosine, inOrder[at]) !== 0).length;
 	assert.equal(steps + 1, 289);
-	assert.equal(rm.compareCosines(rm.exactCosineOf(...whole([1, 2], [1, 1])), rm.exactCosineOf(...whole([1, 2], [3, 3]))), 0, 'dog at (1, 1) and at (3, 3): both 3/√10');
+	assert.equal(compareCosines(rm.exactCosineOf(...whole([1, 2], [1, 1])), rm.exactCosineOf(...whole([1, 2], [3, 3]))), 0, 'dog at (1, 1) and at (3, 3): both 3/√10');
 
 	// The farthest a centered tip can reach is 8: the exact arithmetic holds there too.
 	const farthest = rm.centeredOf(whole([5, 5], [-5, -5], [-5, -5], [-5, -5], [-5, -4]));
