@@ -489,3 +489,23 @@ mark {
 		animation-duration: 0.01ms !important;
 	}
 }
+
+/* ---- Polish: headings keep their words whole (decision 0037) ---- */
+/* On a very narrow page, or with a large browser font, a long word at full size is wider than the line and breaks
+ * anywhere ("Embeddi / ngs"). Below that point a heading follows the width of the page instead: 100vw less the page's
+ * side padding, divided by a little more than the longest word in em (h1 "memorylessness" 8.19, h2 "multiplication"
+ * 7.18, h3 "recommendations" 9.04). The h2 divisor is larger than its words need, so an h2 stays smaller than the h1.
+ * Hyphenation can't do this alone: a browser without a dictionary for the language never hyphenates. */
+:root {
+	--ms-heading-room: calc(100vw - 2 * var(--sl-content-pad-x));
+}
+
+h1#_top {
+	font-size: min(2.25rem, var(--ms-heading-room) / 8.4);
+}
+
+.sl-markdown-content {
+	--ms-h2-size: min(1.6rem, var(--ms-heading-room) / 9);
+	--ms-h3-size: min(1.25rem, var(--ms-heading-room) / 9.2);
+}
+/* ---- end polish: headings keep their words whole ---- */
