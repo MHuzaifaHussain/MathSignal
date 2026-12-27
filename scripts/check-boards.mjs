@@ -4978,8 +4978,8 @@ const labelsOverlap = (first, second, size) => {
 				}
 			}
 		}
-		assert.deepEqual(draggedTally, { 270: 533, 325: 132, 440: 2 });
-		assert.deepEqual(nearerTally, { presets: 197, shape: 68, dragged: 637 });
+		assert.deepEqual(draggedTally, { 270: 505, 325: 129, 440: 2 });
+		assert.deepEqual(nearerTally, { presets: 197, shape: 68, dragged: 633 });
 	}
 	{
 		const flag = vd.planeLabels(reachOpen).find((label) => label.id === 'flag');
@@ -31563,6 +31563,34 @@ async function pageQuoteRankBoard(setupId) {
 		['something else is drawn', { drawing: { sumDot: [1, 1] } }],
 	]) {
 		assert.throws(() => compareFormatterOnly(old, { ...found, ...change }), what);
+	}
+}
+
+// ---- Vector boards: two names never share a spot (decision 0037) ----
+// On a narrow plane there can be no clear spot for every name on span-reach. A name may then cover a number or a line, but
+// never another name: "a" on "c a" can't be read at all.
+{
+	const { boxesOverlap, fittedBox, placedLabels } = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { initialState } = await import('../src/components/react/vectorBoard/state.ts');
+	const { getSetup } = await import('../src/components/react/vectorBoard/setups.ts');
+	/** The plane of a 320px page with a 24px font, in px at the base size, and of a 320px page at the usual size. */
+	const NARROW_PLANES = [164, 270];
+	const assertNamesApart = (state, plane) => {
+		const labels = placedLabels(state, plane);
+		const boxes = labels.map((label) => fittedBox(label, label.text, plane));
+		const where = `a = (${state.a}), b = (${state.b}), c = ${state.scalar}, d = ${state.scalarD}, ${plane}px`;
+		boxes.forEach((box, index) => {
+			const under = boxes.findIndex((other, at) => at > index && boxesOverlap(box, other));
+			assert.ok(under < 0, `${where}: "${labels[index].text}" and "${labels[under]?.text}" share a spot`);
+		});
+	};
+	const answered = { ...initialState('span-reach'), checked: true };
+	// Each a here had many b with two names on one spot; the rest of the plane is swept by hand (decision 0037).
+	const CROWDED_A = [[0, -3], [3, -3], [4, 2], [3, 0], [-1, -2]];
+	const values = Array.from({ length: 11 }, (_, index) => index - 5);
+	for (const plane of NARROW_PLANES) {
+		for (const a of CROWDED_A) for (const x of values) for (const y of values) assertNamesApart({ ...answered, a, b: [x, y] }, plane);
+		for (const { a, b } of getSetup('span-reach').presets) for (const scalar of [-2, -0.5, 0.5, 1.5]) for (const scalarD of [-0.5, 1, 2.5]) assertNamesApart({ ...answered, a, b, scalar, scalarD }, plane);
 	}
 }
 

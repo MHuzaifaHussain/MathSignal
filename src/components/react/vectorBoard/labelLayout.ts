@@ -509,8 +509,50 @@ function clearLayout(options: readonly LazyOptions[], boxOf: (option: Option) =>
 	return search(0, []);
 }
 
-/** One label at a time, each on the spot with the fewest overlaps so far (the earliest on a tie). */
+const namesCollide = (chosen: readonly Option[]): boolean => chosen.some((option, index) => chosen.slice(index + 1).some((other) => boxesOverlap(option.box, other.box)));
+
+/**
+ * The layout that covers least among those where no name lies on another, or null when there is none: a name on a number
+ * can still be told, two names on one spot can't. A spot that leaves a later label nowhere to go is passed over at once.
+ */
+function namesApartLayout(options: readonly LazyOptions[]): Option[] | null {
+	const byHits = options.map((labelOptions) =>
+		labelOptions
+			.map((make) => make())
+			.filter((option) => Number.isFinite(option.hits))
+			.sort((one, two) => one.hits - two.hits),
+	);
+	const leastHits = (left: readonly (readonly Option[])[]) => left.reduce((sum, [least]) => sum + least.hits, 0);
+	let budget = SEARCH_BUDGET;
+	let best: readonly Option[] | null = null;
+	let bestHits = Number.POSITIVE_INFINITY;
+	/** `left`: for each label still to place, its spots clear of every name in `chosen`. */
+	const search = (chosen: readonly Option[], hits: number, left: readonly (readonly Option[])[]): void => {
+		if (left.length === 0) {
+			best = chosen;
+			bestHits = hits;
+			return;
+		}
+		const [own, ...later] = left;
+		for (const option of own) {
+			if (--budget < 0) return;
+			const stillLeft = later.map((spots) => spots.filter((other) => !boxesOverlap(other.box, option.box)));
+			if (stillLeft.some((spots) => spots.length === 0)) continue;
+			if (hits + option.hits + leastHits(stillLeft) < bestHits) search([...chosen, option], hits + option.hits, stillLeft);
+		}
+	};
+	if (byHits.every((spots) => spots.length > 0)) search([], 0, byHits);
+	return best && [...best];
+}
+
+/** When nothing is clear: the layout one label at a time gives, unless two names share a spot and needn't. */
 function leastCrowdedLayout(options: readonly LazyOptions[]): Option[] {
+	const greedy = oneByOneLayout(options);
+	return namesCollide(greedy) ? (namesApartLayout(options) ?? greedy) : greedy;
+}
+
+/** One label at a time, each on the spot with the fewest overlaps so far (the earliest on a tie). */
+function oneByOneLayout(options: readonly LazyOptions[]): Option[] {
 	const chosen: Option[] = [];
 	for (const labelOptions of options) {
 		const score = (option: Option) => option.hits + DRAWN_HIT_COST * chosen.filter((other) => boxesOverlap(other.box, option.box)).length;
