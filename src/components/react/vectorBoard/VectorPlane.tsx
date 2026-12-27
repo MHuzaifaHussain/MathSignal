@@ -5,6 +5,7 @@ import { DOTTED, Segment } from "../planeLines";
 import { plotColors } from "../plotColors";
 import useBoardScale from "../useBoardScale.ts";
 import { cornerDots, drawnMeasures } from "./normsDescribe.ts";
+import { axisNumberTest } from "./axisNumbers.ts";
 import { ballOutline, type Measure } from "./norms.ts";
 import { ARC_RADIUS, cartShadow, combinePieces, handlesFor, ochreElement, showsArc, showsRightAngle, spanLine, sumDot, type TableRow } from "./describe.ts";
 import {
@@ -382,7 +383,8 @@ interface PlaneFrameProps {
 /** The whole-number plane every vector drawing sits on: grid, axis numbers, the drawing, its labels and the handles. */
 export function PlaneFrame({ size, labels, handles, axisNumbers = true, axisNumberText = (_axis, n) => numberText(n), children }: PlaneFrameProps) {
   const boardScale = useBoardScale();
-  const axisOptions = (axis: Axis) => ({ lines: 1, labels: axisNumbers && ((n: number) => axisNumberText(axis, n)) });
+  const isPrinted = axisNumberTest(layoutPlaneSize(size, boardScale));
+  const axisOptions = (axis: Axis) => ({ lines: 1, labels: axisNumbers && ((n: number) => (isPrinted(axis, n) ? axisNumberText(axis, n) : "")) });
   return (
     <Mafs height={size} viewBox={{ x: VIEW, y: VIEW, padding: 0 }} pan={false} zoom={false}>
       {/* The drawing, axis numbers and labels are hidden from screen readers: the readouts, steppers and table say the

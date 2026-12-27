@@ -7,6 +7,7 @@
 // marks as obstacles; planeLabels and numberedValues stay the week-2 path for the published setups, and
 // legStruckNumbers numbers a week-3 setup drawn on that path (ReLU on activation-slopes) with its dotted legs striking.
 import { fraction } from '../boardMath.ts';
+import { xNumbersWithRoom, yNumbersWithRoom } from '../boardScale.ts';
 import { pieceCurve } from './functions.ts';
 import { LABEL_DISTANCE, axisNumber, fitLabel, labelFitsAcross, planeScale, textBox, viewNumbers, type Attach, type LabelBox, type Scale, type View } from './model.ts';
 import { WEIGHTS, optionalLabel, planeMarks, type Mark, type MarkColor, type MarkLabel, type Vec } from './marks.ts';
@@ -97,6 +98,16 @@ export function gridNumbers(curveView: NumberedGrid): AxisValues {
 	const { x, y } = viewNumbers(curveView.view);
 	const ys = multiplesInside(y[0], y[1], curveView.yLines);
 	return { x: multiplesInside(x[0], x[1], curveView.xLines), y: curveView.axisNames ? ys.slice(0, -1) : ys };
+}
+
+/**
+ * gridNumbers less those that would run into each other on a plane this size (decision 0037). Thinned before any mark
+ * strikes a number, so the numbers a moving dot leaves don't change their step.
+ */
+function numbersWithRoom(curveView: NumberedGrid, planeSize: number): AxisValues {
+	const grid = gridNumbers(curveView);
+	const scale = planeScale(curveView.view, planeSize);
+	return { x: xNumbersWithRoom(grid.x, curveView.xLines, scale.x, axisNumber), y: yNumbersWithRoom(grid.y, curveView.yLines, scale.y) };
 }
 
 const numberWidth = (value: number) => Array.from(axisNumber(value)).length * AXIS_NUMBER_CHARACTER_WIDTH;
@@ -221,14 +232,14 @@ function dotHitsBox(at: Vec, radiusPixels: number, box: LabelBox, scale: Scale):
 }
 
 /**
- * The axis values Mafs numbers in this state on a plane this size: the view's grid numbers (gridNumbers), less any
+ * The axis values Mafs numbers in this state on a plane this size: the view's grid numbers with room (numbersWithRoom), less any
  * that a dot (the point's handle ring, the ruler's end) or the ochre straight line (the tangent or the corner line)
  * passes through, since Mafs draws the numbers under the marks and nothing moves them. The slide has no numbers.
  */
 export function numberedValues(state: CurveState, planeSize: number, marks: readonly Mark[] = planeMarks(state)): AxisValues {
 	if (state.stage === 'slide') return { x: [], y: [] };
 	const curveView = curveViewFor(state);
-	return unstruckNumbers(gridNumbers(curveView), curveView.view, planeSize, dotsOf(marks), marks);
+	return unstruckNumbers(numbersWithRoom(curveView, planeSize), curveView.view, planeSize, dotsOf(marks), marks);
 }
 
 /** A line that strikes the axis numbers it crosses, with half its stroke in pixels. */
@@ -250,7 +261,7 @@ export function legStruckNumbers(state: CurveState, planeSize: number, marks: re
 	if (!isWeek3Setup(state)) throw new Error(`FunctionCurve: legStruckNumbers is for a week-3 setup; "${state.setupId}" is published and keeps numberedValues`);
 	if (state.stage === 'slide') return numberedValues(state, planeSize, marks);
 	const curveView = curveViewFor(state);
-	return unstruckNumbers(gridNumbers(curveView), curveView.view, planeSize, dotsOf(marks), marks, legLines(marks));
+	return unstruckNumbers(numbersWithRoom(curveView, planeSize), curveView.view, planeSize, dotsOf(marks), marks, legLines(marks));
 }
 
 /**
@@ -480,7 +491,7 @@ function curveLine(mark: Mark, view: View): Vec[] {
 const strikesNumbers = (mark: Mark): boolean => mark.color === 'ochre' || (mark.color === 'muted' && mark.lineStyle === 'dotted');
 
 /**
- * The axis values Mafs numbers on this drawing at this size: the plane's grid numbers less any a dot or the ochre
+ * The axis values Mafs numbers on this drawing at this size: the plane's grid numbers with room (numbersWithRoom) less any a dot or the ochre
  * straight line passes through, as numberedValues does, less any a strip's outline (its top or a side) crosses
  * (ruling 19), less any a striking curve mark crosses (strikesNumbers): the layers board's output, its one ochre
  * element, is a straight line across the plane as the tangent is, and its units are muted dotted lines (ruling 24), and
@@ -491,7 +502,7 @@ const strikesNumbers = (mark: Mark): boolean => mark.color === 'ochre' || (mark.
  */
 export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): AxisValues {
 	const { plane, marks } = drawing;
-	const grid = gridNumbers(plane);
+	const grid = numbersWithRoom(plane, planeSize);
 	const numbered = plane.yScale.kind === 'log' ? { x: grid.x, y: [] } : grid;
 	const outlinesAndLines = marks.flatMap((mark): StrikingLine[] => {
 		if (mark.kind === 'strip') return [{ points: stripOutline(mark), halfWeight: mark.weight / 2 }];

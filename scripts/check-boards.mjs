@@ -31768,4 +31768,100 @@ async function pageQuoteRankBoard(setupId) {
 	assert.equal(kinds.size, 2, 'both kinds of head are drawn');
 }
 
+// ---- Axis numbers with room (decision 0037): numbers that would run together give way evenly ----
+{
+	const { xNumbersWithRoom, yNumbersWithRoom } = await import('../src/components/react/boardScale.ts');
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const fcModel = await import('../src/components/react/functionCurve/model.ts');
+	const fcState = await import('../src/components/react/functionCurve/state.ts');
+	const { FORECAST_SETUP } = await import('../src/components/react/functionCurveForecast/forecastSetups.ts');
+	const { JAR_PRESETS, PRE_CHECK_PLANE } = await import('../src/components/react/functionCurveJar/jarSetups.ts');
+	const { LOGIT_SETUP } = await import('../src/components/react/functionCurveLogit/logitSetups.ts');
+	const { CHAIN_PRESETS } = await import('../src/components/react/functionCurve/chainSetups.ts');
+	const { AREA_PRESETS, TO_PRESET } = await import('../src/components/react/functionCurve/areaSetups.ts');
+	const { LAYERS_PLANE } = await import('../src/components/react/functionCurve/layersSetups.ts');
+	const { CURVE_VIEWS, WEEK3_RULER_PRESETS } = await import('../src/components/react/functionCurve/setups.ts');
+	const { axisNumberTest, axisNumbersWithRoom } = await import('../src/components/react/vectorBoard/axisNumbers.ts');
+
+	// The planes a 320px page gives, in base px: text of 16px (270), 20px (258 / 1.25) and 24px (246 / 1.5).
+	const [SMALL, LARGER, LARGEST] = [270, 258 / 1.25, 246 / 1.5];
+	const drawing = (plane) => ({ plane, marks: [], optionalLabel: () => false });
+	const numbered = (plane, size) => fcLayout.numberedValuesFor(drawing(plane), size);
+
+	// The fault this mends: "0.250.50.75" on honest-forecast at 320px with a 24px font. The even half stays.
+	for (const plane of Object.values(FORECAST_SETUP.planes)) {
+		assert.deepEqual(numbered(plane, LARGEST).x, [0.5, 1]);
+		for (const size of [LARGER, SMALL, 400]) assert.deepEqual(numbered(plane, size).x, [0.25, 0.5, 0.75, 1], `${size}px`);
+	}
+
+	// Every plane of the family: from 270px on, every number stays; on narrower ones the numbers left are every nth
+	// grid line from 0, no two closer than a decimal point is wide (measured widths), and n is the smallest that does it.
+	const DIGIT = 11.4;
+	const POINT = 4.2;
+	const widthOf = (value) => [...fcModel.axisNumber(value)].reduce((sum, character) => sum + ('.,'.includes(character) ? POINT : DIGIT), 0);
+	const planes = [
+		...Object.values(CURVE_VIEWS), ...Object.values(WEEK3_RULER_PRESETS).map(({ view }) => view), ...Object.values(AREA_PRESETS).map(({ plane }) => plane), TO_PRESET.plane, LAYERS_PLANE,
+		...Object.values(CHAIN_PRESETS).flatMap(({ views }) => Object.values(views)), PRE_CHECK_PLANE,
+		...Object.values(JAR_PRESETS).flatMap(({ jarPlane, backwardPlane, logPlane }) => [jarPlane, backwardPlane, ...(logPlane ? [logPlane] : [])]),
+		...Object.values(LOGIT_SETUP.planes), ...Object.values(FORECAST_SETUP.planes),
+	].map((plane) => ({ yScale: { kind: 'linear' }, ...plane }));
+	let thinned = 0;
+	for (const plane of planes) {
+		const all = fcLayout.gridNumbers(plane);
+		if (plane.yScale.kind === 'log') all.y = [];
+		for (let size = 60; size <= 440; size += 1) {
+			const left = numbered(plane, size);
+			if (size >= SMALL) assert.deepEqual(left, { x: [...all.x], y: [...all.y] }, `every number stays at ${size}px`);
+			const scale = fcModel.planeScale(plane.view, size);
+			const fits = {
+				x: (one, next) => (next - one) / scale.x - (widthOf(one) + widthOf(next)) / 2 >= POINT,
+				y: (one, next) => (next - one) / scale.y >= 14,
+			};
+			for (const [axis, step] of [['x', plane.xLines], ['y', plane.yLines]]) {
+				const nth = (n) => all[axis].filter((value) => Math.round(value / step) % n === 0);
+				const apart = (values) => values.every((value, index) => index === 0 || fits[axis](values[index - 1], value));
+				let n = 1;
+				while (!apart(nth(n))) n += 1;
+				assert.deepEqual(left[axis], nth(n), `${axis} numbers at ${size}px`);
+				if (n > 1) thinned += 1;
+			}
+		}
+	}
+	assert.ok(thinned > 1000, `narrow planes thin their numbers: ${thinned}`);
+
+	// The published derivatives board, drawn on the older path, takes the same rule, and a dot still strikes what is left.
+	const corner = fcState.initialState('corner');
+	assert.notEqual(corner.stage, 'slide');
+	assert.deepEqual(fcLayout.numberedValues(corner, 100, []), { x: [-2, 2], y: [1, 2, 3, 4] });
+	assert.deepEqual(fcLayout.numberedValues(corner, SMALL, []), { x: [-2, -1, 1, 2], y: [1, 2, 3, 4] });
+
+	// The vector boards number every whole number from −5 to 5. A 320px page runs "−5−4−3" together at every text size;
+	// from a 298px plane on (a 350px page) all stay. In large text the y-axis −1 stands against the 2 under the x-axis
+	// ("−12"), so the y numbers give way too.
+	const WHOLE = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5];
+	const EVEN = [-4, -2, 2, 4];
+	for (const size of [LARGEST, 301 / 1.5, LARGER]) assert.deepEqual(axisNumbersWithRoom(size), { x: EVEN, y: EVEN }, `${size}px`);
+	assert.deepEqual(axisNumbersWithRoom(SMALL), { x: EVEN, y: WHOLE });
+	assert.deepEqual(axisNumbersWithRoom(138), { x: [-3, 3], y: EVEN }, 'a phone at 200% zoom');
+	for (let size = 298; size <= 460; size += 1) assert.deepEqual(axisNumbersWithRoom(size), { x: WHOLE, y: WHOLE }, `${size}px`);
+	for (let size = 60; size < 298; size += 1) {
+		const pixels = size / 11;
+		const { x, y } = axisNumbersWithRoom(size);
+		const wide = (n) => (n < 0 ? 2 : 1) * DIGIT;
+		x.forEach((n, index) => assert.ok(index === 0 || (n - x[index - 1]) * pixels - (wide(n) + wide(x[index - 1])) / 2 >= POINT, `x numbers keep apart at ${size}px`));
+		y.forEach((n, index) => assert.ok(index === 0 || (n - y[index - 1]) * pixels >= 14, `y numbers keep apart at ${size}px`));
+		// A y number below the axis, 5px right of it and up to 5px above its value, against the x numbers' row, which ends at 20px.
+		for (const down of y.filter((n) => n < 0 && -n * pixels - 5 < 20)) {
+			for (const right of x.filter((n) => n > 0)) assert.ok(right * pixels - wide(right) / 2 - (5 + wide(down)) >= POINT, `the ${down} up the side clears the ${right} at ${size}px`);
+		}
+	}
+	// Past the view Mafs' own numbers stay while nothing gives way, and leave with the rest, so no half digit shows at the edge.
+	assert.deepEqual([-6, -5, -4, 6].map((n) => axisNumberTest(343)('x', n)), [true, true, true, true]);
+	assert.deepEqual([-6, -5, -4, 6].map((n) => axisNumberTest(SMALL)('x', n)), [false, false, true, false]);
+	assert.deepEqual(xNumbersWithRoom([], 1, 1, String), []);
+	assert.deepEqual(xNumbersWithRoom([1000], 500, 1000, String), [1000], 'one number has nothing to touch');
+	assert.deepEqual(yNumbersWithRoom([1, 2, 3, 4], 1, 0.01, (value) => value !== 3), [2, 4], 'a number that is not clear thins its axis evenly');
+	assert.ok(readText('src/components/react/vectorBoard/VectorPlane.tsx').includes('axisNumberTest(layoutPlaneSize(size, boardScale))'), 'the plane thins its numbers at the base size');
+}
+
 console.log('Board check passed.');

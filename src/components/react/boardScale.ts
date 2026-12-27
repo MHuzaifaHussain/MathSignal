@@ -9,3 +9,43 @@ export function layoutPlaneSize(planeSize: number, scale: number): number {
 	if (!(scale > 0)) throw new Error(`layoutPlaneSize: the board scale must be positive, got ${scale}.`);
 	return planeSize / scale;
 }
+
+/**
+ * Mafs' axis numbers as drawn, in base px (measured in Edge on 2026-12-27, 18px text): a digit or minus sign is 11.4
+ * wide and a decimal point or comma 4.2; a digit is 12 tall.
+ */
+const AXIS_CHARACTER_WIDTH = 11.4;
+const AXIS_POINT_WIDTH = 4.2;
+const AXIS_DIGIT_HEIGHT = 12;
+/** The least room between two x numbers: closer than a decimal point is wide, "0.25 0.5" reads as one number. */
+export const MIN_NUMBER_GAP = AXIS_POINT_WIDTH;
+/** The least room between two y numbers. */
+const MIN_ROW_GAP = 2;
+
+/** The width of an axis number as drawn, in base px. */
+export const numberTextWidth = (text: string): number => Array.from(text).reduce((width, character) => width + (/[.,]/.test(character) ? AXIS_POINT_WIDTH : AXIS_CHARACTER_WIDTH), 0);
+
+/** The numbers on every nth grid line from 0, for the smallest n whose numbers keep apart and are each clear. */
+function thinnedEvenly(values: readonly number[], step: number, keepApart: (one: number, next: number) => boolean, isClear: (value: number) => boolean = () => true): readonly number[] {
+	for (let nth = 1; ; nth += 1) {
+		const kept = values.filter((value) => Math.round(value / step) % nth === 0);
+		if (kept.every((value, index) => isClear(value) && (index === 0 || keepApart(kept[index - 1], value)))) return kept;
+	}
+}
+
+/**
+ * The x-axis numbers that have room side by side, from ascending multiples of `step`: all of them, or where two would
+ * run together (a narrow plane in large text) every second one, every third, and so on, counted from 0.
+ */
+export function xNumbersWithRoom(values: readonly number[], step: number, unitsPerPixel: number, textOf: (value: number) => string): readonly number[] {
+	const halfWidth = (value: number) => numberTextWidth(textOf(value)) / 2;
+	return thinnedEvenly(values, step, (one, next) => (next - one) / unitsPerPixel - halfWidth(one) - halfWidth(next) >= MIN_NUMBER_GAP);
+}
+
+/**
+ * As xNumbersWithRoom for the y-axis, whose numbers stand one above the other, so only their height counts. `isClear`
+ * says whether a number clears whatever else the caller draws there.
+ */
+export function yNumbersWithRoom(values: readonly number[], step: number, unitsPerPixel: number, isClear?: (value: number) => boolean): readonly number[] {
+	return thinnedEvenly(values, step, (one, next) => (next - one) / unitsPerPixel >= AXIS_DIGIT_HEIGHT + MIN_ROW_GAP, isClear);
+}
