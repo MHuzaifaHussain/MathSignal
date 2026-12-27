@@ -26039,7 +26039,7 @@ const vectorSpeech = renderOnServer(`
 		'ms-chalk-note', 'big misses count most',
 		'class="ms-reg-key"', 'a child', 'your line', 'your line&#x27;s misses',
 		'class="ms-reg-figure" aria-hidden="true"', 'Arm span (cm)', 'class="ms-reg-plane"', 'Height (cm)',
-		'Total squared miss: 900 cm², 100 cm² per child.',
+		'Total squared miss: 900\u00a0cm², 100\u00a0cm² per child.',
 		'class="ms-board-tray"', 'class="ms-reg-tray"', 'Your line at height 125 cm', 'Your line at height 145 cm',
 		'Show the least-squares line</button>', 'Move your line first.', 'Table view', '<div class="ms-dist-table-fit"><table', '>Reset<',
 	]) {
@@ -26073,8 +26073,8 @@ const vectorSpeech = renderOnServer(`
 	for (const phrase of ['height − 2', 'height minus 2', 'least-squares line is', 'is the least-squares line', 'best line', 'lowest', 'straight line does better', 'misses every child', 'more than the least-squares line', 'least-squares miss', 'least-squares line predicts', 'ms-reg-verdict']) {
 		assert.ok(!page.includes(phrase), `the opening holds no "${phrase}"`);
 	}
-	assert.ok(!/\b(324|36) cm²/.test(page));
-	assert.deepEqual([...html.matchAll(/data-longest="([^"]*)"/g)].map(([, text]) => text), ['Total squared miss: 10,320.8625 cm², 1,003.3625 cm² per child.']);
+	assert.ok(!/\b(324|36)\scm²/.test(page));
+	assert.deepEqual([...html.matchAll(/data-longest="([^"]*)"/g)].map(([, text]) => text), ['Total squared miss: 10,320.8625\u00a0cm², 1,003.3625\u00a0cm² per child.']);
 	// Every mention of the line before the reveal is the button's own name.
 	assert.equal(page.split('least-squares').length, page.split('show the least-squares line').length);
 

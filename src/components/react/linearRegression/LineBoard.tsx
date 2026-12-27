@@ -37,10 +37,10 @@ const sliderAction = (_state: LineState, side: LineSide, value: number): LineAct
 const sliderHolds = (state: LineState, side: LineSide, value: number): boolean => state[side] === value;
 const checkRefusal = ({ moved }: LineState): string | null => (moved ? null : refusalText);
 
-/** The end of an equation, from the name before the sign to the unit: "height − 2 cm". */
-const SIGNED_TERM = /(\S+ [+−] \S+ cm)/;
+/** What stays on one line: an equation's end, "height − 2 cm", a range, "1 to 9 cm", and a number with its unit, "324 cm²". */
+const SIGNED_TERM = /(\S+ [+−] \S+ cm|\S+ to \S+ cm|\S+ cm²?)/;
 
-/** The verdict's text with its equation's last part kept on one line: broken after the minus, it reads as "2 cm". */
+/** The verdict's text with those parts kept whole: broken after the minus, the equation's end reads as "2 cm". */
 function VerdictText({ text }: { text: string }) {
   return text.split(SIGNED_TERM).map((piece, index) =>
     index % 2 === 1 ? (
@@ -52,6 +52,14 @@ function VerdictText({ text }: { text: string }) {
     ),
   );
 }
+
+const withUnit = (text: string): string => text.replaceAll(" cm", "\u00a0cm");
+/** A live line, and the texts whose room it keeps, with each number and its unit on one line. */
+const keepUnits = ({ id, line, longest }: LiveLine): LiveLine => ({
+  id,
+  line: line && { visible: withUnit(line.visible), spoken: withUnit(line.spoken) },
+  longest: longest.map(withUnit),
+});
 
 interface LineBoardProps {
   setup: LineSetupId;
@@ -143,7 +151,7 @@ export default function LineBoard({ setup: setupId, Plane }: LineBoardProps) {
         </p>
         <PlaneFrame Plane={Plane} note={chalkNote} scene={scene} constrain={constrain} onMove={moveHandle} />
         <div className="ms-reg-live">
-          <LiveLines lines={liveLines(state)} />
+          <LiveLines lines={liveLines(state).map(keepUnits)} />
         </div>
       </div>
     </Board>
