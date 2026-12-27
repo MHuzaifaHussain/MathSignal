@@ -13,7 +13,7 @@
 import { spawnSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
-import { assertsByBlock, compareAsserts, describeRun, readChecks, runChecks } from './lib/board-processes.mjs';
+import { assertsByBlock, compareAsserts, describeRun, plainRunProblem, readChecks, runChecks } from './lib/board-processes.mjs';
 import { chooseProcessCount } from './lib/process-count.mjs';
 
 const FILE = 'scripts/check-boards.mjs';
@@ -23,11 +23,15 @@ const STALL_MS = 10 * 60 * 1000;
 const COSTLY_NAMES = ['vectorSpeech'];
 /** Seconds of the slowest blocks. They only balance the processes: a wrong number costs time, never a check. */
 const KNOWN_SECONDS = {
+	'VectorBoard2D batch 4: the 4-place boards are the base for VectorRank (decision 0029)': 79,
 	'VectorBoard2D batch 4: the published boards are unchanged (decision 0029)': 69,
 	'VectorBoard2D (decision 0014)': 68,
 	'DistributionCurve (decision 0035): the batch-2 boards are unchanged': 58,
 	'VectorBoard2D batch 4: numbers (decision 0029)': 45,
+	"VectorRank (decision 0030): the review's fixes": 41,
 	'FunctionCurve batch 3: every board keeps working on the narrowest planes (decision 0034)': 32,
+	'VectorRank (decision 0030): names at the tips': 32,
+	'VectorRank (decision 0030): the length-1 view': 28,
 	'DistributionCurve (decision 0035): beta-sure': 28,
 	'FunctionCurve week 3: the published board is unchanged (decision 0026)': 23,
 	'FunctionCurve batch 3: the batch-1 boards are unchanged (decision 0034)': 22,
@@ -58,10 +62,12 @@ function fail(problems) {
 
 /** Exactly `node scripts/check-boards.mjs`: no plan, no marks. */
 function runPlainly() {
-	const { status, signal, error } = spawnSync(process.execPath, [FILE], { stdio: 'inherit' });
+	const { error, ...run } = spawnSync(process.execPath, [FILE], { stdio: ['inherit', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: Infinity });
 	if (error) throw error;
-	if (signal) console.error(`Board check FAILED: stopped by ${signal}`);
-	process.exit(status ?? 1);
+	process.stdout.write(run.stdout);
+	const problem = plainRunProblem(FILE, run);
+	if (problem) fail([problem]);
+	process.exit(0);
 }
 
 async function runAndReport(checks, options) {

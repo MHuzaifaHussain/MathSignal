@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertsByBlock, compareAsserts, findProblems, readChecks, runChecks } from './lib/board-processes.mjs';
+import { assertsByBlock, compareAsserts, findProblems, plainRunProblem, readChecks, runChecks } from './lib/board-processes.mjs';
 import { chooseProcessCount } from './lib/process-count.mjs';
 
 const STALL_MS = 60_000;
@@ -80,6 +80,16 @@ for (const lineEnd of ['\n', '\r\n']) {
 	assert.deepEqual(Object.fromEntries(assertsByBlock(parallel.checks, parallel)), { 'Good one': 1, 'Good two': 2, Fills: 1, Reads: 4, Alone: 1 });
 	const plain = spawnSync(process.execPath, [parallel.file], { encoding: 'utf8' });
 	assert.equal(plain.status, 0, plain.stderr);
+	assert.equal(plainRunProblem(NAME, plain), null);
+}
+{
+	// With one process Node runs the file as it is, and a block that leaves early would end it with code 0.
+	const plainly = (blocks) => spawnSync(process.execPath, [writeChecks(`${GOOD_BLOCKS}${blocks}`)], { encoding: 'utf8' });
+	const left = plainly('// ---- Leaves early ----\nprocess.exit(0);\n// ---- Never runs ----\nassert.equal(1, 2);\n');
+	assert.equal(left.status, 0);
+	assert.equal(plainRunProblem(NAME, left), `${NAME} left before its last line`);
+	assert.equal(plainRunProblem(NAME, plainly('// ---- Wrong ----\nassert.equal(1, 2);\n')), `${NAME} ended with code 1`);
+	assert.equal(plainRunProblem(NAME, { status: null, signal: 'SIGKILL', stdout: '' }), 'stopped by SIGKILL');
 }
 
 // ---- Which blocks stay together ----

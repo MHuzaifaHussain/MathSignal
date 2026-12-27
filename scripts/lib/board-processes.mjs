@@ -256,6 +256,17 @@ export function compareAsserts({ units, name }, serial, parallel) {
 	return differences;
 }
 
+/**
+ * What went wrong when Node ran `file` with no plan and no marks, or null. A block that leaves the process early ends it
+ * with code 0, so a pass also needs the file's last line. Only the marked runs see a check without an assert, or shared
+ * data that a block changed.
+ */
+export function plainRunProblem(file, { status, signal, stdout }) {
+	if (signal) return `stopped by ${signal}`;
+	if (status !== 0) return `${file} ended with code ${status}`;
+	return /^Board check passed\.\r?$/m.test(stdout) ? null : `${file} left before its last line`;
+}
+
 /** How many asserts the checks of a run made, by heading. Declarations are left out: they can run in several processes. */
 export function assertsByBlock({ units }, { results }) {
 	const counts = new Map();
