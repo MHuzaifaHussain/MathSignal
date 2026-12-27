@@ -32087,4 +32087,26 @@ async function importMarkdown() {
 	assert.ok(!/onPointerDown\w*=\{keepFocus/.test(board), 'the pointer events, which drag, are not stopped');
 }
 
+// ---- Polish: room for the knob beside a slider's label (decision 0037) ----
+// At the lowest stop half the knob and its focus halo stand to the left of the track. Beside a label that fills its column
+// they reached over its last letter. The track now keeps the distance there that it keeps from the readout at the other end.
+{
+	const css = readText('src/styles/components.css');
+	const [open, close] = ["/* ---- Polish: room for the knob beside a slider's label (decision 0037) ---- */", "/* ---- end Polish: room for the knob beside a slider's label ---- */"];
+	for (const marker of [open, close]) assert.equal(css.split(marker).length, 2, `"${marker}" occurs once`);
+	const own = css.slice(css.indexOf(open), css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
+	const [, width, margin] = own.match(/^\s*@container \(width > ([\d.]+rem)\) \{\s*\.ms-slider-root \{\s*margin-inline-start: ([\d.]+)rem;\s*\}\s*\}\s*$/);
+	// Up to that width the label has a line of its own, with no knob beside it, so nothing changes there.
+	assert.ok(css.includes(`@container (max-width: ${width}) {\n\t/* Tray sliders: the label takes its own line`), 'the exact complement of the rule that stacks the label');
+
+	const ruleOf = (selector) => css.split(`\n${selector} {`)[1].split('}')[0];
+	const rem = (rule, property) => Number(ruleOf(rule).match(new RegExp(`${property}: ([\\d.]+)rem;`))[1]);
+	assert.equal(Number(margin), rem('.ms-slider-readout', '--ms-readout-ring-room'), 'the same room at both ends');
+	assert.match(ruleOf('.ms-slider'), /grid-template-columns: minmax\(5\.5rem, auto\) minmax\(8rem, 1fr\) auto;/, 'columns with fixed floors, which a margin in one of them leaves as they are');
+	const ROOT_PX = 16;
+	const [, halo] = ruleOf('.ms-slider-thumb:has(:focus-visible)').match(/box-shadow: 0 0 0 (\d+)px/);
+	const reach = rem('.ms-slider-thumb', 'width') / 2 + Number(halo) / ROOT_PX;
+	assert.ok(rem('.ms-slider', 'gap') + Number(margin) - reach >= 0.25, 'a quarter rem stays free between the label and the halo');
+}
+
 console.log('Board check passed.');

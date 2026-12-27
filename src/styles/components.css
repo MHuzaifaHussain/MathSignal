@@ -3425,6 +3425,18 @@
 }
 /* ---- end FunctionCurveForecast ---- */
 
+/* ---- Polish: room for the knob beside a slider's label (decision 0037) ---- */
+/* At the lowest stop half the knob and its focus halo reach 1rem to the left of the track, as they reach past its end to the
+ * readout, so the track keeps the readout's room there too: 0.25rem is left between the label's last letter and the halo. A
+ * margin inside the slider's own column, so no column gets wider and no label or slider wraps for it. Only where the label
+ * shares the slider's row: on a narrower tray it has a line of its own. */
+@container (width > 24.9375rem) {
+	.ms-slider-root {
+		margin-inline-start: 0.5rem;
+	}
+}
+/* ---- end Polish: room for the knob beside a slider's label ---- */
+
 /* Every table fits the tray's 254px inner width at 320px without scrolling sideways. The ruler table has three
  * columns with the row header holding only h, which wraps " (shown)" under h; the gaps are 0.75rem, and the last
  * column has none. Every other cell keeps to one line, and so does a long week-3 cell marked ms-fncurve-wrap while its
