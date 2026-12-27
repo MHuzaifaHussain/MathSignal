@@ -2713,6 +2713,18 @@
 	}
 }
 
+
+/* The note keeps its room while two rankings agree, or the step buttons under a narrow plane would jump. */
+.ms-vec-rank .ms-chalk-note.is-away {
+	visibility: hidden;
+}
+
+/* Drawn right under the plane, so that neither the verdict nor the readouts can push a button between two presses. In the
+ * page they come after both, so Tab goes from the verdict, which Check focuses, to the controls it opened. */
+.ms-vec-rank .ms-vec-side > .ms-choice,
+.ms-vec-rank .ms-vec-side > .ms-vec-steppers {
+	order: -1;
+}
 /* ---- end VectorRank ---- */
 
 /* Lists stage: column vectors with bracket sides. The brackets are notation, not a decorative rule. */
