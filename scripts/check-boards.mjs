@@ -32109,4 +32109,20 @@ async function importMarkdown() {
 	assert.ok(rem('.ms-slider', 'gap') + Number(margin) - reach >= 0.25, 'a quarter rem stays free between the label and the halo');
 }
 
+// ---- Polish: a fold's label fits the narrowest page (decision 0037) ----
+// A fold's summary is a flex row, where the label could get no narrower than its longest word: at 188 px with a 24px font it
+// made the page scroll sideways. On a page of so few letters it takes a line of its own now, and may shrink and break there.
+{
+	const style = readText('src/components/Fold.astro').split('<style>')[1].replace(/\/\*[\s\S]*?\*\//g, '');
+	const [wide, narrow] = style.split('@media (max-width: 10.5rem) {');
+	assert.ok(narrow, 'the rules of the narrowest pages');
+	assert.match(wide, /\.ms-fold-label \{\s*font-weight: 400;\s*\}/, 'a wider page keeps its folds as they were: there a label that may shrink breaks a word it had room for');
+	assert.match(narrow, /\.ms-fold > summary \{\s*flex-wrap: wrap;\s*\}/, 'only there may the row wrap: anywhere else a long label would leave its line');
+	assert.ok(!wide.includes('flex-wrap'));
+	assert.match(narrow, /\.ms-fold-label \{\s*flex: 1 0 100%;\s*min-inline-size: 0;\s*overflow-wrap: anywhere;\s*hyphens: auto;\s*\}/, 'the label has the full width');
+	assert.match(narrow, /\.ms-fold-kind \{\s*flex: 1 1 0;\s*\}/, 'the kind stays beside the triangle');
+	// 188 px at 24px and 320 px at 32px are in; 188 px at 16px and 320 px at 24px keep the row.
+	for (const [page, font, inside] of [[188, 24, true], [320, 32, true], [188, 16, false], [320, 24, false]]) assert.equal(page / font <= 10.5, inside);
+}
+
 console.log('Board check passed.');

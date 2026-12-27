@@ -43,6 +43,25 @@ const { kind, label, id, open = false } = Astro.props;
 		font-weight: 400;
 	}
 
+	/* A 188px page with a 24px font, or 320px with 32px: beside the kind there is room for three letters, and the label can't
+	 * get narrower than its longest word, so it takes a line of its own. */
+	@media (max-width: 10.5rem) {
+		.ms-fold > summary {
+			flex-wrap: wrap;
+		}
+
+		.ms-fold-kind {
+			flex: 1 1 0;
+		}
+
+		.ms-fold-label {
+			flex: 1 0 100%;
+			min-inline-size: 0;
+			overflow-wrap: anywhere;
+			hyphens: auto;
+		}
+	}
+
 	.ms-fold-body {
 		padding-block: 0.25rem 0.75rem;
 	}
