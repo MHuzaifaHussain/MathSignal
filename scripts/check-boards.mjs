@@ -22501,7 +22501,7 @@ function curveRuntimeImports(start) {
 		assert.deepEqual(readouts(state), expectedReadouts(state).map((text) => [text, heardFrom(text)]), `${where}: every readout`);
 		const table = say.tableOf(state);
 		curveAssertTable(table, where);
-		assert.equal(table.caption.visible, CAPTION(preset));
+		assert.equal(table.caption.visible, running ? CAPTION(preset).replace('the pile at', 'the pile and the running total at') : CAPTION(preset));
 		assert.deepEqual(table.headers, ['Position', 'Height', ...(running ? ['Running total'] : [])], `${where}: the running total has its column in its own view only`);
 		assert.deepEqual(table.rows.map((row) => row.map((cell) => (typeof cell === 'string' ? cell : cell.spoken))), STOPS.map((q) => [String(q / 4), cellOf(PILES[preset].height(q)), ...(running ? [cellOf(PILES[preset].total(q))] : [])]), `${where}: every table row`);
 		const body = say.tableFoldBody(state);

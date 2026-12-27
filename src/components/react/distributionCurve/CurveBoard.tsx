@@ -76,8 +76,9 @@ interface CurveCheckProps {
 }
 
 /**
- * GuessCheck's button and reason, drawn with CheckButtons, which every published DistributionBoard page already loads:
- * GuessCheck in this island would split that shared chunk and cost each of those pages a request (decision 0035 item 9).
+ * GuessCheck's button and reason, drawn with CheckButtons. When this island was built, importing GuessCheck would have split
+ * a chunk that every published DistributionBoard page loads (decision 0035). The regression board has since split it, so
+ * this copy no longer saves a request.
  */
 export function CurveCheck({ label, reason, picked, onCheck }: CurveCheckProps) {
   const reasonId = useId();
@@ -90,8 +91,8 @@ export function CurveCheck({ label, reason, picked, onCheck }: CurveCheckProps) 
 }
 
 /**
- * The DistributionCurve island's one board (decision 0035): a distribution drawn as a curve over an axis of stops, behind
- * a guess. Wiring only: the rules are in curveState.ts, the drawing data in curveChart.ts and every sentence in
+ * The DistributionCurve island's one board (decision 0035): a distribution drawn over an axis of stops, as bars or a
+ * curve and as its running total, behind a guess. Wiring only: the rules are in curveState.ts, the drawing data in curveChart.ts and every sentence in
  * curveDescribe.ts.
  */
 export default function CurveBoard({ setup: setupId }: { setup: string }) {

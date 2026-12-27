@@ -14,8 +14,8 @@ const points = (list: readonly PlotPoint[]) => list.map((point) => `${point.x},$
  * curve it traces. The main SVG reuses the published density curve's classes and their forced-colors
  * rules. The SVG stretches to the area (preserveAspectRatio="none"), so it holds no text and no dot (a circle would turn
  * into an ellipse): dots are CurveMarks' HTML. The guide is drawn before the ink it meets, so it never covers a tread it
- * runs along or a step it runs up. Its own SVG rather than CurvePlot, because the later setups draw more
- * lines in it. aria-hidden, like the chart around it.
+ * runs along or a step it runs up. Its own SVG rather than CurvePlot, because the stairs, the guide and the
+ * minutes gone need lines that CurvePlot doesn't draw. aria-hidden, like the chart around it.
  */
 export default function CurveOverlay({ overlay }: { overlay: CurveOverlayData }) {
   const hatchId = useId();

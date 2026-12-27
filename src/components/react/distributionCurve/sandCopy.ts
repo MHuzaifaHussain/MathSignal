@@ -127,7 +127,7 @@ function scope(state: CurveState): SpokenLine | null {
 function table(state: CurveState): CurveTable {
 	const running = state.stage === 'running';
 	return {
-		caption: line(`${pileOf(activePreset(state)).name}: the height of the pile at each quarter centimeter`),
+		caption: line(`${pileOf(activePreset(state)).name}: the height of the pile${running ? ' and the running total' : ''} at each quarter centimeter`),
 		headers: ['Position', 'Height', ...(running ? [STAGE_LABELS.running] : [])],
 		rows: stopsOf(rulerOf(state)).map((x) => [positionText(x), amountCell(heightAt(state, x)), ...(running ? [chanceTableCell(exactChance(totalAt(state, x)))] : [])]),
 	};
