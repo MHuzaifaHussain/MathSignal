@@ -9,6 +9,7 @@ import {
 	contentPathToUrl,
 	findKey,
 	isAcceptedStatus,
+	isDeployed,
 	isZeroCommit,
 	MAX_URLS_PER_SUBMISSION,
 	parseNameStatus,
@@ -106,5 +107,14 @@ assert.equal(buildSubmission({ siteUrl: SITE_URL, key: KEY, urls: [`${SITE_URL}/
 assert.equal(isAcceptedStatus(200), true);
 assert.equal(isAcceptedStatus(202), true);
 for (const status of [400, 403, 422, 429, 500]) assert.equal(isAcceptedStatus(status), false);
+
+// ---- Is the push live? ----
+
+const [PUSHED, LATER, OTHER] = ['a', 'b', 'c'].map((digit) => digit.repeat(40));
+const contains = (live, commit) => live === LATER && commit === PUSHED;
+assert.equal(isDeployed(PUSHED, PUSHED, () => assert.fail('git is not needed')), true);
+assert.equal(isDeployed(LATER, PUSHED, contains), true, 'a later push that contains it');
+assert.equal(isDeployed(OTHER, PUSHED, contains), false);
+for (const unreadable of [null, '', 'local', '--help']) assert.equal(isDeployed(unreadable, PUSHED, () => assert.fail('never handed to git')), false);
 
 console.log('check:indexnow: all IndexNow checks passed');

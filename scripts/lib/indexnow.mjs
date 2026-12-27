@@ -12,6 +12,7 @@ export const MAX_URLS_PER_SUBMISSION = 10_000;
 
 const PAGE_EXTENSION = /\.mdx?$/;
 const KEY_FILE_NAME = /^([0-9a-f]{32})\.txt$/;
+export const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const ZERO_COMMIT = /^0+$/;
 const SITEMAP_LOC = /<loc>\s*([^<\s]+)\s*<\/loc>/g;
 const ACCEPTED_STATUSES = new Set([200, 202]);
@@ -91,6 +92,14 @@ export function buildSubmission({ siteUrl, key, urls }) {
 		keyLocation: `${siteUrl}/${key}.txt`,
 		urlList: urls,
 	};
+}
+
+/**
+ * True when the live site holds `commit`: it was built from it, or from a later commit that contains it, because another
+ * push can be live by the time a waiting run starts. `contains(later, commit)` asks git; `live` may be null or "local".
+ */
+export function isDeployed(live, commit, contains) {
+	return live === commit || (COMMIT_SHA.test(live ?? '') && contains(live, commit));
 }
 
 /** IndexNow answers 200 (OK) or 202 (accepted, key check pending); anything else is a failure. */

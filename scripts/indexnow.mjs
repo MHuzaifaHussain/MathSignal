@@ -1,22 +1,24 @@
 // Notifies IndexNow (Bing, Yandex, Seznam, Naver) about the pages a push to main changed, once that push is live.
 // Run by .github/workflows/indexnow.yml:  node scripts/indexnow.mjs <before-sha> <after-sha>
 //   1. maps the content files changed between the two commits to page URLs
-//   2. waits until https://mathsignal.dev/build-commit.txt reports <after-sha> (Cloudflare has deployed it)
+//   2. waits until https://mathsignal.dev/build-commit.txt reports <after-sha>, or a later commit that contains it
 //   3. keeps changed URLs that are in the live sitemap (drafts and unreleased pages never are),
 //      and deleted URLs that now answer 404 or 410
 //   4. posts them to IndexNow and fails loudly on any status other than 200 or 202
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SITE_URL } from '../src/seo/site.mjs';
 import {
 	BUILD_COMMIT_FILE,
 	buildSubmission,
+	COMMIT_SHA,
 	CONTENT_DIR,
 	findKey,
 	GONE_STATUSES,
 	INDEXNOW_ENDPOINT,
 	isAcceptedStatus,
+	isDeployed,
 	isZeroCommit,
 	parseNameStatus,
 	parseSitemapLocations,
@@ -24,10 +26,10 @@ import {
 } from './lib/indexnow.mjs';
 
 const POLL_INTERVAL_MS = 20_000;
-const DEPLOY_TIMEOUT_MS = 20 * 60_000;
+/** One Cloudflare build may take 20 minutes, and another may be ahead of it. The workflow's own limit is longer. */
+const DEPLOY_TIMEOUT_MS = 45 * 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const SITEMAP_INDEX_URL = `${SITE_URL}/sitemap-index.xml`;
-const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
 function log(message) {
 	console.log(`indexnow: ${message}`);
@@ -69,12 +71,24 @@ async function liveBuildCommit() {
 	}
 }
 
+/** True when `later` contains `commit`. A push after this one isn't in the checkout yet, so main is fetched first. */
+function contains(later, commit) {
+	const fetched = spawnSync('git', ['fetch', '--quiet', 'origin', 'main'], { encoding: 'utf8' });
+	if (fetched.status !== 0) {
+		log(`could not fetch main yet (${fetched.stderr.trim()})`);
+		return false;
+	}
+	const { status, stderr } = spawnSync('git', ['merge-base', '--is-ancestor', commit, later], { encoding: 'utf8' });
+	if (status !== 0 && status !== 1) log(`git can't place the live commit ${later} (${stderr.trim()})`);
+	return status === 0;
+}
+
 async function waitForDeploy(commit) {
 	const deadline = Date.now() + DEPLOY_TIMEOUT_MS;
 	for (;;) {
 		const live = await liveBuildCommit();
-		if (live === commit) {
-			log(`the live site is built from ${commit}`);
+		if (isDeployed(live, commit, contains)) {
+			log(live === commit ? `the live site is built from ${commit}` : `the live site is built from ${live}, which contains ${commit}`);
 			return;
 		}
 		if (Date.now() > deadline) {
