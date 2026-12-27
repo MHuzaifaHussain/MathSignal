@@ -534,8 +534,8 @@ export const TOPICS = [
 	{
 		id: 'ml/embeddings',
 		title: 'Embeddings and cosine similarity',
-		description: 'How a model places words as vectors so that similar meanings point the same way, and how cosine similarity reads that closeness.',
-		recap: 'An embedding is a vector a model learns for each word, image or item, so that similar things point in similar directions. Cosine similarity, a · b ÷ (‖a‖ ‖b‖), scores two embeddings from −1 to 1 by direction alone; a shared offset in every vector pushes all scores toward 1, which is why embeddings are often centered first.',
+		description: 'How a model learns vectors for words so that words used in similar ways point in similar directions, and how cosine similarity reads that closeness.',
+		recap: 'An embedding is a vector a model learns for each word, image or item, so that similar things point in similar directions. Cosine similarity, a · b ÷ (‖a‖ ‖b‖), scores two embeddings from −1 to 1 by direction alone; a long offset shared by every vector pushes all scores toward 1, and subtracting the average vector removes it.',
 		status: 'planned',
 		prerequisites: ['linear-algebra/vectors', 'linear-algebra/dot-product', 'linear-algebra/vector-norms'],
 		leadsTo: ['ml/softmax'],
@@ -546,7 +546,7 @@ export const TOPICS = [
 		description: 'How a model\'s misses become one number to make small, and why some scoring rules reward honest probabilities and others don\'t.',
 		recap: 'A loss function gives each prediction a penalty, such as the squared miss (y − ŷ)², and the training loss is the average penalty over the examples. Training picks the model settings with the smallest average: on the class\'s arm spans no straight line beats 324 cm² in total. For probabilities, the squared and log penalties reward honest forecasts; the absolute penalty does not.',
 		status: 'planned',
-		prerequisites: ['calculus/derivatives'],
+		prerequisites: ['calculus/derivatives', 'calculus/logarithms-and-exponentials'],
 		leadsTo: [
 			'ml/mse-vs-mae-vs-huber',
 			'statistics/mean-squared-error-as-gaussian-likelihood',
