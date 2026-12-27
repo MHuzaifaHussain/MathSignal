@@ -29460,7 +29460,7 @@ async function rankWords() {
 	const withoutSwitch = controls(byX2).filter(([kind]) => kind !== 'switch');
 	assert.deepEqual(withoutSwitch, [['move', 'Move', 'q, x 1, x 2, x 3'], ...stepsOf('x 2'), ['preset', 'Start'], ['preset', 'All three agree'], ['preset', 'Move the origin'], ['preset', 'Double x 3'], ['table', 'Table view']]);
 	assert.deepEqual(controls(run(STATES.animals, { type: 'mover', index: 1 })), [['move', 'Move', `cat, ${ANIMALS}`], ...stepsOf('dog'), ['table', 'Table view']]);
-	assert.deepEqual(controls(shared), [['move', 'Move', `cat, ${ANIMALS}`], ...stepsOf('cat'), ['switch', 'Subtract the average'], ['table', 'Table view']]);
+	assert.deepEqual(controls(shared), [['switch', 'Subtract the average'], ['move', 'Move', `cat, ${ANIMALS}`], ...stepsOf('cat'), ['table', 'Table view']]);
 	assert.deepEqual(controls(STATES.centered), [['switch', 'Subtract the average'], ['table', 'Table view']]);
 	assert.deepEqual([rd.stepperGroupName(byX2, 'x'), rd.stepperGroupName(byX2, 'y')], ['Move x 2 east or west', 'Move x 2 north or south']);
 	assert.equal(rd.stepperGroupName(run(shared, { type: 'mover', index: 1 }), 'x'), 'Move dog east or west');
@@ -30238,7 +30238,7 @@ async function rankWords() {
 	const part = css.slice(css.indexOf(open), css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
 	assert.equal(css.split('.ms-vec-rank').length, part.split('.ms-vec-rank').length, 'no rule of the board is anywhere else');
 	const selectors = [...part.matchAll(/([^{};]+)\{/g)].flatMap(([, selector]) => selector.split(',')).map((selector) => selector.trim()).filter((selector) => !selector.startsWith('@'));
-	assert.deepEqual([...new Set(selectors)], ['.ms-vec-rank .ms-vec-plane', '.ms-vec-rank .ms-vec-feedback', '.ms-vec-rank .ms-chalk-note', '.ms-vec-rank .ms-vec-plane:has(> .ms-chalk-note)', '.ms-vec-rank .ms-chalk-note.is-away', '.ms-vec-rank .ms-vec-side > .ms-choice', '.ms-vec-rank .ms-vec-side > .ms-vec-steppers'], 'a published vector board matches none');
+	assert.deepEqual([...new Set(selectors)], ['.ms-vec-rank .ms-vec-plane', '.ms-vec-rank .ms-vec-status[data-room]', '.ms-vec-rank .ms-vec-status[data-room] > span', '.ms-vec-rank .ms-vec-status[data-room]::after', '.ms-vec-rank .ms-vec-feedback', '.ms-vec-rank .ms-chalk-note', '.ms-vec-rank .ms-vec-plane:has(> .ms-chalk-note)', '.ms-vec-rank .ms-chalk-note.is-away', '.ms-vec-rank .ms-vec-side > .ms-board-switch', '.ms-vec-rank .ms-vec-side > .ms-board-refusal', '.ms-vec-rank .ms-vec-side > .ms-choice', '.ms-vec-rank .ms-vec-side > .ms-vec-steppers', '.ms-vec-rank .ms-vec-side > .ms-board-presets'], 'a published vector board matches none');
 	assert.ok(!/\dpx\b|#[0-9a-fA-F]{3,8}\b|--ms-mu|--ms-sigma/.test(part), 'rem only, no color of its own');
 	assert.ok(part.includes('min-block-size: 0;'), 'the square is kept before Mafs has measured it');
 	assert.ok(part.includes('max-inline-size: calc(50% - 1.5rem);'), 'the note stops short of the y-axis');
@@ -30346,15 +30346,15 @@ async function rankWords() {
 		let from = 0;
 		for (const text of [
 			`aria-label="${rd.boardLabel(state).spoken}"`,
-			`<p class="ms-vec-status">${written(rd.statusLine(state))}</p>`,
+			`<p class="ms-vec-status"${switchLabel ? ` data-room="${rd.statusLine({ ...state, view: moves ? setup.view : 'arrows' }).visible}"` : ''}><span>${written(rd.statusLine(state))}</span></p>`,
 			'<div class="ms-vec-plane">', '<svg',
-			...(note ? ['class="ms-chalk-note"', note.long, note.short] : moves ? ['class="ms-chalk-note is-away"'] : []),
+			...(note ? ['class="ms-chalk-note"', note.long, note.short] : state.checked ? ['class="ms-chalk-note is-away"'] : []),
 			'<div class="ms-vec-side">' + (verdict ? `<p class="ms-vec-feedback" tabindex="-1">${written(verdict)}</p>` : '') + '<div class="ms-vec-readouts">' + rd.readoutLines(state).map((line) => `<p class="ms-board-readout">${written(line)}</p>`).join('') + '</div>',
+			...(switchLabel ? [`>${switchLabel}</button>`] : []),
 			...(moves ? ['>Move</legend>', 'class="ms-vec-steppers"', '>x (east)<', '>y (north)<'] : []),
+			...(rd.presetsFor(state).length > 0 ? ['aria-label="Presets"'] : []),
 			'class="ms-board-tray"',
 			...(state.checked ? [] : [...rd.rowLegends(setup).map((legend) => `>${legend}</legend>`), '>Check</button>']),
-			...(switchLabel ? [`>${switchLabel}</button>`] : []),
-			...(rd.presetsFor(state).length > 0 ? ['aria-label="Presets"'] : []),
 			'>Table view</button>', '<div class="ms-dist-table-fit"><table', '>Reset</button>',
 		]) {
 			const at = html.indexOf(text, from);
@@ -30363,7 +30363,7 @@ async function rankWords() {
 		}
 		assert.equal(html.includes('ms-vec-feedback'), verdict !== null, `${name}: a verdict only while there is one`);
 		assert.equal(html.includes('class="ms-chalk-note"'), note !== null, `${name}: a note only when the strings give one`);
-		assert.equal(html.includes('ms-chalk-note'), note !== null || moves, `${name}: its room is kept while the arrows can move`);
+		assert.equal(html.includes('ms-chalk-note'), note !== null || state.checked, `${name}: its room is kept once Check has answered`);
 
 		// The controls a reader meets, in order, are the ones the spoiler scan reads.
 		const controls = [...html.matchAll(/<fieldset[\s\S]*?<\/fieldset>|<button\b[^>]*>[\s\S]*?<\/button>/g)].map(([element]) => {
@@ -30409,7 +30409,7 @@ async function rankWords() {
 	assert.deepEqual(notesOf('shared-offset refused'), [], 'every row has a pick, so Check is open');
 	assert.deepEqual(notesOf('x₁ in a corner'), ["x 1 can't go further east: the board ends at 5.", "x 1 can't go further south: the board ends at minus 5."]);
 	assert.deepEqual(notesOf('a refused step'), ["x 2 can't go further east: the board ends at 5."], 'said before and after the press');
-	assert.deepEqual(notesOf('off the board'), ["dog can't go further west: the board ends at minus 5.", "dog can't go further south: the board ends at minus 5.", 'Moving back by the average would push an arrow off the board.']);
+	assert.deepEqual(notesOf('off the board'), ['Moving back by the average would push an arrow off the board.', "dog can't go further west: the board ends at minus 5.", "dog can't go further south: the board ends at minus 5."]);
 	assert.match(plain(pages.pages.centered), /role="switch" aria-checked="true"[^>]*>Subtract the average</);
 
 	// Nothing given away in the page as it is sent, table included.
@@ -30835,8 +30835,10 @@ async function rankWords() {
 	// keeps its room. The three share one grid, where a lower order is drawn first.
 	{
 		const css = readText('src/styles/components.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
-		assert.ok(css.includes('.ms-vec-rank .ms-vec-side > .ms-choice, .ms-vec-rank .ms-vec-side > .ms-vec-steppers { order: -1; }'), 'the controls are drawn first, right under the plane');
-		assert.equal(css.match(/\.ms-vec[^{}]*\{[^{}]*\border: /g).length, 1, 'no other rule changes the order of a vector board');
+		const orderOf = (part) => Number(css.match(new RegExp(`\\.ms-vec-rank \\.ms-vec-side > \\.${part}(?:, [^{]*)? \\{ order: (-\\d);`))?.[1]);
+		assert.deepEqual(['ms-board-switch', 'ms-choice', 'ms-board-presets'].map(orderOf), [-3, -2, -1], 'right under the plane: the switch, Move and the step buttons, the presets, and only then what changes length');
+		assert.ok(css.includes('.ms-vec-rank .ms-vec-side > .ms-choice, .ms-vec-rank .ms-vec-side > .ms-vec-steppers { order: -2; }'));
+		assert.equal(css.match(/\.ms-vec[^{}]*\{[^{}]*\border: /g).length, 3, 'no other rule changes the order of a vector board');
 		assert.match(css, /\.ms-vec-side \{ display: grid;/);
 		assert.ok(css.includes('.ms-vec-rank .ms-chalk-note.is-away { visibility: hidden; }'));
 	}

@@ -611,7 +611,7 @@ export function controlsFor(state: RankState): readonly RankControl[] {
 	const moving: readonly RankControl[] = canMove(state) ? [{ kind: 'move', name: line(MOVE_LEGEND), options: moverOptions(setup) }, ...steps] : [];
 	const label = viewSwitchLabel(state);
 	const presets = presetsFor(state).map((preset): RankControl => ({ kind: 'preset', name: preset.label }));
-	return [...moving, ...(label ? [{ kind: 'switch', name: line(label) } as const] : []), ...presets, table];
+	return [...(label ? [{ kind: 'switch', name: line(label) } as const] : []), ...moving, ...presets, table];
 }
 
 // ---- Refusals ----

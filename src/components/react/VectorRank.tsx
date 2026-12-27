@@ -125,6 +125,8 @@ export default function VectorRank({ setup: setupId }: VectorRankProps) {
   const presets = presetsFor(state);
   const switchLabel = viewSwitchLabel(state);
   const otherViewOn = state.view !== "arrows";
+  /** What the status line says in the other view. It keeps room for both, so the switch doesn't move when pressed. */
+  const statusRoom = switchLabel && setup.view ? statusLine({ ...state, view: otherViewOn ? "arrows" : setup.view }).visible : undefined;
   const switchRefusal = state.refusal === "off-board" || state.refusal === "no-direction" ? state.refusal : null;
 
   const tray = (
@@ -149,35 +151,6 @@ export default function VectorRank({ setup: setupId }: VectorRankProps) {
         onShowAnswer={neverShown}
       />
       {checkReason && <RefusalNote id={checkReasonId}>{checkReason}</RefusalNote>}
-      {switchLabel && setup.view && (
-        <button
-          type="button"
-          role="switch"
-          aria-checked={otherViewOn}
-          className="ms-board-button ms-board-switch"
-          {...refusedBy(switchRefusal ? switchReasonId : null)}
-          onClick={() => send({ type: "view", view: otherViewOn || !setup.view ? "arrows" : setup.view })}
-        >
-          {switchLabel}
-        </button>
-      )}
-      {switchRefusal && (
-        <RefusalNote id={switchReasonId}>
-          <SpokenText line={refusalText(state, switchRefusal)} />
-        </RefusalNote>
-      )}
-      {presets.length > 0 && (
-        <PresetButtons
-          label={CONTROL_LABELS.presets}
-          caption={CONTROL_LABELS.presetsCaption}
-          presets={presets}
-          activeId={state.activePreset}
-          onPick={(id) => {
-            const action: RankAction = { type: "preset", id };
-            pickPreset(action, announcementFor(state, action) ?? "");
-          }}
-        />
-      )}
       <TableFold open={state.tableOpen} onToggle={(open) => send({ type: "table", open })}>
         <ValueTable {...tableFor(state)} />
       </TableFold>
@@ -194,14 +167,16 @@ export default function VectorRank({ setup: setupId }: VectorRankProps) {
       handleLabels={handlesFor(state).map(({ label }) => label)}
     >
       <div className="ms-vec ms-vec-rank">
-        <p className="ms-vec-status">
-          <SpokenText line={statusLine(state)} />
+        <p className="ms-vec-status" data-room={statusRoom}>
+          <span>
+            <SpokenText line={statusLine(state)} />
+          </span>
         </p>
         <div className="ms-vec-body">
           <div ref={planeRef} className="ms-vec-plane">
             <Plane state={state} size={planeSize} onMove={moveArrow} />
-            {/* While the arrows can move the note keeps its room: under a narrow plane, leaving would shift the buttons. */}
-            {(note || canMove(state)) && <ChalkNote long={setup.chalk.long} short={setup.chalk.short} isAway={!note} />}
+            {/* Once Check has answered the note keeps its room: under a narrow plane, leaving would shift the buttons. */}
+            {(note || state.checked) && <ChalkNote long={setup.chalk.long} short={setup.chalk.short} isAway={!note} />}
           </div>
           <div className="ms-vec-side">
             {verdict && (
@@ -217,12 +192,42 @@ export default function VectorRank({ setup: setupId }: VectorRankProps) {
               ))}
             </div>
             {/* Last in the page, so Tab goes from the verdict, which Check focuses, to the controls Check opened. The styles
-                draw them first, right under the plane, where neither the verdict nor the readouts can shift a button. */}
+                draw them first, right under the plane, where neither the verdict nor the readouts can shift a button. The
+                switch stands above the step buttons, which leave while its view is on. */}
+            {switchLabel && setup.view && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={otherViewOn}
+                className="ms-board-button ms-board-switch"
+                {...refusedBy(switchRefusal ? switchReasonId : null)}
+                onClick={() => send({ type: "view", view: otherViewOn || !setup.view ? "arrows" : setup.view })}
+              >
+                {switchLabel}
+              </button>
+            )}
+            {switchRefusal && (
+              <RefusalNote id={switchReasonId}>
+                <SpokenText line={refusalText(state, switchRefusal)} />
+              </RefusalNote>
+            )}
             {canMove(state) && (
               <>
                 <TrayChoice legend={MOVE_LEGEND} options={arrowOptions(moverOptions(setup), 0)} value={String(state.mover)} onChange={(value) => send({ type: "mover", index: Number(value) })} />
                 <RankSteppers state={state} onStep={(axis, direction) => send({ type: "step", axis, direction })} />
               </>
+            )}
+            {presets.length > 0 && (
+              <PresetButtons
+                label={CONTROL_LABELS.presets}
+                caption={CONTROL_LABELS.presetsCaption}
+                presets={presets}
+                activeId={state.activePreset}
+                onPick={(id) => {
+                  const action: RankAction = { type: "preset", id };
+                  pickPreset(action, announcementFor(state, action) ?? "");
+                }}
+              />
             )}
           </div>
         </div>

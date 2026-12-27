@@ -2690,6 +2690,21 @@
 	min-block-size: 0;
 }
 
+/* The other view's words, unseen and unread, in the same place as the line's own. */
+.ms-vec-rank .ms-vec-status[data-room] {
+	display: grid;
+}
+
+.ms-vec-rank .ms-vec-status[data-room] > span,
+.ms-vec-rank .ms-vec-status[data-room]::after {
+	grid-area: 1 / 1;
+}
+
+.ms-vec-rank .ms-vec-status[data-room]::after {
+	content: attr(data-room) / '';
+	visibility: hidden;
+}
+
 /* The column's gap is the verdict's space. */
 .ms-vec-rank .ms-vec-feedback {
 	margin-block-start: 0;
@@ -2714,15 +2729,25 @@
 }
 
 
-/* The note keeps its room while two rankings agree, or the step buttons under a narrow plane would jump. */
+/* The note keeps its room while it has nothing to say, or the buttons under a narrow plane would jump. */
 .ms-vec-rank .ms-chalk-note.is-away {
 	visibility: hidden;
 }
 
 /* Drawn right under the plane, so that neither the verdict nor the readouts can push a button between two presses. In the
  * page they come after both, so Tab goes from the verdict, which Check focuses, to the controls it opened. */
+.ms-vec-rank .ms-vec-side > .ms-board-switch,
+.ms-vec-rank .ms-vec-side > .ms-board-refusal {
+	order: -3;
+	justify-self: start;
+}
+
 .ms-vec-rank .ms-vec-side > .ms-choice,
 .ms-vec-rank .ms-vec-side > .ms-vec-steppers {
+	order: -2;
+}
+
+.ms-vec-rank .ms-vec-side > .ms-board-presets {
 	order: -1;
 }
 /* ---- end VectorRank ---- */
