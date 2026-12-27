@@ -1,7 +1,8 @@
 // The seven published batch-1 FunctionCurve islands as markup: the server-rendered HTML from dist/, and the hydrated
 // DOM at the opening and after each step of a fixed action list per island. Written once, at the commit before
 // FunctionCurve grows its logit family, and compared again after every later change to the board kit (decision 0034).
-// Never regenerate them: a change here is a change to a published page.
+// Never regenerate them: a change here is a change to a published page. One ruled difference: the live region is empty once
+// a board has answered (decision 0037), which `withLiveRegionEmptied` writes into the hydrated fixture as it is read.
 //
 // Usage: npm run build, npm run preview -- --port 4322, then
 //   npx -y -p playwright@1.65.1 -c "node scripts/fixtures/capture-function-curve-islands.mjs [--write] [--url http://localhost:4322]"
@@ -264,9 +265,9 @@ async function controlFor(island, action, where) {
 const isRefused = async (control) => (await control.getAttribute('aria-disabled')) === 'true';
 
 /**
- * A slider announces its value KEYBOARD_COMMIT_DELAY_MS after a key unless another key or a Check comes first, and a
- * passed Check says nothing that would replace a guess already announced. So on a slow machine the live region would
- * hold the guess, which reads like a change to the board: say that the run was too slow instead.
+ * A slider announces its value KEYBOARD_COMMIT_DELAY_MS after a key unless another key or a Check comes first. So on a slow
+ * machine the live region would hold the guess, which reads like a change to the board: say that the run was too slow
+ * instead.
  */
 function assertAheadOfCommit(sinceMs, where) {
 	const elapsed = performance.now() - sinceMs;
@@ -349,11 +350,41 @@ async function hydratedFixture(baseUrl) {
 	}
 }
 
+/** The step of each board whose Check answers it, right after a miss or a refused press. */
+const ANSWERING_STEPS = {
+	'doubling-jar': 'guess ArrowRight ×3 (night 10), then Check (passed)',
+	'exp-slope': 'guess ArrowRight ×4 (slope 1), then Check (passed)',
+	'chain-of-rulers': 'guess ArrowRight ×16 (slope 8), then Check (passed)',
+	'strips-to-area': 'guess ArrowRight ×5 (5/16), then Check (passed)',
+	'area-so-far': "choose the hill's top, then Check",
+	'stack-layers': 'choose the dot at 1, 1, then Check',
+	'activation-slopes': 'guess ArrowRight ×5 (slope 0.25), then Check (passed)',
+};
+const LIVE_REGION = /(<p class="sr-only" aria-live="polite">)([^<]*)(<\/p>)/g;
+
+/**
+ * The hydrated fixture as the pages read since decision 0037. The fixture was written while a board that had answered kept
+ * the last "Not yet: ..." or "Pick ... first." in its live region; now it empties the region. Only the answering step of
+ * each board changes, and only that text, which must be the one the step before it left there.
+ */
+export function withLiveRegionEmptied(fixture) {
+	const lines = fixture.split('\n');
+	for (const [setupId, step] of Object.entries(ANSWERING_STEPS)) {
+		const name = `<!-- ${setupId}, hydrated, ${step} -->`;
+		const at = lines.indexOf(name);
+		if (at < 0 || lines.indexOf(name, at + 1) >= 0) throw new Error(`capture-function-curve-islands: the fixture must hold "${name}" once`);
+		const [before, regions] = [at - 1, at + 1].map((line) => [...lines[line].matchAll(LIVE_REGION)]);
+		if (regions.length !== 1 || before.length !== 1 || regions[0][2] === '' || regions[0][2] !== before[0][2]) throw new Error(`capture-function-curve-islands: ${setupId} holds no text left over from the step before "${step}"`);
+		lines[at + 1] = lines[at + 1].replace(LIVE_REGION, '$1$3');
+	}
+	return lines.join('\n');
+}
+
 const CONTEXT_CHARS = 120;
 
 /** False at the first line that differs, after printing the text around the first differing character. */
-function compare(path, actual) {
-	const expected = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+function compare(path, actual, ruled = (fixture) => fixture) {
+	const expected = ruled(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'));
 	if (expected === actual) return true;
 	const want = expected.split('\n');
 	const got = actual.split('\n');
@@ -384,7 +415,7 @@ async function main() {
 		console.log(`wrote ${SSR_FIXTURE} and ${HYDRATED_FIXTURE}`);
 		return;
 	}
-	const same = [compare(SSR_FIXTURE, ssr), compare(HYDRATED_FIXTURE, hydrated)].every(Boolean);
+	const same = [compare(SSR_FIXTURE, ssr), compare(HYDRATED_FIXTURE, hydrated, withLiveRegionEmptied)].every(Boolean);
 	if (!same) process.exit(1);
 	console.log('function curve islands match the fixtures');
 }
