@@ -26899,7 +26899,7 @@ async function pageQuoteCurveBoard(setupId) {
 	const steppers = readText('src/components/react/vectorBoard/VectorSteppers.tsx');
 	assert.match(steppers, /className="ms-vec-steppers-head" aria-hidden="true">\s*<span \/>\s*<span>\{headers\.x\}<\/span>\s*<span>\{headers\.y\}<\/span>/);
 	assert.match(steppers, /<span className="ms-vec-steppers-name" aria-hidden="true">\s*\{row\.name\}\s*<\/span>\s*\{stepper\(row\.stepId, "x", row\.x\)\}\s*\{stepper\(row\.stepId, "y", row\.y\)\}/);
-	assert.match(steppers, /\{stepButton\(id, axis, -1\)\}\s*<span className="ms-vec-value">\{value\}<\/span>\s*\{stepButton\(id, axis, 1\)\}/);
+	assert.match(steppers, /\{stepButton\(-1\)\}\s*<span className="ms-vec-value">\{value\}<\/span>\s*\{stepButton\(1\)\}/);
 
 	// The note's rule finds city-walk by the start of the board's name: before Check, after it, and on no other setup.
 	const { SETUPS } = await import('../src/components/react/vectorBoard/setups.ts');
