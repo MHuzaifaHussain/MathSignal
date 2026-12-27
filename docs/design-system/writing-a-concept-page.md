@@ -37,7 +37,7 @@ Concept pages (any page inside a subject) must set these fields; the build stops
 | `primaryQuery`, `searchIntent` | The plain search phrase the page answers ([SEO guide](../seo/README.md)), and the intent that follows from the type: `learn` (A, B), `solve` (C), `compare` (D), `apply` (E) or `reference` (F) |
 | `depthStatus` | `spine` while only the spine is written, `complete` once folds, frontier and checks are in |
 
-Add new symbols to `src/data/notation.mjs` and new sources to `src/data/references.mjs` (with the date you opened them). `npm run check:content` checks every id before the build ([decision 0009](../decisions/0009-single-sources-of-truth.md)).
+Add new symbols to `src/data/notation.mjs` and new sources to `src/data/references.mjs` (with the date you opened them). `npm run check:content` checks every id before the build ([decision 0009](../decisions/0009-single-sources-of-truth.md)). A source's `note` shows on every page that lists it, so when several pages use different places of one source, put each place in `locators` with the pages that use it; the check refuses a shared note over 650 characters.
 
 ## Releasing a page
 

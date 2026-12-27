@@ -52,7 +52,7 @@ The closing sections, each under its own `##` heading in the page. All three rea
 
 - `Takeaways` lists the frontmatter `takeaways` (three to five sentences).
 - `ConceptMap` lists "Builds on" and "Leads to" from `src/data/topics.mjs`. Topics without a page show as "coming soon" instead of a broken link. It is a `nav` landmark only when it holds at least one link.
-- `References` lists the frontmatter `references` ids, resolved from `src/data/references.mjs`, each with an `id="ref-…"` anchor that `Cite` links to.
+- `References` lists the frontmatter `references` ids, resolved from `src/data/references.mjs`, each with an `id="ref-…"` anchor that `Cite` links to. After an entry come its `note` and the places in its `locators` that name this page.
 
 ## Teaching layers
 

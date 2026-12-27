@@ -5,11 +5,15 @@
 // `surnames` lists every author's surname, in order, when one has a particle ("de Amorim", "von Hippel"); without it the
 // surname is the last word of the name. check-content.mjs requires it whenever a name has a lowercase particle.
 
-// `note` shows under the entry on every page that cites it, so it stays short enough to read there. A book cited by many
-// pages keeps the full list of places the site uses in `locators`, which is never rendered: it is the record reviewers
-// check page locators against.
+// `note` shows under the entry on every page that lists the source, so it stays short enough to read there. When several
+// pages use different places of one source, `locators` holds the places, each with the pages that use it, and a page's
+// list shows its own places only; `npm run check:content` refuses a long note on a source that several pages list.
+// A plain string in `locators` is never rendered: it is the record reviewers check page locators against, for a book
+// whose pages give the place next to each citation.
 
-/** @typedef {{ id: string, authors: string[], surnames?: string[], year: number, title: string, venue?: string, url: string, note?: string, locators?: string, checked: string }} Reference */
+/** @typedef {{ pages: string[], text: string }} Place A place in a source, and the route ids of the pages that show it. */
+
+/** @typedef {{ id: string, authors: string[], surnames?: string[], year: number, title: string, venue?: string, url: string, note?: string, locators?: string | Place[], checked: string }} Reference */
 
 /** @type {Reference[]} */
 export const REFERENCES = [
@@ -110,7 +114,41 @@ export const REFERENCES = [
 		title: 'Mathematics for machine learning',
 		venue: 'Cambridge University Press',
 		url: 'https://mml-book.github.io/',
-		note: 'Section 6.1.2: a random variable as a function X: Ω → T, the two-coin head count X(hh) = 2, X(ht) = X(th) = 1, X(tt) = 0, essentially a lookup table on a finite sample space, and the margin note that the name misleads because a random variable is a function. Example 6.1: two draws with replacement and P(X = 2) = 0.09, P(X = 1) = 0.42, P(X = 0) = 0.49. Equation (6.8): the law P_X(S) = P(X ∈ S) = P(X⁻¹(S)). Definition 6.2: the cumulative distribution function, with "smaller than or equal to". Section 6.3, equation (6.20): the sum rule (marginalization property), and the remark that high-dimensional sums have no known polynomial-time exact algorithm. Section 6.5, the Gaussian distribution. Section 11.1, equation (11.3): the Gaussian mixture model. Section 11.4.2, equations (11.63)–(11.66b): the likelihood of a latent-variable model, found by summing out the latent variable, recovers (11.3). Chapter 6 locators follow the online draft of 2024-01-15. Chapter 5 introduction, p. 141: many approaches extend to sub-differentials of functions that are continuous but not differentiable at some points. Section 5.1, p. 141: Definition 5.1 and equation (5.3), the difference quotient as the slope of a secant; Definition 5.2 and equation (5.4), the derivative as its limit (written for h > 0). Example 5.2, p. 142: the derivative of xⁿ. Section 5.1.2, p. 145, equations (5.29)–(5.32): the product, quotient, sum and chain rules. Section 6.2.2, Definition 6.1, equations (6.15)–(6.16): a probability density function, P(a ≤ X ≤ b) as an integral, and P(X = x) = 0. Section 6.2.3, Example 6.3 and Table 6.1: a continuous uniform density beside a discrete one, and a density need not be at most 1. Section 6.4.1: Definition 6.3, equations (6.28)–(6.29), the expected value of g(X), with the margin note on the law of the unconscious statistician; p. 188, the median, more robust to outliers than the mean, with the remark that generalizing it beyond one dimension is non-trivial because there is no obvious way to sort points, and the mode, of which there may be many; Example 6.4, a bimodal distribution; the remark that the expected value is a linear operator, equations (6.34a)–(6.34d); Definition 6.7, the variance, and equations (6.43)–(6.44), the variance as an expected squared distance and the raw-score formula, with the margin note that when its two terms are huge and nearly equal, floating-point arithmetic loses precision. Section 6.4.2, pp. 191–192: population statistics against empirical statistics computed from a finite data set; Definition 6.9, p. 192, equation (6.41): the empirical mean. Section 6.6, Examples 6.8 and 6.9, equations (6.92)–(6.97): the Bernoulli distribution Ber(μ) and the binomial distribution Bin(N, μ), with μ the chance of success. Section 5.1.2, Example 5.5, pp. 145–146: the chain rule on (2x + 1)⁴. Section 5.6, pp. 159–162, equations (5.111) and (5.119)–(5.121): a deep network as a composition; reverse mode (backpropagation) against forward mode, and reverse mode as much cheaper when the input dimension is much higher than the label dimension. Definition 6.5, equations (6.35)–(6.36), p. 190: covariance. Section 6.4.4, equations (6.46)–(6.49), p. 193: means and variances of sums and differences. Section 6.4.5, p. 194: Definition 6.10, independence and its consequences; Example 6.5, equation (6.54), zero covariance without independence. Section 6.2, p. 178: the names probability mass function for a discrete X and cumulative distribution function for P(X ≤ x) of a continuous X. Definition 6.2, p. 181: its margin note that there are cdfs which do not have corresponding pdfs. Section 6.4.1, p. 188: the median as the value where the cdf is 0.5. Section 6.7.1, p. 215: the distribution function technique; Example 6.16, p. 216. Section 3.1, pp. 71–72: Definition 3.1, what makes a function a norm; Example 3.1, equation (3.3), the Manhattan (ℓ1) norm; Example 3.2, equation (3.4), the Euclidean (ℓ2) norm, the book\'s default; Figure 3.3, their sets of norm 1. Section 3.3, pp. 75–76: the Manhattan norm comes from no inner product; the Cauchy–Schwarz inequality (3.17); Definition 3.6 and equation (3.21), the distance ‖x − y‖; the properties of a metric; a distance needs only a norm; inner product and distance behave in opposite directions. Section 3.4, pp. 76–77: equations (3.24)–(3.25), the cosine of the angle; Example 3.6, cos ω = 3/√10.',
+		locators: [
+			{ pages: ['probability/random-variables-and-distributions'], text: 'Section 6.1.2: a random variable as a function X: Ω → T, the two-coin head count X(hh) = 2, X(ht) = X(th) = 1, X(tt) = 0, essentially a lookup table on a finite sample space, and the margin note that the name misleads because a random variable is a function.' },
+			{ pages: ['probability/random-variables-and-distributions'], text: 'Example 6.1: two draws with replacement and P(X = 2) = 0.09, P(X = 1) = 0.42, P(X = 0) = 0.49.' },
+			{ pages: ['probability/random-variables-and-distributions'], text: 'Equation (6.8): the law P_X(S) = P(X ∈ S) = P(X⁻¹(S)).' },
+			{ pages: ['probability/random-variables-and-distributions', 'probability/pmf-vs-pdf-vs-cdf'], text: 'Definition 6.2: the cumulative distribution function, with "smaller than or equal to".' },
+			{ pages: ['probability/law-of-total-probability'], text: 'Section 6.3, equation (6.20): the sum rule (marginalization property), and the remark that high-dimensional sums have no known polynomial-time exact algorithm.' },
+			{ pages: ['statistics/normal-distribution'], text: 'Section 6.5, the Gaussian distribution.' },
+			{ pages: ['probability/law-of-total-probability'], text: 'Section 11.1, equation (11.3): the Gaussian mixture model.' },
+			{ pages: ['probability/law-of-total-probability'], text: 'Section 11.4.2, equations (11.63)–(11.66b): the likelihood of a latent-variable model, found by summing out the latent variable, recovers (11.3).' },
+			{ pages: ['probability/random-variables-and-distributions', 'probability/law-of-total-probability', 'statistics/normal-distribution', 'probability/probability-density-functions', 'probability/expectation-and-variance', 'statistics/descriptive-statistics', 'probability/binomial-distribution', 'probability/sums-of-random-variables', 'probability/pmf-vs-pdf-vs-cdf'], text: 'Chapter 6 locators follow the online draft of 2024-01-15.' },
+			{ pages: ['calculus/derivatives'], text: 'Chapter 5 introduction, p. 141: many approaches extend to sub-differentials of functions that are continuous but not differentiable at some points.' },
+			{ pages: ['calculus/derivatives'], text: 'Section 5.1, p. 141: Definition 5.1 and equation (5.3), the difference quotient as the slope of a secant; Definition 5.2 and equation (5.4), the derivative as its limit (written for h > 0).' },
+			{ pages: ['calculus/derivatives'], text: 'Example 5.2, p. 142: the derivative of xⁿ.' },
+			{ pages: ['calculus/derivatives', 'calculus/chain-rule'], text: 'Section 5.1.2, p. 145, equations (5.29)–(5.32): the product, quotient, sum and chain rules.' },
+			{ pages: ['probability/probability-density-functions'], text: 'Section 6.2.2, Definition 6.1, equations (6.15)–(6.16): a probability density function, P(a ≤ X ≤ b) as an integral, and P(X = x) = 0.' },
+			{ pages: ['probability/probability-density-functions'], text: 'Section 6.2.3, Example 6.3 and Table 6.1: a continuous uniform density beside a discrete one, and a density need not be at most 1.' },
+			{ pages: ['probability/expectation-and-variance'], text: 'Section 6.4.1: Definition 6.3, equations (6.28)–(6.29), the expected value of g(X), with the margin note on the law of the unconscious statistician.' },
+			{ pages: ['statistics/descriptive-statistics', 'probability/pmf-vs-pdf-vs-cdf'], text: 'Section 6.4.1, p. 188: the median, more robust to outliers than the mean, with the remark that generalizing it beyond one dimension is non-trivial because there is no obvious way to sort points, and the mode, of which there may be many.' },
+			{ pages: ['statistics/descriptive-statistics'], text: 'Example 6.4, a bimodal distribution.' },
+			{ pages: ['probability/expectation-and-variance'], text: 'The remark that the expected value is a linear operator, equations (6.34a)–(6.34d); Definition 6.7, the variance, and equations (6.43)–(6.44), the variance as an expected squared distance and the raw-score formula, with the margin note that when its two terms are huge and nearly equal, floating-point arithmetic loses precision.' },
+			{ pages: ['statistics/descriptive-statistics'], text: 'Section 6.4.2, pp. 191–192: population statistics against empirical statistics computed from a finite data set; Definition 6.9, p. 192, equation (6.41): the empirical mean.' },
+			{ pages: ['probability/binomial-distribution'], text: 'Section 6.6, Examples 6.8 and 6.9, equations (6.92)–(6.97): the Bernoulli distribution Ber(μ) and the binomial distribution Bin(N, μ), with μ the chance of success.' },
+			{ pages: ['calculus/chain-rule'], text: 'Section 5.1.2, Example 5.5, pp. 145–146: the chain rule on (2x + 1)⁴.' },
+			{ pages: ['calculus/chain-rule'], text: 'Section 5.6, pp. 159–162, equations (5.111) and (5.119)–(5.121): a deep network as a composition; reverse mode (backpropagation) against forward mode, and reverse mode as much cheaper when the input dimension is much higher than the label dimension.' },
+			{ pages: ['probability/sums-of-random-variables'], text: 'Definition 6.5, equations (6.35)–(6.36), p. 190: covariance.' },
+			{ pages: ['probability/sums-of-random-variables'], text: 'Section 6.4.4, equations (6.46)–(6.49), p. 193: means and variances of sums and differences.' },
+			{ pages: ['probability/sums-of-random-variables'], text: 'Section 6.4.5, p. 194: Definition 6.10, independence and its consequences; Example 6.5, equation (6.54), zero covariance without independence.' },
+			{ pages: ['probability/pmf-vs-pdf-vs-cdf'], text: 'Section 6.2, p. 178: the names probability mass function for a discrete X and cumulative distribution function for P(X ≤ x) of a continuous X.' },
+			{ pages: ['probability/pmf-vs-pdf-vs-cdf'], text: 'Definition 6.2, p. 181: its margin note that there are cdfs which do not have corresponding pdfs.' },
+			{ pages: ['probability/pmf-vs-pdf-vs-cdf'], text: 'Section 6.4.1, p. 188: the median as the value where the cdf is 0.5.' },
+			{ pages: ['probability/pmf-vs-pdf-vs-cdf'], text: 'Section 6.7.1, p. 215: the distribution function technique; Example 6.16, p. 216.' },
+			{ pages: ['linear-algebra/vector-norms'], text: 'Section 3.1, pp. 71–72: Definition 3.1, what makes a function a norm; Example 3.1, equation (3.3), the Manhattan (ℓ1) norm; Example 3.2, equation (3.4), the Euclidean (ℓ2) norm, the book\'s default; Figure 3.3, their sets of norm 1.' },
+			{ pages: ['linear-algebra/vector-norms', 'linear-algebra/dot-product-vs-cosine-vs-euclidean-distance'], text: 'Section 3.3, pp. 75–76: the Manhattan norm comes from no inner product; the Cauchy–Schwarz inequality (3.17); Definition 3.6 and equation (3.21), the distance ‖x − y‖; the properties of a metric; a distance needs only a norm; inner product and distance behave in opposite directions.' },
+			{ pages: ['linear-algebra/dot-product-vs-cosine-vs-euclidean-distance'], text: 'Section 3.4, pp. 76–77: equations (3.24)–(3.25), the cosine of the angle; Example 3.6, cos ω = 3/√10.' },
+		],
 		checked: '2026-11-28',
 	},
 	{
@@ -120,7 +158,17 @@ export const REFERENCES = [
 		title: 'Foundations of the theory of probability',
 		venue: 'Chelsea Publishing Company',
 		url: 'https://archive.org/details/foundationsofthe00kolm',
-		note: 'English translation edited by Nathan Morrison. Chapter I, §1: Axioms I–V; Chapter I, §5, pp. 8–12: independence as what gives probability theory its own character, and which real events may be treated as independent as a question beyond the book; Definition II and equation (4): mutual independence of n events needs 2ⁿ − n − 1 equations; equation (5): P(A₁A₂) = P(A₁)P(A₂); footnote 11: the complements follow; footnote 12: Bernstein\'s four-point example, independent in pairs but not mutually; Theorem III: with positive probabilities, independence means conditional equals unconditional; the definition uses no conditional probability;Chapter I, §4: conditional probability, the multiplication theorem, the theorem on total probability and the theorem of Bayes; Chapter II, §1: Axiom VI (continuity) and its equivalence, given Axioms I–V, to countable (complete) additivity; Chapter V, §§1–3: conditional probability with respect to a partition or a random variable, unique only to within equivalence, the Borel paradox, and conditioning on a random variable. Chapter I, §5, p. 8: mathematically, random variables are functions measurable with respect to P(A), and their expectations are Lebesgue integrals. Chapter III, §1, equations (1)–(2): the probability function of a single-valued function, defined through the pre-image, and its composition rule. Chapter III, §2: a real single-valued function is a random variable if {x < a} is an event for every real a; its distribution function F(a) = P{x < a} is non-decreasing and continuous from the left.',
+		note: 'English translation edited by Nathan Morrison.',
+		locators: [
+			{ pages: ['probability/probability-axioms', 'probability/sample-spaces-and-events'], text: 'Chapter I, §1: Axioms I–V.' },
+			{ pages: ['probability/independence'], text: 'Chapter I, §5, pp. 8–12: independence as what gives probability theory its own character, and which real events may be treated as independent as a question beyond the book; Definition II and equation (4): mutual independence of n events needs 2ⁿ − n − 1 equations; equation (5): P(A₁A₂) = P(A₁)P(A₂); footnote 11: the complements follow; footnote 12: Bernstein\'s four-point example, independent in pairs but not mutually; Theorem III: with positive probabilities, independence means conditional equals unconditional; the definition uses no conditional probability.' },
+			{ pages: ['probability/bayes-theorem', 'probability/conditional-probability'], text: 'Chapter I, §4: conditional probability, the multiplication theorem, the theorem on total probability and the theorem of Bayes.' },
+			{ pages: ['probability/probability-axioms', 'probability/sample-spaces-and-events'], text: 'Chapter II, §1: Axiom VI (continuity) and its equivalence, given Axioms I–V, to countable (complete) additivity.' },
+			{ pages: ['probability/conditional-probability'], text: 'Chapter V, §§1–3: conditional probability with respect to a partition or a random variable, unique only to within equivalence, the Borel paradox, and conditioning on a random variable.' },
+			{ pages: ['probability/random-variables-and-distributions'], text: 'Chapter I, §5, p. 8: mathematically, random variables are functions measurable with respect to P(A), and their expectations are Lebesgue integrals.' },
+			{ pages: ['probability/random-variables-and-distributions'], text: 'Chapter III, §1, equations (1)–(2): the probability function of a single-valued function, defined through the pre-image, and its composition rule.' },
+			{ pages: ['probability/random-variables-and-distributions'], text: 'Chapter III, §2: a real single-valued function is a random variable if {x < a} is an event for every real a; its distribution function F(a) = P{x < a} is non-decreasing and continuous from the left.' },
+		],
 		checked: '2026-11-25',
 	},
 	{
@@ -151,7 +199,26 @@ export const REFERENCES = [
 		title: 'Deep learning',
 		venue: 'MIT Press',
 		url: 'https://www.deeplearningbook.org/contents/mlp.html',
-		note: 'Chapter 6, deep feedforward networks. Section 6.1, pp. 167–172, equations (6.3)–(6.11): learning XOR; the linear model\'s solution w = 0, b = 1/2 outputs 0.5 everywhere, a network whose hidden layer is linear stays linear, so a nonlinear activation is needed (p. 168), and the two-unit ReLU solution with outputs 0, 1, 1, 0, whose pre-activations lie on a line (pp. 171–172); gradient descent would rarely find such integer solutions (p. 172). Figure 6.3, p. 170: ReLU as the recommended default, nearly linear. Section 6.2.1.1, p. 175: learning conditional distributions with maximum likelihood; the log in the negative log-likelihood undoes the exp of some output units, which avoids saturation. Sections 6.2.2.2 and 6.2.2.3: sigmoid output units for a binary variable and softmax output units for a distribution over n classes. Section 6.2.1.2, p. 177, equations (6.14)–(6.16): minimizing mean squared error predicts the mean of y for each x, and mean absolute error the median; both often give poor results with saturating output units. Section 6.2.2.2, pp. 178–180, equations (6.19)–(6.26): sigmoid units for Bernoulli output distributions and their loss; p. 179, the log in the cost function undoes the exp of the sigmoid, and equations (6.24)–(6.26) write the loss as a softplus. Section 6.3, pp. 188–193: ReLU is not differentiable at 0 and software returns a one-sided derivative (p. 188); equation (6.36), h = g(Wᵀx + b), no learning where the activation is zero, and generalizations with a slope for z < 0: absolute value rectification, leaky ReLU (0.01), parametric ReLU and maxout (pp. 189–190); equations (6.38)–(6.39), sigmoid and tanh saturation with tanh(z) = 2 sigmoid(2z) − 1, which can make gradient-based learning very difficult, so their use as hidden units in feedforward networks is now discouraged, and tanh preferred since tanh(0) = 0 (p. 191); many activations perform comparably, an all-linear network is linear, the low-rank factorization, softplus discouraged and hard tanh (pp. 192–193). Section 6.4.1, pp. 194–197: universal approximation and its extension to ReLU, non-polynomial activations, the exponential number of regions of a deep rectifier network, Figure 6.5 (folding) and equation (6.42). Section 6.5, p. 200: back-propagation computes the gradient only, not the whole learning algorithm. Section 6.5.2, pp. 201–203, equations (6.44)–(6.46): the chain rule of calculus, not to be confused with that of probability, and back-propagation as the chain rule with an efficient order of operations. Section 6.5.3, pp. 204–206, Figure 6.9, equations (6.49)–(6.52): repeated subexpressions, stored against recomputed, and a cost linear in the number of edges, the same order as forward propagation; for complicated graphs there can be exponentially many wasted computations, making a naive implementation of the chain rule infeasible (p. 204). Section 6.3, p. 188: the design of hidden units is an extremely active area of research. Section 6.3.1, p. 189: setting every bias to a small positive value such as 0.1 makes ReLUs likely to start active. End of Section 6.3.3, p. 193: hidden unit design remains an active area of research. Section 6.2.2.2, p. 179: the variable z is called a logit, and the log in the cost undoes the exp of the sigmoid; p. 180: write the loss as a function of z for numerical stability. Section 6.2.1, p. 174: the total cost adds a regularization term to a primary cost. Section 6.2.1.1, p. 174, equations (6.12)–(6.13): the negative log-likelihood as the cost, equal to the cross-entropy, and mean squared error for a Gaussian output.',
+		note: 'Chapter 6, deep feedforward networks.',
+		locators: [
+			{ pages: ['ml/activation-functions'], text: 'Section 6.1, pp. 167–172, equations (6.3)–(6.11): learning XOR; the linear model\'s solution w = 0, b = 1/2 outputs 0.5 everywhere, a network whose hidden layer is linear stays linear, so a nonlinear activation is needed (p. 168), and the two-unit ReLU solution with outputs 0, 1, 1, 0, whose pre-activations lie on a line (pp. 171–172); gradient descent would rarely find such integer solutions (p. 172).' },
+			{ pages: ['ml/activation-functions'], text: 'Figure 6.3, p. 170: ReLU as the recommended default, nearly linear.' },
+			{ pages: ['calculus/logarithms-and-exponentials', 'probability/conditional-probability'], text: 'Section 6.2.1.1, p. 175: learning conditional distributions with maximum likelihood; the log in the negative log-likelihood undoes the exp of some output units, which avoids saturation.' },
+			{ pages: ['probability/bayes-theorem', 'probability/conditional-probability', 'probability/independence-vs-mutual-exclusivity', 'probability/probability-axioms', 'probability/random-variables-and-distributions', 'probability/sample-spaces-and-events'], text: 'Sections 6.2.2.2 and 6.2.2.3: sigmoid output units for a binary variable and softmax output units for a distribution over n classes.' },
+			{ pages: ['statistics/mean-vs-median-vs-mode', 'ml/loss-functions'], text: 'Section 6.2.1.2, p. 177, equations (6.14)–(6.16): minimizing mean squared error predicts the mean of y for each x, and mean absolute error the median; both often give poor results with saturating output units.' },
+			{ pages: ['probability/binomial-distribution', 'calculus/logarithms-and-exponentials', 'ml/sigmoid-and-logits'], text: 'Section 6.2.2.2, pp. 178–180, equations (6.19)–(6.26): sigmoid units for Bernoulli output distributions and their loss; p. 179, the log in the cost function undoes the exp of the sigmoid, and equations (6.24)–(6.26) write the loss as a softplus.' },
+			{ pages: ['ml/activation-functions'], text: 'Section 6.3, pp. 188–193: ReLU is not differentiable at 0 and software returns a one-sided derivative (p. 188); equation (6.36), h = g(Wᵀx + b), no learning where the activation is zero, and generalizations with a slope for z < 0: absolute value rectification, leaky ReLU (0.01), parametric ReLU and maxout (pp. 189–190); equations (6.38)–(6.39), sigmoid and tanh saturation with tanh(z) = 2 sigmoid(2z) − 1, which can make gradient-based learning very difficult, so their use as hidden units in feedforward networks is now discouraged, and tanh preferred since tanh(0) = 0 (p. 191); many activations perform comparably, an all-linear network is linear, the low-rank factorization, softplus discouraged and hard tanh (pp. 192–193).' },
+			{ pages: ['ml/activation-functions'], text: 'Section 6.4.1, pp. 194–197: universal approximation and its extension to ReLU, non-polynomial activations, the exponential number of regions of a deep rectifier network, Figure 6.5 (folding) and equation (6.42).' },
+			{ pages: ['calculus/chain-rule'], text: 'Section 6.5, p. 200: back-propagation computes the gradient only, not the whole learning algorithm.' },
+			{ pages: ['calculus/chain-rule'], text: 'Section 6.5.2, pp. 201–203, equations (6.44)–(6.46): the chain rule of calculus, not to be confused with that of probability, and back-propagation as the chain rule with an efficient order of operations.' },
+			{ pages: ['calculus/chain-rule'], text: 'Section 6.5.3, pp. 204–206, Figure 6.9, equations (6.49)–(6.52): repeated subexpressions, stored against recomputed, and a cost linear in the number of edges, the same order as forward propagation; for complicated graphs there can be exponentially many wasted computations, making a naive implementation of the chain rule infeasible (p. 204).' },
+			{ pages: ['ml/activation-functions'], text: 'Section 6.3, p. 188: the design of hidden units is an extremely active area of research.' },
+			{ pages: ['ml/activation-functions'], text: 'Section 6.3.1, p. 189: setting every bias to a small positive value such as 0.1 makes ReLUs likely to start active.' },
+			{ pages: ['ml/activation-functions'], text: 'End of Section 6.3.3, p. 193: hidden unit design remains an active area of research.' },
+			{ pages: ['ml/sigmoid-and-logits'], text: 'Section 6.2.2.2, p. 179: the variable z is called a logit, and the log in the cost undoes the exp of the sigmoid; p. 180: write the loss as a function of z for numerical stability.' },
+			{ pages: ['ml/loss-functions'], text: 'Section 6.2.1, p. 174: the total cost adds a regularization term to a primary cost.' },
+			{ pages: ['ml/loss-functions'], text: 'Section 6.2.1.1, p. 174, equations (6.12)–(6.13): the negative log-likelihood as the cost, equal to the cross-entropy, and mean squared error for a Gaussian output.' },
+		],
 		checked: '2026-11-28',
 	},
 	{
@@ -211,7 +278,16 @@ export const REFERENCES = [
 		title: 'Deep learning',
 		venue: 'MIT Press',
 		url: 'https://www.deeplearningbook.org/contents/ml.html',
-		note: 'Chapter 5, machine learning basics. Section 5.2, before 5.2.1: the i.i.d. assumptions, that examples are independent and that training and test sets are identically distributed. Section 5.5, equations (5.56)–(5.58), pp. 129–130: the maximum likelihood estimator as the argmax of a product over independent examples, which is prone to numerical underflow; the logarithm turns it into a sum. Section 5.4.2, equations (5.36)–(5.44), pp. 124–125: the sample variance dividing by m has bias −σ²/m, and dividing by m − 1 gives an unbiased estimator; unbiased estimators are not always the best. Section 5.4.3, p. 126: the standard error of the mean σ/√m, equation (5.46), and both square roots tend to underestimate the true standard deviation. Section 5.4.2, equations (5.21)–(5.28): the Bernoulli example, whose sample mean is unbiased. Section 5.4.3, p. 126: the 95% interval μ̂ₘ ± 1.96 SE, equation (5.47), from the normal approximation, and the Bernoulli variance θ(1 − θ)/m, equations (5.48)–(5.52). Section 5.5: calling the negative log-likelihood of a Bernoulli or softmax distribution "cross-entropy" is a misnomer.',
+		note: 'Chapter 5, machine learning basics.',
+		locators: [
+			{ pages: ['probability/independence'], text: 'Section 5.2, before 5.2.1: the i.i.d. assumptions, that examples are independent and that training and test sets are identically distributed.' },
+			{ pages: ['calculus/logarithms-and-exponentials', 'probability/independence'], text: 'Section 5.5, equations (5.56)–(5.58), pp. 129–130: the maximum likelihood estimator as the argmax of a product over independent examples, which is prone to numerical underflow; the logarithm turns it into a sum.' },
+			{ pages: ['statistics/variance-and-standard-deviation'], text: 'Section 5.4.2, equations (5.36)–(5.44), pp. 124–125: the sample variance dividing by m has bias −σ²/m, and dividing by m − 1 gives an unbiased estimator; unbiased estimators are not always the best.' },
+			{ pages: ['statistics/variance-and-standard-deviation', 'probability/binomial-distribution'], text: 'Section 5.4.3, p. 126: the standard error of the mean σ/√m, equation (5.46), and both square roots tend to underestimate the true standard deviation.' },
+			{ pages: ['probability/binomial-distribution'], text: 'Section 5.4.2, equations (5.21)–(5.28): the Bernoulli example, whose sample mean is unbiased.' },
+			{ pages: ['probability/binomial-distribution'], text: 'Section 5.4.3, p. 126: the 95% interval μ̂ₘ ± 1.96 SE, equation (5.47), from the normal approximation, and the Bernoulli variance θ(1 − θ)/m, equations (5.48)–(5.52).' },
+			{ pages: ['probability/binomial-distribution'], text: 'Section 5.5: calling the negative log-likelihood of a Bernoulli or softmax distribution "cross-entropy" is a misnomer.' },
+		],
 		checked: '2026-11-28',
 	},
 	{
@@ -221,7 +297,20 @@ export const REFERENCES = [
 		title: 'Deep learning',
 		venue: 'MIT Press',
 		url: 'https://www.deeplearningbook.org/contents/prob.html',
-		note: 'Chapter 3, probability and information theory. Section 3.2: a random variable is a variable that can take on different values randomly; discrete states can be named states with no numerical value. Section 3.3.1: probability mass functions, the notation x ∼ P(x), and the requirement that they sum to 1, called being normalized. Section 3.9.1, equations (3.16)–(3.18): the Bernoulli distribution. Section 3.9.2: the multinoulli (categorical) distribution, whose state 1 is not usually assumed to have numerical value 1. Sections 3.4–3.7 and 3.11: the sum rule (equation 3.3), conditional probability defined only when P > 0 (equation 3.5), the chain or product rule (equation 3.6), independence and conditional independence with the notation x ⊥ y and x ⊥ y | z (equations 3.7–3.8), and Bayes\' rule (equation 3.42). Section 3.3.2, p. 56: a probability density function need not satisfy p(x) ≤ 1 ("Note that we do not require p(x) ≤ 1"), only areas are probabilities, an infinitesimal region of volume δx holds probability p(x)δx, and the uniform density u(x; a, b), written x ∼ U(a, b). Section 3.8, equations (3.9)–(3.12): the expected value of a discrete and a continuous variable, linearity, and the variance, whose square root is the standard deviation. Section 3.12, equation (3.43): the wrong density for y = x/2 that integrates to 1/2. Section 3.13, equation (3.48), pp. 71–72: self-information −log P(x) in nats, with log the natural log; base-2 logarithms give bits. Section 3.9.4, p. 63, equation (3.25): the exponential density with the indicator 1_{x≥0}; (3.26) the Laplace density. Section 3.10, pp. 65–68, equations (3.30)–(3.41): the logistic sigmoid and why it suits a Bernoulli parameter, saturation, softplus, and the identities for the sigmoid\'s derivative, its symmetry, its inverse (the logit, a statistics term the book calls rarely used in machine learning) and softplus.',
+		note: 'Chapter 3, probability and information theory.',
+		locators: [
+			{ pages: ['probability/random-variables-and-distributions'], text: 'Section 3.2: a random variable is a variable that can take on different values randomly; discrete states can be named states with no numerical value.' },
+			{ pages: ['probability/random-variables-and-distributions'], text: 'Section 3.3.1: probability mass functions, the notation x ∼ P(x), and the requirement that they sum to 1, called being normalized.' },
+			{ pages: ['probability/random-variables-and-distributions'], text: 'Section 3.9.1, equations (3.16)–(3.18): the Bernoulli distribution.' },
+			{ pages: ['probability/random-variables-and-distributions'], text: 'Section 3.9.2: the multinoulli (categorical) distribution, whose state 1 is not usually assumed to have numerical value 1.' },
+			{ pages: ['probability/probability-rules-cheat-sheet'], text: 'Sections 3.4–3.7 and 3.11: the sum rule (equation 3.3), conditional probability defined only when P > 0 (equation 3.5), the chain or product rule (equation 3.6), independence and conditional independence with the notation x ⊥ y and x ⊥ y | z (equations 3.7–3.8), and Bayes\' rule (equation 3.42).' },
+			{ pages: ['probability/probability-density-functions'], text: 'Section 3.3.2, p. 56: a probability density function need not satisfy p(x) ≤ 1 ("Note that we do not require p(x) ≤ 1"), only areas are probabilities, an infinitesimal region of volume δx holds probability p(x)δx, and the uniform density u(x; a, b), written x ∼ U(a, b).' },
+			{ pages: ['probability/expectation-and-variance', 'probability/probability-density-functions'], text: 'Section 3.8, equations (3.9)–(3.12): the expected value of a discrete and a continuous variable, linearity, and the variance, whose square root is the standard deviation.' },
+			{ pages: ['probability/probability-density-functions'], text: 'Section 3.12, equation (3.43): the wrong density for y = x/2 that integrates to 1/2.' },
+			{ pages: ['calculus/logarithms-and-exponentials'], text: 'Section 3.13, equation (3.48), pp. 71–72: self-information −log P(x) in nats, with log the natural log; base-2 logarithms give bits.' },
+			{ pages: ['probability/exponential-distribution'], text: 'Section 3.9.4, p. 63, equation (3.25): the exponential density with the indicator 1_{x≥0}; (3.26) the Laplace density.' },
+			{ pages: ['ml/sigmoid-and-logits'], text: 'Section 3.10, pp. 65–68, equations (3.30)–(3.41): the logistic sigmoid and why it suits a Bernoulli parameter, saturation, softplus, and the identities for the sigmoid\'s derivative, its symmetry, its inverse (the logit, a statistics term the book calls rarely used in machine learning) and softplus.' },
+		],
 		checked: '2026-11-28',
 	},
 	{
@@ -231,7 +320,12 @@ export const REFERENCES = [
 		title: 'Deep learning',
 		venue: 'MIT Press',
 		url: 'https://www.deeplearningbook.org/contents/linear_algebra.html',
-		note: 'Chapter 2, linear algebra. Section 2.1: a vector is an ordered array of numbers with a bold lower-case name, in Rⁿ, written as a column, and can be read as a point in space; the transpose (equation 2.3); adding a vector to every row of a matrix is called broadcasting. Section 2.4, pp. 35–36: Ax as a linear combination of the columns, equation (2.27); a linear combination, equation (2.28); the span of a set of vectors; the column space (range); and linear dependence. Section 2.5, pp. 37–38, equations (2.30)–(2.34): the Lᵖ norm for p ≥ 1 and the three properties of a norm; L2 as the default; the squared L2 norm grows very slowly near the origin; the L1 and max (L∞) norms; why the count of nonzero entries is not a norm; the Frobenius norm; the dot product as ‖x‖₂‖y‖₂ cos θ.',
+		note: 'Chapter 2, linear algebra.',
+		locators: [
+			{ pages: ['linear-algebra/vectors'], text: 'Section 2.1: a vector is an ordered array of numbers with a bold lower-case name, in Rⁿ, written as a column, and can be read as a point in space; the transpose (equation 2.3); adding a vector to every row of a matrix is called broadcasting.' },
+			{ pages: ['linear-algebra/linear-combinations-and-span'], text: 'Section 2.4, pp. 35–36: Ax as a linear combination of the columns, equation (2.27); a linear combination, equation (2.28); the span of a set of vectors; the column space (range); and linear dependence.' },
+			{ pages: ['linear-algebra/vector-norms'], text: 'Section 2.5, pp. 37–38, equations (2.30)–(2.34): the Lᵖ norm for p ≥ 1 and the three properties of a norm; L2 as the default; the squared L2 norm grows very slowly near the origin; the L1 and max (L∞) norms; why the count of nonzero entries is not a norm; the Frobenius norm; the dot product as ‖x‖₂‖y‖₂ cos θ.' },
+		],
 		checked: '2026-11-28',
 	},
 	{
@@ -585,7 +679,13 @@ export const REFERENCES = [
 		title: 'Anomaly detection by robust statistics',
 		venue: 'WIREs Data Mining and Knowledge Discovery, 2018, widm.1236',
 		url: 'https://arxiv.org/abs/1707.09752',
-		note: 'Page numbers from the arXiv version 2, which may differ from the published article. Section "Estimating univariate location and scale", pp. 2–4: five measurements 6.27, 6.34, 6.25, 6.31, 6.28 and the typo 63.1, which moves the mean from 6.29 to 17.65 and the standard deviation from 0.035 to 25.41; the MAD with factor 1.4826; the masking effect, where the outlier\'s z-score stays below the cutoff 2.5; the breakdown values of the MAD and Qn (50%) and the normalized IQR (25%), and the lower efficiency of the robust estimates on clean normal data (p. 4). Conclusions, p. 23: future research should further improve the efficiency of the robust methodologies. Introduction, p. 1: masking and swamping, and that outliers may be errors or contain "valuable nuggets of information". Page 3, equation (3): the MAD; p. 4: the normalized IQR 0.7413 (Q₃ − Q₁) and, equation (5), the z-score rule with cutoff 2.5; p. 5: robust scores with the median and the MAD (equation (6)), Tukey\'s boxplot fence [Q₁ − 1.5 IQR, Q₃ + 1.5 IQR], and that the boxplot assumes symmetry and flags many regular points on skewed data.',
+		note: 'Page numbers from the arXiv version 2, which may differ from the published article.',
+		locators: [
+			{ pages: ['statistics/variance-and-standard-deviation', 'statistics/outlier-detection-z-score-vs-iqr', 'statistics/descriptive-statistics-cheat-sheet'], text: 'Section "Estimating univariate location and scale", pp. 2–4: five measurements 6.27, 6.34, 6.25, 6.31, 6.28 and the typo 63.1, which moves the mean from 6.29 to 17.65 and the standard deviation from 0.035 to 25.41; the MAD with factor 1.4826; the masking effect, where the outlier\'s z-score stays below the cutoff 2.5; the breakdown values of the MAD and Qn (50%) and the normalized IQR (25%), and the lower efficiency of the robust estimates on clean normal data (p. 4).' },
+			{ pages: ['statistics/variance-and-standard-deviation'], text: 'Conclusions, p. 23: future research should further improve the efficiency of the robust methodologies.' },
+			{ pages: ['statistics/outlier-detection-z-score-vs-iqr'], text: 'Introduction, p. 1: masking and swamping, and that outliers may be errors or contain "valuable nuggets of information".' },
+			{ pages: ['statistics/outlier-detection-z-score-vs-iqr'], text: 'Page 3, equation (3): the MAD; p. 4: the normalized IQR 0.7413 (Q₃ − Q₁) and, equation (5), the z-score rule with cutoff 2.5; p. 5: robust scores with the median and the MAD (equation (6)), Tukey\'s boxplot fence [Q₁ − 1.5 IQR, Q₃ + 1.5 IQR], and that the boxplot assumes symmetry and flags many regular points on skewed data.' },
+		],
 		checked: '2026-11-25',
 	},
 	{
@@ -654,7 +754,13 @@ export const REFERENCES = [
 		title: 'Deep learning',
 		venue: 'MIT Press',
 		url: 'https://www.deeplearningbook.org/contents/numerical.html',
-		note: 'Chapter 4, numerical computation. Section 4.1, pp. 78–79, equation (4.1): underflow and overflow, and softmax stabilized by subtracting the largest input; log softmax needs its own stable routine. Section 4.2, equation (4.2): the condition number. Section 4.3, pp. 80–83: the derivative f′(x) or dy/dx as the slope of f at x, f(x + ε) ≈ f(x) + εf′(x), moving against the sign of the derivative as gradient descent (Cauchy, 1847), Figures 4.1–4.2 (critical points, minima, maxima and saddle points), and equation (4.5), steepest descent with learning rate ε. Section 4.3.1 and Figure 4.6: a poor condition number makes gradient descent perform poorly, the long canyon.',
+		note: 'Chapter 4, numerical computation.',
+		locators: [
+			{ pages: ['calculus/logarithms-and-exponentials'], text: 'Section 4.1, pp. 78–79, equation (4.1): underflow and overflow, and softmax stabilized by subtracting the largest input; log softmax needs its own stable routine.' },
+			{ pages: ['statistics/standardization-vs-min-max-scaling'], text: 'Section 4.2, equation (4.2): the condition number.' },
+			{ pages: ['calculus/derivatives'], text: 'Section 4.3, pp. 80–83: the derivative f′(x) or dy/dx as the slope of f at x, f(x + ε) ≈ f(x) + εf′(x), moving against the sign of the derivative as gradient descent (Cauchy, 1847), Figures 4.1–4.2 (critical points, minima, maxima and saddle points), and equation (4.5), steepest descent with learning rate ε.' },
+			{ pages: ['statistics/standardization-vs-min-max-scaling'], text: 'Section 4.3.1 and Figure 4.6: a poor condition number makes gradient descent perform poorly, the long canyon.' },
+		],
 		checked: '2026-11-28',
 	},
 	{
@@ -674,7 +780,15 @@ export const REFERENCES = [
 		title: 'Deep learning',
 		venue: 'MIT Press',
 		url: 'https://www.deeplearningbook.org/contents/optimization.html',
-		note: 'Chapter 8, optimization for training deep models. Section 8.1, equation (8.2): the expected loss over the data-generating distribution, named the risk in Section 8.1.1; Section 8.1.1, equation (8.3): the empirical risk as the average over the training set. Section 8.1.3, equations (8.4)–(8.6): gradients as expectations estimated from minibatches; 10,000 examples cost 100 times more than 100 but cut the standard error of the mean only by a factor of 10. Section 8.1.3, pp. 277–279, equations (8.7)–(8.9): a minibatch gradient as an unbiased estimate of the generalization-error gradient while no example is reused; later epochs are biased for it. Section 8.1, p. 272, equation (8.1): the per-example loss averaged over the training set. Section 8.1.1, p. 273: the empirical risk (8.3) and empirical risk minimization; 0–1 loss has no useful derivatives. Section 8.1.2, pp. 273–274: surrogate loss functions (the negative log-likelihood for the 0–1 loss), the test 0–1 loss falling after the training 0–1 loss reaches zero, and early stopping on the true loss.',
+		note: 'Chapter 8, optimization for training deep models.',
+		locators: [
+			{ pages: ['probability/expectation-and-variance'], text: 'Section 8.1, equation (8.2): the expected loss over the data-generating distribution, named the risk in Section 8.1.1; Section 8.1.1, equation (8.3): the empirical risk as the average over the training set.' },
+			{ pages: ['probability/expectation-and-variance'], text: 'Section 8.1.3, equations (8.4)–(8.6): gradients as expectations estimated from minibatches; 10,000 examples cost 100 times more than 100 but cut the standard error of the mean only by a factor of 10.' },
+			{ pages: ['probability/linearity-of-expectation'], text: 'Section 8.1.3, pp. 277–279, equations (8.7)–(8.9): a minibatch gradient as an unbiased estimate of the generalization-error gradient while no example is reused; later epochs are biased for it.' },
+			{ pages: ['ml/loss-functions'], text: 'Section 8.1, p. 272, equation (8.1): the per-example loss averaged over the training set.' },
+			{ pages: ['ml/loss-functions'], text: 'Section 8.1.1, p. 273: the empirical risk (8.3) and empirical risk minimization; 0–1 loss has no useful derivatives.' },
+			{ pages: ['ml/loss-functions'], text: 'Section 8.1.2, pp. 273–274: surrogate loss functions (the negative log-likelihood for the 0–1 loss), the test 0–1 loss falling after the training 0–1 loss reaches zero, and early stopping on the true loss.' },
+		],
 		checked: '2026-11-28',
 	},
 	{
@@ -1524,7 +1638,12 @@ export const REFERENCES = [
 		title: 'Non-uniform random variate generation',
 		venue: 'Springer-Verlag',
 		url: 'https://luc.devroye.org/chapter_two.pdf',
-		note: 'Chapter II, section 3, the rejection method, pp. 42–43: the number of iterations N has expected value c, N is geometric with parameter p = 1/c, and c should be kept as small as possible. The author\'s free scan of chapter II. Section 2.1, "The inversion principle", Theorem 2.1, p. 28: for continuous F with F⁻¹(u) = inf{x : F(x) = u}, F⁻¹(U) has distribution function F, and F(X) is uniform on [0, 1]; the inversion algorithm, p. 28; Example 2.4, p. 30: inversion as the only truly universal method. Chapter III, section 2.1, p. 85, in the author\'s free scan chapter_three.pdf: discrete inversion, F(X − 1) < U ≤ F(X), and inversion by sequential search with E(X) + 1 comparisons on average.',
+		note: 'The author\'s free scan of chapter II.',
+		locators: [
+			{ pages: ['probability/waiting-times-geometric-distribution'], text: 'Chapter II, section 3, the rejection method, pp. 42–43: the number of iterations N has expected value c, N is geometric with parameter p = 1/c, and c should be kept as small as possible.' },
+			{ pages: ['probability/pmf-vs-pdf-vs-cdf'], text: 'Section 2.1, "The inversion principle", Theorem 2.1, p. 28: for continuous F with F⁻¹(u) = inf{x : F(x) = u}, F⁻¹(U) has distribution function F, and F(X) is uniform on [0, 1]; the inversion algorithm, p. 28; Example 2.4, p. 30: inversion as the only truly universal method.' },
+			{ pages: ['probability/pmf-vs-pdf-vs-cdf'], text: 'Chapter III, section 2.1, p. 85, in the author\'s free scan chapter_three.pdf: discrete inversion, F(X − 1) < U ≤ F(X), and inversion by sequential search with E(X) + 1 comparisons on average.' },
+		],
 		checked: '2026-11-28',
 	},
 	{
@@ -1711,7 +1830,14 @@ export const REFERENCES = [
 		title: 'An introduction to statistical learning, with applications in R',
 		venue: 'Springer, first edition',
 		url: 'https://www.statlearning.com/',
-		note: 'Read as the first edition, corrected at the 8th printing (2017), with the printed page numbers; the second edition and the Python edition were not opened. Section 4.3.1, "The logistic model", pp. 131–133: equation (4.1) and Figure 4.2 (p. 131), a straight line for p(X) predicts probabilities below 0 and above 1; the logistic function (4.2), an S-shaped curve between 0 and 1 (p. 132); (4.3), p(X)/[1 − p(X)] "is called the odds", from 0 to ∞, with p = 0.2 giving 1/4 and p = 0.9 giving 9; (4.4), the log-odds or logit is linear in X, so a one-unit increase in X changes the log odds by β₁ and multiplies the odds by e^β₁, while the change in p depends on X (pp. 132–133). Section 4.3.2, Table 4.1, p. 134: intercept −10.6513, balance 0.0055. Section 4.3.3, p. 134: predicted default probability 0.00576 at a $1,000 balance and 0.586 at $2,000; Table 4.2 and the student example, p. 135: 0.0431 and 0.0292. Section 2.2.1, pp. 29–30, equations (2.5)–(2.6): mean squared error, and test against training MSE. Section 3.1.1, p. 62, equations (3.3)–(3.4): residuals, the residual sum of squares and the least squares line (these two sections read in the 7th printing).',
+		note: 'Read as the first edition, corrected at the 8th printing (2017), with the printed page numbers; the second edition and the Python edition were not opened.',
+		locators: [
+			{ pages: ['ml/sigmoid-and-logits'], text: 'Section 4.3.1, "The logistic model", pp. 131–133: equation (4.1) and Figure 4.2 (p. 131), a straight line for p(X) predicts probabilities below 0 and above 1; the logistic function (4.2), an S-shaped curve between 0 and 1 (p. 132); (4.3), p(X)/[1 − p(X)] "is called the odds", from 0 to ∞, with p = 0.2 giving 1/4 and p = 0.9 giving 9; (4.4), the log-odds or logit is linear in X, so a one-unit increase in X changes the log odds by β₁ and multiplies the odds by e^β₁, while the change in p depends on X (pp. 132–133).' },
+			{ pages: ['ml/sigmoid-and-logits'], text: 'Section 4.3.2, Table 4.1, p. 134: intercept −10.6513, balance 0.0055.' },
+			{ pages: ['ml/sigmoid-and-logits'], text: 'Section 4.3.3, p. 134: predicted default probability 0.00576 at a $1,000 balance and 0.586 at $2,000; Table 4.2 and the student example, p. 135: 0.0431 and 0.0292.' },
+			{ pages: ['ml/loss-functions'], text: 'Section 2.2.1, pp. 29–30, equations (2.5)–(2.6): mean squared error, and test against training MSE.' },
+			{ pages: ['ml/loss-functions'], text: 'Section 3.1.1, p. 62, equations (3.3)–(3.4): residuals, the residual sum of squares and the least squares line (these two sections read in the 7th printing).' },
+		],
 		checked: '2026-11-28',
 	},
 	{
@@ -1994,6 +2120,12 @@ export function getReference(id) {
 	const reference = BY_ID.get(id);
 	if (!reference) throw new Error(`Unknown reference id "${id}". Add it to src/data/references.mjs after opening the source.`);
 	return reference;
+}
+
+/** What a page's reference list shows after the entry: the note, then the places that page uses. Empty when there is neither. */
+export function noteForPage(reference, pageId) {
+	const places = Array.isArray(reference.locators) ? reference.locators.filter((place) => place.pages.includes(pageId)) : [];
+	return [reference.note, ...places.map((place) => place.text)].filter(Boolean).join(' ');
 }
 
 /** An author's surname: from `surnames` when the entry lists them, otherwise the last word of the name. */

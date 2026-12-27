@@ -1,10 +1,11 @@
 ---
 // The page's reference list, from frontmatter `references` (ids in src/data/references.mjs; decision 0009).
-import { getReference } from '../data/references.mjs';
+import { getReference, noteForPage } from '../data/references.mjs';
 
-const ids = Astro.locals.starlightRoute.entry.data.references ?? [];
+const { entry } = Astro.locals.starlightRoute;
+const ids = entry.data.references ?? [];
 if (ids.length === 0) throw new Error('<References>: list the cited source ids in this page\'s frontmatter `references`.');
-const references = ids.map(getReference);
+const references = ids.map(getReference).map((reference) => ({ ...reference, shownNote: noteForPage(reference, entry.id) }));
 ---
 
 <ol class="references">
@@ -14,7 +15,7 @@ const references = ids.map(getReference);
 				{reference.authors.join(', ')} ({reference.year}).{' '}
 				<a href={reference.url}>{reference.title}</a>
 				{reference.venue && <>. {reference.venue}</>}.
-				{reference.note && <span class="note"> {reference.note}</span>}
+				{reference.shownNote && <span class="note"> {reference.shownNote}</span>}
 			</li>
 		))
 	}

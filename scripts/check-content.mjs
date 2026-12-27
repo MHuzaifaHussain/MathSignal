@@ -3,7 +3,8 @@
 //     prerequisites and leadsTo agree in both directions (backward once both topics are published), and a topic's status matches its page:
 //     published = a page that isn't a draft, planned = no page yet or a draft
 //   - notation and references: unique ids; every reference has an https URL and a `checked` date, and lists
-//     `surnames` when an author's name has a particle ("de Amorim"), so short citations keep it
+//     `surnames` when an author's name has a particle ("de Amorim"), so short citations keep it; a source that several
+//     pages list has a short note, and `locators` name only pages that list it, with a place for each of them
 //   - pages: every topic, reference, <Cite id> and <NotationKey symbols> id they use exists
 //   - distributions: a family's owner page, once it exists, shows <PropertiesTable family="…">; every table names a
 //     known family; a page with several tables gives all but one an `id` (decision 0023)
@@ -23,7 +24,7 @@ import { parseDocument } from 'yaml';
 import { TOPICS } from '../src/data/topics.mjs';
 import { NOTATION } from '../src/data/notation.mjs';
 import { propertyFamilies } from '../src/data/distributions.mjs';
-import { REFERENCES, shortCitation } from '../src/data/references.mjs';
+import { REFERENCES, noteForPage, shortCitation } from '../src/data/references.mjs';
 import { SITE_NAME } from '../src/seo/site.mjs';
 
 const DOCS_DIR = fileURLToPath(new URL('../src/content/docs/', import.meta.url));
@@ -34,6 +35,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // From docs/seo/README.md. Starlight appends " | MathSignal" to every page title.
 const DESCRIPTION_LENGTH = { min: 120, max: 160 };
 const MAX_FULL_TITLE_LENGTH = 60;
+/** Characters in a reference note that several pages show: about six lines on a desktop screen. */
+const MAX_SHARED_NOTE_LENGTH = 650;
 const TITLE_SUFFIX = ` | ${SITE_NAME}`;
 // Each page type owns one kind of search intent (docs/design-system/writing-a-concept-page.md).
 const INTENT_FOR_TYPE = { A: 'learn', B: 'learn', C: 'solve', D: 'compare', E: 'apply', F: 'reference' };
@@ -152,6 +155,48 @@ function checkCitationRules() {
 	assert.equal(surnameProblems({ ...vonHippel, surnames: undefined }).length, 1);
 	assert.equal(surnameProblems({ ...vonHippel, surnames: ['Hippel von'] }).length, 1);
 	assert.equal(surnameProblems({ ...deAmorim, surnames: ['de Amorim'] }).length, 1);
+}
+
+/**
+ * A note shows on every page that lists its source, so once several pages do, it stays short, and the places each page
+ * uses go in `locators`. Those name only pages that list the source, and leave none of them without a place.
+ */
+function locatorProblems(references, pages) {
+	const pagesByReference = new Map();
+	for (const { id, data } of pages) {
+		for (const reference of new Set(stringList(data.references))) pagesByReference.set(reference, [...(pagesByReference.get(reference) ?? []), id]);
+	}
+	return references.flatMap(({ id, note = '', locators }) => {
+		const citing = pagesByReference.get(id) ?? [];
+		const problems = [];
+		if (citing.length > 1 && note.length > MAX_SHARED_NOTE_LENGTH) {
+			problems.push(`references.mjs: "${id}" has a note of ${note.length} characters, shown on ${citing.length} pages; keep it to ${MAX_SHARED_NOTE_LENGTH} and put each page's places in \`locators\``);
+		}
+		if (!Array.isArray(locators)) return problems;
+		const named = new Set(locators.flatMap((place) => place.pages));
+		if (locators.some((place) => !place.text || place.pages.length === 0)) problems.push(`references.mjs: "${id}" has a place without text or pages in \`locators\``);
+		for (const page of named) if (!citing.includes(page)) problems.push(`references.mjs: "${id}" has a place for "${page}", which doesn't list it in frontmatter \`references\``);
+		for (const page of citing) if (!named.has(page)) problems.push(`references.mjs: "${id}" has no place in \`locators\` for "${page}", which lists it`);
+		return problems;
+	});
+}
+
+/** Pins the note and locator rules, and what a page shows, on made-up sources and pages. */
+function checkLocatorRules() {
+	const pages = ['a/one', 'a/two'].map((id) => ({ id, data: { references: ['book'] } }));
+	const longNote = 'n'.repeat(MAX_SHARED_NOTE_LENGTH + 1);
+	const split = { id: 'book', note: 'Chapter 1.', locators: [{ pages: ['a/one'], text: 'Section 1.1.' }, { pages: ['a/one', 'a/two'], text: 'Section 1.2.' }] };
+	assert.deepEqual(locatorProblems([split], pages), []);
+	assert.deepEqual(locatorProblems([{ id: 'book', note: longNote.slice(1), locators: 'A record that is not shown.' }], pages), []);
+	assert.deepEqual(locatorProblems([{ id: 'book', note: longNote }], pages.slice(1)), []);
+	assert.match(locatorProblems([{ id: 'book', note: longNote }], pages).join(), /shown on 2 pages; keep it to/);
+	assert.match(locatorProblems([split], pages.slice(1)).join(), /a place for "a\/one", which doesn't list it/);
+	assert.match(locatorProblems([{ ...split, locators: split.locators.slice(0, 1) }], pages).join(), /no place in `locators` for "a\/two"/);
+	assert.match(locatorProblems([{ ...split, locators: [...split.locators, { pages: [], text: 'Section 1.3.' }] }], pages).join(), /without text or pages/);
+	assert.equal(noteForPage(split, 'a/one'), 'Chapter 1. Section 1.1. Section 1.2.');
+	assert.equal(noteForPage(split, 'a/two'), 'Chapter 1. Section 1.2.');
+	assert.equal(noteForPage({ note: 'Chapter 1.', locators: 'A record that is not shown.' }, 'a/one'), 'Chapter 1.');
+	assert.equal(noteForPage({}, 'a/one'), '');
 }
 
 async function pageFiles(directory) {
@@ -616,6 +661,7 @@ async function main() {
 	checkCitationRules();
 	checkWordCounter();
 	checkPropertiesTableRules();
+	checkLocatorRules();
 	const pages = await readPages();
 	const pagesById = new Map(pages.map((page) => [page.id, page]));
 	const seo = seoProblems(pages);
@@ -625,6 +671,7 @@ async function main() {
 		...topicProblems(pagesById),
 		...duplicateIds(NOTATION, 'key', 'notation.mjs'),
 		...referenceProblems(),
+		...locatorProblems(REFERENCES, pages),
 		...pageProblems(pages),
 		...seo.problems,
 		...intentProblems(pages),
