@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type RefObject } from "react";
+import { hasAnswered } from "./announcer.ts";
 import type { CheckProgress } from "./guided.ts";
 import useAnnouncer from "./useAnnouncer.ts";
 import useCommittedSlider from "./useCommittedSlider.ts";
@@ -110,9 +111,10 @@ export default function useGuidedBoard<S extends CheckProgress & Refusable, A ex
     if (!action) return;
     const said = wiring.announcementFor(state, action);
     const delay = wiring.announceDelay?.(state, action);
-    if (said || delay !== undefined) announce(said ?? "", delay);
+    const answered = hasAnswered(action, state);
+    if (said || answered || delay !== undefined) announce(said ?? "", delay);
     // Check and "Show the answer" disappear once they've answered, so keyboard focus moves to the verdict.
-    if ((action.type === "check" || action.type === "show-answer") && state.checked) feedbackRef.current?.focus();
+    if (answered) feedbackRef.current?.focus();
   }, [state, announce, wiring]);
 
   const dispatchSilently = useCallback((action: A) => {

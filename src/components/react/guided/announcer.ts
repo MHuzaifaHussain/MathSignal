@@ -19,6 +19,16 @@ export interface Announcer {
 	cancel(): void;
 }
 
+/**
+ * True for the action that has just answered: Check passed, or "Show the answer". The verdict then takes focus and is read
+ * there, so nothing new goes to the live region. It has to be emptied instead, or a reader who browses to it finds the last
+ * "Not yet: ..." or "Pick ... first." (decision 0037).
+ * It is here and not in guided.ts because every board already loads this file with its live region.
+ */
+export function hasAnswered(action: { readonly type: string }, { checked }: { readonly checked: boolean }): boolean {
+	return checked && (action.type === 'check' || action.type === 'show-answer');
+}
+
 export function createAnnouncer(show: (text: string) => void, clock: Clock): Announcer {
 	let waiting: number | undefined;
 	let refill: number | undefined;

@@ -31958,4 +31958,87 @@ async function importMarkdown() {
 	assert.equal(source.split('<Text x={captionX}').length, 3, 'both captions take the moved place');
 }
 
+// ---- Polish: the live region is empty once a board has answered (decision 0037) ----
+// Check hands over to the verdict, which takes focus. The refusal or "Not yet: ..." said before it stayed in the live
+// region, where a reader who browses the board still found it. The wiring runs here with stand-ins for React's hooks.
+{
+	const { hasAnswered } = await import('../src/components/react/guided/announcer.ts');
+	const PROGRESS = { checked: { checked: true }, open: { checked: false } };
+	for (const [type, state, wanted] of [
+		['check', 'checked', true],
+		['show-answer', 'checked', true],
+		['check', 'open', false],
+		['preset', 'checked', false],
+		['reset', 'open', false],
+	]) assert.equal(hasAnswered({ type }, PROGRESS[state]), wanted, `"${type}" on a board that is ${state}`);
+
+	const HOOK = 'src/components/react/guided/useGuidedBoard.ts';
+	// One render, whose effects run at once: what a guided board says after an action, and whether its verdict takes focus.
+	const heard = renderOnServer(`
+		const { registerHooks } = await import('node:module');
+		const stub = (source) => 'data:text/javascript,' + encodeURIComponent(source);
+		const stubs = {
+			react: stub('const g = globalThis.wired; export const useState = (first) => [typeof first === "function" ? first() : first, () => {}]; export const useReducer = (reducer, arg, init) => [g.state ?? init(arg), () => {}]; export const useRef = (first) => { const ref = { current: first }; g.refs.push(ref); return ref; }; export const useCallback = (run) => run; export const useEffect = (run) => { g.effects.push(run); }; export const useLayoutEffect = useEffect;'),
+			'useAnnouncer.ts': stub('export default () => ["", (...said) => globalThis.wired.said.push(said)];'),
+		};
+		registerHooks({ resolve: (specifier, context, next) => { const url = context.parentURL?.includes('/react/guided/') && stubs[specifier.split('/').at(-1)]; return url ? { url, format: 'module', shortCircuit: true } : next(specifier, context); } });
+		const wired = globalThis.wired = { state: null, refs: [], effects: [], said: [] };
+		const { default: useGuidedBoard } = await import('./${HOOK}');
+		const after = (type, checked, line, wiring = {}) => {
+			Object.assign(wired, { state: { checked }, refs: [], effects: [], said: [] });
+			let focused = 0;
+			const board = useGuidedBoard({ reducer: (state) => state, announcementFor: () => line, sliderAction: () => null, sliderHolds: () => true, ...wiring }, null, () => null);
+			board.feedbackRef.current = { focus: () => { focused += 1; } };
+			board.send({ type });
+			wired.effects.forEach((run) => run());
+			return { said: wired.said, focused };
+		};
+		process.stdout.write(JSON.stringify({
+			passed: after('check', true, null),
+			shown: after('show-answer', true, null),
+			missed: after('check', false, 'Not yet.'),
+			quiet: after('stage', true, null),
+			spoken: after('preset', true, 'Base 2.'),
+			delayed: after('stage', true, null, { announceDelay: () => 0 }),
+		}));
+	`);
+	const saidOnce = (text) => [[text]];
+	const texts = ({ said }) => said.map(([text]) => [text]);
+	assert.deepEqual([texts(heard.passed), heard.passed.focused], [saidOnce(''), 1], 'a passed Check empties the region and focuses the verdict');
+	assert.deepEqual([texts(heard.shown), heard.shown.focused], [saidOnce(''), 1], 'so does "Show the answer"');
+	assert.deepEqual([texts(heard.missed), heard.missed.focused], [saidOnce('Not yet.'), 0], 'a miss is said and stays');
+	assert.deepEqual([texts(heard.quiet), heard.quiet.focused], [[], 0], 'a later action with nothing to say leaves the region alone, as before');
+	assert.deepEqual(texts(heard.spoken), saidOnce('Base 2.'));
+	assert.deepEqual(texts(heard.delayed), saidOnce(''), 'a board that sets a delay still empties it on every quiet action');
+
+	// The two boards that wire their reducer themselves.
+	const curve = readText('src/components/react/FunctionCurve.tsx');
+	assert.ok(curve.includes('const answered = hasAnswered(action, state);\n    if (said || answered) announce(said ?? "");'), 'FunctionCurve empties the region once it has answered');
+	const zBoard = readText('src/components/react/normalDistribution/ZBoard.tsx');
+	assert.ok(zBoard.includes('if (text || answered) announce(text ?? "");\n      if (answered) focusVerdict.current = true;'), 'so does the z-score board');
+
+	// The frozen markup of the seven batch-1 curve boards holds the old texts; its comparator knows this one difference.
+	const { withLiveRegionEmptied } = await import('./fixtures/capture-function-curve-islands.mjs');
+	const fixture = readText('scripts/fixtures/function-curve-islands-hydrated.html');
+	const wanted = withLiveRegionEmptied(fixture);
+	const [old, now] = [fixture, wanted].map((text) => text.split('\n'));
+	assert.equal(now.length, old.length);
+	const changed = old.flatMap((line, index) => (line === now[index] ? [] : [index]));
+	assert.equal(changed.length, 7, 'one state of each board');
+	for (const index of changed) {
+		const [, stale] = old[index].match(/aria-live="polite">((?:Not yet: |Pick )[^<]+)<\/p>/);
+		assert.equal(now[index], old[index].replace(`aria-live="polite">${stale}</p>`, 'aria-live="polite"></p>'), `${old[index - 1]}: nothing but the left-over text goes`);
+	}
+	// It still catches the old text, a miss that is no longer said, and any other change, in the answering states as elsewhere.
+	assert.notEqual(fixture, wanted, 'a page that keeps the old text differs');
+	const silentMiss = fixture.replace(/(aria-live="polite">)Not yet: [^<]+/, '$1');
+	assert.throws(() => withLiveRegionEmptied(silentMiss), /doubling-jar holds no text left over/);
+	for (const index of [changed[0], changed[6], changed[0] + 2]) {
+		const page = [...now];
+		page[index] = page[index].replace('class="ms-board-tray"', 'class="ms-board-tray moved"');
+		assert.notEqual(page.join('\n'), wanted, 'a change to the markup beside the region differs');
+	}
+	assert.throws(() => withLiveRegionEmptied(fixture.replace('<!-- exp-slope, hydrated, guess', '<!-- exp-slope, guess')), /must hold ".*exp-slope.*" once/);
+}
+
 console.log('Board check passed.');

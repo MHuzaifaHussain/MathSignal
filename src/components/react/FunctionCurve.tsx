@@ -3,6 +3,7 @@ import Board, { type InteractionSource } from "./Board";
 import ChalkNote from "./ChalkNote";
 import TrayChoice from "./TrayChoice";
 import TraySlider from "./TraySlider";
+import { hasAnswered } from "./guided/announcer.ts";
 import CheckButtons from "./guided/CheckButtons.tsx";
 import PresetButtons from "./guided/PresetButtons.tsx";
 import { RefusalNote } from "./guided/refusal.tsx";
@@ -187,9 +188,10 @@ export default function FunctionCurve({ setup: setupId }: FunctionCurveProps) {
     const action = lastAction.current;
     if (!action) return;
     const said = announcementFor(state, action);
-    if (said) announce(said);
+    const answered = hasAnswered(action, state);
+    if (said || answered) announce(said ?? "");
     // Check and "Show the answer" disappear once they've answered, so keyboard focus moves to the verdict.
-    if ((action.type === "check" || action.type === "show-answer") && state.checked) feedbackRef.current?.focus();
+    if (answered) feedbackRef.current?.focus();
   }, [state, announce]);
 
   const pressCheck = () => {

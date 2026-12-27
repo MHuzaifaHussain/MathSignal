@@ -137,8 +137,10 @@ export default function ZBoard({ setup: setupId }: { setup: ZSetupId }) {
       stateRef.current = next;
       dispatch(action);
       const text = announcementFor(previous, next, action);
-      if (text) announce(text);
-      if (action.type === "check" && revealed(next) && !revealed(previous)) focusVerdict.current = true;
+      const answered = action.type === "check" && revealed(next) && !revealed(previous);
+      // The verdict is read where focus lands, so the live region is emptied: no "Pick ... first." stays behind the answer.
+      if (text || answered) announce(text ?? "");
+      if (answered) focusVerdict.current = true;
     },
     [announce, sliderGuard],
   );
