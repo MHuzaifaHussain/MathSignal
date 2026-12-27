@@ -31412,4 +31412,136 @@ async function pageQuoteRankBoard(setupId) {
 	assert.match(css, /\.ms-with-mark > :not\(\.katex\),\s*\.ms-with-mark \.katex-html \{\s*white-space: normal;\s*\}/);
 }
 
+// ---- Page formulas: quotes beside a formula point the right way (decision 0037) ----
+// Astro's typographer can't see a formula, so it curled a quote beside one by what stood on its far side. A step after it
+// turns those quotes, and the build reads every finished page to see that it did.
+{
+	const { createMarkdownProcessor } = await import('@astrojs/markdown-remark');
+	const { default: remarkMath } = await import('remark-math');
+	const { default: rehypeKatex } = await import('rehype-katex');
+	const { katexOptions } = await import('../src/design/katex.mjs');
+	const { OBJECT, remarkFormulaQuotes, turnQuotes } = await import('../src/design/formula-quotes.mjs');
+	const { findWrongQuotes, formulaQuotesCheck } = await import('../src/design/formula-quotes-check.mjs');
+	const { renderTex } = await import('../src/design/renderTex.mjs');
+
+	// The rule alone, with F for a formula.
+	const turn = (line) => turnQuotes(line.replaceAll('F', OBJECT)).replaceAll(OBJECT, 'F');
+	for (const [line, expected] of [
+		['read as ”F given G”.', 'read as “F given G”.'],
+		['”F”', '“F”'],
+		['F‘s square', 'F’s square'],
+		['the vectors‘ F', 'the vectors‘ F'],
+		['(”F“)', '(“F”)'],
+		['”(F) then”', '“(F) then”'],
+		['a “F.“ Then', 'a “F.” Then'],
+		['“’F’ is one“ F', '“‘F’ is one“ F'],
+		['”‘F‘”', '“‘F’”'],
+		['F—”F”', 'F—“F”'],
+		['”2F“', '”2F”'],
+		// Quotes that don't touch a formula stay as the typographer left them, right or wrong.
+		['”word F word“', '”word F word“'],
+		['”word” F', '”word” F'],
+		['no formula: ”a“', 'no formula: ”a“'],
+		['straight "F" and \'F\'', 'straight "F" and \'F\''],
+	]) assert.equal(turn(line), expected, line);
+
+	// The site's own Markdown pipeline, with and without the step.
+	const pipeline = (...steps) => createMarkdownProcessor({ syntaxHighlight: false, remarkPlugins: [remarkMath, ...steps], rehypePlugins: [[rehypeKatex, katexOptions]] });
+	const pipelines = { without: await pipeline(), with: await pipeline(remarkFormulaQuotes) };
+	const render = (markdown, name) => pipelines[name].render(markdown);
+
+	// The faults found on the pages: wrong without the step, right with it, and nothing else changes.
+	const faults = [
+		['Read it as "$x$ given $y$".', '“'],
+		['Then $x$\'s square.', '’'],
+		['- one\n- the value "$x$ here" is', '“'],
+		['| a | b |\n|---|---|\n| so "$x$ here" | c |', '“'],
+		['## What does "$x$ given $y$" mean?', '“'],
+		['See *the "$x$ is* 2" part.', '“'],
+	];
+	for (const [markdown, quote] of faults) {
+		const before = await render(markdown, 'without');
+		const after = await render(markdown, 'with');
+		assert.ok(findWrongQuotes(before.code).wrong.length > 0, `"${markdown}" is wrong without the step`);
+		assert.deepEqual(findWrongQuotes(after.code).wrong, [], `"${markdown}" is right with it`);
+		const straight = (html) => html.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+		assert.equal(straight(after.code), straight(before.code), `"${markdown}" keeps everything but its quotes, ids included`);
+		assert.ok(after.code.includes(quote) && !before.code.includes(quote), markdown);
+	}
+	// The list "On this page" is made from the headings, after the step.
+	const [heading] = (await render('## What does "$x$ given $y$" mean?', 'with')).metadata.headings;
+	assert.ok(heading.text.startsWith('What does “') && heading.text.endsWith('” mean?'), heading.text);
+
+	// Right already, or not ours: the page comes out as it was.
+	for (const markdown of [
+		'She said "take $x$ first" and left.',
+		'So "$x$" is right, and "then $y$", too.',
+		'It isn\'t $x$, it\'s "the other one".',
+		'Run `print("$x$")` and `it\'s`.',
+		'```python\nprint("$x$", \'s\')\n```',
+		'So\n\n$$\n\\text{"a"}\n$$\n\n"after" it.',
+		'No formula, "at all".',
+	]) assert.equal((await render(markdown, 'with')).code, (await render(markdown, 'without')).code, `"${markdown}" is unchanged`);
+
+	// A component without text of its own, as Var and Cite are, counts as a word. MDX makes these nodes, so they are built here.
+	const text = (value) => ({ type: 'text', value });
+	const component = (name, ...children) => ({ type: 'mdxJsxTextElement', name, attributes: [], children });
+	const paragraph = (...children) => ({ type: 'paragraph', children });
+	const turnTree = (...children) => {
+		const tree = { type: 'root', children };
+		remarkFormulaQuotes()(tree);
+		return JSON.stringify(tree).match(/[“”‘’]/g).join('');
+	};
+	assert.equal(turnTree(paragraph(text('so ”'), component('Var'), text('” and '), component('Var'), text('‘s square'))), '“”’');
+	assert.equal(turnTree(paragraph(text('so ”'), component('Term', { type: 'inlineMath', value: 'x' }), text('“'))), '“”');
+	// A new paragraph, cell or component slot starts a new line of text.
+	assert.equal(turnTree(paragraph(text('one')), { type: 'mdxJsxFlowElement', name: 'Fold', attributes: [], children: [text('”'), { type: 'inlineMath', value: 'x' }] }), '“');
+	assert.equal(turnTree(paragraph(text('one'), { type: 'break' }, text('”'), { type: 'inlineMath', value: 'x' })), '“');
+
+	// The check on the finished pages can fail, and says where.
+	const x = renderTex('x');
+	for (const [html, count] of [
+		[`<p>so ”${x}” then</p>`, 1],
+		[`<p>so “${x}” then</p>`, 0],
+		[`<p>so &rdquo;${x}&rdquo; then</p>`, 1],
+		[`<p>the ${x}‘s square</p>`, 1],
+		[`<p>so <em>”${x}</em>“ then</p>`, 2],
+		// The spans that keep a mark on its formula's line may stand around both.
+		[`<p>so <span class="ms-with-mark">“${x}”</span> then</p>`, 0],
+		[`<p>so <span class="ms-with-mark">”${x}“</span> then</p>`, 2],
+		[`<p>so ”<code class="a">x</code>” then</p>`, 1],
+		[`<p>one</p><p>“${x}</p>`, 0],
+		[`<td>one</td><td>”${x}</td>`, 1],
+		[`<p>so <span class="katex-display">${x}</span>” then</p>`, 0],
+		[`<script>"”<span class='katex'>"</script><p>${x} then</p>`, 0],
+		[`<pre><code>”x“</code></pre><p>${x} then</p>`, 0],
+	]) assert.equal(findWrongQuotes(html).wrong.length, count, html.replaceAll(x, 'F'));
+
+	const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+	const { tmpdir } = await import('node:os');
+	const { join, sep } = await import('node:path');
+	const { pathToFileURL } = await import('node:url');
+	const folder = await mkdtemp(join(tmpdir(), 'formula-quotes-'));
+	try {
+		const file = pathToFileURL(join(folder, 'index.html'));
+		const said = [];
+		const check = async (html) => {
+			await writeFile(file, html);
+			await formulaQuotesCheck().hooks['astro:build:done']({ dir: pathToFileURL(folder + sep), assets: new Map([['/', [file]]]), logger: { info: (line) => said.push(line) } });
+		};
+		await check(`<p>so “${x}” then</p>`);
+		assert.deepEqual(said, ['the quotes beside 1 inline formulas on 1 pages point the right way.']);
+		await assert.rejects(check(`<p>so ”${x}” then</p>`), /1 quote\(s\) point the wrong way[\s\S]*index\.html: "so ”\[formula or code\]” then"/);
+		await assert.rejects(check('<p>nothing</p>'), /no inline formula/);
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+
+	// Both are wired in, and the step runs after remark-math, which makes the formulas it looks for.
+	const { readFileSync } = await import('node:fs');
+	const config = readFileSync(new URL('../astro.config.mjs', import.meta.url), 'utf8');
+	assert.match(config, /remarkPlugins: \[remarkMath, remarkFormulaQuotes\]/);
+	assert.match(config, /^\t\tformulaQuotesCheck\(\),$/m);
+}
+
 console.log('Board check passed.');

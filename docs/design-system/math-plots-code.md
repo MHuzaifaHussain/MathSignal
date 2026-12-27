@@ -27,6 +27,8 @@ A broken formula fails the build. rehype-katex on its own only logs a warning an
 
 Write punctuation right after an inline formula, outside the dollars: `$x$.`, `($x$)`. The build keeps the formula and the marks that touch it on one line (`src/design/formula-marks.mjs`), and it fails when a finished page holds a mark that could wrap away (decision 0037). A long formula still breaks between its pieces.
 
+Write straight quotes in prose; the build curls them. Astro's typographer can't see a formula, inline code, `<Var>` or `<Cite>` for what it is, so `remarkFormulaQuotes` (in `src/design/formula-quotes.mjs`) turns the quotes that touch one, and the build fails when a finished page still holds a quote beside a formula that points the wrong way (decision 0037).
+
 Color a variable only where the page is teaching it. In a long derivation, color the first and the key occurrences, not every one.
 
 ### Independence and perpendicular

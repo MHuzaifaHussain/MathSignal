@@ -6,6 +6,8 @@ import { unified } from '@astrojs/markdown-remark';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { katexOptions, rehypeKatexFailOnError } from './src/design/katex.mjs';
+import { remarkFormulaQuotes } from './src/design/formula-quotes.mjs';
+import { formulaQuotesCheck } from './src/design/formula-quotes-check.mjs';
 import { rehypeFormulaMarks } from './src/design/formula-marks.mjs';
 import { formulaMarksCheck } from './src/design/loose-marks.mjs';
 import { DOMAINS } from './src/design/domains.mjs';
@@ -30,7 +32,7 @@ export default defineConfig({
 		// Astro 7 defaults to the Sätteri processor, which renders $$ display math as a code block.
 		// The unified pipeline keeps remark-math + rehype-katex working.
 		processor: unified({
-			remarkPlugins: [remarkMath],
+			remarkPlugins: [remarkMath, remarkFormulaQuotes],
 			rehypePlugins: [[rehypeKatex, katexOptions], rehypeKatexFailOnError, rehypeFormulaMarks],
 		}),
 	},
@@ -99,6 +101,8 @@ export default defineConfig({
 		react(),
 		// Fails the build when a page's formulas can lose their punctuation to the next line.
 		formulaMarksCheck(),
+		// Fails the build when a quote beside a formula points the wrong way.
+		formulaQuotesCheck(),
 	],
 	vite: {
 		// Exact match only, so 'katex/dist/katex.min.css' (customCss) still resolves to the real package.
