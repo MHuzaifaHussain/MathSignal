@@ -132,7 +132,7 @@ The same three recipes work for any number of entries. Take (1, −2, 2, 4):
 - L2: √(1 + 4 + 4 + 16) = √25 = 5.
 - L-infinity: 4.
 
-A word embedding with 768 entries is measured the same way, though nobody can draw it.
+A word [embedding](/ml/embeddings/) with 768 entries is measured the same way, though nobody can draw it.
 
 <Simpler label="three rulers on a shorter trip" id="three-rulers">
 
@@ -333,7 +333,7 @@ Divide by 4: $(3/4, 1),$ whose largest entry is 1. It is a third point. All thre
 
 ### Penalties that keep the weights small
 
-Training makes one number as small as it can: the loss, which measures how wrong the model is. A penalty built from a norm of the weights can be added to the loss, so that large weights cost something. Training then makes the loss plus α times a penalty as small as possible, where α ≥ 0 sets how much the penalty counts (§7.1, p. 226) <Cite id="goodfellow2016reg" />. Half the squared L2 norm gives weight decay, also called ridge regression (p. 227). The L1 norm gives L1 regularization, used in the lasso (pp. 230–233) <Cite id="goodfellow2016reg" />.
+Training makes one number as small as it can: the [loss](/ml/loss-functions/), which measures how wrong the model is. A penalty built from a norm of the weights can be added to the loss, so that large weights cost something. Training then makes the loss plus α times a penalty as small as possible, where α ≥ 0 sets how much the penalty counts (§7.1, p. 226) <Cite id="goodfellow2016reg" />. Half the squared L2 norm gives weight decay, also called ridge regression (p. 227). The L1 norm gives L1 regularization, used in the lasso (pp. 230–233) <Cite id="goodfellow2016reg" />.
 
 The two act differently. Take a small loss with two weights:
 

@@ -400,7 +400,7 @@ A neural survival model can output a hazard for each input. In Kvamme and Borgan
 
 Check whether a library wants the rate λ or the mean 1/λ, which is called the scale. Python's `random.expovariate` <Cite id="python-random" /> and PyTorch's `Exponential` <Cite id="pytorch-distributions" /> take the rate. NumPy's `Generator.exponential` takes the scale <Cite id="numpy-exponential" />.
 
-You can also make a wait from a uniform random number U between 0 and 1, as −log(1 − U)/λ. Grinstead and Snell use −log(U)/λ, which has the same distribution (equation (5.5), p. 207) <Cite id="grinstead2003" />. The CDF page explains [why this gives exponential waits](/probability/pmf-vs-pdf-vs-cdf/#turning-uniform-numbers-into-samples).
+You can also make a wait from a uniform random number U between 0 and 1, as −log(1 − U)/λ. Grinstead and Snell use −log(U)/λ, which has the same distribution (equation (5.5), p. 207) <Cite id="grinstead2003" />. The first form comes from setting the CDF, 1 − e^(−λt), equal to U and solving for t. The CDF page shows [why reading a CDF backward gives the right waits](/probability/pmf-vs-pdf-vs-cdf/#turning-uniform-numbers-into-samples).
 
 ## Simulate bus waits in code
 
@@ -596,7 +596,7 @@ In 100,000 simulated waits, the share over 10 minutes and, among those, the shar
 
 **What the field looks like.** Wiegrebe and coauthors review 61 deep survival methods (§3.1) <Cite id="wiegrebe2023" />. Of these, 26 extend the Cox model, which lets inputs multiply a shared baseline hazard, and three build on piecewise exponential models. Many methods handle only the simplest setting: one kind of event, with some waits unfinished as in worked example 3 (abstract). Nine of the 61 are designed for competing risks, where any of several kinds of event can come first (§3.4.1, p. 17). Outcomes beyond these two settings are rarely addressed (§4, p. 22) <Cite id="wiegrebe2023" />.
 
-**What is open.** It is not settled which of these methods is best. The most popular score is the C-index, which checks whether the model ranks pairs of waits in the right order. The review cites work suggesting that most of the measures used so far are not proper scoring rules, so a model that reports the true chances need not get the best score. The review concludes that the published results can't be compared directly and asks for neutral benchmark studies (§3.6, pp. 20–21) <Cite id="wiegrebe2023" />. Training is a second open problem: the review notes that many losses built from parametric survival models are poorly conditioned, which makes them hard to optimize numerically (§4, p. 22) <Cite id="wiegrebe2023" />.
+**What is open.** It is not settled which of these methods is best. The most popular score is the C-index, which checks whether the model ranks pairs of waits in the right order. The review cites work suggesting that most of the measures used so far are not [proper scoring rules](/ml/loss-functions/#proper-scoring-rules-reward-the-truth), so a model that reports the true chances need not get the best score. The review concludes that the published results can't be compared directly and asks for neutral benchmark studies (§3.6, pp. 20–21) <Cite id="wiegrebe2023" />. Training is a second open problem: the review notes that many losses built from parametric survival models are poorly conditioned, which makes them hard to optimize numerically (§4, p. 22) <Cite id="wiegrebe2023" />.
 
 </ResearchFrontier>
 

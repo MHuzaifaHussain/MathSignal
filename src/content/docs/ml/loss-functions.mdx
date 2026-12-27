@@ -110,7 +110,7 @@ Write y for the true value and ŷ, "y hat", for the prediction. The miss, or res
 
 Both are 0 for a perfect prediction, and both treat a miss above like the same miss below. They differ on big misses. Child 7 (height 137 cm, arm span 126 cm) lies 9 cm below the best line and costs 81 cm² of its 324. Child 3 lies 1 cm above it and costs 1. Under absolute error they would cost 9 cm and 1 cm. The units differ too: squared error is in cm², absolute error in cm.
 
-So the loss decides which answer is best. If you must give one guess for a whole list of numbers, squared error is lowest at their mean and absolute error at their median (with an even count, every number between the two middle ones ties). The [mean, median and mode page](/statistics/mean-vs-median-vs-mode/#squared-error-predicts-the-mean-absolute-error-the-median) works this out.
+So the loss decides which answer is best. If you must give one guess for a whole list of numbers, squared error is lowest at their mean and absolute error at their median (with an even count, every number between the two middle ones ties). The [mean, median and mode page](/statistics/mean-vs-median-vs-mode/#squared-error-predicts-the-mean-absolute-error-the-median) works this out. The CDF page tilts the absolute error so that it [predicts any quantile](/probability/pmf-vs-pdf-vs-cdf/#quantiles-and-the-pinball-loss).
 
 <Simpler label="the nine misses as a table">
 
@@ -331,7 +331,7 @@ The usual loss is squared error for numbers and log loss for classes.
 
 Mean squared error is the most common measure for regression (James et al. §2.2.1, p. 29) <Cite id="james2013" />. Its curve is smooth, and its slope shrinks to 0 as a miss does.
 
-Probability gives another reason to use it. If each y is normally distributed around the model's prediction with the same spread, and the examples are independent, the settings that make the data most likely are the ones that minimize mean squared error (Goodfellow et al. §6.2.1.1, equation (6.13), p. 174) <Cite id="goodfellow2016" />. If a few wild values shouldn't pull the model, squared error is a poor choice.
+Probability gives another reason to use it. If each y is [normally distributed](/statistics/normal-distribution/) around the model's prediction with the same spread, and the examples are independent, the settings that make the data most likely are the ones that minimize mean squared error (Goodfellow et al. §6.2.1.1, equation (6.13), p. 174) <Cite id="goodfellow2016" />. If a few wild values shouldn't pull the model, squared error is a poor choice.
 
 ### Classification: train on log loss, report accuracy
 
@@ -343,7 +343,7 @@ The goal is a small loss on new examples, and the model with the lowest training
 
 ### Loss, metric and objective
 
-Three words are easy to mix up. The **loss** scores the predictions. A **metric**, such as accuracy, is the score you report. The **objective** is what training lowers: the loss alone, or the loss plus a term that keeps the weights small (Goodfellow et al. §6.2.1, p. 174) <Cite id="goodfellow2016" />. That term [moves the best weights](/linear-algebra/vector-norms/#penalties-that-keep-the-weights-small). Mean squared error can be all three.
+Three words are easy to mix up. The **loss** scores the predictions. A **metric**, such as accuracy, is the score you report. The **objective** is what training lowers: the loss alone, or the loss plus a term that keeps the weights small (Goodfellow et al. §6.2.1, p. 174) <Cite id="goodfellow2016" />. The norms page calls that term a penalty too, and shows how it [moves the best weights](/linear-algebra/vector-norms/#penalties-that-keep-the-weights-small). Mean squared error can be all three.
 
 ## Compute losses in code
 

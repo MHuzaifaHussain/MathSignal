@@ -161,7 +161,7 @@ Use the measure that ignores only what you can afford to lose.
 
 If a model learned the vectors, start with the score it was trained on, the one that training shaped. Then compare on your own data: for learned vectors, cosine sometimes works better than the dot product and sometimes worse (abstract) <Cite id="steck2024" />. If you scale everything to length 1, the three rank alike, so your real choice is whether length should count.
 
-If the entries are measurements in different units, one with big numbers can decide all three scores, so first [put them on one scale](/statistics/standardization-vs-min-max-scaling/#distances-let-the-biggest-unit-win). Subtracting the mean from every vector, the query included, moves the origin. That can change the dot product and cosine rankings but not the distances. The [embeddings page](/ml/embeddings/) shows why that matters.
+If the entries are measurements in different units, one with big numbers can decide all three scores, so first [put them on one scale](/statistics/standardization-vs-min-max-scaling/#distances-let-the-biggest-unit-win). Subtracting the mean from every vector, the query included, moves the origin. That can change the dot product and cosine rankings but not the distances. The [embeddings page](/ml/embeddings/#where-all-the-arrows-point) shows why that matters.
 
 ## Notation
 

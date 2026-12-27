@@ -170,7 +170,7 @@ Where the density is continuous, the [slope](/calculus/derivatives/) of the CDF 
 
 Check it with a scoop. On the Lopsided heap, the quarter centimeter just right of 1 cm holds F(1.25) − F(1) = 23/192 ≈ 0.12 of the sand. Divide by its width, 0.25 cm, and you get 23/48 ≈ 0.48 per cm, close to the pile's height of 1/2 at 1 cm. Thinner scoops get closer. This is the density page's [share divided by width](/probability/probability-density-functions/#height-is-share-per-unit-area-is-share), read off the CDF.
 
-The CDF is the [area under the density](/calculus/integrals-for-probability/) up to x, and the density is the slope of the CDF (Grinstead and Snell, Theorem 2.1, p. 61) <Cite id="grinstead2003" />.
+The CDF is the [area under the density](/calculus/integrals-for-probability/#areas-under-a-density-are-probabilities) up to x, and the density is the slope of the CDF (Grinstead and Snell, Theorem 2.1, p. 61) <Cite id="grinstead2003" />.
 
 <GoDeeper label="why the ramp has no steps" id="ramp-without-steps">
 
@@ -354,7 +354,7 @@ Solving F(x) = u gives x = 2√u for u up to 1/4, and x = 4 − √(12(1 − u))
 
 The τ-quantile of X is the value where the CDF first reaches τ, written F⁻¹(τ). At τ = 1/2 it is the median. For a continuous variable, that is where the CDF equals 0.5 (Deisenroth and coauthors, §6.4.1, p. 188) <Cite id="deisenroth2020" />. Stairs can jump past 0.5, as four coins do at 2 heads. At τ = 0.9 it is the 90th percentile.
 
-A model trained on [squared error](/ml/loss-functions/) predicts a mean. To predict a quantile, train it on the pinball loss. For an outcome y and a guess ŷ,
+A model trained on [squared error](/ml/loss-functions/#each-prediction-gets-a-penalty) predicts a mean. To predict a quantile, train it on the pinball loss. For an outcome y and a guess ŷ,
 
 $$
 \ell_\tau(y, \hat{y}) =
