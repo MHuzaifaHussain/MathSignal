@@ -82,15 +82,24 @@ function ShortHeadArrow({ head, ...arrow }: ComponentProps<typeof Vector> & { he
 /**
  * An arrow, or a labeled ring for a zero vector: Mafs would point a zero-length arrow's head east. `weight` is base px.
  * The head takes at most about half of the arrow; labelLayout.ts sizes it, so the labels keep clear of what is drawn.
+ * `under` is a wider line right beneath it. It ends at a shortened head's base, or its flat end would blunt the point.
  */
-export function Arrow({ tail = [0, 0], tip, color = plotColors.ink, weight = ARROW_WEIGHT, dashed = false }: { tail?: Vec2; tip: Vec2; color?: string; weight?: number; dashed?: boolean }) {
+export function Arrow({ tail = [0, 0], tip, color = plotColors.ink, weight = ARROW_WEIGHT, dashed = false, under = null }: { tail?: Vec2; tip: Vec2; color?: string; weight?: number; dashed?: boolean; under?: { color: string; weight: number } | null }) {
   const boardScale = useBoardScale();
   const { viewTransform } = useTransformContext();
   if (isZero(subtract(tip, tail))) return <Circle center={[tail[0], tail[1]]} radius={ZERO_RING_RADIUS} color={color} fillOpacity={0} weight={ZERO_RING_WEIGHT * boardScale} />;
   const arrow = { tail: [tail[0], tail[1]], tip: [tip[0], tip[1]], color, weight: weight * boardScale, style: dashed ? "dashed" : "solid" } satisfies ComponentProps<typeof Vector>;
   const drawnPx = vec.dist(vec.transform(arrow.tail, viewTransform), vec.transform(arrow.tip, viewTransform));
   const head = shortenedArrowhead(drawnPx / boardScale, weight);
-  return head ? <ShortHeadArrow {...arrow} head={head} /> : <Vector {...arrow} />;
+  const drawn = head ? <ShortHeadArrow {...arrow} head={head} /> : <Vector {...arrow} />;
+  if (!under) return drawn;
+  const underTip = head ? add(tail, scale(1 - (head.length * arrow.weight) / drawnPx, subtract(tip, tail))) : tip;
+  return (
+    <>
+      <Segment from={tail} to={underTip} color={under.color} weight={under.weight * boardScale} />
+      {drawn}
+    </>
+  );
 }
 
 /** A small open square at `corner`, with sides along the two unit directions. */

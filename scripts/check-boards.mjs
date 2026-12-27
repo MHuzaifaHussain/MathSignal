@@ -30022,7 +30022,7 @@ async function rankWords() {
 {
 	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
 	const { CASING_WEIGHT, OCHRE_UNDER_WEIGHT, RANK_LAYERS, ochreLayer, rankMarks } = await import('../src/components/react/vectorRank/rankMarks.ts');
-	const { ARROW_WEIGHT, OCHRE_WEIGHT } = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { ARROW_WEIGHT, OCHRE_WEIGHT, shortenedArrowhead } = await import('../src/components/react/vectorBoard/labelLayout.ts');
 	assert.deepEqual([OCHRE_UNDER_WEIGHT, CASING_WEIGHT, ARROW_WEIGHT, OCHRE_WEIGHT], [7, 5.5, 2.5, 3]);
 	assert.deepEqual([...RANK_LAYERS], ['ochre-under', 'query', 'stored', 'ochre-over', 'labels', 'handles']);
 	const preset = (id) => run(placed('three-scores'), { type: 'preset', id });
@@ -30069,16 +30069,16 @@ async function rankWords() {
 		};
 		return { id, covers, points: () => samplesOf(from, way, reach, () => width / 2) };
 	}
-	/** Mafs' arrowhead: 8 stroke widths long and as wide, its point on the tip. */
+	/** An arrowhead, its point on the tip: 8 stroke widths long and as wide, or shorter on a short arrow (decision 0037). */
 	function headShape(id, tip, weight) {
 		const reach = Math.hypot(...tip);
-		const back = [-tip[0] / reach, -tip[1] / reach];
+		const back = [-tip[0] / reach, -tip[1] / reach]; const { length, halfWidth } = shortenedArrowhead(reach, weight) ?? { length: 8, halfWidth: 4 };
 		const covers = (x, y) => {
 			const along = (x - tip[0]) * back[0] + (y - tip[1]) * back[1];
 			const aside = back[0] * (y - tip[1]) - back[1] * (x - tip[0]);
-			return along >= 0 && along <= 8 * weight && Math.abs(aside) <= along / 2;
+			return along >= 0 && along <= length * weight && Math.abs(aside) <= (along * halfWidth) / length;
 		};
-		return { id, covers, points: () => samplesOf(tip, back, 8 * weight, (along) => along / 2) };
+		return { id, covers, points: () => samplesOf(tip, back, length * weight, (along) => (along * halfWidth) / length) };
 	}
 	function* samplesOf(from, way, end, halfWidthAt) {
 		for (let along = SAMPLE_PX / 2; along < end; along += SAMPLE_PX) {
@@ -30217,7 +30217,7 @@ async function rankWords() {
 		assert.throws(() => scan('sample.tsx', broken), assert.AssertionError, `the scan catches ${broken}`);
 	}
 	const plane = readText(`${REACT}/vectorRank/RankPlane.tsx`);
-	assert.equal(plane.match(/\bweight=\{/g).length, 4, 'the segment, the circle, the line under an arrow, and the arrow');
+	assert.equal(plane.match(/\bweight=\{/g).length, 3, 'the segment, the circle, and the arrow, which draws the line under it');
 	assert.ok(plane.includes('layoutPlaneSize(size, boardScale)'), "names are placed at the plane's base size");
 	assert.ok(/import \{ Arrow, PlaneFrame \} from "\.\.\/vectorBoard\/VectorPlane\.tsx"/.test(plane));
 
@@ -31729,6 +31729,43 @@ async function pageQuoteRankBoard(setupId) {
 			}
 		}
 	}
+}
+
+// ---- VectorRank (decision 0037): a line beneath a short arrow ends at its head ----
+// The wide ochre line under the average, and the casing under a stored arrow, are flat at their end. Under a shortened
+// head they would blunt its point, so there they stop at the head's base. Under Mafs' own head they still reach the tip.
+{
+	const { shortenedArrowhead, ARROW_WEIGHT, OCHRE_WEIGHT } = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { CASING_WEIGHT, OCHRE_UNDER_WEIGHT } = await import('../src/components/react/vectorRank/rankMarks.ts');
+	const BOARD_UNITS = 11;
+	const cases = [164, 325, 440].flatMap((plane) => [[1, 0], [1, 1], [-2, 1], [4, 2]].flatMap((tip) => [[OCHRE_WEIGHT, OCHRE_UNDER_WEIGHT], [ARROW_WEIGHT, CASING_WEIGHT]].map(([weight, wide]) => ({ plane, tip, weight, wide }))));
+	const drawn = renderOnServer(`
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { Mafs } = await import('mafs');
+		const { Arrow } = await import('./src/components/react/vectorBoard/VectorPlane.tsx');
+		const half = ${BOARD_UNITS / 2};
+		const pages = ${JSON.stringify(cases)}.map(({ plane, tip, weight, wide }) =>
+			renderToStaticMarkup(createElement(Mafs, { width: plane, height: plane, viewBox: { x: [-half, half], y: [-half, half], padding: 0 }, pan: false, zoom: false }, createElement(Arrow, { tip, weight, color: 'ink', under: { color: 'wide', weight: wide } }))));
+		process.stdout.write(JSON.stringify(pages));
+	`);
+	const kinds = new Set();
+	cases.forEach(({ plane, tip, weight, wide }, index) => {
+		const where = `(${tip}) at ${weight} px on a ${plane}px plane`;
+		const wideLine = drawn[index].match(/<polyline points="([^"]+)"[^>]*>/);
+		const arrow = drawn[index].match(/<line x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"[^>]*marker-end/);
+		assert.ok(wideLine && arrow && wideLine.index < arrow.index, `${where}: the wide line is drawn, and first`);
+		assert.ok(wideLine[0].includes(`stroke-width="${wide}"`) && wideLine[0].includes('wide'), `${where}: ${wide} px wide, in its own color`);
+		const px = plane / BOARD_UNITS;
+		const points = wideLine[1].trim().split(/[\s,]+/).map((entry) => Number(entry) * px);
+		const [start, end] = [points.slice(0, 2), points.slice(2)];
+		assert.deepEqual(start.map(Math.abs), [0, 0], `${where}: from the origin`);
+		const lengths = [Math.hypot(...end), Math.hypot(arrow[3] - arrow[1], arrow[4] - arrow[2])];
+		const head = shortenedArrowhead(lengths[1], weight);
+		kinds.add(head !== null);
+		assert.ok(Math.abs(lengths[1] - lengths[0] - (head ? head.length * weight : 0)) < 1e-4, `${where}: the line beneath is ${lengths[0]} px of ${lengths[1]}`);
+	});
+	assert.equal(kinds.size, 2, 'both kinds of head are drawn');
 }
 
 console.log('Board check passed.');

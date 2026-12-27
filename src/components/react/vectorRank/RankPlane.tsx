@@ -12,7 +12,6 @@ import { axisNumberText, numbersUnder, rankLabels, unitNumbers } from "./rankLay
 import { rankMarks, type MarkTone, type RankMark } from "./rankMarks.ts";
 import type { RankState } from "./rankState.ts";
 
-const ORIGIN: Vec2 = [0, 0];
 const BOARD = symmetricBox(VIEW_LIMIT);
 const COLORS: Readonly<Record<MarkTone, string>> = { ink: plotColors.ink, ochre: plotColors.attention, board: "var(--ms-board)" };
 
@@ -27,13 +26,8 @@ function Mark({ mark }: { mark: RankMark }) {
   if (mark.kind === "segment") return <Segment from={mark.from} to={mark.to} color={COLORS[mark.tone]} weight={mark.weight * boardScale} />;
   if (mark.kind === "circle") return <Circle center={[0, 0]} radius={mark.radius} color={COLORS[mark.tone]} fillOpacity={0} weight={mark.weight * boardScale} svgEllipseProps={{ style: DOTTED }} />;
   const { tip, tone, weight, dashed, under } = mark;
-  return (
-    <>
-      {under && <Segment from={ORIGIN} to={tip} color={COLORS[under.tone]} weight={under.weight * boardScale} />}
-      {/* Arrow scales its own weight. */}
-      <Arrow tip={tip} color={COLORS[tone]} weight={weight} dashed={dashed} />
-    </>
-  );
+  // Arrow scales its own weights.
+  return <Arrow tip={tip} color={COLORS[tone]} weight={weight} dashed={dashed} under={under && { color: COLORS[under.tone], weight: under.weight }} />;
 }
 
 interface RankPlaneProps {
