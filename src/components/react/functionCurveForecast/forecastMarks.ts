@@ -29,8 +29,11 @@ export function pointAt(state: ForecastState): Vec {
 const Y_NUMBERS: Readonly<Record<Rule, readonly number[]>> = { absolute: [0.5, 1], squared: [0.5, 1], log: [1, 2, 3] };
 /** How far right of the y-axis its name starts: the log curve comes down steeply just beside that axis. */
 const NAME_SHIFT: Readonly<Record<Rule, number>> = { absolute: 0, squared: 0, log: 0.05 };
-/** The name "q" sits under its axis, or this part of the plane's top above it where a tangent runs through that spot. */
-const RAISED_NAME = 1 / 8;
+/**
+ * The name "q" sits under its axis, or where a tangent or, in large text, the number 1 takes that spot, above it at one
+ * of these parts of the plane's top.
+ */
+const RAISED_NAMES = [1 / 8, 1 / 4] as const;
 
 function axisMarks(rule: Rule, { view, axisNames }: PlaneView): Mark[] {
 	if (axisNames === null) throw new Error(`forecastMarks: the ${rule} plane has no axis names`);
@@ -39,7 +42,7 @@ function axisMarks(rule: Rule, { view, axisNames }: PlaneView): Mark[] {
 	const across: Vec = [right, 0];
 	const up: Vec = [0, top];
 	return [
-		{ kind: 'axis-name', at: across, ...INK_SOLID, weight: WEIGHTS.dot, label: markLabel(axisNames.x, across, 's', [[right, top * RAISED_NAME]]) },
+		{ kind: 'axis-name', at: across, ...INK_SOLID, weight: WEIGHTS.dot, label: markLabel(axisNames.x, across, 's', RAISED_NAMES.map((part): Vec => [right, top * part])) },
 		{ kind: 'axis-name', at: up, ...INK_SOLID, weight: WEIGHTS.dot, label: markLabel(axisNames.y, [NAME_SHIFT[rule], top], 'e') },
 		...Y_NUMBERS[rule].map((value): Mark => {
 			const at: Vec = [0, value];

@@ -31864,4 +31864,21 @@ async function pageQuoteRankBoard(setupId) {
 	assert.ok(readText('src/components/react/vectorBoard/VectorPlane.tsx').includes('axisNumberTest(layoutPlaneSize(size, boardScale))'), 'the plane thins its numbers at the base size');
 }
 
+// ---- Axis numbers with room (decision 0037): the forecast board's axis name keeps off the number 1 ----
+{
+	const fcLayout = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const State = await import('../src/components/react/functionCurveForecast/forecastState.ts');
+	const { forecastDrawing } = await import('../src/components/react/functionCurveForecast/forecastMarks.ts');
+	const opening = State.initialForecastState();
+	const answered = { ...opening, guessIndex: 10, checked: true };
+	const nameOf = (state, size) => fcLayout.layoutLabels(forecastDrawing(state), size).find(({ text }) => text === 'q');
+	// On a 320px page with a 24px font (164 base px) "q" stood against the 1 under the axis and read "1q". A third place,
+	// higher above the axis, keeps it off; where the first two serve, from 270px on, it is never used.
+	for (const state of [opening, answered]) {
+		assert.deepEqual(nameOf(state, 246 / 1.5).collisions, [], '"q" touches nothing in large text');
+		assert.ok(nameOf(state, 246 / 1.5).box.bottom > 0, '"q" stands above the axis there');
+		for (const size of [270, 325, 400]) assert.ok(nameOf(state, size).box.top < 0, `"q" stands under the axis at ${size}px`);
+	}
+}
+
 console.log('Board check passed.');
