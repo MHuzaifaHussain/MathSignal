@@ -34,7 +34,6 @@ import {
 } from "./describe.ts";
 import {
   MU_LABEL_AT,
-  ROW_CAPTION_X,
   RULER_LABEL_SIZE,
   SIGMA_LABEL_AT,
   UNIT_ROW_Y,
@@ -46,6 +45,7 @@ import {
   indexFromDragX,
   indexFromSlider,
   maxIndex,
+  rowCaptionX,
   rulerTicksWithRoom,
   shadePolygon,
   standardNormalDensity,
@@ -73,16 +73,18 @@ interface RulersProps {
  * because which labels have room depends on the plot's width.
  */
 function Rulers({ preset, shown, scale }: RulersProps) {
-  const ticks = rulerTicksWithRoom(preset, useUnitsPerPixel(scale));
+  const unitsPerPixel = useUnitsPerPixel(scale);
+  const ticks = rulerTicksWithRoom(preset, unitsPerPixel);
+  const captionX = rowCaptionX(preset, unitsPerPixel);
   return (
     <>
       {preset.unit && (
-        <Text x={ROW_CAPTION_X} y={UNIT_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.ink}>
+        <Text x={captionX} y={UNIT_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.ink}>
           {preset.unit}
         </Text>
       )}
       {shown && (
-        <Text x={ROW_CAPTION_X} y={Z_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.inkMuted}>
+        <Text x={captionX} y={Z_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.inkMuted}>
           z
         </Text>
       )}

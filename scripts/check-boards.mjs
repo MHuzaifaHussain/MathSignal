@@ -31921,4 +31921,30 @@ async function pageQuoteRankBoard(setupId) {
 	assert.deepEqual(rulerTicksWithRoom(nine, Z_WIDTH / LARGEST).map(({ unitLabel, zLabel }) => [unitLabel, zLabel]), [['118', '−2'], ['134', '0'], ['150', '2']]);
 }
 
+// ---- Axis numbers with room (decision 0037): the z-score rulers' captions stay inside the plot ----
+{
+	const { ROW_CAPTION_X, rowCaptionX, rulerTicksWithRoom } = await import('../src/components/react/normalDistribution/model.ts');
+	const { Z_PRESETS } = await import('../src/components/react/normalDistribution/setups.ts');
+	const Z_WIDTH = 8;
+	const LABEL = 11.4 * (14 / 18);
+	for (const [id, preset] of Object.entries(Z_PRESETS)) {
+		const half = preset.unit === 'cm' ? 9.4 : 4;
+		for (let size = 100; size <= 640; size += 1) {
+			const pixels = size / Z_WIDTH;
+			const ticks = rulerTicksWithRoom(preset, 1 / pixels);
+			const x = rowCaptionX(preset, 1 / pixels);
+			if (ticks.length === 7) {
+				assert.equal(x, ROW_CAPTION_X, `${id}: the caption hasn't moved at ${size}px`);
+				continue;
+			}
+			assert.ok((x + 4) * pixels - half >= 2 - 1e-9, `${id}: the edge doesn't cut the caption at ${size}px`);
+			const [first] = ticks;
+			const width = [...(first.unitLabel ?? first.zLabel)].length * LABEL;
+			assert.ok((first.z - x) * pixels - half - width / 2 >= 4.2 * (14 / 18) - 1e-9, `${id}: the moved caption keeps off ${first.zLabel} at ${size}px`);
+		}
+	}
+	const source = readText('src/components/react/normalDistribution/ZBoard.tsx');
+	assert.equal(source.split('<Text x={captionX}').length, 3, 'both captions take the moved place');
+}
+
 console.log('Board check passed.');

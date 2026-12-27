@@ -27,6 +27,8 @@ export const ROW_CAPTION_X = -3.75;
 export const RULER_LABEL_SIZE = 14;
 /** Half the captions' widths at RULER_LABEL_SIZE, in base px (measured in Edge on 2026-12-28). */
 const CAPTION_HALF_WIDTHS = { cm: 9.4, z: 4 } as const;
+/** The room a caption keeps from the plot's edge where it is moved in, in base px. */
+const CAPTION_EDGE_GAP = 2;
 /** The value marker, the board's one ochre element, in px at the base size. */
 export const VALUE_WEIGHT = 3;
 /**
@@ -140,23 +142,34 @@ export function rulerTicks(preset: ZPreset): RulerTick[] {
 	return ticks;
 }
 
-/**
- * The ticks whose labels have room: all seven, or in large text on a small phone every second one or fewer, always with
- * the mean (decision 0037). Both rows drop the same ticks, before Check too, so a value stays over its z; the unit row's
- * labels are the wider ones, so they decide where there is one. A row's caption counts as well.
- */
-export function rulerTicksWithRoom(preset: ZPreset, unitsPerPixel: number): RulerTick[] {
+const captionHalfWidth = (preset: ZPreset): number => CAPTION_HALF_WIDTHS[preset.unit || 'z'];
+
+/** The ticks whose labels have room beside each other and beside a caption at `captionX`. */
+function clearTicks(preset: ZPreset, unitsPerPixel: number, captionX: number): RulerTick[] {
 	const ticks = rulerTicks(preset);
 	const textOf = (z: number): string => {
 		const tick = ticks[z + Z_LIMIT];
 		return tick.unitLabel ?? tick.zLabel;
 	};
 	const labelScale = RULER_LABEL_SIZE / AXIS_TEXT_SIZE;
-	const captionEnd = ROW_CAPTION_X + CAPTION_HALF_WIDTHS[preset.unit || 'z'] * unitsPerPixel;
+	const captionEnd = captionX + captionHalfWidth(preset) * unitsPerPixel;
 	const clearsCaption = (z: number): boolean => z - captionEnd >= (numberTextWidth(textOf(z)) / 2 + MIN_NUMBER_GAP) * labelScale * unitsPerPixel;
 	const shown = xNumbersWithRoom(ticks.map(({ z }) => z), 1, unitsPerPixel * labelScale, textOf, clearsCaption);
 	return ticks.filter(({ z }) => shown.includes(z));
 }
+
+/** Where the row captions sit: ROW_CAPTION_X, or where ticks give way, far enough in that the plot's edge doesn't cut them. */
+export function rowCaptionX(preset: ZPreset, unitsPerPixel: number): number {
+	if (clearTicks(preset, unitsPerPixel, ROW_CAPTION_X).length === rulerTicks(preset).length) return ROW_CAPTION_X;
+	return Math.max(ROW_CAPTION_X, Z_VIEW_X[0] + (captionHalfWidth(preset) + CAPTION_EDGE_GAP) * unitsPerPixel);
+}
+
+/**
+ * The ticks whose labels have room: all seven, or in large text on a small phone every second one or fewer, always with
+ * the mean (decision 0037). Both rows drop the same ticks, before Check too, so a value stays over its z; the unit row's
+ * labels are the wider ones, so they decide where there is one. A row's caption counts as well.
+ */
+export const rulerTicksWithRoom = (preset: ZPreset, unitsPerPixel: number): RulerTick[] => clearTicks(preset, unitsPerPixel, rowCaptionX(preset, unitsPerPixel));
 
 /** The area under φ left of z: from the view's left edge along the curve to the marker, then down to the axis. */
 export function shadePolygon(z: number): vec.Vector2[] {
