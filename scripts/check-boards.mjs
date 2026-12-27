@@ -28494,7 +28494,7 @@ const scanForecastTexts = (texts, where) => {
 				forecast: ['>Forecast q<'],
 				guess: ['>Your best forecast<'],
 				chance: ['>Chance of rain<'],
-				check: ['>Check</button>', ...(Say.controlNames.check.length > 1 && state.misses >= 2 ? ['>Show the answer</button>'] : [])],
+				check: ['>Check</button>', ...(state.failedChecks >= 2 ? ['>Show the answer</button>'] : [])],
 				rule: ['>Absolute</button>', '>Squared</button>', '>Log</button>', ...(note ? [`<p class="ms-fncurve-note">${written(note)}</p>`] : [])],
 				tangent: ['>Tangent</button>'],
 				table: ['>Table view</button>', '<div class="ms-dist-table-fit"><table'],
