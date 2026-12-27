@@ -10,8 +10,10 @@ export function layoutPlaneSize(planeSize: number, scale: number): number {
 	return planeSize / scale;
 }
 
+/** The base size of Mafs' axis numbers, which every width below is for. Smaller numbers pass their plane's scale in proportion. */
+export const AXIS_TEXT_SIZE = 18;
 /**
- * Mafs' axis numbers as drawn, in base px (measured in Edge on 2026-12-27, 18px text): a digit or minus sign is 11.4
+ * Mafs' axis numbers as drawn, in base px (measured in Edge on 2026-12-27): a digit or minus sign is 11.4
  * wide and a decimal point or comma 4.2; a digit is 12 tall.
  */
 const AXIS_CHARACTER_WIDTH = 11.4;
@@ -35,11 +37,12 @@ function thinnedEvenly(values: readonly number[], step: number, keepApart: (one:
 
 /**
  * The x-axis numbers that have room side by side, from ascending multiples of `step`: all of them, or where two would
- * run together (a narrow plane in large text) every second one, every third, and so on, counted from 0.
+ * run together (a narrow plane in large text) every second one, every third, and so on, counted from 0. `isClear` says
+ * whether a number clears whatever else the caller draws in its row.
  */
-export function xNumbersWithRoom(values: readonly number[], step: number, unitsPerPixel: number, textOf: (value: number) => string): readonly number[] {
+export function xNumbersWithRoom(values: readonly number[], step: number, unitsPerPixel: number, textOf: (value: number) => string, isClear?: (value: number) => boolean): readonly number[] {
 	const halfWidth = (value: number) => numberTextWidth(textOf(value)) / 2;
-	return thinnedEvenly(values, step, (one, next) => (next - one) / unitsPerPixel - halfWidth(one) - halfWidth(next) >= MIN_NUMBER_GAP);
+	return thinnedEvenly(values, step, (one, next) => (next - one) / unitsPerPixel - halfWidth(one) - halfWidth(next) >= MIN_NUMBER_GAP, isClear);
 }
 
 /**

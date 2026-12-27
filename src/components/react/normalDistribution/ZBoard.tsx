@@ -13,7 +13,7 @@ import SpokenText from "../guided/SpokenText.tsx";
 import TableFold from "../guided/TableFold.tsx";
 import useAnnouncer from "../guided/useAnnouncer.ts";
 import useCommittedSlider from "../guided/useCommittedSlider.ts";
-import { Segment, letFingersDragHandles } from "../planeLines";
+import { Segment, letFingersDragHandles, useUnitsPerPixel } from "../planeLines";
 import { plotColors } from "../plotColors";
 import useBoardScale from "../useBoardScale.ts";
 import { CURVE_WEIGHT, GLYPH_SIZE, MU_GUIDE_WEIGHT, SIGMA_SPAN_WEIGHT } from "./bell.ts";
@@ -46,13 +46,13 @@ import {
   indexFromDragX,
   indexFromSlider,
   maxIndex,
-  rulerTicks,
+  rulerTicksWithRoom,
   shadePolygon,
   standardNormalDensity,
   valueAt,
   zAt,
 } from "./model.ts";
-import { getZPreset, type ZPresetId, type ZSetupId } from "./setups.ts";
+import { getZPreset, type ZPreset, type ZPresetId, type ZSetupId } from "./setups.ts";
 import { activePresetId, allowedPresets, initialState, presetOf, revealed, setupOf, zReducer, type ZAction } from "./state.ts";
 
 /** How many steps Page Up and Page Down move: 5 cm, or 0.25 on the standard preset. */
@@ -60,6 +60,49 @@ const LARGE_STEP_COUNT = 5;
 const PEAK = standardNormalDensity(0);
 /** The σ span sits at the inflection height, as on the bell. */
 const INFLECTION = standardNormalDensity(1);
+
+interface RulersProps {
+  preset: ZPreset;
+  /** Whether the z ruler is drawn too. */
+  shown: boolean;
+  scale: number;
+}
+
+/**
+ * The ruler in the group's units, nearest the axis; the z ruler under it once the reader has committed. Inside `<Mafs>`
+ * because which labels have room depends on the plot's width.
+ */
+function Rulers({ preset, shown, scale }: RulersProps) {
+  const ticks = rulerTicksWithRoom(preset, useUnitsPerPixel(scale));
+  return (
+    <>
+      {preset.unit && (
+        <Text x={ROW_CAPTION_X} y={UNIT_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.ink}>
+          {preset.unit}
+        </Text>
+      )}
+      {shown && (
+        <Text x={ROW_CAPTION_X} y={Z_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.inkMuted}>
+          z
+        </Text>
+      )}
+      {ticks.map((tick) => (
+        <g key={tick.z}>
+          {tick.unitLabel && (
+            <Text x={tick.z} y={UNIT_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.ink}>
+              {tick.unitLabel}
+            </Text>
+          )}
+          {shown && (
+            <Text x={tick.z} y={Z_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.inkMuted}>
+              {tick.zLabel}
+            </Text>
+          )}
+        </g>
+      ))}
+    </>
+  );
+}
 
 /**
  * NormalDistribution's z mode (decision 0019): the standard normal curve on a fixed z-unit view over a ruler in the
@@ -251,31 +294,7 @@ export default function ZBoard({ setup: setupId }: { setup: ZSetupId }) {
             σ
           </Text>
 
-          {/* The ruler in the group's units, nearest the axis; the z ruler under it once the reader has committed. */}
-          {preset.unit && (
-            <Text x={ROW_CAPTION_X} y={UNIT_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.ink}>
-              {preset.unit}
-            </Text>
-          )}
-          {shown && (
-            <Text x={ROW_CAPTION_X} y={Z_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.inkMuted}>
-              z
-            </Text>
-          )}
-          {rulerTicks(preset).map((tick) => (
-            <g key={tick.z}>
-              {tick.unitLabel && (
-                <Text x={tick.z} y={UNIT_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.ink}>
-                  {tick.unitLabel}
-                </Text>
-              )}
-              {shown && (
-                <Text x={tick.z} y={Z_ROW_Y} size={RULER_LABEL_SIZE * scale} color={plotColors.inkMuted}>
-                  {tick.zLabel}
-                </Text>
-              )}
-            </g>
-          ))}
+          <Rulers preset={preset} shown={shown} scale={scale} />
 
           {/* The value: the board's one ochre element, the marker and its handle. */}
           <Segment from={[z, 0]} to={[z, standardNormalDensity(z)]} color={plotColors.attention} weight={VALUE_WEIGHT * scale} />

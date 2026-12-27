@@ -31881,4 +31881,44 @@ async function pageQuoteRankBoard(setupId) {
 	}
 }
 
+// ---- Axis numbers with room (decision 0037): under the bell and on the z-score board's rulers ----
+{
+	const { bellNumbers } = await import('../src/components/react/normalDistribution/bellAxis.ts');
+	const { ROW_CAPTION_X, rulerTicks, rulerTicksWithRoom } = await import('../src/components/react/normalDistribution/model.ts');
+	const { Z_PRESETS, getZPreset } = await import('../src/components/react/normalDistribution/setups.ts');
+	// A 320px page's plots in base px: text of 16px (286), 20px (278 / 1.25) and 24px (270 / 1.5); a 375px page at 24px.
+	const [SMALL, LARGER, LARGEST, PHONE_LARGEST] = [286, 278 / 1.25, 270 / 1.5, 325 / 1.5];
+	const BELL_WIDTH = 10;
+	const Z_WIDTH = 8;
+	for (const size of [LARGER, LARGEST, PHONE_LARGEST, 154]) assert.deepEqual(bellNumbers(BELL_WIDTH / size), [-4, -2, 2, 4], `under the bell at ${size}px`);
+	for (let size = SMALL; size <= 640; size += 1) assert.deepEqual(bellNumbers(BELL_WIDTH / size), [-4, -3, -2, -1, 1, 2, 3, 4], `every number stays at ${size}px`);
+
+	const DIGIT = 11.4 * (14 / 18);
+	const GAP = 4.2 * (14 / 18);
+	const widthOf = (text) => [...text].length * DIGIT;
+	for (const id of Object.keys(Z_PRESETS)) {
+		const preset = getZPreset(id);
+		const all = rulerTicks(preset);
+		for (const size of [SMALL, 326, 341, 630]) assert.deepEqual(rulerTicksWithRoom(preset, Z_WIDTH / size), all, `${id}: every tick stays at ${size}px`);
+		for (let size = 100; size <= 640; size += 1) {
+			const ticks = rulerTicksWithRoom(preset, Z_WIDTH / size);
+			const pixels = size / Z_WIDTH;
+			assert.ok(ticks.some(({ z }) => z === 0), `${id}: the mean stays at ${size}px`);
+			assert.deepEqual(ticks.map(({ z }) => -z).reverse().map((z) => z + 0), ticks.map(({ z }) => z), `${id}: the same ticks on both sides at ${size}px`);
+			for (const row of ['unitLabel', 'zLabel']) {
+				if (ticks[0][row] === null) continue;
+				ticks.forEach((tick, index) => {
+					assert.deepEqual(tick, all.find(({ z }) => z === tick.z), 'a tick that stays is unchanged');
+					const before = index === 0 ? null : ticks[index - 1];
+					if (before) assert.ok((tick.z - before.z) * pixels - (widthOf(tick[row]) + widthOf(before[row])) / 2 >= GAP - 1e-9, `${id}: ${before[row]} and ${tick[row]} keep apart at ${size}px`);
+				});
+				const captionHalf = row === 'unitLabel' ? 9.4 : 4;
+				assert.ok((ticks[0].z - ROW_CAPTION_X) * pixels - captionHalf - widthOf(ticks[0][row]) / 2 >= GAP - 1e-9, `${id}: the caption keeps off ${ticks[0][row]} at ${size}px`);
+			}
+		}
+	}
+	const nine = getZPreset('nine-140');
+	assert.deepEqual(rulerTicksWithRoom(nine, Z_WIDTH / LARGEST).map(({ unitLabel, zLabel }) => [unitLabel, zLabel]), [['118', '−2'], ['134', '0'], ['150', '2']]);
+}
+
 console.log('Board check passed.');

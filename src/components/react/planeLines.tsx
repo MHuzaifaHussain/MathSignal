@@ -1,4 +1,4 @@
-import { Polyline } from "mafs";
+import { Polyline, useTransformContext } from "mafs";
 
 // What the Mafs planes share. Plain lines, so a dotted line looks the same on every board: Mafs' own Line.Segment
 // draws only solid or dashed lines, so a line whose meaning is "dotted" must come from here. And the finger drags of
@@ -38,6 +38,12 @@ export function Segment({ from, to, color, weight, lineStyle = "solid" }: Segmen
       svgPolylineProps={lineStyle === "dotted" ? { style: DOTTED } : undefined}
     />
   );
+}
+
+/** The grid units one base px covers across the plot, for a component drawn inside the plot; `scale` is the board scale. */
+export function useUnitsPerPixel(scale: number): number {
+  const [pixelsPerUnit] = useTransformContext().viewTransform;
+  return scale / pixelsPerUnit;
 }
 
 const HANDLE = ".mafs-movable-point";

@@ -24,8 +24,9 @@ import {
   describeState,
   gaussian,
 } from "./normalDistribution/bell.ts";
+import { axisNumberText, bellNumbers } from "./normalDistribution/bellAxis.ts";
 import { resolveNormalProps, type ZSetupId } from "./normalDistribution/props.ts";
-import { letFingersDragHandles } from "./planeLines";
+import { letFingersDragHandles, useUnitsPerPixel } from "./planeLines";
 import { formatNumber, plotColors } from "./plotColors";
 import useBoardScale from "./useBoardScale.ts";
 
@@ -33,8 +34,6 @@ import useBoardScale from "./useBoardScale.ts";
 const ZBoard = lazy(() => import("./normalDistribution/ZBoard.tsx"));
 
 const clamp = (value: number, [min, max]: vec.Vector2) => Math.min(max, Math.max(min, value));
-/** Tick labels at the very edge of the view get cut in half by the plot's frame, so they are left out. */
-const edgeSafeLabel = (x: number) => (Math.abs(x) >= VIEW_X[1] ? "" : formatNumber(x, 0));
 /** The σ handle sits on whichever side of μ has more room, so it never leaves the board. */
 const sigmaSide = (mu: number) => (mu > 0 ? -1 : 1);
 /**
@@ -44,6 +43,12 @@ const sigmaSide = (mu: number) => (mu > 0 ? -1 : 1);
 const sigmaFromHandleX = (x: number, mu: number) => clamp(sigmaSide(mu) * (x - mu), SIGMA_RANGE);
 
 type BellSlider = "mu" | "sigma";
+
+/** The grid and its numbers, inside `<Mafs>` because which numbers have room depends on the plot's width. */
+function BellAxis({ scale }: { scale: number }) {
+  const numbers = bellNumbers(useUnitsPerPixel(scale));
+  return <Coordinates.Cartesian xAxis={{ lines: 1, labels: (x) => (numbers.includes(x) ? axisNumberText(x) : "") }} yAxis={false} />;
+}
 
 /** Normal distribution board: drag μ along the axis, drag σ along the curve's inflection point. */
 function BellBoard() {
@@ -173,7 +178,7 @@ function BellBoard() {
           pan={false}
           zoom={false}
         >
-          <Coordinates.Cartesian xAxis={{ lines: 1, labels: edgeSafeLabel }} yAxis={false} />
+          <BellAxis scale={scale} />
 
           <Plot.Inequality y={{ "<": curve, ">": () => 0 }} color={plotColors.mu} fillOpacity={0.12} strokeOpacity={0} />
           <Plot.OfX y={curve} color={plotColors.mu} weight={CURVE_WEIGHT * scale} />

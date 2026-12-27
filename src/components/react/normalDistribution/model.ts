@@ -3,6 +3,7 @@
 // (describe.ts) and no React or Mafs at runtime, so scripts/check-boards.mjs runs it under Node.
 import type { vec } from 'mafs';
 import { addFractions, divideFractions, fraction, multiplyFractions, toNumber, type Fraction } from '../boardMath.ts';
+import { AXIS_TEXT_SIZE, MIN_NUMBER_GAP, numberTextWidth, xNumbersWithRoom } from '../boardScale.ts';
 import { gaussian } from './bell.ts';
 import type { ZPreset } from './setups.ts';
 
@@ -24,6 +25,8 @@ export const Z_ROW_Y = -0.095;
 export const ROW_CAPTION_X = -3.75;
 /** The ruler labels' text size in px at the base size, multiplied by useBoardScale() (decision 0025). */
 export const RULER_LABEL_SIZE = 14;
+/** Half the captions' widths at RULER_LABEL_SIZE, in base px (measured in Edge on 2026-12-28). */
+const CAPTION_HALF_WIDTHS = { cm: 9.4, z: 4 } as const;
 /** The value marker, the board's one ochre element, in px at the base size. */
 export const VALUE_WEIGHT = 3;
 /**
@@ -135,6 +138,24 @@ export function rulerTicks(preset: ZPreset): RulerTick[] {
 		ticks.push({ z: k, zLabel: signedWhole(k), unitLabel: preset.kind === 'standard' ? null : signedWhole(preset.mean + k * preset.sd) });
 	}
 	return ticks;
+}
+
+/**
+ * The ticks whose labels have room: all seven, or in large text on a small phone every second one or fewer, always with
+ * the mean (decision 0037). Both rows drop the same ticks, before Check too, so a value stays over its z; the unit row's
+ * labels are the wider ones, so they decide where there is one. A row's caption counts as well.
+ */
+export function rulerTicksWithRoom(preset: ZPreset, unitsPerPixel: number): RulerTick[] {
+	const ticks = rulerTicks(preset);
+	const textOf = (z: number): string => {
+		const tick = ticks[z + Z_LIMIT];
+		return tick.unitLabel ?? tick.zLabel;
+	};
+	const labelScale = RULER_LABEL_SIZE / AXIS_TEXT_SIZE;
+	const captionEnd = ROW_CAPTION_X + CAPTION_HALF_WIDTHS[preset.unit || 'z'] * unitsPerPixel;
+	const clearsCaption = (z: number): boolean => z - captionEnd >= (numberTextWidth(textOf(z)) / 2 + MIN_NUMBER_GAP) * labelScale * unitsPerPixel;
+	const shown = xNumbersWithRoom(ticks.map(({ z }) => z), 1, unitsPerPixel * labelScale, textOf, clearsCaption);
+	return ticks.filter(({ z }) => shown.includes(z));
 }
 
 /** The area under φ left of z: from the view's left edge along the curve to the marker, then down to the axis. */
