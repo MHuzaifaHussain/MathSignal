@@ -3799,3 +3799,118 @@ td.ms-fncurve-wrap {
 	}
 	/* ---- end Regression board forced colors ---- */
 }
+
+/* ---- Polish: tables, steppers and the runner on the narrowest pages (decision 0037) ---- */
+/* Every folded table fits the tray at 320px with the usual font size. On a narrower page, or with a larger font, the
+ * board cut off its last columns, so there the fold scrolls sideways, as the other board tables do, and
+ * focusableScrollBoxes.ts gives it a tab stop and a name while it does. Positioned, so the cells' screen-reader text
+ * (.sr-only, absolute) stays inside it. The caption stays in view while the columns scroll under it. */
+@media screen and (max-width: 19.9375rem) {
+	.ms-board-table-fold {
+		position: relative;
+		contain: inline-size;
+		overflow-x: auto;
+	}
+
+	.ms-board-table-fold caption {
+		position: sticky;
+		inset-inline-start: 0;
+		max-inline-size: 100cqi;
+	}
+
+	/* The tray lets its words break anywhere. In a box that scrolls, a number stays whole. */
+	.ms-board-table-fold :is(th, td) {
+		overflow-wrap: normal;
+		hyphens: manual;
+	}
+
+	/* The grid of outcomes scrolls by itself, with cells no smaller than before. It needs no tab stop of its own: the
+	 * arrow keys move from cell to cell and bring each one into view. */
+	.ms-event-grid {
+		display: block;
+		max-inline-size: calc(100% + 2 * var(--ms-event-gap));
+		overflow-x: auto;
+		/* Room for the focus ring of a cell at the edge. */
+		scroll-padding-inline: var(--ms-event-gap);
+	}
+
+	/* Beside or above a chalk note, the grid's column was as wide as the grid. */
+	.ms-event-with-note > * {
+		min-inline-size: 0;
+		max-inline-size: 100%;
+	}
+
+	/* The six cups scroll too: side by side in the board, their buttons were cut off. */
+	.ms-cup-row {
+		display: block;
+		overflow-x: auto;
+	}
+}
+
+/* Four columns don't fit here: the count goes beside its face, and the minus and plus go under them. Only their places
+ * on screen change; Tab still goes from the minus to the plus. */
+@container (max-width: 12rem) {
+	.ms-dist-row,
+	.ms-dist-stepper-head {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	/* Two words that don't fit side by side stand one under the other. */
+	.ms-dist-stepper-head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-around;
+	}
+
+	.ms-dist-row > .ms-dist-step {
+		order: 1;
+		justify-self: center;
+		max-inline-size: 100%;
+	}
+}
+/* The numbers over a chart don't wrap, and at the usual size the board cut their ends off here. The list of sequences
+ * takes one column. */
+@media (max-width: 10.5rem) {
+	.ms-desc-lane,
+	.ms-desc-median,
+	.ms-desc-bar-value {
+		font-size: 0.625rem;
+	}
+
+	.ms-dist-sequences {
+		grid-template-columns: minmax(0, 1fr);
+		overflow-wrap: anywhere;
+	}
+}
+
+/* The ranking board's controls stand under its plane, not in the tray, so they get the tray's rule here. */
+@media (max-width: 10.5rem) {
+	.ms-vec-side {
+		grid-template-columns: minmax(0, 1fr);
+		overflow-wrap: anywhere;
+	}
+}
+
+/* On the narrowest pages the runner's status line goes under its button. Beside it, even an empty line pushed the page
+ * sideways, by the gap. */
+@media (max-width: 10.5rem) {
+	.ms-runner-bar {
+		flex-wrap: wrap;
+		gap: 0;
+		padding-inline: 0.5rem;
+	}
+
+	.ms-runner-button {
+		min-width: 0;
+		max-inline-size: 100%;
+		padding-inline: 0.5rem;
+	}
+
+	.ms-runner-status:not(:empty) {
+		flex-basis: 100%;
+		min-inline-size: 0;
+		margin-block-start: 0.5rem;
+		overflow-wrap: anywhere;
+	}
+}
+/* ---- end Polish: tables, steppers and the runner on the narrowest pages ---- */

@@ -25609,7 +25609,7 @@ const vectorSpeech = renderOnServer(`
 	assert.ok(css.indexOf('.ms-vec-table-wrap {') < css.indexOf(open), "after the box's own rule, which stays");
 
 	const script = readText('src/components/scrollBoxes/focusableScrollBoxes.ts');
-	assert.ok(script.includes("const VECTOR_TABLE_SELECTOR = '.ms-vec-table-wrap';") && script.includes('const BOARD_TABLES = `${BOARD_TABLE_SELECTOR}, ${VECTOR_TABLE_SELECTOR}`;'), 'the script knows both kinds of box');
+	assert.ok(script.includes("const VECTOR_TABLE_SELECTOR = '.ms-vec-table-wrap';") && script.includes('const BOARD_TABLES = `${BOARD_TABLE_SELECTOR}, ${VECTOR_TABLE_SELECTOR}, ${TABLE_FOLD_SELECTOR}`;'), 'the script knows every kind of box');
 	assert.equal(script.match(/(?:matches|querySelectorAll<HTMLElement>)\(BOARD_TABLES\)/g)?.length, 4, 'and uses both wherever it matches or finds one');
 	assert.ok(!/(?:matches|querySelectorAll<HTMLElement>)\((?:BOARD|VECTOR)_TABLE_SELECTOR\)/.test(script), 'never one of them alone');
 	for (const file of ['CoordinateTable.tsx', 'NormTable.tsx']) {
@@ -32768,6 +32768,115 @@ async function importMarkdown() {
 	}
 	const elsewhere = '<div tabindex="-1" style="color: red;" aria-hidden="true"></div>';
 	assert.equal(steadyHandleTags(elsewhere), elsewhere, 'only the handles');
+}
+
+// ---- Polish: the narrowest pages stay inside (decision 0037) ----
+// Narrower than a 320px page with the usual font size, bars, tables and steppers used to leave the page or be cut off.
+{
+	const PAGE_320 = 20;
+	const css = { global: readText('src/styles/global.css'), components: readText('src/styles/components.css') };
+	const partOf = (file, open, close) => {
+		for (const marker of [open, close]) assert.equal(css[file].split(marker).length, 2, `"${marker}" occurs once`);
+		return css[file].slice(css[file].indexOf(open) + open.length, css[file].indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\r\n/g, '\n');
+	};
+	const bars = partOf('global', '/* ---- Polish: the bars and frames of the narrowest pages (decision 0037) ---- */', '/* ---- end polish: the bars and frames of the narrowest pages ---- */');
+	const boards = partOf('components', '/* ---- Polish: tables, steppers and the runner on the narrowest pages (decision 0037) ---- */', '/* ---- end Polish: tables, steppers and the runner on the narrowest pages ---- */');
+
+	// Every rule stands in a query, and no query reaches a 320px page with the usual font size.
+	for (const part of [bars, boards]) {
+		const queries = [...part.matchAll(/^@(?:media|container)[^{]*\(max-width: ([\d.]+)rem\) \{$/gm)];
+		assert.ok(queries.length > 1);
+		for (const [query, width] of queries) assert.ok(Number(width) < PAGE_320, `${query} would change ordinary pages`);
+		assert.equal(part.match(/^\S.*\{$/gm).length, queries.length, 'no rule stands outside a query');
+	}
+
+	// The theme's own class names: an upgrade that renames one would bring the fault back unseen.
+	const themePart = (name) => readText(`node_modules/@astrojs/starlight/dist/components/${name}.astro`);
+	for (const [name, selector, markup] of [
+		['MobileTableOfContents', 'mobile-starlight-toc .display-current', 'class="display-current"'],
+		['MobileTableOfContents', 'mobile-starlight-toc .toggle', 'class="toggle '],
+		['MobileTableOfContents', 'mobile-starlight-toc .dropdown', 'class="dropdown"'],
+		['SiteTitle', '.site-title > span', 'class="site-title '],
+		['PageFrame', '#starlight__sidebar', 'id="starlight__sidebar"'],
+	]) {
+		assert.ok(bars.includes(selector), selector);
+		assert.ok(themePart(name).includes(markup), `Starlight's ${name} still has ${markup}`);
+	}
+	assert.match(bars, /\.site-title > span \{[^}]*clip-path: inset\(50%\);/, 'the name is hidden from the eye only');
+	assert.ok(!/\.site-title > span \{[^}]*display: none/.test(bars));
+
+	// A stepper row is drawn face, count, minus, plus, and stays face, minus, count, plus in the page.
+	assert.match(boards, /\.ms-dist-row > \.ms-dist-step \{\s*order: 1;/);
+	assert.match(boards, /\.ms-runner-bar \{\s*flex-wrap: wrap;\s*gap: 0;/, 'an empty status line takes no room');
+
+	// Arrow keys bring a cell of the scrolled grid wholly into view; focus alone leaves one that shows in part.
+	assert.match(boards, /\.ms-event-grid \{[^}]*overflow-x: auto;/);
+	assert.match(readText('src/components/react/eventSpace/useRovingGrid.ts'), /cell\?\.focus\(\);[^}]*cell\?\.scrollIntoView\(\{ block: "nearest", inline: "nearest" \}\);/);
+
+	// A fold that scrolls gets a tab stop and a name from its table's caption, and loses both when it fits.
+	assert.match(boards, /\.ms-board-table-fold \{\s*position: relative;\s*contain: inline-size;\s*overflow-x: auto;/);
+	class FoldStub {
+		attributes = new Map();
+		constructor(selector, fields = {}) {
+			Object.assign(this, { selector, scrollWidth: 0, clientWidth: 0, isConnected: true }, fields);
+		}
+		set tabIndex(value) {
+			this.attributes.set('tabindex', String(value));
+		}
+		matches(selectors) {
+			return selectors.split(', ').includes(this.selector);
+		}
+		hasAttribute(name) {
+			return this.attributes.has(name);
+		}
+		getAttribute(name) {
+			return this.attributes.get(name) ?? null;
+		}
+		setAttribute(name, value) {
+			this.attributes.set(name, String(value));
+		}
+		removeAttribute(name) {
+			this.attributes.delete(name);
+		}
+	}
+	const SCRIPT = '../src/components/scrollBoxes/focusableScrollBoxes.ts';
+	const observers = [];
+	class FoldObserver {
+		targets = [];
+		constructor(notify) {
+			this.notify = notify;
+			observers.push(this);
+		}
+		observe(target) {
+			this.targets.push(target);
+		}
+		unobserve() {}
+		disconnect() {}
+	}
+	const caption = { cloneNode: () => ({ querySelectorAll: () => [], textContent: 'Rulers from x = 1.' }) };
+	const fold = new FoldStub('.ms-board-table-fold', { scrollWidth: 210, clientWidth: 110, querySelector: () => caption });
+	const island = new FoldStub('astro-island', { querySelectorAll: (selectors) => (fold.matches(selectors) ? [fold] : []) });
+	const page = {
+		Element: FoldStub,
+		ResizeObserver: FoldObserver,
+		MutationObserver: FoldObserver,
+		document: { querySelectorAll: (selector) => (selector === 'astro-island' ? [island] : []), querySelector: () => null, fonts: { ready: Promise.resolve() } },
+	};
+	const before = Object.keys(page).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+	Object.assign(globalThis, page);
+	try {
+		await import(`${SCRIPT}?narrow-fold`);
+		await new Promise((resolve) => setImmediate(resolve));
+	} finally {
+		for (const [name, descriptor] of before) {
+			if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+			else delete globalThis[name];
+		}
+	}
+	assert.deepEqual([fold.getAttribute('tabindex'), fold.getAttribute('role'), fold.getAttribute('aria-label')], ['0', 'group', 'Rulers from x = 1, scrolls sideways']);
+	fold.scrollWidth = fold.clientWidth;
+	observers.filter(({ targets }) => targets.includes(fold)).forEach(({ notify }) => notify([{ target: fold }]));
+	assert.equal(fold.attributes.size, 0, 'no tab stop when the table fits');
 }
 
 console.log('Board check passed.');

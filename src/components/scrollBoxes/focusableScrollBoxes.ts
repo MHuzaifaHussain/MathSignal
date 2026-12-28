@@ -5,6 +5,8 @@
 // The count and sums boards' tables and the hats-balance table (`.ms-dist-table-fit`, decision 0027) get the same: their box mounts with the table,
 // after Check or a Reset, and their caption follows the board, so they are found and renamed as the page changes.
 // So do VectorBoard2D's tables (`.ms-vec-table-wrap`, decision 0029), whose 4-place lengths can outgrow a phone's tray.
+// On pages narrower than a 320px one with the usual font size, so does every board's "Table view" fold (`.ms-board-table-fold`, decision
+// 0037). A table with a box of its own inside the fold never widens the fold, so it gets one stop, not two.
 // An inline formula gets the same when one of its pieces is wider than its line: KaTeX breaks it only between pieces,
 // so this script marks it, and global.css turns it into a box that scrolls on the text's baseline.
 import { captionScrollLabel, FORMULA_SCROLL_LABEL, tableScrollLabels, type ContentTable } from './labels.ts';
@@ -14,8 +16,9 @@ const FORMULA_SELECTOR = '.sl-markdown-content .katex-display';
 const HEADING_SELECTOR = '.sl-markdown-content :is(h2, h3, h4)';
 const BOARD_TABLE_SELECTOR = '.ms-dist-table-fit';
 const VECTOR_TABLE_SELECTOR = '.ms-vec-table-wrap';
+const TABLE_FOLD_SELECTOR = '.ms-board-table-fold';
 /** Every board table's box. */
-const BOARD_TABLES = `${BOARD_TABLE_SELECTOR}, ${VECTOR_TABLE_SELECTOR}`;
+const BOARD_TABLES = `${BOARD_TABLE_SELECTOR}, ${VECTOR_TABLE_SELECTOR}, ${TABLE_FOLD_SELECTOR}`;
 const ISLAND_SELECTOR = 'astro-island';
 const INLINE_FORMULA_SELECTOR = '.sl-markdown-content .katex:not(:where(.not-content *, .katex-display *))';
 /** The pieces KaTeX can break an inline formula between (after a top-level relation or operator). */

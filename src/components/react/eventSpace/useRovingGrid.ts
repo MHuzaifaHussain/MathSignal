@@ -14,7 +14,10 @@ export function useRovingGrid(rows: number, cols: number) {
   const moveTo = useCallback((row: number, col: number) => {
     const next: Position = [Math.min(Math.max(row, 0), rows - 1), Math.min(Math.max(col, 0), cols - 1)];
     setFocused(next);
-    cells.current.get(`${next[0]}:${next[1]}`)?.focus();
+    const cell = cells.current.get(`${next[0]}:${next[1]}`);
+    cell?.focus();
+    // On the narrowest pages the grid scrolls, and focus alone leaves a cell that is partly in view cut off.
+    cell?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [rows, cols]);
 
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLElement>) => {

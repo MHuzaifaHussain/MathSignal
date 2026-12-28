@@ -510,3 +510,86 @@ h1#_top {
 	--ms-h3-size: max(1.2rem, min(1.25rem, var(--ms-heading-room) / 9.2));
 }
 /* ---- end polish: headings keep their words whole ---- */
+
+/* ---- Polish: the bars and frames of the narrowest pages (decision 0037) ---- */
+/* Narrower than a 320px page with the usual font size, the site's name doesn't fit beside the logo, the search and the
+ * menu, and stood there as "Math". The logo stands alone then, and the name stays for screen readers. A file name on a
+ * code frame's tab wraps instead of losing its end. */
+@media (max-width: 19.9375rem) {
+	.site-title > span {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		clip-path: inset(50%);
+	}
+
+	:root .expressive-code .frame .title {
+		overflow-wrap: anywhere;
+	}
+}
+
+/* A 188px page with a 24px font, or 320px with 32px: the theme's bars keep their usual paddings, which pushed the "On
+ * this page" button past the page's edge and laid the menu button over the search. */
+@media (max-width: 10.5rem) {
+	:root,
+	:root[data-theme='light'] {
+		--sl-nav-pad-x: 0.5rem;
+		--sl-nav-gap: 0.25rem;
+		/* The smallest target this site uses, whatever the font. */
+		--sl-menu-button-size: 44px;
+		--sl-sidebar-pad-x: 0.5rem;
+	}
+
+	mobile-starlight-toc summary {
+		padding-inline: 0.5rem;
+	}
+
+	/* The current heading's name has no room here, not even for its first letter. The list marks it. */
+	mobile-starlight-toc .display-current {
+		display: none;
+	}
+
+	mobile-starlight-toc .toggle {
+		flex-shrink: 1;
+		gap: 0.25rem;
+		padding-block: 0.25rem;
+		padding-inline: 0.5rem 0.25rem;
+	}
+
+	#starlight__sidebar .domain-nav :is(a, .upcoming) {
+		white-space: normal;
+	}
+
+	#starlight__sidebar :is(starlight-theme-select, label, select) {
+		min-inline-size: 0;
+		max-inline-size: 100%;
+	}
+
+	/* A word longer than its line breaks in the page's own boxes too, not only in the running text. Tables keep their
+	 * columns as wide as their words and scroll in their boxes, and boards have rules of their own. */
+	main :is(li, p, a, span, summary):not(table *, .katex *, .expressive-code *, .ms-board *),
+	mobile-starlight-toc .dropdown,
+	#starlight__sidebar {
+		overflow-wrap: anywhere;
+	}
+
+	/* The line numbers and paddings left the code one letter a line. */
+	:root .expressive-code {
+		--ec-codePadInl: 0.375rem;
+	}
+
+	:root .expressive-code .gutter .ln {
+		padding-inline: 0.25ch 0.5ch;
+	}
+
+	/* A short formula and its marks keep to one line, unless together they are wider than the line. */
+	.ms-with-mark:has(.ms-held-part) {
+		display: inline-block;
+		max-inline-size: 100%;
+	}
+
+	.ms-with-mark .katex-html.ms-held-part {
+		white-space: normal;
+	}
+}
+/* ---- end polish: the bars and frames of the narrowest pages ---- */
