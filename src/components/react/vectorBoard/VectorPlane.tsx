@@ -5,7 +5,7 @@ import { DOTTED, Segment } from "../planeLines";
 import { plotColors } from "../plotColors";
 import useBoardScale from "../useBoardScale.ts";
 import { cornerDots, drawnMeasures } from "./normsDescribe.ts";
-import { axisNumberTest } from "./axisNumbers.ts";
+import { axisNumberTest, numbersWithoutMinus } from "./axisNumbers.ts";
 import { ballOutline, type Measure } from "./norms.ts";
 import { ARC_RADIUS, cartShadow, combinePieces, handlesFor, ochreElement, showsArc, showsRightAngle, spanLine, sumDot, type TableRow } from "./describe.ts";
 import {
@@ -19,6 +19,8 @@ import {
   TARGET_RING_RADIUS,
   ZERO_RING_RADIUS,
   ZERO_RING_WEIGHT,
+  drawnMarks,
+  fittedBox,
   placedLabels,
   shortenedArrowhead,
   type Arrowhead,
@@ -440,11 +442,16 @@ export default function VectorPlane({ state, linkedId, size, onMove }: VectorPla
     return { id: handle.id, point: handle.point, constrain: constraints[handle.id], onMove: handleMove };
   });
 
+  const baseSize = layoutPlaneSize(size, boardScale);
+  const labels = placedLabels(state, layoutPlaneSize(size, boardScale));
+  const hidden = numbersWithoutMinus(drawnMarks(state, baseSize), labels.map((label) => fittedBox(label, label.text, baseSize)), baseSize);
+  const numberAt = (axis: Axis, n: number) => (hidden.some((number) => number.axis === axis && number.n === n) ? "" : numberText(n));
+
   return (
     // Labels are kept inside the plane at this size, and on the span setups clear of each other, the arrows and the axis
     // numbers (labelLayout.ts). They are placed at the plane's base size and drawn at LABEL_SIZE × scale, so they land
     // on the same grid spots at every scale.
-    <PlaneFrame size={size} axisNumbers={!trips} labels={placedLabels(state, layoutPlaneSize(size, boardScale))} handles={planeHandles}>
+    <PlaneFrame size={size} axisNumbers={!trips} axisNumberText={numberAt} labels={labels} handles={planeHandles}>
       {linked && !isZero(subtract(linked.tip, linked.tail)) && <ComponentLegs tail={linked.tail} tip={linked.tip} />}
       <Scene state={state} ochre={ochreElement(state)} />
     </PlaneFrame>

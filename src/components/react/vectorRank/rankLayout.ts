@@ -16,7 +16,6 @@ import {
 	labelsCollide,
 	layoutAmong,
 	lineObstacle,
-	obstacleHitsBox,
 	segmentToBox,
 	tidyLayout,
 	unitsPerPixel,
@@ -25,7 +24,7 @@ import {
 	type Obstacle,
 	type PlacedLabel,
 } from '../vectorBoard/labelLayout.ts';
-import type { Axis } from '../vectorBoard/state.ts';
+import { AXIS_NUMBERS, numbersWithoutMinus, type AxisNumber } from '../vectorBoard/axisNumbers.ts';
 import { UNIT_LENGTH, handlesFor, ochreOf, planeLabels, type TipLabel } from './rankDescribe.ts';
 import type { RankState } from './rankState.ts';
 
@@ -248,16 +247,6 @@ export function rankLayout(state: RankState, planeSize: number): RankLayout {
 export const rankLabels = (state: RankState, planeSize: number): readonly PlacedLabel[] => rankLayout(state, planeSize).labels;
 export const isCrowded = (state: RankState, planeSize: number): boolean => rankLayout(state, planeSize).crowded;
 
-export interface AxisNumber {
-	axis: Axis;
-	n: number;
-}
-
-/** The numbers written on the axes, in axisNumberBoxes' order: each value on the x-axis, then on the y-axis. */
-const AXIS_NUMBERS: readonly AxisNumber[] = Array.from({ length: 2 * VIEW_LIMIT + 1 }, (_, at) => at - VIEW_LIMIT)
-	.filter((n) => n !== 0)
-	.flatMap((n): AxisNumber[] => [{ axis: 'x', n }, { axis: 'y', n }]);
-
 /** What an axis prints at `n`. In the length-1 view the circle's radius is the unit, so only it is numbered: 1 and −1. */
 export function axisNumberText(state: RankState, n: number): string {
 	if (state.view !== 'unit') return numberText(n);
@@ -271,33 +260,8 @@ export function numbersUnder(labels: readonly PlacedLabel[], planeSize: number):
 	return AXIS_NUMBERS.filter((_, at) => names.some((box) => boxesOverlap(box, numbers[at])));
 }
 
-/**
- * The stroke of a minus sign in an axis number as drawn, in px: how far into the number's box it starts, and its length.
- * Marks count with 2 px of air (labelLayout.ts), so it has no height here: a stroke that is only touched stays readable.
- */
-const MINUS_INSET_PX = 3;
-const MINUS_LENGTH_PX = 7.4;
-/** How far under the x-axis, and under its own value beside the y-axis, a number's digits have their middle, in px. */
-const X_NUMBER_MIDDLE_PX = 14;
-const Y_NUMBER_MIDDLE_PX = 1;
-
-/**
- * The negative numbers whose minus lies under an arrow, its head or a handle, which the plane leaves out: "−2" without
- * its minus reads as 2 (decision 0037). A line across the digits alone leaves them readable.
- */
-export function numbersMissingMinus(state: RankState, planeSize: number): readonly AxisNumber[] {
-	const pixel = unitsPerPixel(planeSize);
-	const drawn = rankObstacles(state, planeLabels(state), planeSize);
-	const boxes = axisNumberBoxes(planeSize);
-	return AXIS_NUMBERS.filter(({ axis, n }, at) => {
-		if (n > 0) return false;
-		const middle = axis === 'x' ? -X_NUMBER_MIDDLE_PX * pixel : n - Y_NUMBER_MIDDLE_PX * pixel;
-		const { left } = boxes[at];
-		const start = left + MINUS_INSET_PX * pixel;
-		const minus = { left: start, right: start + MINUS_LENGTH_PX * pixel, bottom: middle, top: middle };
-		return drawn.some((mark) => obstacleHitsBox(mark, minus));
-	});
-}
+/** The negative numbers whose minus lies under an arrow, its head or a handle, which the plane leaves out too. */
+export const numbersMissingMinus = (state: RankState, planeSize: number): readonly AxisNumber[] => numbersWithoutMinus(rankObstacles(state, planeLabels(state), planeSize), [], planeSize);
 
 /** How far out a y-axis number moves in the length-1 view, in pixels: half a digit's height, half the circle's line and some air. */
 const OUTSIDE_CIRCLE_PX = 11;

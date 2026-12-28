@@ -32623,4 +32623,33 @@ async function importMarkdown() {
 	}
 }
 
+// ---- Vector boards: no axis number loses its minus (decision 0037) ----
+// On Turn around c a runs over the minus of −1 under the x-axis, which then read as 1. Such a number is left out, as on
+// the ranking board, whether an arrow, a handle or a name covers its minus.
+{
+	const { numbersWithoutMinus } = await import('../src/components/react/vectorBoard/axisNumbers.ts');
+	const { drawnMarks, fittedBox, placedLabels } = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { initialState, reducer } = await import('../src/components/react/vectorBoard/state.ts');
+	const { SETUPS } = await import('../src/components/react/vectorBoard/setups.ts');
+	const missing = (state, size) => numbersWithoutMinus(drawnMarks(state, size), placedLabels(state, size).map((name) => fittedBox(name, name.text, size)), size).map(({ axis, n }) => `${axis}${n}`).join(' ');
+	const preset = (id, name) => reducer({ ...initialState(id), stage: 'arrows', checked: true }, { type: 'preset', id: name });
+	assert.deepEqual([missing(preset('trips-scale', 'turn-around'), 440), missing(preset('align', 'opposite'), 440), missing(preset('span-shape', 'one-zero'), 440)], ['x-1', 'x-2', 'x-1']);
+	assert.equal(missing(preset('trips-add', 'two-trips'), 270), '', 'nothing is drawn near a negative number');
+	for (const id of Object.keys(SETUPS)) assert.equal(missing({ ...initialState(id), stage: 'arrows' }, 440), '', `${id} opens with every number on a full-size plane`);
+
+	// The captures let a number go only where something lies on its minus.
+	const { markupBefore0037 } = await import('./fixtures/vector-board-0037.mjs');
+	const number = (x, text) => `<text x="${x}" y="5" dominant-baseline="hanging" text-anchor="middle">${text}</text>`;
+	const plane = (arrow, ...inside) => `<svg width="440" height="440" viewBox="-220 -220 440 440">${inside.join('')}<line x1="0" y1="0" x2="${arrow[0]}" y2="${arrow[1]}" stroke-width="3"></line></svg>`;
+	const crossed = [-80, 28];
+	const old = plane(crossed, number(-40, '−1'), number(40, '1'));
+	assert.equal(markupBefore0037(old, plane(crossed, number(-40, ''), number(40, '1'))), old);
+	const far = plane([80, -40], number(-40, '−1'), number(40, '1'));
+	for (const [what, before, found] of [
+		['nothing lies on it', far, plane([80, -40], number(-40, ''), number(40, '1'))],
+		['it has no minus', old, plane(crossed, number(-40, '−1'), number(40, ''))],
+		['it is another number', old, plane(crossed, number(-40, '−2'), number(40, '1'))],
+	]) assert.notEqual(markupBefore0037(before, found), before, `${what}: the compare still sees it`);
+}
+
 console.log('Board check passed.');

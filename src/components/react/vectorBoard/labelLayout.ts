@@ -25,7 +25,7 @@ import {
 	type Vec2,
 } from './model.ts';
 import { cartShadow, combinePieces, planeLabels, spanLine, sumDot, type PlaneLabel } from './describe.ts';
-import { handleIds, requireFlag, setupOf, type VectorState } from './state.ts';
+import { handleIds, handlePoint, requireFlag, setupOf, type VectorState } from './state.ts';
 
 /**
  * Stroke widths in pixels at the base size (VectorPlane multiplies them by the board scale, decision 0025). The one
@@ -743,6 +743,19 @@ function namedLines(state: VectorState): readonly NamedLine[] {
 	}
 }
 
+/** Those lines and arrows, and trips-add's guess ring, as marks a name must not cover. */
+const lineObstacles = (state: VectorState, planeSize: number): Obstacle[] => [
+	...namedLines(state).flatMap(({ id, from, to, weight, head }) => (head ? arrowObstacles(id, from, to, weight, planeSize) : lineObstacle(id, from, to, weight, planeSize))),
+	...(setupOf(state).kind === 'add' && !state.checked ? [disk('guess', state.guess, GUESS_RING_RADIUS, OCHRE_WEIGHT, planeSize)] : []),
+];
+
+/** Every line, arrow, ring and handle on the plane, on any setup, for what they hide of the axis numbers. */
+export function drawnMarks(state: VectorState, planeSize: number): readonly Obstacle[] {
+	const isSpan = ['combine', 'span-choice'].includes(setupOf(state).kind);
+	const handles = handleIds(state).map((id) => handleObstacle(id, handlePoint(state, id), planeSize));
+	return [...(isSpan ? planeObstacles(state, planeSize) : lineObstacles(state, planeSize)), ...handles];
+}
+
 /**
  * The other setups' names keep the places describe.ts gives them, until two would lie on each other. Then each may move
  * along its own arrow or to its other side, as on the span setups, the fixed names (east, the circle's length) staying put.
@@ -761,10 +774,7 @@ function placeApart(state: VectorState, planeSize: number): PlacedLabel[] {
 		};
 		return { id: label.id, text: label.text, names: [from, to], spots: [own, ...moves()], mayCover: [label.id] };
 	});
-	const obstacles = [
-		...lines.flatMap(({ id, from, to, weight, head }) => (head ? arrowObstacles(id, from, to, weight, planeSize) : lineObstacle(id, from, to, weight, planeSize))),
-		...(planeLabels(state).some(({ id }) => isGuess(id)) ? [disk('guess', state.guess, GUESS_RING_RADIUS, OCHRE_WEIGHT, planeSize)] : []),
-	];
+	const obstacles = lineObstacles(state, planeSize);
 	const drawn = lines.filter(({ from, to }) => !equals(from, to));
 	const fixedFirst = [...requests.filter(({ spots }) => spots.length === 1), ...requests.filter(({ spots }) => spots.length > 1)];
 	const placeAll = (named: readonly LabelRequest[]) => layoutAmong({ requests: named, obstacles, arrows: drawn, planeSize, numbersCount: state.stage !== 'trips' }).labels;
