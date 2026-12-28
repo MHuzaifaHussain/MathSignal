@@ -32219,4 +32219,61 @@ async function importMarkdown() {
 	assert.ok(onlyMean > 0, 'the narrow planes that froze are among them');
 }
 
+// ---- Page formulas: both checks read a finished page through one reader, once (decision 0037) ----
+// Each check had its own copy of a small HTML reader, and each read every page of the build.
+{
+	const { readHtml } = await import('../src/design/built-html.mjs');
+	const { findLooseMarks, formulaMarksCheck } = await import('../src/design/loose-marks.mjs');
+	const { findWrongQuotes, formulaQuotesCheck } = await import('../src/design/formula-quotes-check.mjs');
+	const { renderTex } = await import('../src/design/renderTex.mjs');
+	const x = renderTex('x');
+	const display = `<span class="katex-display">${x}</span>`;
+
+	// A page comes out as its tags and text, with each formula as one piece, whatever KaTeX put inside it.
+	const said = (html) => readHtml(html).pieces.map((piece) => {
+		if (piece.kind === 'text') return piece.text;
+		if (piece.kind === 'formula') return piece.isDisplay ? 'DISPLAY' : 'F';
+		return piece.kind === 'close' ? `close ${piece.tag}` : `open ${piece.tag}${piece.classes.map((name) => `.${name}`).join('')}${piece.isEmpty ? ' (empty)' : ''}`;
+	});
+	for (const [html, expected] of [
+		[`<P class="a b">so ${x}, <br/>then</P>`, ['open p.a.b', 'so ', 'F', ', ', 'open br (empty)', 'then', 'close p']],
+		[`${display}. ${x}${x}`, ['DISPLAY', '. ', 'F', 'F']],
+		[`<!doctype html><!-- <p>${x} --><script>"<p>"</script><style>p{}</style><template><p></p></template>end`, ['end']],
+		[`<a title="1 > 0" class='c'>&amp;</a>`, ['open a.c', '&amp;', 'close a']],
+		[`<span>one <span>two</span></span> <img src=a>`, ['open span', 'one ', 'open span', 'two', 'close span', 'close span', ' ', 'open img (empty)']],
+		// A formula whose own tags never close ends with the element around it, so the rest of the page is still read.
+		['<p>so <span class="katex"><span>x</p><p>then</p>', ['open p', 'so ', 'F', 'close p', 'open p', 'then', 'close p']],
+	]) assert.deepEqual(said(html), expected, html.replaceAll(x, 'F'));
+	const placed = readHtml(`<p>so ${x}, then</p>`);
+	assert.ok(placed.pieces.every((piece) => piece.kind !== 'formula' || placed.html.startsWith('<span class="katex">', piece.index)), 'a piece knows where it stands');
+
+	// What the two checks must go on seeing differently.
+	assert.deepEqual([findLooseMarks(`<p>${x}${display}. So</p>`).loose.length, findWrongQuotes(`<p>${x}${display}” so</p>`).wrong.length], [1, 0], 'a display formula ends a line for the quotes only');
+	assert.deepEqual([findLooseMarks(`<p>${x}<code>.</code></p>`).loose.length, findWrongQuotes(`<p>so <code>”${x}</code></p>`)], [1, { wrong: [], formulas: 0 }], 'inline code is text for the marks, one thing for the quotes');
+	assert.deepEqual([findLooseMarks(`<p>${x}<pre>a</pre>.</p>`).loose.length, findWrongQuotes(`<p>${x}<pre>”</pre>‘s</p>`).wrong.length], [0, 1], 'a code block ends a line for the marks only');
+	assert.deepEqual([findLooseMarks(`<p>${x}&rdquo;</p>`).loose.length, findLooseMarks(`<p>${x}&quot;</p>`).loose.length], [0, 1], 'each check reads its own entities');
+
+	// One build hands both checks the same folder, so its pages are read from the disk once; the next build's are read anew.
+	const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+	const { tmpdir } = await import('node:os');
+	const { join, sep } = await import('node:path');
+	const { pathToFileURL } = await import('node:url');
+	const folder = await mkdtemp(join(tmpdir(), 'built-html-'));
+	try {
+		const file = pathToFileURL(join(folder, 'index.html'));
+		const run = (integration, dir) => integration.hooks['astro:build:done']({ dir, assets: new Map([['/', [file, new URL('robots.txt', file)]]]), logger: { info() {} } });
+		const build = pathToFileURL(folder + sep);
+		await writeFile(file, `<p>so ”${x}, then</p>`);
+		await assert.rejects(run(formulaMarksCheck(), build), /2 mark\(s\)/);
+		await writeFile(file, `<p>so ${x} then</p>`);
+		await assert.rejects(run(formulaQuotesCheck(), build), /1 quote\(s\)/, 'the second check gets the page the first one read');
+		await run(formulaMarksCheck(), pathToFileURL(folder + sep));
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+
+	// Neither check reads HTML by itself again.
+	for (const file of ['loose-marks.mjs', 'formula-quotes-check.mjs']) assert.ok(!/readFile|matchAll\(TOKEN\)|astro:build:done/.test(readText(`src/design/${file}`)), `${file} leaves the reading to built-html.mjs`);
+}
+
 console.log('Board check passed.');
