@@ -60,6 +60,12 @@ function distanceToLine([x, y], [x1, y1, x2, y2]) {
 /** True when an arrow or line, a handle or a name of the plane is drawn at this point. The grid's lines have no width of their own. */
 function isCovered(plane, point) {
 	const lines = [...plane.matchAll(/<line x1="([^"]*)" y1="([^"]*)" x2="([^"]*)" y2="([^"]*)" stroke-width="[\d.]+"/g)].map((line) => line.slice(1, 5).map(Number));
+	// A solid line is a polyline in grid units, up being positive.
+	const unit = planeSizeOf(plane) / (2 * (VIEW_LIMIT + VIEW_PADDING));
+	for (const [, points] of plane.matchAll(/<polyline points="([^"]*)"/g)) {
+		const [x1, y1, x2, y2] = points.trim().split(/[\s,]+/).map(Number);
+		lines.push([x1 * unit, -y1 * unit, x2 * unit, -y2 * unit]);
+	}
 	const dots = [...plane.matchAll(/<circle class="mafs-movable-point-point" r="[^"]*" cx="([^"]*)" cy="([^"]*)"/g)].map(([, x, y]) => [Number(x), Number(y)]);
 	const names = nameBoxes(plane);
 	return lines.some((line) => distanceToLine(point, line) <= COVER_PX) || dots.some(([x, y]) => Math.hypot(x - point[0], y - point[1]) <= COVER_PX) || names.some(({ left, right, top, bottom }) => left <= point[0] + COVER_PX && point[0] - COVER_PX <= right && top <= point[1] && point[1] <= bottom);

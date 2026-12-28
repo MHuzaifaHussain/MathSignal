@@ -20241,7 +20241,7 @@ const logitPreCheckBans = [
 	const markupClasses = (change = {}) => compareMarkup({ old: boardMarkup(OLD_BOARD), found: boardMarkup({ ...NEW_BOARD, ...change }), setupId: 'span-reach', parts: ALL_PARTS, where: 'sample' });
 	assert.deepEqual(markupClasses(), { a: 1, b: 0, c: 1, d: 3, e: 0, f: 1, g: 0 });
 	assert.throws(() => compareMarkup({ old: boardMarkup(OLD_BOARD), found: boardMarkup({ ...OLD_BOARD, uid: 'Z2' }), setupId: 'span-reach', parts: [], where: 'sample' }), /differs at character/);
-	for (const change of [{ name: 'c a + d b' }, { readout: 'c = 1.' }, { cell: '√5 ≈ 2.2361' }, { coordinate: spokenPair('−2', 'minus 2') }, { rowClass: 'ms-vec-table is-wide' }, { client: 'load' }]) {
+	for (const change of [{ name: 'c a + d b' }, { readout: 'c = 1.' }, { cell: '√5 ≈ 2.2361' }, { coordinate: spokenPair('−2', '2') }, { rowClass: 'ms-vec-table is-wide' }, { client: 'load' }]) {
 		assert.throws(() => markupClasses(change), /^Error: sample/, JSON.stringify(change));
 	}
 	// A record whose drawing or labels moved is refused by name, whatever part is in force.
@@ -32644,6 +32644,8 @@ async function importMarkdown() {
 	const crossed = [-80, 28];
 	const old = plane(crossed, number(-40, '−1'), number(40, '1'));
 	assert.equal(markupBefore0037(old, plane(crossed, number(-40, ''), number(40, '1'))), old);
+	const withLine = (...inside) => plane([120, -40], '<polyline points="-5 -1.6667 5 1.6667" stroke-width="3"></polyline>', ...inside);
+	assert.equal(markupBefore0037(withLine(number(-40, '−1')), withLine(number(-40, ''))), withLine(number(-40, '−1')), 'a solid line, which is written in grid units');
 	const far = plane([80, -40], number(-40, '−1'), number(40, '1'));
 	for (const [what, before, found] of [
 		['nothing lies on it', far, plane([80, -40], number(-40, ''), number(40, '1'))],
