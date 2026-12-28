@@ -4,7 +4,7 @@
 // never stands at another tip or beyond another arrow, where it reads as that arrow's: it lies over a line instead
 // (decision 0037). An axis number under a name gives way: every coordinate is also in the status line, the readouts or the
 // table. These spots belong to this board alone. Pure. Design and reasoning: decision 0030.
-import { VIEW_LIMIT, add, cross, dot, equals, isZero, labelHalfSize, labelReach, lengthSquared, numberText, scale, subtract, type Vec2 } from '../vectorBoard/model.ts';
+import { add, cross, dot, equals, isZero, labelHalfSize, labelReach, lengthSquared, numberText, scale, subtract, type Vec2 } from '../vectorBoard/model.ts';
 import {
 	ARROW_WEIGHT,
 	OCHRE_WEIGHT,
