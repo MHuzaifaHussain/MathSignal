@@ -18,6 +18,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { remembered } from '../lib/remember.mjs';
 import { assertRecordSerializable } from './make-function-curve-week2.mjs';
 import { NORMS_SETUP, addClasses, compareLength, compareMarkup, compareText, expectedClasses, noClasses, partsInForce } from './vector-board-classes.mjs';
 
@@ -521,6 +522,13 @@ function attempt(call) {
 	}
 }
 
+/** Each board's own spoken(), or normsSpoken(), remembering what it said. */
+const rememberedSpeech = new Map();
+function sayOnce(say) {
+	if (!rememberedSpeech.has(say)) rememberedSpeech.set(say, remembered(say));
+	return rememberedSpeech.get(say);
+}
+
 /**
  * Every text of a state from the pure modules `board` holds, each with its spoken half as the island makes it: through
  * describe.ts' spoken(), or on city-walk through normsSpoken() once describe.ts exports it (decision 0029).
@@ -529,7 +537,7 @@ export function stringsOf(board, state, actions = []) {
 	const { vst: st, vd, nd } = board;
 	const setup = st.setupOf(state);
 	const norms = setup.kind === 'norms';
-	const say = norms && vd.normsSpoken ? vd.normsSpoken : vd.spoken;
+	const say = sayOnce(norms && vd.normsSpoken ? vd.normsSpoken : vd.spoken);
 	const line = (text) => (text === null ? null : { visible: text, spoken: say(text) });
 	const rows = attempt(() => vd.tableRows(state));
 	return {
@@ -617,7 +625,15 @@ const PIN_AT = (state) => (state.setupId === NORMS_SETUP ? state.a : null);
 /** Strings with a spoken half, and strings a screen reader alone gets. Every other string of a record never changes. */
 const LINE_FIELDS = ['statusLine', 'readoutLines', 'feedbackLine', 'listsLine', 'tableCaption', 'tableNames'];
 const HEARD_FIELDS = ['boardLabel', 'tableFoldSentence', 'announcements'];
-const same = (one, two) => JSON.stringify(one) === JSON.stringify(two);
+/** Whether two values are alike all through, keys in the same order too. */
+function alike(one, two) {
+	if (one === two) return true;
+	if (typeof one !== 'object' || typeof two !== 'object' || one === null || two === null || Array.isArray(one) !== Array.isArray(two)) return false;
+	const [names, otherNames] = [Object.keys(one), Object.keys(two)];
+	return names.length === otherNames.length && names.every((name, index) => name === otherNames[index] && alike(one[name], two[name]));
+}
+/** The same JSON. Values that are alike have the same JSON, and most are, so few need writing out. */
+const same = (one, two) => alike(one, two) || JSON.stringify(one) === JSON.stringify(two);
 const shorten = (value) => {
 	const text = JSON.stringify(value) ?? 'nothing';
 	return text.length > 300 ? `${text.slice(0, 300)}…` : text;

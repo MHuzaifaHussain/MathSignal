@@ -32,6 +32,7 @@ import * as outState from '../../src/components/react/distributionBoard/state.ts
 import * as outSetups from '../../src/components/react/distributionBoard/setups.ts';
 import { outcomesOf } from '../../src/components/react/distributionBoard/sources.ts';
 import { mean, standardDeviation, torqueSign, variance } from '../../src/components/react/distributionBoard/model.ts';
+import { remembered } from '../lib/remember.mjs';
 import { assertRecordSerializable } from './make-distribution-board-week2.mjs';
 
 export const BATCH2_SNAPSHOT_PATH = fileURLToPath(new URL('./distribution-board-batch2.json.gz', import.meta.url));
@@ -58,11 +59,20 @@ function attempt(call) {
 	}
 }
 
-/** The state's JSON with its keys sorted, so a state built by spreading fields matches the same state a reducer built. */
+/** Each object's key, worked out once: a walk asks for a state's key up to four times, and states share their parts. */
+const keysOfObjects = new WeakMap();
+
+/**
+ * The state's JSON with its keys sorted, so a state built by spreading fields matches the same state a reducer built.
+ * No reducer changes a state it was given, so a key stays right.
+ */
 function canonicalKey(value) {
 	if (value === null || typeof value !== 'object') return JSON.stringify(value);
-	if (Array.isArray(value)) return `[${value.map(canonicalKey).join(',')}]`;
-	return `{${Object.keys(value).sort().map((name) => `${JSON.stringify(name)}:${canonicalKey(value[name])}`).join(',')}}`;
+	const known = keysOfObjects.get(value);
+	if (known !== undefined) return known;
+	const key = Array.isArray(value) ? `[${value.map(canonicalKey).join(',')}]` : `{${Object.keys(value).sort().map((name) => `${JSON.stringify(name)}:${canonicalKey(value[name])}`).join(',')}}`;
+	keysOfObjects.set(value, key);
+	return key;
 }
 
 /** Insertion-ordered states, deduplicated by their canonical JSON, so the order is the order they were first reached. */
@@ -354,8 +364,9 @@ function hatsStates() {
 	return withHandBuilt(walk(outState.initialState(HATS_ID), outState.reducer, () => actions), hatsHandBuilt(setup));
 }
 
+const hatsSpoken = remembered(hats.hatsSpoken);
 /** A visible outcome-mode line and what the hats board speaks for it (OutcomeBoard's week-3 speech). */
-const hatsPair = (text) => (text === null ? null : { visible: text, spoken: hats.hatsSpoken(text) });
+const hatsPair = (text) => (text === null ? null : { visible: text, spoken: hatsSpoken(text) });
 
 function hatsRecord(state) {
 	const setup = outState.setupOf(state);
@@ -580,8 +591,10 @@ export function compareBatch2WithFixture(actual, fixture) {
 			const record = actual[mode][index];
 			// The JSON round trip below would turn a −0, NaN or Infinity into another value and hide it: refuse them first.
 			assertRecordSerializable(record, record.key);
-			const found = JSON.parse(JSON.stringify(record));
 			const expected = resolvedRecord(fixture[mode][index], mode, fixture.tables);
+			// A record equal to what the fixture's JSON holds is the same after a round trip, so most need none.
+			if (isDeepStrictEqual(record, expected)) continue;
+			const found = JSON.parse(JSON.stringify(record));
 			if (isDeepStrictEqual(found, expected)) continue;
 			assert.deepEqual(found, expected, `${record.key}: ${firstDifferingField(found, expected)}`);
 		}

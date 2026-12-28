@@ -33225,4 +33225,34 @@ async function importMarkdown() {
 	}
 }
 
+// ---- Quicker checks (decision 0037): nothing is worked out twice, and nothing less is compared ----
+{
+	const { remembered } = await import('./lib/remember.mjs');
+	const asked = [];
+	const say = remembered((text) => {
+		asked.push(text);
+		if (text === '') throw new Error('no text');
+		return text === 'silent' ? undefined : `${text}!`;
+	});
+	assert.deepEqual([say('a'), say('b'), say('a'), say('silent'), say('silent')], ['a!', 'b!', 'a!', undefined, undefined]);
+	for (let time = 0; time < 2; time += 1) assert.throws(() => say(''), /no text/);
+	assert.deepEqual(asked, ['a', 'b', 'silent', '', ''], 'each text once, and a refused one every time');
+
+	// The processes that render a board use React's production build, the one readers get.
+	const elements = renderOnServer("const { createElement } = await import('react'); process.stdout.write(JSON.stringify([process.env.NODE_ENV, '_store' in createElement('p')]));");
+	assert.deepEqual(elements, ['production', false]);
+
+	// The vector records' compare takes a short way for equal values; every other difference still counts, down to the order of keys.
+	const { compareFormatterOnly } = await import('./fixtures/make-vector-board-published.mjs');
+	const { noClasses } = await import('./fixtures/vector-board-classes.mjs');
+	const record = (drawing) => ({ key: JSON.stringify({ setupId: 'align' }), strings: { presets: [] }, drawing });
+	const drawn = { arc: { at: [1, 2], text: 'a' }, dots: [null, [0, 1]] };
+	assert.deepEqual(compareFormatterOnly(record(drawn), record(structuredClone(drawn)), []), noClasses());
+	const CHANGES = [
+		{ ...drawn, arc: { text: 'a', at: [1, 2] } }, { ...drawn, arc: { at: [1, 2] } }, { ...drawn, arc: { ...drawn.arc, more: 1 } }, { ...drawn, arc: { ...drawn.arc, at: ['1', 2] } },
+		{ ...drawn, arc: null }, { ...drawn, dots: [null, [0, 1], 2] }, { ...drawn, dots: { 0: null, 1: [0, 1] } }, { ...drawn, dots: [undefined, [0, 2]] },
+	];
+	for (const changed of CHANGES) assert.throws(() => compareFormatterOnly(record(drawn), record(changed), []), /drawing\.(?:arc|dots)/, JSON.stringify(changed));
+}
+
 console.log('Board check passed.');
