@@ -649,12 +649,12 @@ interface LabelLayout {
 	crowded: boolean;
 }
 
-/** Every label on a clear spot when one exists, else on its least crowded spot. */
-export function layoutAmong({ requests, obstacles, arrows, planeSize, numbersCount }: LayoutAmongOptions): LabelLayout {
+/** Each request's places with what they cover, each worked out on first use. */
+function optionsFor({ requests, obstacles, arrows, planeSize, numbersCount }: LayoutAmongOptions): readonly LazyOptions[] {
 	const rows = numbersCount ? axisNumberRows(planeSize) : [];
 	// Counted on top of their rows, so a label that can't clear a row at least misses the numbers themselves.
 	const numbers = numbersCount ? axisNumberBoxes(planeSize) : [];
-	const options = requests.map(({ id, text, names, spots, mayCover = [] }): LazyOptions => {
+	return requests.map(({ id, text, names, spots, mayCover = [] }): LazyOptions => {
 		const rivals = arrows.filter((arrow) => arrow.id !== id);
 		const ownArrow = arrows.some((arrow) => arrow.id === id);
 		const blocking = obstacles.filter((obstacle) => !mayCover.includes(obstacle.id));
@@ -672,9 +672,23 @@ export function layoutAmong({ requests, obstacles, arrows, planeSize, numbersCou
 			return { fitted, box, spaced, nearest, hits };
 		}));
 	});
+}
+
+const spaced = (option: Option) => option.spaced;
+const plain = (option: Option) => option.box;
+
+const placedAt = (requests: readonly LabelRequest[], layout: readonly Option[]): PlacedLabel[] => requests.map(({ id, text }, index) => ({ id, text, ...layout[index].fitted }));
+
+/** A layout that keeps every label clear, spaced and nearest its own arrow, or null: for a caller that would rather change its request than crowd. */
+export function tidyLayout(among: LayoutAmongOptions): PlacedLabel[] | null {
+	const tidy = clearLayout(optionsFor(among), spaced, true);
+	return tidy && placedAt(among.requests, tidy);
+}
+
+/** Every label on a clear spot when one exists, else on its least crowded spot. */
+export function layoutAmong(among: LayoutAmongOptions): LabelLayout {
+	const options = optionsFor(among);
 	// Clear layouts first, preferring labels nearest their own arrows, then air between labels; else the least crowded.
-	const spaced = (option: Option) => option.spaced;
-	const plain = (option: Option) => option.box;
 	const tidy = clearLayout(options, spaced, true);
 	const layout =
 		tidy ??
@@ -682,7 +696,7 @@ export function layoutAmong({ requests, obstacles, arrows, planeSize, numbersCou
 		clearLayout(options, spaced, false) ??
 		clearLayout(options, plain, false) ??
 		leastCrowdedLayout(options);
-	return { labels: requests.map(({ id, text }, index) => ({ id, text, ...layout[index].fitted })), crowded: tidy === null };
+	return { labels: placedAt(among.requests, layout), crowded: tidy === null };
 }
 
 /** span-reach and span-shape: every label clear of the others, of everything drawn and of the axis numbers. */

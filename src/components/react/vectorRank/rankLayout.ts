@@ -18,6 +18,7 @@ import {
 	lineObstacle,
 	obstacleHitsBox,
 	segmentToBox,
+	tidyLayout,
 	unitsPerPixel,
 	type LabelRequest,
 	type LabelSpot,
@@ -195,7 +196,7 @@ export function rankLayout(state: RankState, planeSize: number): RankLayout {
 	const indices = labels.map(({ index }) => index);
 	const ochre = ochreOf(state);
 	const averageTip = ochre?.kind === 'average' ? ochre.tip : null;
-	const layoutWith = ({ average, offOwn, leadPx = 0, places = USUAL_PLACES, relaxed = [], cover = [] }: LayoutRules): RankLayout => {
+	const amongFor = ({ average, offOwn, leadPx = 0, places = USUAL_PLACES, relaxed = [], cover = [] }: LayoutRules) => {
 		const named = labels.map(({ tip }): Rival => ({ tip, keepsSide: true }));
 		const rivals = averageTip && average !== 'none' ? [...named, { tip: averageTip, keepsSide: average === 'side' }] : named;
 		const requests = labels.map((label): LabelRequest => {
@@ -207,22 +208,28 @@ export function rankLayout(state: RankState, planeSize: number): RankLayout {
 			const spots = [rivals, named, []].map((others) => () => ownSpots(label, others, planeSize, leadPx, places)).reduce((found, next) => (found.length > 0 ? found : next()), [] as LabelSpot[]);
 			return { id: arrowId(label.index), text: label.text, names: [label.tip, label.tip], spots, mayCover };
 		});
-		return layoutAmong({ requests, obstacles, arrows: tips, planeSize, numbersCount: false });
+		return { requests, obstacles, arrows: tips, planeSize, numbersCount: false };
 	};
 	for (const rules of CLEAR_RULES) {
 		// Without an average's arrow, rules that differ from the ones before only in that ask the same again.
 		if (!averageTip && rules.average === 'tip' && !rules.leadPx && !rules.places) continue;
-		const layout = layoutWith(rules);
-		if (!layout.crowded) return layout;
+		const names = tidyLayout(amongFor(rules));
+		if (names) return { labels: names, crowded: false };
 	}
 	// One name gives in, or all of them.
 	const givingIn = [...indices.map((index) => [index]), indices];
 	const shafts = indices.map(arrowId);
 	for (const rules of PACKED_RULES) {
-		for (const relaxed of givingIn) {
-			const layout = layoutWith({ ...rules, relaxed, cover: shafts });
-			if (!layout.crowded) return { ...layout, crowded: true };
+		if (!averageTip && rules.average === 'none') continue;
+		const packedWith = (relaxed: readonly number[]) => tidyLayout(amongFor({ ...rules, relaxed, cover: shafts }));
+		// Where even all of them giving in finds no layout, no single one can: a drag must not wait for five more searches.
+		const allGiveIn = packedWith(indices);
+		if (!allGiveIn) continue;
+		for (const index of indices) {
+			const names = packedWith([index]);
+			if (names) return { labels: names, crowded: true };
 		}
+		return { labels: allGiveIn, crowded: true };
 	}
 	// Then whatever covers least, as long as no name lies on another; at the very last, at whichever tip.
 	const everything = obstacles.map(({ id }) => id);
@@ -232,10 +239,10 @@ export function rankLayout(state: RankState, planeSize: number): RankLayout {
 		...givingIn.map((relaxed): LayoutRules => ({ average: 'none', relaxed, cover: everything })),
 	];
 	for (const rules of leastBad) {
-		const { labels: names } = layoutWith(rules);
+		const { labels: names } = layoutAmong(amongFor(rules));
 		if (!labelsCollide(names, planeSize)) return { labels: names, crowded: true };
 	}
-	return { labels: layoutWith({ average: 'none', leadPx: planeSize, relaxed: indices, cover: everything }).labels, crowded: true };
+	return { labels: layoutAmong(amongFor({ average: 'none', leadPx: planeSize, relaxed: indices, cover: everything })).labels, crowded: true };
 }
 
 export const rankLabels = (state: RankState, planeSize: number): readonly PlacedLabel[] => rankLayout(state, planeSize).labels;
