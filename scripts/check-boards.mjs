@@ -32701,4 +32701,23 @@ async function importMarkdown() {
 	assert.deepEqual([offsets[0], offsets.at(-1), offsets.length], [-12.5, 1, 28], 'a line over the digits alone, or beside the number, hides nothing');
 }
 
+// ---- FunctionCurve: no board falls away on a plane narrower than its labels (decision 0037) ----
+// On a phone at 200 % zoom with a very large font the plane is 45px wide. The axis name "average" is wider, and the error it
+// threw took the whole forecast board off the page. Down to 76px a label that doesn't fit is still an error.
+{
+	const { layoutLabels, planeLabels } = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const { forecastDrawing } = await import('../src/components/react/functionCurveForecast/forecastMarks.ts');
+	const { initialForecastState } = await import('../src/components/react/functionCurveForecast/forecastState.ts');
+	const { initialState } = await import('../src/components/react/functionCurve/state.ts');
+	const opening = forecastDrawing(initialForecastState());
+	assert.deepEqual(['average', 'q'].map((name) => layoutLabels(opening, 45).some(({ text }) => text === name)), [false, true], 'the name that fits stays');
+	for (const size of [58, 45, 30, 12]) {
+		layoutLabels(opening, size);
+		for (const id of ['ruler-to-tangent', 'corner']) for (const stage of ['guess', 'slide']) planeLabels({ ...initialState(id), stage }, size);
+	}
+	const named = (text) => ({ ...opening, wordsRepeatLabels: false, marks: opening.marks.map((mark) => (mark.kind === 'axis-name' ? { ...mark, label: { ...mark.label, text } } : mark)) });
+	assert.throws(() => layoutLabels(named('x'.repeat(60)), 76), /doesn't fit a 76px plane/, 'on a plane boards are designed for it is a mistake');
+	assert.ok(!layoutLabels(named('x'.repeat(60)), 75).some(({ text }) => text.startsWith('xx')));
+}
+
 console.log('Board check passed.');

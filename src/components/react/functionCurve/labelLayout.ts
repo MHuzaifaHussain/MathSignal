@@ -16,6 +16,15 @@ import { TICK_HALF_LENGTH, areaTopEdge, floatCurvePoints, gridlineY, stripOutlin
 import type { CurveView } from './setups.ts';
 import { curveViewFor, isWeek3Setup, type CurveState } from './state.ts';
 
+/**
+ * The narrowest plane the boards are designed for, in base px: a phone at 200 % zoom. There a required label that is wider
+ * than the plane is a mistake in the board and throws. On a narrower one, in very large text, it is left out like any
+ * other, since throwing would take the whole board away and the words around the plane say what it names.
+ */
+const NARROWEST_DESIGNED_PLANE = 76;
+
+const isLeftOutForWidth = (text: string, planeSize: number, mayGiveWay: boolean): boolean => (mayGiveWay || planeSize < NARROWEST_DESIGNED_PLANE) && !labelFitsAcross(text, planeSize);
+
 /** Every side a label can take, clockwise from the right. */
 const SIDES: readonly Attach[] = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
 /** Extra pixels tried beyond a label's first distance, nearest first, when every side is blocked. */
@@ -394,7 +403,7 @@ export function planeLabels(state: CurveState, planeSize: number): readonly Plac
 	const byMark = new Map<Mark, PlacedLabel>();
 	for (const mark of ordered) {
 		const mayGiveWay = optionalLabel(mark, state.stage === 'slide');
-		if (mayGiveWay && !labelFitsAcross(mark.label!.text, planeSize)) continue;
+		if (isLeftOutForWidth(mark.label!.text, planeSize, mayGiveWay)) continue;
 		const spot = bestSpot(mark, view, planeSize, mark.kind === 'axis-name' ? obstacles : withAxes, placed);
 		if (spot.collisions.length > 0 && mayGiveWay) continue;
 		placed.push(spot);
@@ -518,7 +527,7 @@ export function numberedValuesFor(drawing: PlaneDrawing, planeSize: number): Axi
  * are always required; for any other label the drawing says whether it may be left out when no spot is clear, or when
  * it is wider than the plane (a phone at 200% zoom). A required label with no clear spot keeps its least-crowded one
  * and lists what it touches; one wider than the plane throws, unless the drawing says that words on the board repeat it
- * (wordsRepeatLabels), which leaves it out too. A caller that already has
+ * (wordsRepeatLabels) or the plane is narrower than any board is designed for, which leave it out too. A caller that already has
  * numberedValuesFor(drawing, planeSize) passes it as `numbered`, so it isn't worked out twice.
  */
 export function layoutLabels(drawing: PlaneDrawing, planeSize: number, numbered: AxisValues = numberedValuesFor(drawing, planeSize)): readonly PlacedLabel[] {
@@ -540,7 +549,7 @@ export function layoutLabels(drawing: PlaneDrawing, planeSize: number, numbered:
 	for (const { mark, withLabel } of ordered) {
 		const gridline = mark.kind === 'gridline-label';
 		const mayGiveWay = !gridline && drawing.optionalLabel(mark);
-		if ((mayGiveWay || drawing.wordsRepeatLabels) && !labelFitsAcross(withLabel.label.text, planeSize)) continue;
+		if (isLeftOutForWidth(withLabel.label.text, planeSize, mayGiveWay || drawing.wordsRepeatLabels === true)) continue;
 		// A label held to its own side (decision 0034) tries only that side, still at each farther step.
 		const sides = gridline ? GRIDLINE_LABEL_SIDES : withLabel.label.ownSideOnly ? [withLabel.label.attach] : undefined;
 		const spot = bestSpot(withLabel, plane.view, planeSize, mark.kind === 'axis-name' ? obstacles : withAxes, placed, sides, drawingFirstDistance);
