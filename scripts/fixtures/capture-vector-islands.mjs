@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { KEYBOARD_COMMIT_DELAY_MS } from '../../src/components/react/boardTiming.ts';
+import { markupBefore0037 } from './vector-board-0037.mjs';
 import { NORMS_SETUP, addClasses, compareMarkup, expectedClasses, noClasses, partsInForce } from './vector-board-classes.mjs';
 
 const SCRIPT = 'capture-vector-islands';
@@ -425,7 +426,8 @@ const CONTEXT_CHARS = 120;
 /** False at the first line that differs, after printing the text around the first differing character. */
 function compareExactly(path, entries) {
 	const expected = readFixture(path);
-	const actual = fixtureText(entries);
+	const wanted = new Map(fixtureEntries(expected).map(({ name, html }) => [name, html]));
+	const actual = fixtureText(entries.map((entry) => ({ ...entry, html: markupBefore0037(wanted.get(entry.name) ?? '', entry.html) })));
 	if (expected === actual) return true;
 	const want = expected.split('\n');
 	const got = actual.split('\n');

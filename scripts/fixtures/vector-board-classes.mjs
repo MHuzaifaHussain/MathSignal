@@ -11,6 +11,7 @@
 // Part (a) of the change brings a, b, c and f; part (b) brings d, e and g on city-walk; part (c) brings d and g everywhere.
 // The words below are this file's own, written from the decision, so a compare checks the board instead of repeating it.
 import { existsSync } from 'node:fs';
+import { markupBefore0037 } from './vector-board-0037.mjs';
 
 export const CLASS_NAMES = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 export const NORMS_SETUP = 'city-walk';
@@ -342,12 +343,13 @@ function splitTag(tag) {
  */
 export function compareMarkup({ old, found, setupId, parts, where }) {
 	const counts = noClasses();
+	const now = markupBefore0037(old, found);
 	if (parts.length === 0) {
-		if (old !== found) throw new Error(`${where}: the markup differs ${firstDifference(old, found)}`);
+		if (old !== now) throw new Error(`${where}: the markup differs ${firstDifference(old, now)}`);
 		return counts;
 	}
 	const before = markupTokens(old);
-	const after = markupTokens(found);
+	const after = markupTokens(now);
 	const pin = setupId === NORMS_SETUP ? pinOf(before) : null;
 	const open = [];
 	let headers = [];

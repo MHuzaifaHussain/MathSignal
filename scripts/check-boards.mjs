@@ -32302,4 +32302,33 @@ async function importMarkdown() {
 	assert.match(renderToStaticMarkup(createElement(Mafs, { height: 343 }, 'drawing')), /^<div class="MafsView"[^>]*><\/div>$/);
 }
 
+// ---- Vector boards: the captures allow only what decision 0037 changes (decision 0037) ----
+{
+	const { markupBefore0037, sliderBefore0037 } = await import('./fixtures/vector-board-0037.mjs');
+	const cell = (inside) => `<tr><td>${inside}</td></tr>`;
+	const spokenHalf = (sign, number, words) => `<span aria-hidden="true">${sign}${number}</span><span class="sr-only">${words}</span>`;
+	assert.equal(markupBefore0037('', cell(spokenHalf('−', 4, 'minus 4'))), cell('−4'));
+	assert.equal(markupBefore0037('', `<span class="ms-vec-value">${spokenHalf('−', 2, 'minus 2')}</span>`), '<span class="ms-vec-value">−2</span>');
+	assert.equal(markupBefore0037('', '<input aria-valuetext="scale c, minus 0.5">'), '<input aria-valuetext="scale c, −0.5">');
+	assert.equal(sliderBefore0037('scale d, minus 2'), 'scale d, −2');
+	for (const other of [cell(spokenHalf('−', 4, 'minus 5')), cell(spokenHalf('', 4, '4')), cell(spokenHalf('−', 4, '−4')), `<p>${spokenHalf('−', 4, 'minus 4')}</p>`, '<input aria-valuetext="length r, minus 1">', cell('4')]) {
+		assert.equal(markupBefore0037('', other), other, `not one of the changes: ${other}`);
+	}
+	const text = (name, x, y, color = 'ink') => `<text x="${x}" y="${y}" font-size="16" dominant-baseline="middle" text-anchor="middle" class="mafs-shadow" style="fill: ${color};">${name}</text>`;
+	const plane = (...inside) => `<svg width="440" height="440" viewBox="-220 -220 440 440"><path d="M 0 0"></path>${inside.join('')}</svg>`;
+	const together = plane(text('your push', 100, -18), text('moves the cart', 100, -18));
+	const apart = plane(text('your push', 100, -18), text('moves the cart', 100, 40));
+	assert.equal(markupBefore0037(together, apart), together, 'a name leaves another');
+	for (const [what, old, found] of [
+		['names that did not meet move', apart, plane(text('your push', 100, -58), text('moves the cart', 100, 40))],
+		['the names still meet', together, plane(text('your push', 100, -20), text('moves the cart', 100, -18))],
+		['a name is another', together, plane(text('your pull', 100, -18), text('moves the cart', 100, 40))],
+		['a name is gone', together, plane(text('your push', 100, -18))],
+		['a name has another color', together, plane(text('your push', 100, -18, 'red'), text('moves the cart', 100, 40))],
+		['something else is drawn', together, apart.replace('M 0 0', 'M 1 0')],
+	]) {
+		assert.notEqual(markupBefore0037(old, found), old, `${what}: the compare still sees it`);
+	}
+}
+
 console.log('Board check passed.');

@@ -19,6 +19,7 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { assertRecordSerializable } from './make-function-curve-week2.mjs';
+import { sliderBefore0037 } from './vector-board-0037.mjs';
 import { NORMS_SETUP, addClasses, compareLength, compareMarkup, compareText, expectedClasses, noClasses, partsInForce } from './vector-board-classes.mjs';
 
 export { expectedClasses };
@@ -46,18 +47,32 @@ export async function loadModules(root = REPO) {
 }
 
 // ---- Names that moved (decision 0037) ----
-// Decision 0037 changes where a name may stand on the span setups in two cases: beside an arrowhead it shortens, which the
-// names keep clear of, and where two names shared a spot. Those are the only differences allowed, and they are proved: with
-// the two rules taken out of labelLayout.ts, every name must still stand exactly where the fixture has it. If a rule is
-// worded differently one day, it isn't taken out and the compare fails.
+// Decision 0037 changes where a name may stand in three cases: beside an arrowhead it shortens, which the names of the span
+// setups keep clear of; where two names shared a spot; and where the search for a clear layout used to run out of steps.
+// Those are the only differences allowed, and they are proved: with the rules taken out of labelLayout.ts, every name must
+// still stand exactly where the fixture has it. If a rule is worded differently one day, it isn't taken out and the
+// compare fails.
 
 const BEFORE_0037 = '?before-0037';
 const RULES_0037 = [
 	[/^const ARROWHEAD_MAX_SHARE = [\d.]+;$/m, 'const ARROWHEAD_MAX_SHARE = Infinity;'],
 	['return namesCollide(greedy) ? (namesApartLayout(options) ?? greedy) : greedy;', 'return greedy;'],
+	['return labelsCollide(usual, planeSize) ? placeApart(state, planeSize) : usual;', 'return usual;'],
+	// The search as it was: every dead end walked to its end, and 4,000 steps, whose end it now reports.
+	['stillLeft.some((spots) => spots.length === 0) ? null : search(', 'search('],
+	[/^const SEARCH_BUDGET = \d+;$/m, 'const SEARCH_BUDGET = 4000;'],
+	['if (--budget < 0) return null;', "if (--budget < 0) { globalThis[Symbol.for('vector-board-out-of-steps')] = true; return null; }"],
 ];
+const OUT_OF_STEPS = Symbol.for('vector-board-out-of-steps');
 
-/** labelLayout.ts without the two rules. */
+/** Whether the search as it was gives up on this plane before it knows the answer. */
+function ranOutOfSteps(state, size) {
+	globalThis[OUT_OF_STEPS] = false;
+	layoutBefore.placedLabels(state, size);
+	return globalThis[OUT_OF_STEPS];
+}
+
+/** labelLayout.ts without those rules. */
 async function loadLayoutBefore() {
 	registerHooks({
 		load(url, context, nextLoad) {
@@ -575,12 +590,13 @@ function namesShareSpot(labels, size) {
 	return boxes.some((box, index) => boxes.slice(index + 1).some((other) => layoutBefore.boxesOverlap(box, other)));
 }
 
-/** What proves a moved name (compareLabels): the labels without the two rules, and the plane sizes where a rule applies. */
+/** What proves a moved name (compareLabels): the labels without the rules, and the plane sizes where a rule applies. */
 function movesOf(state) {
 	const labelsBefore = placedLabelsOf({ layout: layoutBefore }, state);
-	if (!['combine', 'span-choice'].includes(vst.setupOf(state).kind)) return { labelsBefore, movingSizes: [] };
+	const isSpan = ['combine', 'span-choice'].includes(vst.setupOf(state).kind);
 	const obstaclesIn = (layout, size) => JSON.stringify(layout.planeObstacles(state, size));
-	const moving = PLANE_SIZES.filter((size) => obstaclesIn(modules.layout, size) !== obstaclesIn(layoutBefore, size) || namesShareSpot(labelsBefore[size], size));
+	const searchMoves = (size) => obstaclesIn(modules.layout, size) !== obstaclesIn(layoutBefore, size) || ranOutOfSteps(state, size);
+	const moving = PLANE_SIZES.filter((size) => namesShareSpot(labelsBefore[size], size) || (isSpan && searchMoves(size)));
 	return { labelsBefore, movingSizes: moving.map(String) };
 }
 
@@ -650,6 +666,7 @@ function compareNormRows(old, found, context, where) {
 }
 
 function compareString(field, old, found, context, where) {
+	if (field === 'sliders' && Array.isArray(found)) found = found.map((slider) => ({ ...slider, spoken: sliderBefore0037(slider.spoken) }));
 	if (same(old, found) && context.parts.length === 0) return;
 	if (LINE_FIELDS.includes(field)) {
 		for (const leaf of leaves(old, found, where, (value) => typeof value.visible === 'string')) compareText({ ...context, kind: 'line', ...leaf });
