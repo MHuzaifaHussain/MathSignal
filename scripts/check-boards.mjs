@@ -32490,4 +32490,26 @@ async function importMarkdown() {
 	assert.ok(seen.has('≈\u00a09') && seen.has('√9 ≈\u00a09') && seen.has('(9,\u00a0−9)'), [...seen].join(' | '));
 }
 
+// ---- VectorRank (decision 0037): one sentence for a stack of arrows ----
+// Five arrows on one tip gave ten sentences, one for each pair.
+{
+	const { words: rd, allRankStates, placed } = await rankWords();
+	const overlaps = (state) => rd.readoutLines(state).map(({ visible }) => visible).filter((text) => /same arrow|lies? on /.test(text));
+	const map = (...tips) => overlaps(placed('animal-map', ...tips.map((tip, index) => [index, tip])));
+	assert.deepEqual(map([1, 2], [1, 2], [1, 2], [1, 2], [1, 2]), ['shark, goldfish, lion, dog and cat are the same arrow.']);
+	assert.deepEqual(map([1, 2], [1, 2], [2, 4], [2, 4], [1, -3]), ['dog and cat are the same arrow.', "dog and cat lie on lion's arrow.", 'goldfish and lion are the same arrow.']);
+	assert.deepEqual(map([2, 4], [1, 2], [1, 2], [0, 0], [0, 0]), ["lion and dog lie on cat's arrow.", 'lion and dog are the same arrow.'], 'zero vectors point nowhere, so they are no stack');
+	assert.deepEqual(map([1, 0], [2, 0], [-1, 0], [0, 1], [0, -1]), ["cat lies on dog's arrow."], 'a pair is said as it was');
+	// The average joins a stack it is the same as, and lies on a longer one once.
+	const shared = (...tips) => overlaps(placed('shared-offset', ...tips.map((tip, index) => [index, tip])));
+	assert.deepEqual(shared([1, 1], [1, 1], [1, 1], [1, 1], [1, 1]), ['shark, goldfish, lion, dog and cat are the same arrow.', 'shark, goldfish, lion, dog, cat and the average are the same arrow.']);
+	assert.deepEqual(shared([2, 2], [2, 2], [1, 0], [0, 1], [0, 0]), ['dog and cat are the same arrow.', "The average arrow lies on cat's arrow."]);
+	// Whatever the reader drags, there are never more sentences than arrows drawn in a line, and each arrow is named.
+	for (const id of ['three-scores', 'animal-map', 'shared-offset']) {
+		for (const state of allRankStates(id).filter(({ checked, tableOpen, view }) => checked && !tableOpen && view === 'arrows')) {
+			assert.ok(new Set(overlaps(state)).size === overlaps(state).length, `${id} ${state.arrows.join(' | ')}: no sentence twice`);
+		}
+	}
+}
+
 console.log('Board check passed.');

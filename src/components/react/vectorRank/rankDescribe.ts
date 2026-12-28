@@ -30,6 +30,8 @@ const WHICH_EQUALS: SpokenLine = { visible: ' = ', spoken: ', which equals ' };
 const PAUSE_BEFORE_ABOUT: SpokenLine = { visible: ' ', spoken: ', ' };
 const TIE: SpokenLine = { visible: ' (tie)', spoken: ', a tie' };
 
+const AVERAGE_NAME: SpokenLine = { visible: 'the average', spoken: 'the average' };
+
 const setupOf = (state: RankState): RankSetup => getRankSetup(state.setupId);
 const nameOf = (setup: RankSetup, index: number): ArrowName => (index === QUERY ? setup.names.query : setup.names.stored[index - 1]);
 const storedIndices = (setup: RankSetup): readonly number[] => setup.names.stored.map((_, at) => at + 1);
@@ -317,28 +319,47 @@ function presetLesson(state: RankState): SpokenLine | null {
 	return state.checked && lesson ? lessonLine(setup, lesson, state) : null;
 }
 
-/** One sentence for each pair of drawn arrows that point the same way, since on the plane one hides part of the other. */
+/** Arrows that point the same way and are equally long, by index: on the plane they are one arrow. */
+interface SameArrow {
+	indices: readonly number[];
+	v: ExactVec;
+}
+
+/** The drawn arrows with those that are the same put together, in the order of their first. The zero vector points nowhere. */
+function sameArrows(arrows: readonly ExactVec[]): readonly SameArrow[] {
+	const isSame = (a: ExactVec, b: ExactVec) => pointAlike(a, b) && compareLengths(a, b) === 0;
+	return arrows.flatMap((v, first) => {
+		if (isZeroVec(v) || arrows.slice(0, first).some((earlier) => isSame(earlier, v))) return [];
+		return [{ indices: arrows.flatMap((other, index) => (isSame(other, v) ? [index] : [])), v }];
+	});
+}
+
+/** "dog", or "lion, goldfish and dog": the later arrows first, as "x₃ and q" names the query last. */
+const namesOf = (setup: RankSetup, { indices }: SameArrow): SpokenLine => named([...indices].reverse().map((index) => nameOf(setup, index)));
+const liesOn = ({ indices }: SameArrow): string => (indices.length === 1 ? ' lies on ' : ' lie on ');
+
+/**
+ * Which drawn arrows are one arrow, and which lie on another, since on the plane one hides part of the other. One sentence
+ * for all that are the same, and one for each two places in a line; a longer stack is named by its first arrow.
+ */
 function overlapLines(setup: RankSetup, arrows: readonly ExactVec[]): readonly SpokenLine[] {
-	return arrows.flatMap((first, firstIndex) =>
-		arrows.slice(firstIndex + 1).flatMap((second, offset) => {
-			if (!pointAlike(first, second)) return [];
-			const [one, two] = [nameOf(setup, firstIndex), nameOf(setup, firstIndex + 1 + offset)];
-			const order = compareLengths(first, second);
-			if (order === 0) return [line(two, ' and ', one, ' are the same arrow.')];
-			return [order < 0 ? line(one, ' lies on ', two, "'s arrow.") : line(two, ' lies on ', one, "'s arrow.")];
+	const stacks = sameArrows(arrows);
+	return stacks.flatMap((stack, at) => [
+		...(stack.indices.length > 1 ? [line(namesOf(setup, stack), ' are the same arrow.')] : []),
+		...stacks.slice(at + 1).filter(({ v }) => pointAlike(stack.v, v)).map((other) => {
+			const [short, long] = compareLengths(stack.v, other.v) < 0 ? [stack, other] : [other, stack];
+			return line(namesOf(setup, short), liesOn(short), nameOf(setup, long.indices[0]), "'s arrow.");
 		}),
-	);
+	]);
 }
 
 /** The average's own line, and which arrows it shares a direction with. */
 function averageLines(setup: RankSetup, arrows: readonly ExactVec[], average: ExactVec): { value: SpokenLine; overlaps: readonly SpokenLine[] } {
 	if (isZeroVec(average)) return { value: line('The average of the five vectors is ', pairLine(average), ', so there is nothing to subtract.'), overlaps: [] };
-	const overlaps = arrows.flatMap((v, index) => {
-		if (!pointAlike(v, average)) return [];
-		const name = nameOf(setup, index);
-		const order = compareLengths(v, average);
-		if (order === 0) return [line(name, ' and the average are the same arrow.')];
-		return [order < 0 ? line(name, ' lies on the average arrow.') : line('The average arrow lies on ', name, "'s arrow.")];
+	const overlaps = sameArrows(arrows).filter(({ v }) => pointAlike(v, average)).map((stack) => {
+		const order = compareLengths(stack.v, average);
+		if (order === 0) return line(named([...[...stack.indices].reverse().map((index) => nameOf(setup, index)), AVERAGE_NAME]), ' are the same arrow.');
+		return order < 0 ? line(namesOf(setup, stack), liesOn(stack), 'the average arrow.') : line('The average arrow lies on ', nameOf(setup, stack.indices[0]), "'s arrow.");
 	});
 	return { value: line('The ochre arrow is the average of the five vectors: ', pairLine(average), '.'), overlaps };
 }
