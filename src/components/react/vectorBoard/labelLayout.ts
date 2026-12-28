@@ -476,17 +476,32 @@ function segmentCrossesBox(from: Vec2, direction: Vec2, box: LabelBox): boolean 
 	return true;
 }
 
+/**
+ * How far the point (x, y) is from the segment from `from` along `direction`, whose squared length is `size`. In plain
+ * numbers, with no vector made on the way: a crowded layout asks this more often than anything else.
+ */
+function distanceToSegment(x: number, y: number, from: Vec2, direction: Vec2, size: number): number {
+	const share = Math.min(Math.max(((x - from[0]) * direction[0] + (y - from[1]) * direction[1]) / size, 0), 1);
+	const across = x - (from[0] + share * direction[0]);
+	const up = y - (from[1] + share * direction[1]);
+	return Math.sqrt(across * across + up * up);
+}
+
 /** The shortest distance from a segment to a box, in grid units: 0 when they touch. */
 export function segmentToBox(from: Vec2, to: Vec2, box: LabelBox): number {
 	const direction = subtract(to, from);
 	const size = lengthSquared(direction);
 	if (size === 0) return distanceToBox(from, box);
 	if (segmentCrossesBox(from, direction, box)) return 0;
-	const toSegment = (point: Vec2) => {
-		const share = Math.min(Math.max(((point[0] - from[0]) * direction[0] + (point[1] - from[1]) * direction[1]) / size, 0), 1);
-		return length(subtract(point, add(from, scale(share, direction))));
-	};
-	return Math.min(distanceToBox(from, box), distanceToBox(to, box), ...boxCorners(box).map(toSegment));
+	const cornerDistance = (x: number, y: number) => distanceToSegment(x, y, from, direction, size);
+	return Math.min(
+		distanceToBox(from, box),
+		distanceToBox(to, box),
+		cornerDistance(box.left, box.bottom),
+		cornerDistance(box.right, box.bottom),
+		cornerDistance(box.right, box.top),
+		cornerDistance(box.left, box.top),
+	);
 }
 
 /** The flag's label goes first, so it keeps its pinned spot; the rest follow planeLabels' order. */
