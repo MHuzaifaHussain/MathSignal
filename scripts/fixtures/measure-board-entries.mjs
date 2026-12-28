@@ -15,18 +15,14 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { GZIP_LEVEL, builtChunks } from '../lib/built-chunks.mjs';
 
-const GZIP_LEVEL = 9;
 /** The React islands that are no board: the code runner's controls and the embedded notebook. */
 const NOT_BOARDS = ['PyRunControls', 'MarimoEmbed'];
 const ISLAND_TAG = /<astro-island\b[^>]*>/g;
 const ISLAND_NAME = /\sopts="\{&quot;name&quot;:&quot;(\w+)&quot;/;
 const COMPONENT_URL = /\scomponent-url="([^"]+)"/;
 const SETUP_PROP = /&quot;setup&quot;:\[0,&quot;([^&]+)&quot;\]/;
-/** `import{a as b}from"./x.js"`, `import"./x.js"` and `export{a}from"./x.js"`; never `import(…)`, which is lazy. */
-const STATIC_IMPORT = /(?:\bimport\s*(?:[^'"`()]*?\bfrom\s*)?|\bexport\s*(?:\*|\{[^}]*\})\s*from\s*)["']([^"']+)["']/g;
-const DYNAMIC_IMPORT = /\bimport\(\s*["'`]([^"'`]+)["'`]\s*\)/g;
 
 /**
  * The lazy chunk each setup loads on the islands that have some; null for a setup the entry draws itself. A setup or an
@@ -45,32 +41,9 @@ const LAZY_CHUNK_OF = {
 };
 
 const figure = (requests, bytes) => ({ requests, bytes });
+/** The requests and bytes of a Set of chunks. */
+const figureOf = (chunks, names) => figure(names.size, [...names].reduce((total, chunk) => total + chunks.bytesOf(chunk), 0));
 const figureText = ({ requests, bytes }) => `${requests} requests, ${bytes} B`;
-
-// ---- Chunks ----
-
-const resolveFrom = (chunk, specifier) => posix.normalize(posix.join(posix.dirname(chunk), specifier));
-
-/** The chunks of one build: each read, scanned and gzipped once. */
-function chunksOf(dist) {
-	const known = new Map();
-	const read = (chunk) => {
-		if (!known.has(chunk)) {
-			const bytes = readFileSync(join(dist, chunk));
-			const text = bytes.toString('utf8');
-			const targets = (pattern) => [...text.matchAll(pattern)].map(([, specifier]) => resolveFrom(chunk, specifier));
-			known.set(chunk, { bytes: gzipSync(bytes, { level: GZIP_LEVEL }).length, imports: targets(STATIC_IMPORT), lazy: targets(DYNAMIC_IMPORT) });
-		}
-		return known.get(chunk);
-	};
-	/** The start chunks and every chunk they reach through static imports, each once: a Set grows while it is walked. */
-	const closure = (starts) => {
-		const reached = new Set(starts);
-		for (const chunk of reached) read(chunk).imports.forEach((target) => reached.add(target));
-		return reached;
-	};
-	return { closure, lazyOf: (chunk) => read(chunk).lazy, figureOf: (chunks) => figure(chunks.size, [...chunks].reduce((total, chunk) => total + read(chunk).bytes, 0)) };
-}
 
 // ---- Pages ----
 
@@ -112,7 +85,7 @@ function lazyStarts(chunks, { name, setup, chunk }) {
 /** Every page with a board: its islands, its entry, its total, and the islands whose lazy chunks were assumed. */
 function measure(dist) {
 	if (!existsSync(join(dist, 'index.html'))) throw new Error(`measure-board-entries: ${dist} holds no built site; run npm run build first`);
-	const chunks = chunksOf(dist);
+	const chunks = builtChunks(dist);
 	const pages = builtPages(dist).flatMap((page) => {
 		const islands = boardIslands(dist, page);
 		if (islands.length === 0) return [];
@@ -120,7 +93,7 @@ function measure(dist) {
 		const lazy = islands.map((island) => lazyStarts(chunks, island));
 		const total = chunks.closure([...entry, ...lazy.flatMap(({ starts }) => starts)]);
 		const names = islands.map(({ name, setup }) => (setup ? `${name} ${setup}` : name));
-		return [{ page, islands: names, entry: chunks.figureOf(entry), total: chunks.figureOf(total), assumedLazy: names.filter((_, index) => lazy[index].assumed) }];
+		return [{ page, islands: names, entry: figureOf(chunks, entry), total: figureOf(chunks, total), assumedLazy: names.filter((_, index) => lazy[index].assumed) }];
 	});
 	if (pages.length === 0) throw new Error(`measure-board-entries: no page of ${dist} has a board`);
 	return { gzipLevel: GZIP_LEVEL, pages };

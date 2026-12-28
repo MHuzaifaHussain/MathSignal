@@ -8,17 +8,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { GZIP_LEVEL, builtChunks } from '../lib/built-chunks.mjs';
 
 const OUTCOME_PAGE = 'probability/random-variables-and-distributions/index.html';
 const FAMILY_PAGE = 'probability/binomial-distribution/index.html';
 const ISLAND_TAG = /<astro-island\b[^>]*opts="\{&quot;name&quot;:&quot;DistributionBoard&quot;[^>]*>/;
 const COMPONENT_URL = /\scomponent-url="([^"]+)"/;
-/** `import{a as b}from"./x.js"`, `import"./x.js"` and `export{a}from"./x.js"`; never `import(…)`, which is lazy. */
-const STATIC_IMPORT = /(?:\bimport\s*(?:[^'"`()]*?\bfrom\s*)?|\bexport\s*(?:\*|\{[^}]*\})\s*from\s*)["']([^"']+)["']/g;
-const DYNAMIC_IMPORT = /\bimport\(\s*["'`]([^"'`]+)["'`]\s*\)/g;
 const FAMILY_CHUNK = /\/FamilyBoard\.[^/]*\.js$/;
-const GZIP_LEVEL = 9;
 
 /** The DistributionBoard island's chunk on a built page, as a path from the site root. */
 function islandChunk(dist, page) {
@@ -31,33 +27,15 @@ function islandChunk(dist, page) {
 	return url;
 }
 
-const resolveFrom = (chunk, specifier) => posix.normalize(posix.join(posix.dirname(chunk), specifier));
-const readChunk = (dist, chunk) => readFileSync(join(dist, chunk), 'utf8');
-
-/** `start` and every chunk it reaches through static imports, in the order they are first reached. */
-function staticClosure(dist, start) {
-	const reached = [start];
-	for (let index = 0; index < reached.length; index += 1) {
-		const chunk = reached[index];
-		for (const [, specifier] of readChunk(dist, chunk).matchAll(STATIC_IMPORT)) {
-			const target = resolveFrom(chunk, specifier);
-			if (!reached.includes(target)) reached.push(target);
-		}
-	}
-	return reached;
-}
-
-const gzippedBytes = (dist, chunk) => gzipSync(readFileSync(join(dist, chunk)), { level: GZIP_LEVEL }).length;
-
-function report(title, dist, chunks) {
+function report(title, chunks, names) {
 	console.log(title);
 	let total = 0;
-	for (const chunk of chunks) {
-		const bytes = gzippedBytes(dist, chunk);
+	for (const chunk of names) {
+		const bytes = chunks.bytesOf(chunk);
 		total += bytes;
 		console.log(`  ${posix.basename(chunk)}  ${bytes}`);
 	}
-	console.log(`  total  ${total} bytes (gzip level ${GZIP_LEVEL}, ${chunks.length} chunks)`);
+	console.log(`  total  ${total} bytes (gzip level ${GZIP_LEVEL}, ${names.length} chunks)`);
 	return total;
 }
 
@@ -117,16 +95,16 @@ function pageIslands(dist, page) {
 	return { chunk, setups };
 }
 
-const gzippedTotal = (dist, chunks) => chunks.reduce((total, chunk) => total + gzippedBytes(dist, chunk), 0);
+const gzippedTotal = (chunks, names) => names.reduce((total, chunk) => total + chunks.bytesOf(chunk), 0);
 
 /** The entry and the page total of one page, as figures. */
-function pageFigures(dist, page) {
+function pageFigures(dist, chunks, page) {
 	const { chunk, setups } = pageIslands(dist, page);
-	const entry = staticClosure(dist, chunk);
+	const entry = [...chunks.closure([chunk])];
 	const boards = [...new Set(setups.map((setup) => LAZY_BOARD_OF[setup]).filter((board) => board !== null))];
-	const lazyStarts = [...readChunk(dist, chunk).matchAll(DYNAMIC_IMPORT)].map(([, specifier]) => resolveFrom(chunk, specifier)).filter((target) => boards.some((board) => posix.basename(target).startsWith(`${board}.`)));
-	const lazy = [...new Set(lazyStarts.flatMap((start) => staticClosure(dist, start)))].filter((target) => !entry.includes(target));
-	return { setups, entry: figure(entry.length, gzippedTotal(dist, entry)), total: figure(entry.length + lazy.length, gzippedTotal(dist, [...entry, ...lazy])) };
+	const lazyStarts = chunks.lazyOf(chunk).filter((target) => boards.some((board) => posix.basename(target).startsWith(`${board}.`)));
+	const lazy = [...chunks.closure(lazyStarts)].filter((target) => !entry.includes(target));
+	return { setups, entry: figure(entry.length, gzippedTotal(chunks, entry)), total: figure(entry.length + lazy.length, gzippedTotal(chunks, [...entry, ...lazy])) };
 }
 
 const figureText = ({ requests, bytes }) => `${requests} requests, ${bytes} B`;
@@ -134,10 +112,11 @@ const isPast = (found, limit) => found.requests > limit.requests || found.bytes 
 
 /** Prints every page's figures beside its baseline and limits; exits 1 past any limit, naming the page and the figure. */
 function releaseLine(dist) {
+	const chunks = builtChunks(dist);
 	const failures = [];
 	console.log(`Release line (gzip level ${GZIP_LEVEL}): entry baseline ${figureText(BASELINE_ENTRY)}, limit ${figureText(ENTRY_LIMIT)}`);
 	for (const { page, baselineTotal, stubTotal, totalLimit } of RELEASE_PAGES) {
-		const { setups, entry, total } = pageFigures(dist, page);
+		const { setups, entry, total } = pageFigures(dist, chunks, page);
 		console.log(`${page} (${setups.join(', ')}): entry ${figureText(entry)}; page total ${figureText(total)} (baseline ${figureText(baselineTotal)}${stubTotal ? `, stub ${figureText(stubTotal)}` : ''}, limit ${figureText(totalLimit)})`);
 		if (isPast(entry, ENTRY_LIMIT)) failures.push(`${page}: entry ${figureText(entry)} is past the limit ${figureText(ENTRY_LIMIT)}`);
 		if (isPast(total, totalLimit)) failures.push(`${page}: page total ${figureText(total)} is past the limit ${figureText(totalLimit)}`);
@@ -156,17 +135,16 @@ function main() {
 		releaseLine(dist);
 		return;
 	}
-	const outcomeEntry = staticClosure(dist, islandChunk(dist, OUTCOME_PAGE));
-	report(`Entry on ${OUTCOME_PAGE}`, dist, outcomeEntry);
+	const chunks = builtChunks(dist);
+	report(`Entry on ${OUTCOME_PAGE}`, chunks, [...chunks.closure([islandChunk(dist, OUTCOME_PAGE)])]);
 
 	const familyIsland = islandChunk(dist, FAMILY_PAGE);
-	const familyEntry = staticClosure(dist, familyIsland);
-	const lazy = [...readChunk(dist, familyIsland).matchAll(DYNAMIC_IMPORT)].map(([, specifier]) => resolveFrom(familyIsland, specifier));
-	const familyChunk = lazy.find((chunk) => FAMILY_CHUNK.test(chunk));
+	const familyEntry = [...chunks.closure([familyIsland])];
+	const familyChunk = chunks.lazyOf(familyIsland).find((chunk) => FAMILY_CHUNK.test(chunk));
 	if (!familyChunk) throw new Error(`measure-distribution-entry: the island chunk ${familyIsland} has no lazy FamilyBoard import`);
-	const added = staticClosure(dist, familyChunk).filter((chunk) => !familyEntry.includes(chunk));
-	const entryTotal = report(`Entry on ${FAMILY_PAGE}`, dist, familyEntry);
-	const addedTotal = report('  plus the family chunk it loads', dist, added);
+	const added = [...chunks.closure([familyChunk])].filter((chunk) => !familyEntry.includes(chunk));
+	const entryTotal = report(`Entry on ${FAMILY_PAGE}`, chunks, familyEntry);
+	const addedTotal = report('  plus the family chunk it loads', chunks, added);
 	console.log(`  binomial page total  ${entryTotal + addedTotal} bytes`);
 }
 

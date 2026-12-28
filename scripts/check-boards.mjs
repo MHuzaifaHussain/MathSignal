@@ -33108,4 +33108,39 @@ async function importMarkdown() {
 	for (const [main, forced] of ALLOWED) assert.deepEqual(forcedColorProblems(planted(main, forced), siteTokens), [], `allowed: ${main || forced}`);
 }
 
+// ---- Built chunks (decision 0037): one walk through a built site for the three measuring scripts ----
+{
+	const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+	const { tmpdir } = await import('node:os');
+	const { join } = await import('node:path');
+	const { gzipSync } = await import('node:zlib');
+	const { builtChunks } = await import('./lib/built-chunks.mjs');
+	const CHUNKS = {
+		'/_astro/Board.js': 'import{a as b}from"./shared.js";import"./effect.js";const lazy=()=>import("./Lazy.js"),more=()=>import(`./sub/More.js`);b("from","./never.js");',
+		'/_astro/shared.js': 'export{x}from"./sub/deep.js";export*from"./effect.js";',
+		'/_astro/effect.js': 'import{y}from"./shared.js";',
+		'/_astro/sub/deep.js': 'export const x=1;import*as up from"../shared.js";',
+		'/_astro/Lazy.js': 'import"./shared.js";import"./own.js";',
+		'/_astro/own.js': '',
+	};
+	const dist = mkdtempSync(join(tmpdir(), 'built-chunks-'));
+	try {
+		mkdirSync(join(dist, '_astro/sub'), { recursive: true });
+		for (const [chunk, code] of Object.entries(CHUNKS)) writeFileSync(join(dist, chunk), code);
+		const chunks = builtChunks(dist);
+		assert.deepEqual([...chunks.closure(['/_astro/Board.js'])], ['/_astro/Board.js', '/_astro/shared.js', '/_astro/effect.js', '/_astro/sub/deep.js'], 'each chunk once, in the order first reached, and no lazy one');
+		assert.deepEqual(chunks.lazyOf('/_astro/Board.js'), ['/_astro/Lazy.js', '/_astro/sub/More.js']);
+		assert.deepEqual([...chunks.closure(['/_astro/own.js', '/_astro/Lazy.js', '/_astro/own.js'])], ['/_astro/own.js', '/_astro/Lazy.js', '/_astro/shared.js', '/_astro/sub/deep.js', '/_astro/effect.js']);
+		assert.equal(chunks.bytesOf('/_astro/shared.js'), gzipSync(CHUNKS['/_astro/shared.js'], { level: 9 }).length);
+		assert.throws(() => chunks.closure(['/_astro/gone.js']), /ENOENT/, 'a chunk that is missing is an error, not a smaller page');
+	} finally {
+		rmSync(dist, { recursive: true, force: true });
+	}
+	// The scripts keep no walk of their own.
+	for (const name of ['distribution-entry', 'function-curve-entry', 'board-entries']) {
+		const script = readText(`scripts/fixtures/measure-${name}.mjs`);
+		assert.ok(/ builtChunks \} from '\.\.\/lib\/built-chunks\.mjs'/.test(script) && !/gzipSync|_IMPORT\b/.test(script), `measure-${name}.mjs walks through built-chunks.mjs`);
+	}
+}
+
 console.log('Board check passed.');
