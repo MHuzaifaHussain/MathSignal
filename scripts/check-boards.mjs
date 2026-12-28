@@ -32501,7 +32501,8 @@ async function importMarkdown() {
 	assert.deepEqual(map([1, 0], [2, 0], [-1, 0], [0, 1], [0, -1]), ["cat lies on dog's arrow."], 'a pair is said as it was');
 	// The average joins a stack it is the same as, and lies on a longer one once.
 	const shared = (...tips) => overlaps(placed('shared-offset', ...tips.map((tip, index) => [index, tip])));
-	assert.deepEqual(shared([1, 1], [1, 1], [1, 1], [1, 1], [1, 1]), ['shark, goldfish, lion, dog and cat are the same arrow.', 'shark, goldfish, lion, dog, cat and the average are the same arrow.']);
+	assert.deepEqual(shared([1, 1], [1, 1], [1, 1], [1, 1], [1, 1]), ['shark, goldfish, lion, dog, cat and the average are the same arrow.'], 'one sentence for one fact');
+	assert.deepEqual(shared([1, 1], [2, 2], [2, 2], [0, 0], [5, 5]).filter((text) => /same arrow/.test(text)), ['lion, dog and the average are the same arrow.']);
 	assert.deepEqual(shared([2, 2], [2, 2], [1, 0], [0, 1], [0, 0]), ['dog and cat are the same arrow.', "The average arrow lies on cat's arrow."]);
 	// Whatever the reader drags, there are never more sentences than arrows drawn in a line, and each arrow is named.
 	for (const id of ['three-scores', 'animal-map', 'shared-offset']) {

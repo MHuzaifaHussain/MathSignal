@@ -340,12 +340,14 @@ const liesOn = ({ indices }: SameArrow): string => (indices.length === 1 ? ' lie
 
 /**
  * Which drawn arrows are one arrow, and which lie on another, since on the plane one hides part of the other. One sentence
- * for all that are the same, and one for each two places in a line; a longer stack is named by its first arrow.
+ * for all that are the same, and one for each two places in a line; a longer stack is named by its first arrow. A stack
+ * that is also the average is left to averageLines, whose sentence names all of them.
  */
-function overlapLines(setup: RankSetup, arrows: readonly ExactVec[]): readonly SpokenLine[] {
+function overlapLines(setup: RankSetup, arrows: readonly ExactVec[], average: ExactVec | null): readonly SpokenLine[] {
 	const stacks = sameArrows(arrows);
+	const isAverage = (v: ExactVec) => average !== null && pointAlike(v, average) && compareLengths(v, average) === 0;
 	return stacks.flatMap((stack, at) => [
-		...(stack.indices.length > 1 ? [line(namesOf(setup, stack), ' are the same arrow.')] : []),
+		...(stack.indices.length > 1 && !isAverage(stack.v) ? [line(namesOf(setup, stack), ' are the same arrow.')] : []),
 		...stacks.slice(at + 1).filter(({ v }) => pointAlike(stack.v, v)).map((other) => {
 			const [short, long] = compareLengths(stack.v, other.v) < 0 ? [stack, other] : [other, stack];
 			return line(namesOf(setup, short), liesOn(short), nameOf(setup, long.indices[0]), "'s arrow.");
@@ -454,7 +456,7 @@ export function readoutLines(state: RankState): readonly SpokenLine[] {
 		...(places ? [places] : []),
 		...(lesson ? [lesson] : []),
 		...(average ? [average.value] : []),
-		...overlapLines(setup, arrows),
+		...overlapLines(setup, arrows, averageArrow),
 		...(average?.overlaps ?? []),
 		queryLine(setup, query),
 		...stored.map((x, at) => {
