@@ -32331,4 +32331,37 @@ async function importMarkdown() {
 	}
 }
 
+// ---- FunctionCurve: coordinates keep off a ruler's empty corner (decision 0037) ----
+// On the sigmoid plane a point near the y-axis has its coordinates just past the axis. Where the ruler runs that way, its
+// dotted legs end in a corner with no dot right beside them, and the coordinates seemed to be the corner's. There they now
+// stand at the point, on the side away from the ruler, wherever the plane is wide enough.
+{
+	const { logitDrawing } = await import('../src/components/react/functionCurveLogit/logitMarks.ts');
+	const { allLogitStates } = await import('../src/components/react/functionCurveLogit/logitState.ts');
+	const { layoutLabels } = await import('../src/components/react/functionCurve/labelLayout.ts');
+	const [P, H] = [[0.01, 0.1, 0.2, 0.25, 0.5, 0.75, 0.8, 0.9, 0.99], [-1, -0.5, -0.25, -0.1, -0.01, -0.001, 0.001, 0.01, 0.1, 0.25, 0.5, 1]];
+	const isDrawnLong = ({ stage, hIndex }) => (stage === 'ruler' || stage === 'tangent') && Math.abs(H[hIndex]) >= 0.5;
+	const turned = new Set();
+	for (const state of allLogitStates()) {
+		const drawing = logitDrawing(state);
+		const point = drawing.marks.find(({ kind }) => kind === 'point');
+		const z = Math.log(P[state.pIndex] / (1 - P[state.pIndex]));
+		const runsToAxis = isDrawnLong(state) && z !== 0 && Math.abs(z) <= 1.5 && Math.sign(H[state.hIndex]) !== Math.sign(z);
+		assert.equal(point.label.alsoAttach !== undefined, runsToAxis, JSON.stringify(state));
+		if (!runsToAxis) continue;
+		const key = `${state.stage} ${P[state.pIndex]} ${H[state.hIndex]} ${state.checked}`;
+		if (turned.has(key)) continue;
+		turned.add(key);
+		const outward = z > 0 ? 'e' : 'w';
+		const placed = layoutLabels(drawing, 400);
+		const own = placed.find(({ text }) => text === point.label.text);
+		assert.equal(own.attach, outward, `${key}: beside the point, away from the ruler`);
+		assert.ok(own.box.left > point.at[0] === (z > 0), key);
+		assert.ok(placed.every(({ collisions }) => collisions.length === 0), `${key}: every label is clear`);
+		const words = drawing.marks.filter(({ label }) => label).map(({ label }) => label.text);
+		assert.deepEqual(placed.map(({ text }) => text), words, `${key}: no label gives way for it`);
+	}
+	assert.equal(turned.size, 18);
+}
+
 console.log('Board check passed.');

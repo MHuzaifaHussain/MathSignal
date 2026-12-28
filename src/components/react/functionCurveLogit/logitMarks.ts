@@ -124,10 +124,19 @@ const NEAR_AXIS = 1.5;
 const LOSS_LABEL_LIFT = 0.2;
 
 /**
+ * True when the ruler runs from the point toward the y-axis with legs long enough to see. Coordinates past the axis would
+ * then stand at the legs' empty corner and seem to belong to it (decision 0037).
+ */
+function runsToAxis({ hIndex }: LogitState, at: Vec): boolean {
+	const run = toNumber(LOGIT_SETUP.hLadder[hIndex]);
+	return Math.abs(run) >= LABELED_RUN && Math.sign(run) !== Math.sign(at[0]);
+}
+
+/**
  * What the plane writes beside the point. On the sigmoid plane the coordinates are too wide to fit between the y-axis
  * and a point near it, and no label crosses the axis. So there they sit just past it, level with the point, up to about
  * 64px away on a 400px plane, which leaves the point's own side to the ruler's words; beside the point is the second
- * choice. The loss plane has no room for both numbers on a phone, so it writes the loss alone, above the point; the
+ * choice. A ruler that runs to the axis turns the two around, where the plane has room. The loss plane has no room for both numbers on a phone, so it writes the loss alone, above the point; the
  * readout gives z.
  */
 function pointLabel(state: LogitState, at: Vec): MarkLabel {
@@ -135,7 +144,11 @@ function pointLabel(state: LogitState, at: Vec): MarkLabel {
 	if (state.stage === 'loss') return markLabel(up, [at[0], at[1] + LOSS_LABEL_LIFT], 'n', [at]);
 	const text = `(${across}, ${up})`;
 	const nearAxis = state.stage !== 'logit' && at[0] !== 0 && Math.abs(at[0]) <= NEAR_AXIS;
-	return nearAxis ? markLabel(text, [0, at[1]], at[0] > 0 ? 'w' : 'e', [at]) : markLabel(text, at, 'w');
+	if (!nearAxis) return markLabel(text, at, 'w');
+	const pastAxis: Vec = [0, at[1]];
+	const [outward, inward]: readonly Attach[] = at[0] > 0 ? ['e', 'w'] : ['w', 'e'];
+	if (runsToAxis(state, at)) return { ...markLabel(text, at, outward, [pastAxis]), alsoAttach: inward };
+	return markLabel(text, pastAxis, inward, [at]);
 }
 
 /** Everything the plane draws in this state, bottom to top, the point last. */

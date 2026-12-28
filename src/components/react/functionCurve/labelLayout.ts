@@ -359,11 +359,11 @@ function bestSpot(
 ): PlacedLabel {
 	const scale = planeScale(view, planeSize);
 	const label = mark.label!;
-	const sides = onlySides ?? (mark.kind === 'axis-name' ? [label.attach] : sidesFrom(label.attach));
-	const anchors = [label.at, ...label.alsoAt];
+	const sidesAt = (first: Attach) => onlySides ?? (mark.kind === 'axis-name' ? [first] : sidesFrom(first));
+	const places = [{ anchor: label.at, sides: sidesAt(label.attach) }, ...label.alsoAt.map((anchor) => ({ anchor, sides: sidesAt(label.alsoAttach ?? label.attach) }))];
 	let best: PlacedLabel | null = null;
 	for (const extra of FARTHER_STEPS) {
-		for (const anchor of anchors) {
+		for (const { anchor, sides } of places) {
 			for (const attach of sides) {
 				const fitted = fitLabel(view, anchor, attach, label.text, planeSize, distanceOf(mark) + extra);
 				const box = textBox(scale, fitted.textAt, attach, label.text);

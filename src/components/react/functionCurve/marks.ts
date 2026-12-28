@@ -25,6 +25,8 @@ export interface MarkLabel {
 	color: MarkColor;
 	/** Other anchors along what the label names, tried in order when every side of `at` is blocked (labelLayout.ts). */
 	alsoAt: readonly Vec[];
+	/** The side tried first at those other anchors, when it isn't `attach` (decision 0037). */
+	alsoAttach?: Attach;
 	/**
 	 * Keeps the label on its attach side, farther out or left out when that side is blocked, never moved to another
 	 * side (decision 0034: a number drawn left of the y-axis must not cross to the right of it). Unset, it may take any side.
