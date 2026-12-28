@@ -66,7 +66,7 @@ They are fixed in one go and recorded here once, instead of in every board's own
 
   [0035](0035-distribution-curve.md)'s Consequences hold every page's account.
 - The bell's extra request is the file with the axis-number rule, which it didn't load before.
-- The stylesheet that every page loads grows by about 970 bytes, 460 of them for item 16's bars, tables and steppers. The punctuation step adds about 420 bytes of HTML to a page with formulas. The shorter reference lists make pages up to 9.9 KB of HTML smaller, before compression.
+- The stylesheet that every page loads grows by about 980 bytes, 470 of them for item 16's bars, tables and steppers. The punctuation step adds about 420 bytes of HTML to a page with formulas. The shorter reference lists make pages up to 9.9 KB of HTML smaller, before compression.
 - A name on a vector or ranking board may lie over a line or an axis number more often than before.
 - With a 24 px font at 320 px a title is 32 px, beside body text of 29 px. Every title shrinks there, also one without a long word, because CSS can't see the words. Its weight and the space around it still set it apart.
 - Every slider track beside a label is 8 px shorter.
@@ -75,6 +75,7 @@ They are fixed in one go and recorded here once, instead of in every board's own
   - In Safari a mark can still part from a link or emphasis that ends in a formula.
   - At 188 px, and at 320 px with a 24 px font, a few marks hang up to 9.5 px into the page's empty margin, because the formula fills its line.
   - A title with a word longer than "memorylessness" would break again on pages narrower than 375 px. No check guards that. On the narrowest pages, where a heading has reached the size of the text, any long word may break, as in the text.
+  - At 188 px with a 24 px font the board still cuts 1 to 3 px off two labels, on the descriptive statistics and linearity of expectation pages.
   - At 188 px with a 32 px font a page with a fold open may still scroll sideways, by up to 11 px, and boards may cut off the end of a label. At 320 px with a 48 px font no page scrolls sideways, but a board may cut off a label.
   - Where the outcome grid scrolls, its row names scroll away with it. Every cell says its own outcome.
   - The bars' rules name classes of Starlight's, which an upgrade may rename. `npm run check:boards` fails then.
