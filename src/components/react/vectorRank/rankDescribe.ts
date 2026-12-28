@@ -353,7 +353,7 @@ function overlapLines(setup: RankSetup, arrows: readonly ExactVec[]): readonly S
 	]);
 }
 
-/** The average's own line, and which arrows it shares a direction with. */
+/** The average's own line, and which arrows it shares a direction with. Its arrow is the only one the plane doesn't name. */
 function averageLines(setup: RankSetup, arrows: readonly ExactVec[], average: ExactVec): { value: SpokenLine; overlaps: readonly SpokenLine[] } {
 	if (isZeroVec(average)) return { value: line('The average of the five vectors is ', pairLine(average), ', so there is nothing to subtract.'), overlaps: [] };
 	const overlaps = sameArrows(arrows).filter(({ v }) => pointAlike(v, average)).map((stack) => {
@@ -361,7 +361,7 @@ function averageLines(setup: RankSetup, arrows: readonly ExactVec[], average: Ex
 		if (order === 0) return line(named([...[...stack.indices].reverse().map((index) => nameOf(setup, index)), AVERAGE_NAME]), ' are the same arrow.');
 		return order < 0 ? line(namesOf(setup, stack), liesOn(stack), 'the average arrow.') : line('The average arrow lies on ', nameOf(setup, stack.indices[0]), "'s arrow.");
 	});
-	return { value: line('The ochre arrow is the average of the five vectors: ', pairLine(average), '.'), overlaps };
+	return { value: line('The arrow without a name is the average of the five vectors: ', pairLine(average), '.'), overlaps };
 }
 
 function movedBackLine(state: RankState): SpokenLine {

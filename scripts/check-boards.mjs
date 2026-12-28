@@ -29280,7 +29280,7 @@ async function rankWords() {
 		],
 		moved: [
 			'By cosine with cat: lion, dog, shark, goldfish.',
-			['The ochre arrow is the average of the five vectors: (4, 2).', 'The ochre arrow is the average of the five vectors: 4, 2.'],
+			['The arrow without a name is the average of the five vectors: (4, 2).', 'The arrow without a name is the average of the five vectors: 4, 2.'],
 			'shark lies on the average arrow.',
 			['cat = (5, 4), length √41 ≈ 6.4031.', 'cat equals 5, 4, length the square root of 41, about 6.4031.'],
 			['dog (5, 3): cosine with cat 37 ÷ (√41 × √34) ≈ 0.9910. Distance from cat 1.', 'dog at 5, 3: cosine with cat, 37 divided by the product of the square root of 41 and the square root of 34, about 0.9910. Distance from cat: 1.'],
@@ -29299,7 +29299,7 @@ async function rankWords() {
 		],
 		goldfish: [
 			'By cosine with cat: lion, dog, shark, goldfish.',
-			['The ochre arrow is the average of the five vectors: (3.8, 2.2).', 'The ochre arrow is the average of the five vectors: 3.8, 2.2.'],
+			['The arrow without a name is the average of the five vectors: (3.8, 2.2).', 'The arrow without a name is the average of the five vectors: 3.8, 2.2.'],
 			['cat = (5, 4), length √41 ≈ 6.4031.', 'cat equals 5, 4, length the square root of 41, about 6.4031.'],
 			['dog (5, 3): cosine with cat 37 ÷ (√41 × √34) ≈ 0.9910. Distance from cat 1.', 'dog at 5, 3: cosine with cat, 37 divided by the product of the square root of 41 and the square root of 34, about 0.9910. Distance from cat: 1.'],
 			['lion (3, 3): cosine with cat 27 ÷ (√41 × √18) ≈ 0.9939. Distance from cat √5 ≈ 2.2361.', 'lion at 3, 3: cosine with cat, 27 divided by the product of the square root of 41 and the square root of 18, about 0.9939. Distance from cat: the square root of 5, about 2.2361.'],
@@ -29317,7 +29317,7 @@ async function rankWords() {
 		],
 		offBoard: [
 			'By cosine with cat: lion, shark, goldfish, dog.',
-			['The ochre arrow is the average of the five vectors: (2, 0.4).', 'The ochre arrow is the average of the five vectors: 2, 0.4.'],
+			['The arrow without a name is the average of the five vectors: (2, 0.4).', 'The arrow without a name is the average of the five vectors: 2, 0.4.'],
 			['cat = (5, 4), length √41 ≈ 6.4031.', 'cat equals 5, 4, length the square root of 41, about 6.4031.'],
 			['dog (−5, −5): cosine with cat −45 ÷ (√41 × √50) ≈ −0.9939. Distance from cat √181 ≈ 13.4536.', 'dog at minus 5, minus 5: cosine with cat, minus 45 divided by the product of the square root of 41 and the square root of 50, about minus 0.9939. Distance from cat: the square root of 181, about 13.4536.'],
 			['lion (3, 3): cosine with cat 27 ÷ (√41 × √18) ≈ 0.9939. Distance from cat √5 ≈ 2.2361.', 'lion at 3, 3: cosine with cat, 27 divided by the product of the square root of 41 and the square root of 18, about 0.9939. Distance from cat: the square root of 5, about 2.2361.'],
@@ -31103,7 +31103,7 @@ async function pageQuoteRankBoard(setupId) {
 			{ on: moved, after: LION, text: 'shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778.', prose: "Shark's cosine jumped from −0.8 to about 0.9778" },
 			{ on: moved, after: LION, text: 'shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778.', prose: 'On the moved map, shark scores about 0.9778 with cat.' },
 			{ on: moved, after: LION, text: 'lion (3, 3): cosine with cat 27 ÷ (', prose: '= 1 + 6 + 20 = 27$, the number on the board' },
-			{ on: moved, after: LION, text: 'The ochre arrow is the average of the five vectors: (4, 2).', prose: 'which is the shared arrow. The board draws it in ochre.' },
+			{ on: moved, after: LION, text: 'The arrow without a name is the average of the five vectors: (4, 2).', prose: 'which is the shared arrow. On the board it is the one arrow without a name, in ochre.' },
 			{ on: moved, after: CENTERED, text: 'dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487.', prose: BACK },
 			{ on: moved, after: CENTERED, text: 'shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8.', prose: BACK },
 		],
@@ -32508,6 +32508,25 @@ async function importMarkdown() {
 	for (const id of ['three-scores', 'animal-map', 'shared-offset']) {
 		for (const state of allRankStates(id).filter(({ checked, tableOpen, view }) => checked && !tableOpen && view === 'arrows')) {
 			assert.ok(new Set(overlaps(state)).size === overlaps(state).length, `${id} ${state.arrows.join(' | ')}: no sentence twice`);
+		}
+	}
+}
+
+// ---- VectorRank (decision 0037): the average's arrow is told without its color ----
+// "The ochre arrow is the average" is wrong in high contrast, where the arrow is blue or cyan. It is the one arrow the
+// plane gives no name, so the line says that, and nothing the board writes names a color.
+{
+	const { words: rd, allRankStates, placed } = await rankWords();
+	const { rankMarks } = await import('../src/components/react/vectorRank/rankMarks.ts');
+	const { rankLabels } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const shown = placed('shared-offset');
+	const arrows = rankMarks(shown).filter(({ kind }) => kind === 'arrow');
+	assert.deepEqual([arrows.length, rankLabels(shown, 440).length], [6, 5], 'one arrow has no name');
+	assert.ok(!rankLabels(shown, 440).some(({ id }) => id === 'average') && arrows.some(({ id }) => id === 'average'));
+	for (const id of ['three-scores', 'animal-map', 'shared-offset']) {
+		for (const state of allRankStates(id).filter(({ tableOpen }) => !tableOpen)) {
+			const lines = [rd.boardLabel(state), rd.statusLine(state), ...rd.readoutLines(state), rd.feedbackLine(state)].filter(Boolean);
+			for (const { visible, spoken } of lines) assert.ok(!/ochre|yellow|orange/i.test(visible + spoken), visible);
 		}
 	}
 }
