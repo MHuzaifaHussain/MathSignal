@@ -30236,7 +30236,7 @@ async function rankWords() {
 	const tablesEnd = '/* ---- end VectorBoard2D tables ---- */';
 	assert.ok(css.indexOf(tablesEnd) < css.indexOf(open) && css.indexOf(close) < css.indexOf('/* Lists stage:'), "among the vector boards' own rules");
 	const part = css.slice(css.indexOf(open), css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
-	assert.equal(css.split('.ms-vec-rank').length, part.split('.ms-vec-rank').length, 'no rule of the board is anywhere else');
+	assert.equal(css.replace(/\/\* ---- Polish: [\s\S]*?\/\* ---- end Polish: [^\n]*/g, '').split('.ms-vec-rank').length, part.split('.ms-vec-rank').length, 'no rule of the board is anywhere else');
 	const selectors = [...part.matchAll(/([^{};]+)\{/g)].flatMap(([, selector]) => selector.split(',')).map((selector) => selector.trim()).filter((selector) => !selector.startsWith('@'));
 	assert.deepEqual([...new Set(selectors)], ['.ms-vec-rank .ms-vec-plane', '.ms-vec-rank .ms-vec-status[data-room]', '.ms-vec-rank .ms-vec-status[data-room] > span', '.ms-vec-rank .ms-vec-status[data-room]::after', '.ms-vec-rank .ms-vec-feedback', '.ms-vec-rank .ms-chalk-note', '.ms-vec-rank .ms-vec-plane:has(> .ms-chalk-note)', '.ms-vec-rank .ms-vec-steppers', '.ms-vec-rank .ms-chalk-note.is-away', '.ms-vec-rank .ms-vec-side > .ms-board-switch', '.ms-vec-rank .ms-vec-side > .ms-board-refusal', '.ms-vec-rank .ms-vec-side > .ms-choice', '.ms-vec-rank .ms-vec-side > .ms-vec-steppers', '.ms-vec-rank .ms-vec-side > .ms-board-presets'], 'a published vector board matches none');
 	assert.ok(!/\dpx\b|#[0-9a-fA-F]{3,8}\b|--ms-mu|--ms-sigma/.test(part), 'rem only, no color of its own');
@@ -32547,6 +32547,28 @@ async function importMarkdown() {
 			for (const { visible, spoken: said } of rd.tableFor(state).rows.flat()) assert.ok(visible.split('−').length === said.split('minus ').length && !said.includes('−'), `${visible}: ${said}`);
 		}
 	}
+}
+
+// ---- Vector boards: a long name never breaks beside the step buttons (decision 0037) ----
+// On a 360px page with a 20px font the name column was 2rem wide: "Your", "guess" and "goldfish" broke inside the word.
+{
+	const css = readText('src/styles/components.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+	for (const rule of [
+		"@container (max-width: 16.5rem) { .ms-vec .ms-vec-steppers-row[aria-label^='Your '] > .ms-vec-steppers-name { grid-column: 1 / -1; } }",
+		"@container (min-width: 14.5625rem) and (max-width: 16.5rem) { .ms-vec .ms-vec-steppers-row[aria-label^='Your '] > .ms-vec-steppers-name + .ms-vec-stepper { grid-column: 2; } }",
+		'@container (max-width: 17.75rem) { .ms-vec-rank .ms-vec-steppers-name { grid-column: 1 / -1; } }',
+		'@container (min-width: 14.5625rem) and (max-width: 17.75rem) { .ms-vec-rank .ms-vec-steppers-name + .ms-vec-stepper { grid-column: 2; } }',
+	]) assert.ok(css.includes(rule), rule);
+	// A row is found by its spoken name, which is the visible one; every other name's words are short enough for the column.
+	assert.match(readText('src/components/react/vectorBoard/VectorSteppers.tsx'), /role="group"\s*aria-label=\{row\.name\}/);
+	const { stepperRows } = await import('../src/components/react/vectorBoard/describe.ts');
+	const { initialState } = await import('../src/components/react/vectorBoard/state.ts');
+	const { SETUPS } = await import('../src/components/react/vectorBoard/setups.ts');
+	const LONGEST_KEPT_WORD = 4;
+	const names = new Set(Object.values(SETUPS).flatMap(({ id, stages, openingStage }) => [openingStage, ...stages].flatMap((stage) => [false, true].flatMap((checked) => stepperRows({ ...initialState(id), stage, checked }).map(({ name }) => name)))));
+	const moved = [...names].filter((name) => name.startsWith('Your '));
+	assert.deepEqual(moved.sort(), ['Your guess', 'Your pin']);
+	for (const name of names) if (!moved.includes(name)) assert.ok(name.split(' ').every((word) => word.length <= LONGEST_KEPT_WORD), `"${name}" fits beside the buttons`);
 }
 
 console.log('Board check passed.');

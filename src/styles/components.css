@@ -3501,6 +3501,36 @@
 }
 /* ---- end Polish: a sleeping plane fills its square ---- */
 
+/* ---- Polish: long names beside the step buttons (decision 0037) ---- */
+/* On a phone with enlarged text the name column gets narrower than "guess", which then broke inside the word. Such a name
+ * takes a line of its own, with its steppers still under the head's columns. Short names (a, Trip b) keep their place, so
+ * their boards grow no taller. */
+@container (max-width: 16.5rem) {
+	.ms-vec .ms-vec-steppers-row[aria-label^='Your '] > .ms-vec-steppers-name {
+		grid-column: 1 / -1;
+	}
+}
+
+@container (min-width: 14.5625rem) and (max-width: 16.5rem) {
+	.ms-vec .ms-vec-steppers-row[aria-label^='Your '] > .ms-vec-steppers-name + .ms-vec-stepper {
+		grid-column: 2;
+	}
+}
+
+/* The ranking board has one row, whose name the reader chooses: all of them stand alike, "goldfish" the longest. */
+@container (max-width: 17.75rem) {
+	.ms-vec-rank .ms-vec-steppers-name {
+		grid-column: 1 / -1;
+	}
+}
+
+@container (min-width: 14.5625rem) and (max-width: 17.75rem) {
+	.ms-vec-rank .ms-vec-steppers-name + .ms-vec-stepper {
+		grid-column: 2;
+	}
+}
+/* ---- end Polish: long names beside the step buttons ---- */
+
 /* Every table fits the tray's 254px inner width at 320px without scrolling sideways. The ruler table has three
  * columns with the row header holding only h, which wraps " (shown)" under h; the gaps are 0.75rem, and the last
  * column has none. Every other cell keeps to one line, and so does a long week-3 cell marked ms-fncurve-wrap while its
