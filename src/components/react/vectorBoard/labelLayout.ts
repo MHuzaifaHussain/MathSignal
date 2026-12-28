@@ -705,7 +705,7 @@ function placeCrowded(state: VectorState, planeSize: number): PlacedLabel[] {
 	return layoutAmong({ requests, obstacles: planeObstacles(state, planeSize), arrows: arrowSegments(state), planeSize, numbersCount: true }).labels;
 }
 
-/** An arrow or a plain line on trips-add, trips-scale, cart-push or align, by the id of the name it carries. */
+/** An arrow or a plain line on a setup other than the span ones, by the id of the name it carries. */
 interface NamedLine {
 	id: string;
 	from: Vec2;
@@ -714,7 +714,7 @@ interface NamedLine {
 	head: boolean;
 }
 
-/** What those setups draw that a name can belong to or cover, as VectorPlane's scenes draw it. city-walk's names have a check of their own. */
+/** What those setups draw that a name can belong to or cover, as VectorPlane's scenes draw it. */
 function namedLines(state: VectorState): readonly NamedLine[] {
 	const { a, b } = state;
 	const arrow = (id: string, from: Vec2, to: Vec2, weight = ARROW_WEIGHT): NamedLine => ({ id, from, to, weight, head: true });
@@ -733,6 +733,10 @@ function namedLines(state: VectorState): readonly NamedLine[] {
 		case 'align': {
 			const tip = state.checked ? shadowTip(a, b) : null;
 			return [arrow('a', ORIGIN, a), arrow('b', ORIGIN, b), ...(tip ? [plain('shadow', ORIGIN, tip), plain('drop', tip, b, ARROW_WEIGHT)] : [])];
+		}
+		case 'norms': {
+			const corner: Vec2 = [a[0], 0];
+			return [arrow('a', ORIGIN, a), plain('east leg', ORIGIN, corner), plain('north leg', corner, a)];
 		}
 		default:
 			return [];

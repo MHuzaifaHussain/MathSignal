@@ -32597,4 +32597,30 @@ async function importMarkdown() {
 	assert.ok(left > 0, 'some had to go on the smallest plane');
 }
 
+// ---- Vector boards: city-walk's pin keeps its name (decision 0037) ----
+// "v" may move along its arrow where it meets "home" or a shape's name. At the usual text size no name is ever left out.
+{
+	const { labelsCollide, placedLabels } = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { planeLabels } = await import('../src/components/react/vectorBoard/describe.ts');
+	const { initialState } = await import('../src/components/react/vectorBoard/state.ts');
+	const pins = Array.from({ length: 121 }, (_, at) => [(at % 11) - 5, Math.floor(at / 11) - 5]);
+	for (const stage of ['trips', 'arrows']) {
+		for (const [checked, measures] of [[false, ['l1']], [true, ['l1', 'l2', 'linf', 'all']]]) {
+			for (const measure of measures) {
+				for (const radius of [1, 3, 5]) {
+					for (const a of pins) {
+						const state = { ...initialState('city-walk'), stage, checked, measure, radius, a };
+						for (const plane of [270, 325, 440]) {
+							const labels = placedLabels(state, plane);
+							const where = `pin (${a}), ${stage}, ${checked ? measure : 'before Check'}, length ${radius}, ${plane}px`;
+							assert.deepEqual(labels.map(({ id }) => id), planeLabels(state).map(({ id }) => id), `${where}: every name is there`);
+							assert.ok(!labelsCollide(labels, plane), `${where}: and none lies on another`);
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 console.log('Board check passed.');
