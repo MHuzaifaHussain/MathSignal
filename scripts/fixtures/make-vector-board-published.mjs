@@ -19,7 +19,6 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { assertRecordSerializable } from './make-function-curve-week2.mjs';
-import { sliderBefore0037 } from './vector-board-0037.mjs';
 import { NORMS_SETUP, addClasses, compareLength, compareMarkup, compareText, expectedClasses, noClasses, partsInForce } from './vector-board-classes.mjs';
 
 export { expectedClasses };
@@ -666,7 +665,6 @@ function compareNormRows(old, found, context, where) {
 }
 
 function compareString(field, old, found, context, where) {
-	if (field === 'sliders' && Array.isArray(found)) found = found.map((slider) => ({ ...slider, spoken: sliderBefore0037(slider.spoken) }));
 	if (same(old, found) && context.parts.length === 0) return;
 	if (LINE_FIELDS.includes(field)) {
 		for (const leaf of leaves(old, found, where, (value) => typeof value.visible === 'string')) compareText({ ...context, kind: 'line', ...leaf });

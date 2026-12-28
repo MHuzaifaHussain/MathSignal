@@ -32304,13 +32304,12 @@ async function importMarkdown() {
 
 // ---- Vector boards: the captures allow only what decision 0037 changes (decision 0037) ----
 {
-	const { markupBefore0037, sliderBefore0037 } = await import('./fixtures/vector-board-0037.mjs');
+	const { markupBefore0037 } = await import('./fixtures/vector-board-0037.mjs');
 	const cell = (inside) => `<tr><td>${inside}</td></tr>`;
 	const spokenHalf = (sign, number, words) => `<span aria-hidden="true">${sign}${number}</span><span class="sr-only">${words}</span>`;
 	assert.equal(markupBefore0037('', cell(spokenHalf('−', 4, 'minus 4'))), cell('−4'));
 	assert.equal(markupBefore0037('', `<span class="ms-vec-value">${spokenHalf('−', 2, 'minus 2')}</span>`), '<span class="ms-vec-value">−2</span>');
 	assert.equal(markupBefore0037('', '<input aria-valuetext="scale c, minus 0.5">'), '<input aria-valuetext="scale c, −0.5">');
-	assert.equal(sliderBefore0037('scale d, minus 2'), 'scale d, −2');
 	for (const other of [cell(spokenHalf('−', 4, 'minus 5')), cell(spokenHalf('', 4, '4')), cell(spokenHalf('−', 4, '−4')), `<p>${spokenHalf('−', 4, 'minus 4')}</p>`, '<input aria-valuetext="length r, minus 1">', cell('4')]) {
 		assert.equal(markupBefore0037('', other), other, `not one of the changes: ${other}`);
 	}

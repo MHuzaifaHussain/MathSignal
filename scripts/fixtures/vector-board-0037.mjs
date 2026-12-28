@@ -9,9 +9,6 @@ import { LABEL_SIZE, VIEW_LIMIT, VIEW_PADDING, labelHalfSize } from '../../src/c
 const SPOKEN_CELL = /(<td>|<span class="ms-vec-value">)<span aria-hidden="true">−([\d.]+)<\/span><span class="sr-only">minus \2<\/span>(?=<\/)/g;
 const SPOKEN_SLIDER = /(aria-valuetext="scale [cd], )minus (?=[\d.]+")/g;
 
-/** A slider's spoken value as 0029 had it: "scale c, −2". */
-export const sliderBefore0037 = (spoken) => spoken.replace(/^(scale [cd], )minus (?=[\d.]+$)/, '$1−');
-
 const PLANE = /<svg\b[^>]*viewBox="[^"]*"[^>]*>.*?<\/svg>/gs;
 /** A name as Mafs writes it. Axis numbers have no halo class. */
 const NAME = /<text x="([^"]*)" y="([^"]*)" font-size="([^"]*)" dominant-baseline="middle" text-anchor="(start|middle|end)" class="mafs-shadow"([^>]*)>([^<]*)<\/text>/g;
