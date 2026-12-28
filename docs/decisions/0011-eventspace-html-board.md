@@ -1,6 +1,6 @@
 # 0011: EventSpace, the first HTML board
 
-Status: accepted, 2026-11-23
+Status: accepted, 2026-11-23. Amended by [0037](0037-improvements-to-boards-and-pages.md) (on the narrowest pages the grid scrolls in its own box).
 
 ## Context
 The first probability pages need a board where a reader sees every possible outcome and builds events from them, and that board must defeat the classic mistake of treating HT and TH as one outcome. Every board so far is a Mafs plot with draggable points and sliders. A sample space of discrete, equally likely outcomes is not a coordinate plane: it is a table. The design compared a table inside `Board`, an extension of the BayesTheorem area board, and building a generic Board API (goal, presets, prediction) first.

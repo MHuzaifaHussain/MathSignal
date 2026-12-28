@@ -47,7 +47,10 @@ They are fixed in one go and recorded here once, instead of in every board's own
 13. **Quotes beside a formula point the right way.** Astro's typographer can't see formulas, so six quotes on five pages were curled the wrong way. A step after it (`src/design/formula-quotes.mjs`) turns only the quotes that touch a formula, inline code, `Var` or `Cite`, and the build fails if one beside a formula or inline code still points the wrong way.
 14. **Headings keep their words whole.** At 320 px with a 24 px font, 28 of 50 titles broke inside a word ("Embeddi / ngs"). Below the width where the longest word fits, a heading now follows the width of the page. It never gets smaller than the text under it. At 375 px and wider with an ordinary font nothing changes.
 15. **References show what the page uses.** A page used to print every place the whole site takes from a book: up to 4,400 characters. Now each place names the pages that use it, and a list prints only its own. No place was dropped. `npm run check:content` refuses a shared note over 650 characters, and a page that cites such a source without a place of its own.
-16. **Folds, trays and planes fit the narrowest pages.** On a 188 px page with a 24 px font, a phone at 200% zoom with enlarged text, a fold's label takes a line of its own under "Go deeper:", and the controls under a plane may get narrower than their usual minimum. Before, they were cut off or pushed the page sideways. BayesTheorem's readouts, cut off at 188 px with an ordinary font too, may break inside a pair. A long name beside the step buttons, such as "Your guess" or "goldfish", takes a line of its own on narrow boards with large text.
+16. **Pages, bars and boards fit the narrowest pages.** At 188 px with a 24 px font, a phone at 200% zoom with enlarged text, 38 of 50 pages scrolled sideways, by up to 123 px, and at 320 px with that font 4 did. Now none does, whatever is open on it. At 320 px with an ordinary font, and on wider pages, nothing moves. A fold's label takes a line of its own under "Go deeper:", and the controls under a plane may get narrower than their usual minimum. Before, they were cut off or pushed the page sideways. BayesTheorem's readouts, cut off at 188 px with an ordinary font too, may break inside a pair. A long name beside the step buttons, such as "Your guess" or "goldfish", takes a line of its own on narrow boards with large text.
+    - **The theme's bars.** "On this page" was wider than the page, and the menu button lay over the search. On pages up to 10.5rem wide their paddings shrink, the menu button is 44 px, and the current heading's name, which had no room for a letter, is left out. Below 320 px, or there with a larger font, the site's name was cut to "Math" or "M". The logo stands alone then, and a screen reader still hears the name.
+    - **Tables, grids and cups scroll in their own box.** On half of the pages the board cut off the end of something at 320 px with a 24 px font: the last columns of a folded table, the die's 5 and 6 in the grid of outcomes, the buttons of the last cup. Below 320 px, or there with a larger font, the Table view fold scrolls ([0017](0017-table-view-fold.md)), with a tab stop and a name while it does ([0024](0024-focusable-scroll-boxes.md)). The grid and the cups scroll without one, since their buttons take focus, and an arrow key brings the whole cell into view.
+    - **Steppers and the code runner.** A row of the candy steppers puts the count beside its face and the minus and plus under them. The runner's status goes under its button, where an empty one takes no room. Line numbers give the code its room back, and a long file name wraps.
     - The forecast board vanished from pages narrower still, because its axis name "average" was wider than the plane and that counted as an error. Now a label wider than its plane is left out on planes under 76 px. From 76 px on it still stops the board, on purpose: there it is a mistake in the setup.
     - The regression board's plane takes the whole frame when the frame is at most 6rem wide, without the numbers beside it. They had left it 18 px of 90.
 
@@ -63,7 +66,7 @@ They are fixed in one go and recorded here once, instead of in every board's own
 
   [0035](0035-distribution-curve.md)'s Consequences hold every page's account.
 - The bell's extra request is the file with the axis-number rule, which it didn't load before.
-- The stylesheet that every page loads grows by about 510 bytes. The punctuation step adds about 420 bytes of HTML to a page with formulas. The shorter reference lists make pages up to 9.9 KB of HTML smaller, before compression.
+- The stylesheet that every page loads grows by about 970 bytes, 460 of them for item 16's bars, tables and steppers. The punctuation step adds about 420 bytes of HTML to a page with formulas. The shorter reference lists make pages up to 9.9 KB of HTML smaller, before compression.
 - A name on a vector or ranking board may lie over a line or an axis number more often than before.
 - With a 24 px font at 320 px a title is 32 px, beside body text of 29 px. Every title shrinks there, also one without a long word, because CSS can't see the words. Its weight and the space around it still set it apart.
 - Every slider track beside a label is 8 px shorter.
@@ -72,7 +75,9 @@ They are fixed in one go and recorded here once, instead of in every board's own
   - In Safari a mark can still part from a link or emphasis that ends in a formula.
   - At 188 px, and at 320 px with a 24 px font, a few marks hang up to 9.5 px into the page's empty margin, because the formula fills its line.
   - A title with a word longer than "memorylessness" would break again on pages narrower than 375 px. No check guards that. On the narrowest pages, where a heading has reached the size of the text, any long word may break, as in the text.
-  - At 188 px with a 24 px font many pages still scroll sideways by 2 to 43 px, because of the "On this page" bar and the code runner's empty status line.
+  - At 188 px with a 32 px font a page with a fold open may still scroll sideways, by up to 11 px, and boards may cut off the end of a label. At 320 px with a 48 px font no page scrolls sideways, but a board may cut off a label.
+  - Where the outcome grid scrolls, its row names scroll away with it. Every cell says its own outcome.
+  - The bars' rules name classes of Starlight's, which an upgrade may rename. `npm run check:boards` fails then.
   - In the states the tests try, one arrangement of the five animals has no room for a name on its own side of every arrow. At 320 px with a 24 px font some of their names lie on handles, and at 188 px on each other. The readouts say all of it.
   - A real phone, NVDA and Windows' own high contrast are still to be tried on these changes.
 
@@ -85,6 +90,7 @@ They are fixed in one go and recorded here once, instead of in every board's own
 - **Saying the verdict in the live region too.** It would be spoken twice.
 - **Padding after a slider's label.** It wrapped a label on a crowded tray.
 - **Trays that scroll sideways on the narrowest pages.** They hide controls and need a tab stop of their own.
+- **For tables on the narrowest pages:** cells that break anywhere split numbers ("0.0/02001"), and smaller type is hard to read for the very reader who asked for large text.
 - **For punctuation:** a word joiner character, or `nowrap` around the formula with wrapping inside, didn't hold in the browsers tried. `nowrap` around the whole formula stops long ones from breaking. Moving the marks into the formulas by hand means 2,800 places, and a screen reader would read them as math.
 - **Curling quotes by hand.** The next page would bring the fault back. **A typographer of our own** is a new dependency, and could turn quotes that are right.
 - **Hyphenated titles.** They depend on a dictionary the browser may not have. Soft hyphens would have to be typed into every new title.
