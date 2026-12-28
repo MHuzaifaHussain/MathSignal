@@ -68,6 +68,7 @@ Fonts are self-hosted from Fontsource packages listed in Starlight's `customCss`
 Literata's Latin file is preloaded on every page (`src/routeData.ts`). Until it arrives, readers see a system serif resized to match it (`src/styles/font-fallbacks.css`), so the text barely moves when Literata replaces it. For the same reason, give serif text its measure as `calc(66 * var(--ms-serif-ch))`, not `66ch`: a real `ch` changes with the font that is showing.
 
 Typographic rules:
+- Headings follow the width of the page where it is too narrow for their longest word: at 320px with a large font, and below that ([decision 0037](../decisions/0037-improvements-to-boards-and-pages.md)). They never get smaller than the text under them. The sizes are at the end of `global.css`, with the longest word each allows for.
 - Sentence case everywhere. No all-caps labels and no tracked-out eyebrows.
 - Never put a single word of a heading in a different color or style.
 - Numbers in readouts use the mono font with `min-width` so they don't jump while dragging, and a real minus sign (−).

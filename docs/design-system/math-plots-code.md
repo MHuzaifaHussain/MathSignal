@@ -25,9 +25,9 @@ The macros expand to `\htmlClass{ms-mu}{\mu}` and `\htmlClass{ms-sigma}{\sigma}`
 
 A broken formula fails the build. rehype-katex on its own only logs a warning and ships red error text, so `rehypeKatexFailOnError` (in `src/design/katex.mjs`) turns those warnings into a build error that names the formula.
 
-Write punctuation right after an inline formula, outside the dollars: `$x$.`, `($x$)`. The build keeps the formula and the marks that touch it on one line (`src/design/formula-marks.mjs`), and it fails when a finished page holds a mark that could wrap away (decision 0037). A long formula still breaks between its pieces.
+Write punctuation right after an inline formula, outside the dollars: `$x$.`, `($x$)`. The build keeps the formula and the marks that touch it on one line (`src/design/formula-marks.mjs`), and it fails when a finished page holds a mark that could wrap away ([decision 0037](../decisions/0037-improvements-to-boards-and-pages.md)). A long formula still breaks between its pieces.
 
-Write straight quotes in prose; the build curls them. Astro's typographer can't see a formula, inline code, `<Var>` or `<Cite>` for what it is, so `remarkFormulaQuotes` (in `src/design/formula-quotes.mjs`) turns the quotes that touch one, and the build fails when a finished page still holds a quote beside a formula that points the wrong way (decision 0037).
+Write straight quotes in prose; the build curls them. Astro's typographer can't see a formula, inline code, `<Var>` or `<Cite>` for what it is, so `remarkFormulaQuotes` (in `src/design/formula-quotes.mjs`) turns the quotes that touch one, and the build fails when a finished page still holds a quote beside a formula that points the wrong way ([decision 0037](../decisions/0037-improvements-to-boards-and-pages.md)). This check and the one for punctuation read the finished pages through one reader, `src/design/built-html.mjs`.
 
 Color a variable only where the page is teaching it. In a long derivation, color the first and the key occurrences, not every one.
 
@@ -79,6 +79,10 @@ Boards grow with the page above 1920px ([decision 0025](../decisions/0025-large-
 
 Never use Mafs `<LaTeX>` in a board. KaTeX is kept out of island bundles ([decision 0007](../decisions/0007-no-katex-in-islands.md)); use `<Text>` for labels and put formulas in the page's MDX.
 
+### Axis numbers that need room
+
+Large text on a small phone can make the numbers under an axis run together ("−5−4−3"). `xNumbersWithRoom` and `yNumbersWithRoom` (`boardScale.ts`) then keep every second number, or every third, counted from 0 ([decision 0037](../decisions/0037-improvements-to-boards-and-pages.md)). They measure the numbers at the plot's own size, so a plot with room keeps them all. 0 always stays, even where it has no room, so the search ends on any plane. Take a new board's axis numbers from them. The function, vector, ranking, bell and z-score boards do; the regression board draws its numbers in HTML and thins them with a container query.
+
 ### Known Mafs issue: `vec.lerp` and identical points
 
 Mafs 0.21's `vec.lerp` (and `vec.midpoint`) return `[NaN, NaN]` when both points are the same ([mafs#188](https://github.com/stevenpetryk/mafs/pull/188), not merged). Current boards can't hit it: `Plot.OfX` and `Plot.Inequality` only interpolate between samples with different x values, and no project code calls `vec.lerp`. If a board starts using `Plot.Parametric` with a curve that can stand still, or calls `vec.lerp`/`vec.midpoint` directly, write the interpolation by hand (`[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]`) rather than patching Mafs.
@@ -86,9 +90,9 @@ Mafs 0.21's `vec.lerp` (and `vec.midpoint`) return `[NaN, NaN]` when both points
 ### Board behavior
 
 - Drags start only on a handle's hitbox (Mafs draws it at a 30px radius at the base size; `components.css` scales it with the page). The board sets `touch-action: pan-y` on the plot so touch scrolling still works on empty space; browsers ignore Mafs' `touch-action: none` on a handle, so every board with handles uses `letFingersDragHandles` (`planeLines.tsx`; `useSquarePlane` calls it), or an up-and-down drag would scroll the page.
-- Every handle has a keyboard path. Either the tray has a slider for it (with `aria-valuetext` in words) and the handle is hidden from the tab order, or the board passes `handleLabels` so the handle itself is focusable, named and moved with the arrow keys (used by `LinearRegression`, which has nine points).
+- Every handle has a keyboard path. Either the tray has a slider for it (with `aria-valuetext` in words) and the handle is hidden from the tab order, or the board passes `handleLabels` so the handle itself is focusable, named and moved with the arrow keys (as `VectorBoard2D` does; its step buttons under the plane are a second path).
 - A live region announces the new values when a drag, an arrow-key move or a slider change ends, never on every frame.
-- Handwritten notes (`ChalkNote`) sit at the board's top-left, or its lower-left where the top-left holds labels (beside the grid, in normal flow, on an HTML board) and switch to their `short` text when the board is under 560px wide.
+- Handwritten notes (`ChalkNote`) sit at the board's top-left, or its lower-left where the top-left holds labels (beside the grid, in normal flow, on an HTML board; above the plane, in normal flow, on FunctionCurve and LinearRegression) and switch to their `short` text when the board is under 560px wide.
 
 ### z-scores (NormalDistribution `mode="z"`)
 
@@ -124,11 +128,62 @@ Several vectors share one plane ([decision 0014](../decisions/0014-vector-board.
 | Small ink dot, no label | c a + d b on `span-reach`, whenever it is on the board |
 | Muted dotted line edge to edge, labeled "span" | The span on `span-reach` after Check, when a and b line up |
 
-Pink and blue never appear on this board: a vector is not μ or σ. Ochre marks exactly one element at a time (`ochreElement` in `describe.ts`); the handles are ink dots, and Mafs' focus ring is the site's focus color beside it. Board strings follow the notation registry in plain Unicode: ‖a‖ for a vector's length, |c| only for a number, "a · b" for the dot product and "c a" or "2 × a" for a multiple, never "c·a". A negative factor gets parentheses ("4 × (−1)"), lengths are exact or "√13 ≈ 3.61", and angles are "exactly 45°" or "about 94.4°". The plane stays square at Mafs' default aspect ratio; don't copy `preserveAspectRatio={false}` from the Normal board to a vector board.
+Pink and blue never appear on this board: a vector is not μ or σ. Ochre marks exactly one element at a time (`ochreElement` in `describe.ts`); the handles are ink dots, and Mafs' focus ring is the site's focus color beside it. Board strings follow the notation registry in plain Unicode: ‖a‖ for a vector's length, |c| only for a number, "a · b" for the dot product and "c a" or "2 × a" for a multiple, never "c·a". A negative factor gets parentheses ("4 × (−1)"), lengths are exact or "√13 ≈ 3.6056", and angles are "exactly 45°" or "about 94.4°". The plane stays square at Mafs' default aspect ratio; don't copy `preserveAspectRatio={false}` from the Normal board to a vector board.
+
+**Short arrows and crowded names** ([decision 0037](../decisions/0037-improvements-to-boards-and-pages.md)). `VectorBoard2D` and `VectorRank` share these rules, mostly in `vectorBoard/labelLayout.ts`:
+
+- An arrowhead takes at most 0.55 of its arrow, and stays at least five line widths wide. Mafs draws every head eight line widths long, so on a phone a short arrow was all head. An arrow long enough for Mafs' own head keeps it.
+- Two names never share a spot. Each name keeps its usual place until two would meet. Then a name moves along its arrow or to the other side, and where nothing is clear it lies over a line or a number, which can still be read. On the smallest planes a name with no place at all is left out on `VectorBoard2D`; the readouts have it.
+- An axis number never loses its minus. When an arrow, a handle, a name or a shape covers the minus, the whole number is left out, or "−2" would read as 2 (`numbersWithoutMinus` in `vectorBoard/axisNumbers.ts`). A new kind of mark on `VectorBoard2D` must be added to `drawnMarks`, or it isn't counted.
+
+**Numbers** follow the rule under [Function curves](#function-curves-functioncurve) and print through the same formatter ([decision 0029](../decisions/0029-vector-board-numbers-and-speech.md)): an exact value prints in full, a float prints "≈" and 4 places, and "≈" marks every rounded number and no exact one.
+
+- A length made of half steps is exact when it can be: (1.5, 2) has length "2.5", and (1, 0.5) has length "≈ 1.1180".
+- Roots are never simplified: √8, not 2√2, so a root matches the arithmetic beside it.
+- **Angles are the one exception.** They keep 1 place and the word "about": "about 94.4°". Nobody reads degrees any finer.
+- `vectorBoard/vectorNumbers.ts` writes every rounded number. `numberText` (`model.ts`) writes only whole and half steps, such as coordinates, weights and dot products. The weights that reach the flag on `span-reach` are plain fractions ("7/8 × a"). `npm run check:boards` fails on any other file in `vectorBoard/` that formats a number.
+
+### Ranked arrows (VectorRank)
+
+A query and up to four stored arrows, all from the origin, on the vector boards' plane ([decision 0030](../decisions/0030-vector-rank.md)):
+
+| Marking | Meaning |
+|---|---|
+| Solid arrow named "q" or "cat": ochre, 3px, before Check; ink, 2.5px, after | The query |
+| Ink dashed 2.5px arrow, named at its tip | A stored arrow, or its length-1 copy |
+| Ochre segment between two tips | From the nearest stored tip to q's (`three-scores`) |
+| Ochre dashed arrow | The most similar animal, where no average is drawn |
+| Ochre solid arrow, the only one without a name | The average of all five (`shared-offset`, until it is subtracted) |
+| Ochre dotted circle | Radius 1, under the length-1 copies |
+
+- **One ochre element at a time** (`ochreOf` in `rankDescribe.ts`). There is none when there is nothing to point at: the winner is a tie, the arrow or the average has length 0, or the nearest tip is on q's. Pink and blue never appear.
+- **Names sit at the tips,** not beside the shafts as on VectorBoard2D, because stored arrows often share a line with the query, where a name beside the line would fit two arrows. `rankLayout.ts` tries 24 places on each of four rings around the tip, nearest ring first. It wants every name nearest its own tip, with no other arrow between the two, because a name behind an arrow reads as that arrow's ([decision 0037](../decisions/0037-improvements-to-boards-and-pages.md)). Where names are packed they lie over a line instead, and a name never covers another name. An axis number under a name is left out: the readouts and the table give every coordinate.
+- **Arrows on one line stay visible.** A stored arrow that lies on a query at least as long gets a casing, a line in the plane's color under its dashes, so they don't vanish in the query's solid ink. An ochre segment or average that runs along the query is drawn 7px wide under it and shows on both sides. An ochre segment one square long is drawn over the arrows instead, since an arrowhead and two handle dots would hide it. `rankMarks.ts` holds this order, and `npm run check:boards` measures that the ochre mark shows in every state that has one. The readouts also say when one arrow lies on another.
+- **The length-1 view** draws a length of 1 as four grid squares, so the copies fill the plane. The axes carry only 1 and −1, and those numbers are drawn over the circle that runs through them. This view has no chalk note.
+- **Numbers** follow the rule under [Vectors](#vectors-vectorboard2d). A cosine is exact when it can be ("16 ÷ (4 × 5) = 0.8") and otherwise printed with "≈". Rankings and ties are worked out on fractions, never on the printed numbers. Coordinates are whole, or fifths once the average is subtracted. A rounded number never stands inside an equation: the length-1 readout says "2 − 2 × cosine ≈ 0.1026".
+
+### Scatter and regression (LinearRegression)
+
+Dots, lines and misses on one square plane ([decision 0032](../decisions/0032-regression-board-ui.md)):
+
+| Marking | Meaning |
+|---|---|
+| Ink dot | One child: height across, arm span up |
+| Dashed line with two ringed handles: ochre, 3px, before the least-squares line is shown; muted, 2px, after | The line the reader moves |
+| Solid ochre line, 3px | The least-squares line, once the reader has asked for it |
+| Muted dotted 1.5px segment, straight up or down from a dot | That child's miss from the reader's line. It is cut at the plane's edge when the line has left the plane |
+
+- **One ochre element at a time:** first the line the reader moves, with its handles, then the least-squares line. Pink and blue never appear.
+- **Paint order** is misses, lines, dots, handles. The least-squares line covers the reader's where the two are the same, and the handles still show whose line lies under it.
+- **A line that moves is named in the key above the plane,** never on the plane, where its label would run into dots and handles.
+- **Colors are roles** (`ink`, `muted`, `miss`, `ochre`) in the scene, and `ScatterMarks.tsx` alone maps them to `plotColors`. Misses have a variable of their own, `--ms-reg-miss`, because in forced colors the grid takes the muted color and a miss can lie on a grid line.
+- **Equal scales.** Both axes run from 107 to 168 cm on a square plane, so a slope of 1 is drawn at 45°. `preserveAspectRatio={false}` distorts nothing here, because the plane and the ranges are both square.
+- **Numbers** go through `functionCurve/numbers.ts`. Every total, average, prediction and miss on `arm-span-loss` is exact, so the board shows no "≈".
+- **Equations** come from `equationText`: "arm span = height − 2 cm". A slope of 1 and an intercept of 0 are left out, and a negative intercept is subtracted. A number with no exact decimal throws, because a rounded one would make the equation false.
 
 ### Function curves (FunctionCurve)
 
-A curve, a ruler and the slope at a point ([decision 0020](../decisions/0020-function-curve-board.md)), and on the week-3 setups chains, areas, layers and a jar ([decision 0026](../decisions/0026-function-curve-float-curves.md)). `sigmoid-logit` ([decision 0034](../decisions/0034-function-curve-sigmoid-logit.md)) adds the logit and the log loss:
+A curve, a ruler and the slope at a point ([decision 0020](../decisions/0020-function-curve-board.md)), and on the week-3 setups chains, areas, layers and a jar ([decision 0026](../decisions/0026-function-curve-float-curves.md)). `sigmoid-logit` ([decision 0034](../decisions/0034-function-curve-sigmoid-logit.md)) adds the logit and the log loss, and `honest-forecast` ([decision 0036](../decisions/0036-function-curve-honest-forecast.md)) the average charge for a forecast:
 
 | Marking | Meaning |
 |---|---|
@@ -146,6 +201,9 @@ A curve, a ruler and the slope at a point ([decision 0020](../decisions/0020-fun
 | Muted dotted 1.5px curves | The two units, while "Show the units" is on |
 | Hollow ink 2px rings | The target dots a preset asks the output to pass |
 | Ochre dot, muted dotted 1.5px reading lines to both axes | The jar's point, and where to read it off |
+| Ochre dot labeled "(0.6, 0.46)", ink while the tangent is on | The forecast being tried and its average charge (`honest-forecast`) |
+| Muted dotted 1.5px line up from the x-axis to the curve, labeled "honest" | The true chance of rain (`honest-forecast`, after Check) |
+| Ochre solid 3px, the whole curve, labeled "tangent" | A straight line as its own tangent (`honest-forecast` on Absolute) |
 
 Ochre marks at most one element (`ochreElement` and the families' marks files): exactly one in every state but `area-so-far` at To = 0, where the area has no width. Pink and blue never appear; the sigmoid is "sigmoid(x)", never σ. Where steepness is judged (x², ReLU, |x|) the view has equal scales; x³ and Loss declare unequal scales with numbered axes and use `preserveAspectRatio={false}`, so the drawing matches the edge test.
 
@@ -170,6 +228,14 @@ Ochre marks at most one element (`ochreElement` and the families' marks files): 
 - The axis names are drawn on every plane, because no axis is x or y, and the swap from "z, p" to "p, z" is the point of the Logit stage.
 - On the Logit plane the board writes its own axis numbers, each on the side of its axis the curve leaves free. A number keeps to its side: it moves farther out there, or is left out. 0.5 has none, because the curve crosses the axis through its spot.
 - On Loss the point's label is its loss alone ("≈ 0.2877"); the readout above gives z.
+
+**A curve that is the answer** (`honest-forecast`, [decision 0036](../decisions/0036-function-curve-honest-forecast.md)). The board draws the average charge against the forecast q, for three rules.
+
+- **The curve is hidden until Check.** Its lowest end answers the question, so before Check the plane holds only the axes and one ochre dot. Nothing in the board's markup, its name or the kept room of its live lines hints at the curve either; `npm run check:boards` scans every state before Check.
+- **A straight line is its own tangent.** On Absolute the Tangent switch turns the curve itself ochre and heavier and gives it the word "tangent". A tangent drawn as usual would cover the curve and run past a forecast of 1. The other rules draw the usual tangent, with its word on the higher side of the dot where there is room.
+- **The "honest" line** marks the true chance, because the picture alone can't: on Log, at forecasts of 0.6, 0.7 and 0.8 the averages are only about 2px apart on a phone. The sentence above the plane says the same in words, so the label may give way.
+- **Two planes.** Absolute and Squared share one with equal scales, so a slope of −0.4 looks like −0.4. Log has its own, with unequal scales, and its curve runs off the top at both ends. Both reach below the x-axis far enough for its numbers in large text.
+- **Exact and rounded.** Every charge and average under Absolute and Squared is exact. Log charges and averages are floats with "≈", so its average line gives only the result: a reader who multiplied the rounded charges could get another fourth place. Its slopes are exact fractions, "−260/19 ≈ −13.6842".
 
 **Axis numbers give way to the lines that cross them.** A number is left out where a dot or the ochre straight line passes through its box (decision 0020). On the week-3 setups a strip outline, the ochre output line and every muted dotted line strike numbers too: the units, and the ruler's rise and run legs on every preset of every week-3 board, ReLU and the chain board included. The plotted curve and the reading lines never do: the curve is the subject, and a reading line points at its number on purpose. A page's goal or answer number is never left out. The derivatives board's numbers don't change.
 
