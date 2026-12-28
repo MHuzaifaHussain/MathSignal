@@ -11,6 +11,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { steadyHandleTags } from './handle-tags.mjs';
 import { KEYBOARD_COMMIT_DELAY_MS } from '../../src/components/react/boardTiming.ts';
 
 const PLAYWRIGHT_VERSION = '1.65.1';
@@ -383,8 +384,9 @@ export function withLiveRegionEmptied(fixture) {
 const CONTEXT_CHARS = 120;
 
 /** False at the first line that differs, after printing the text around the first differing character. */
-function compare(path, actual, ruled = (fixture) => fixture) {
-	const expected = ruled(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'));
+function compare(path, captured, ruled = (fixture) => fixture) {
+	const expected = steadyHandleTags(ruled(readFileSync(path, 'utf8').replace(/\r\n/g, '\n')));
+	const actual = steadyHandleTags(captured);
 	if (expected === actual) return true;
 	const want = expected.split('\n');
 	const got = actual.split('\n');

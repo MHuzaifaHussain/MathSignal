@@ -32732,4 +32732,42 @@ async function importMarkdown() {
 	assert.ok(css.indexOf(open) > css.indexOf('--ms-reg-gutter: 2.25rem;'), 'after the rule it changes');
 }
 
+// ---- Vector boards: the captures know the shapes and the place said first (decision 0037) ----
+{
+	const { markupBefore0037 } = await import('./fixtures/vector-board-0037.mjs');
+	const spoken = (text) => `<p class="sr-only" aria-live="polite">${text}</p>`;
+	const refusal = "a can't go further west: the board ends at minus 5.";
+	const place = 'a equals (minus 5, 0), b equals (0, 0). b is the zero vector, so it adds nothing: the span is the line through a. a is at the left edge of the board.';
+	assert.equal(markupBefore0037(spoken(refusal), spoken(`${place} ${refusal}`)), spoken(refusal));
+	for (const [old, found] of [
+		[refusal, `${place} ${refusal} ${refusal}`],
+		[refusal, `${place.replace('left', 'right')} ${refusal}`],
+		['Showing arrows.', `${place} ${refusal}`],
+	]) assert.equal(markupBefore0037(spoken(old), spoken(found)), spoken(found), `still a difference: ${found}`);
+
+	const PIXELS = 40;
+	const number = (text) => `<text x="${-4 * PIXELS}" y="5" dominant-baseline="hanging" text-anchor="middle">${text}</text>`;
+	const plane = (shape, text) => `<svg width="440" height="440" viewBox="-220 -220 440 440">${number(text)}${shape}</svg>`;
+	const circle = (radius) => `<ellipse cx="0" cy="0" rx="${radius}" ry="${radius}" stroke-width="2"></ellipse>`;
+	const square = (r) => `<polygon points="${r} ${r} -${r} ${r} -${r} -${r} ${r} -${r}" stroke-width="2"></polygon>`;
+	for (const shape of [circle, square]) {
+		assert.equal(markupBefore0037(plane(shape(4), '−4'), plane(shape(4), '')), plane(shape(4), '−4'), 'the shape runs over the minus');
+		assert.equal(markupBefore0037(plane(shape(2), '−4'), plane(shape(2), '')), plane(shape(2), ''), 'a smaller shape is no reason');
+	}
+}
+
+// ---- Captures: a handle's attributes may be written in another order (decision 0037) ----
+{
+	const { steadyHandleTags } = await import('./fixtures/handle-tags.mjs');
+	const handle = (attributes) => `<svg><g class="mafs-movable-point "${attributes}></g></svg>`;
+	const kept = handle(' tabindex="-1" aria-hidden="true" style="color: red;"');
+	assert.equal(steadyHandleTags(kept), kept);
+	assert.equal(steadyHandleTags(handle(' tabindex="-1" style="color: red;" aria-hidden="true"')), kept);
+	for (const other of [' tabindex="-1" style="color: red;"', ' tabindex="0" style="color: red;" aria-hidden="true"', ' tabindex="-1" style="color: blue;" aria-hidden="true"']) {
+		assert.notEqual(steadyHandleTags(handle(other)), kept, `still a difference: ${other}`);
+	}
+	const elsewhere = '<div tabindex="-1" style="color: red;" aria-hidden="true"></div>';
+	assert.equal(steadyHandleTags(elsewhere), elsewhere, 'only the handles');
+}
+
 console.log('Board check passed.');

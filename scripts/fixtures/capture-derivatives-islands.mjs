@@ -10,6 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { steadyHandleTags } from './handle-tags.mjs';
 
 const PLAYWRIGHT_VERSION = '1.65.1';
 const DEFAULT_URL = 'http://localhost:4322';
@@ -155,8 +156,9 @@ async function hydratedFixture(baseUrl) {
 const CONTEXT_CHARS = 120;
 
 /** Exits 1 at the first line that differs, with the text around the first differing character. */
-function compare(path, actual) {
-	const expected = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+function compare(path, captured) {
+	const expected = steadyHandleTags(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'));
+	const actual = steadyHandleTags(captured);
 	if (expected === actual) return true;
 	const want = expected.split('\n');
 	const got = actual.split('\n');

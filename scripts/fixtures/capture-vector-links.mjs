@@ -17,6 +17,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STRIPPED_ATTRIBUTES, compareByClass, fixtureEntries } from './capture-vector-islands.mjs';
 import { NORMS_SETUP, partsInForce } from './vector-board-classes.mjs';
+import { withoutUids } from './vector-board-0037.mjs';
 
 const SCRIPT = 'capture-vector-links';
 const PLAYWRIGHT_VERSION = '1.65.1';
@@ -460,7 +461,8 @@ async function compareSet(path, url, labUrl, parts) {
 	assertHolds(fixture, 'the fixture');
 	const [entries] = await captureRuns(url, labUrl, 1);
 	const found = {};
-	compareByClass(fixture, entries, parts, found);
+	const steady = (list) => list.map((entry) => ({ ...entry, html: withoutUids(entry.html) }));
+	compareByClass(steady(fixture), steady(entries), parts, found);
 	if (parts.length > 0) for (const [setupId, counts] of Object.entries(found)) console.log(`${setupId}: ${Object.entries(counts).map(([name, count]) => `${name} ${count}`).join(', ')}`);
 	console.log(`vector links match the fixture${parts.length > 0 ? ` by class, with parts (${parts.join(', ')}) in force` : ''}`);
 }
