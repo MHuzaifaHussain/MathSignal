@@ -3484,6 +3484,22 @@
 	}
 }
 /* ---- end Polish: trays on the narrowest pages ---- */
+/* ---- Polish: a sleeping plane fills its square (decision 0037) ---- */
+/* The server can't measure the page, so it writes a height for the drawing that is right at one width only. Without the
+ * zero minimum that height stretched a phone's square until the board woke, and everything under it moved up then. */
+.ms-vec-plane,
+.ms-fncurve-plane {
+	min-block-size: 0;
+}
+
+/* Mafs draws nothing before it has measured its box, so an empty one is a board that hasn't woken. */
+.ms-vec-plane > .MafsView:empty,
+.ms-fncurve-plane > .MafsView:empty,
+.ms-reg-plane > .MafsView:empty {
+	min-block-size: 100%;
+	max-block-size: 100%;
+}
+/* ---- end Polish: a sleeping plane fills its square ---- */
 
 /* Every table fits the tray's 254px inner width at 320px without scrolling sideways. The ruler table has three
  * columns with the row header holding only h, which wraps " (shown)" under h; the gaps are 0.75rem, and the last

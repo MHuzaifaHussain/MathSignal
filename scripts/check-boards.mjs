@@ -32276,4 +32276,30 @@ async function importMarkdown() {
 	for (const file of ['loose-marks.mjs', 'formula-quotes-check.mjs']) assert.ok(!/readFile|matchAll\(TOKEN\)|astro:build:done/.test(readText(`src/design/${file}`)), `${file} leaves the reading to built-html.mjs`);
 }
 
+// ---- Boards asleep (decision 0037): a plane keeps its square before it wakes ----
+// The server writes every square drawing 343px tall, its size on a 375px page. Until the board woke that stretched a
+// narrower square, and everything under it jumped up: 18px at 375px, 73px at 320px.
+{
+	const { readdirSync } = await import('node:fs');
+	const css = readText('src/styles/components.css').replace(/\/\*[\s\S]*?\*\//g, '');
+	/** The declarations of every rule that names exactly this selector. */
+	const declarationsOf = (selector) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selectors]) => selectors.split(',').some((one) => one.trim() === selector)).map(([, , body]) => body).join('');
+	const folder = 'src/components/react';
+	const users = readdirSync(folder, { recursive: true }).filter((file) => file.endsWith('.tsx')).map((file) => readText(`${folder}/${file}`)).filter((source) => /= useSquarePlane\(/.test(source));
+	assert.equal(users.length, 10, 'every board with a square plane');
+	const planes = new Set(users.map((source) => source.match(/<div ref=\{planeRef\} className="([\w-]+)"/)?.[1]));
+	assert.deepEqual([...planes].sort(), ['ms-fncurve-plane', 'ms-reg-plane', 'ms-vec-plane']);
+	for (const plane of planes) {
+		const own = declarationsOf(`.${plane}`);
+		assert.ok(own.includes('aspect-ratio: 1;') && own.includes('min-block-size: 0;'), `.${plane} is square whatever is inside`);
+		const asleep = declarationsOf(`.${plane} > .MafsView:empty`);
+		assert.ok(asleep.includes('min-block-size: 100%;') && asleep.includes('max-block-size: 100%;'), `.${plane}: an empty drawing is as tall as the square`);
+	}
+	// Mafs renders its box empty until it has measured it, which is what ":empty" goes by.
+	const { createElement } = await import('react');
+	const { renderToStaticMarkup } = await import('react-dom/server');
+	const { Mafs } = await import('mafs');
+	assert.match(renderToStaticMarkup(createElement(Mafs, { height: 343 }, 'drawing')), /^<div class="MafsView"[^>]*><\/div>$/);
+}
+
 console.log('Board check passed.');
