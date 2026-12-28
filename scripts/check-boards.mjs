@@ -32984,4 +32984,128 @@ async function importMarkdown() {
 	assert.ok(markedBlocks(parseCss(readText('src/styles/components.css'))).length > 0, "components.css's marked blocks are read");
 }
 
+// ---- Stylesheet checks (decision 0037): colors under forced colors, found by their values ----
+// Two blocks above scan the forced-colors rules by property names, so `column-rule`, `caret-color`, a drop shadow, an
+// uppercase name or a color kept in a custom property passes them, and so does a new color beside an old one. This one
+// reads the parsed stylesheet and looks at the values: whatever the property, a color is a color.
+{
+	const { readdirSync } = await import('node:fs');
+	const { markedBlocks, parseCss, rulesOf } = await import('./lib/css-rules.mjs');
+
+	const SYSTEM_COLORS = 'accentcolor accentcolortext activetext buttonborder buttonface buttontext canvas canvastext field fieldtext graytext highlight highlighttext linktext mark marktext selecteditem selecteditemtext visitedtext'.split(' ');
+	/** These follow the reader's colors by themselves, or draw nothing. */
+	const HARMLESS_COLORS = ['currentcolor', 'transparent'];
+	const NAMED_COLORS = `aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue
+		chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki
+		darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise
+		darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod
+		gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue
+		lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray
+		lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple
+		mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite
+		navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink
+		plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue
+		slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow
+		yellowgreen`.split(/\s+/);
+	const COLOR_NAMES = new Set([...NAMED_COLORS, ...SYSTEM_COLORS, ...HARMLESS_COLORS]);
+	const COLOR_FUNCTION = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|device-cmyk)\($/;
+	const NOT_READ = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\([^)]*\)/gi;
+	const isCustom = (property) => property.startsWith('--');
+
+	/** Every color in a value, in lower case but for tokens: a hash, a color function, a name, or a token that holds a color. */
+	const colorsIn = (value, tokens) => (value.replace(NOT_READ, ' ').match(/--[\w-]+|#[\da-f]+\b|[a-z][a-z-]*\(?/gi) ?? [])
+		.map((word) => (isCustom(word) ? word : word.toLowerCase()))
+		.filter((word) => (isCustom(word) ? tokens.has(word) : word.startsWith('#') || COLOR_FUNCTION.test(word) || COLOR_NAMES.has(word)));
+
+	/** The custom properties that hold a color, by way of other custom properties too, on top of the `known` ones. */
+	const colorTokens = (rules, known = []) => {
+		const custom = rules.flatMap(({ declarations }) => declarations).filter(({ property }) => isCustom(property));
+		const tokens = new Set(known);
+		for (let before = -1; before < tokens.size;) {
+			before = tokens.size;
+			for (const { property, value } of custom) if (colorsIn(value, tokens).length > 0) tokens.add(property);
+		}
+		return tokens;
+	};
+
+	/** The part of a mark a property colors: a `border` rule answers `border-color`, and the other way round. */
+	const partOf = (property) => (isCustom(property) ? property : property.toLowerCase().match(/^(?:background|border|outline|column-rule|text-decoration)(?=-|$)/)?.[0] ?? property.toLowerCase());
+	const isForced = ({ conditions }) => conditions.some((condition) => /forced-colors:\s*active/i.test(condition));
+
+	/** What is wrong with a stylesheet's colors, one sentence each. `siteTokens` are the color tokens it may use. */
+	const forcedColorProblems = (css, siteTokens) => {
+		const items = parseCss(css);
+		const tokens = colorTokens(rulesOf(items), siteTokens);
+		const ownColors = rulesOf(items).filter(isForced).flatMap(({ selectors, declarations }) => declarations.flatMap(({ property, value }) => colorsIn(value, tokens)
+			.filter((color) => ![...SYSTEM_COLORS, ...HARMLESS_COLORS].includes(color))
+			.map((color) => `forced colors: "${selectors.join(', ')}" sets ${property} with ${color}, which isn't the reader's color`)));
+		// Only the curve boards promise a rule of their own for every color: other boards answer by mapping whole tokens.
+		const [main, forced] = ['DistributionCurve', 'DistributionCurve forced colors'].map((name) => {
+			const own = markedBlocks(items).filter((block) => block.name === name);
+			assert.equal(own.length, 1, `the block "${name}" is there once`);
+			return rulesOf(own[0].siblings.slice(own[0].from, own[0].to));
+		});
+		assert.ok(main.length > 0 && forced.length > 0, 'both blocks hold rules');
+		const answered = new Set(forced.flatMap(({ selectors, declarations }) => selectors.flatMap((selector) => declarations.map(({ property }) => `${selector} | ${partOf(property)}`))));
+		const unanswered = main.flatMap(({ selectors, declarations }) => declarations.filter(({ value }) => colorsIn(value, tokens).some((color) => color !== 'transparent'))
+			.flatMap(({ property }) => selectors.filter((selector) => !answered.has(`${selector} | ${partOf(property)}`)).map((selector) => `"${selector}" sets ${property} to a color, and no forced-colors rule answers it`)));
+		return [...ownColors, ...unanswered];
+	};
+
+	const STYLES = 'src/styles';
+	const siteStyles = readdirSync(STYLES).filter((name) => name.endsWith('.css')).sort();
+	const siteTokens = colorTokens(siteStyles.flatMap((name) => rulesOf(parseCss(readText(`${STYLES}/${name}`)))));
+	for (const token of ['--ms-ink', '--ms-page', '--ms-attention', '--ms-highlight', '--ms-board-ink', '--ms-slider-color', '--ms-reg-miss']) assert.ok(siteTokens.has(token), `${token} holds a color`);
+	for (const token of ['--ms-font-ui', '--ms-curve-dot-size', '--ms-cols-gutter']) assert.ok(!siteTokens.has(token), `${token} holds no color`);
+
+	const styles = readText(`${STYLES}/components.css`);
+	assert.ok(rulesOf(parseCss(styles)).filter(isForced).length > 0, 'components.css has forced-colors rules');
+	assert.deepEqual(forcedColorProblems(styles, siteTokens), [], 'the colors of components.css');
+
+	// Each way past the older scans, one fault at a time: a rule added to the curve's main block, or to its forced one.
+	const curveBlock = (name, rule) => {
+		const [opens, closes] = [`/* ---- ${name} (decision 0035) ---- */`, `/* ---- end ${name} ---- */`];
+		return `${styles.slice(styles.indexOf(opens), styles.indexOf(closes))}${rule}\n${closes}`;
+	};
+	const planted = (main, forced) => `${curveBlock('DistributionCurve', main)}\n@media (forced-colors: active) {\n${curveBlock('DistributionCurve forced colors', forced)}\n}`;
+	assert.deepEqual(forcedColorProblems(planted('', ''), siteTokens), [], 'the two blocks alone, before a fault');
+	const MARK = '.ms-dist-curve .new-mark';
+	const DOT = '.ms-dist-curve .ms-curve-dot';
+	const FAULTS = [
+		[`${MARK} { background: var(--ms-ink); }`, '', /new-mark" sets background to a color/],
+		[`${MARK} { column-rule: 1px solid var(--ms-gray, gray); }`, '', /sets column-rule to a color/],
+		[`${MARK} { caret-color: var(--ms-sigma); }`, '', /sets caret-color to a color/],
+		[`${MARK} { filter: drop-shadow(0 0 2px var(--ms-attention)); }`, '', /sets filter to a color/],
+		[`${MARK} { -webkit-text-stroke: 1px #123456; }`, '', /text-stroke to a color/],
+		[`${MARK} { STROKE: var(--ms-page); }`, '', /sets STROKE to a color/],
+		[`${MARK} { fill: currentColor; }`, '', /sets fill to a color/],
+		[`${MARK} { --own: var(--ms-code-keyword); }`, '', /sets --own to a color/],
+		[`${MARK} { background-image: linear-gradient(transparent, oklch(0.5 0.1 20)); }`, '', /sets background-image to a color/],
+		[`@media print { ${MARK} { stroke: black; } }`, '', /sets stroke to a color/],
+		[`${DOT} { box-shadow: 0 0 1px var(--ms-ink); }`, '', /"\.ms-dist-curve \.ms-curve-dot" sets box-shadow to a color/],
+		[`${MARK} { stroke: red; }`, `${MARK} { fill: Canvas; }`, /sets stroke to a color/],
+		['', `${DOT} { background: red; }`, /sets background with red/],
+		['', `${DOT} { column-rule: 1px solid var(--ms-attention); }`, /sets column-rule with --ms-attention/],
+		['', `${DOT} { caret-color: #fff; }`, /sets caret-color with #fff/],
+		['', `${DOT} { filter: drop-shadow(0 0 1px rgb(0 0 0)); }`, /sets filter with rgb\(/],
+		['', `${DOT} { --own: var(--ms-ink); }`, /sets --own with --ms-ink/],
+	];
+	for (const [main, forced, expected] of FAULTS) {
+		const found = forcedColorProblems(planted(main, forced), siteTokens);
+		assert.equal(found.length, 1, `one fault, one finding: ${main || forced}: ${found.join('; ')}`);
+		assert.match(found[0], expected);
+	}
+	// Any other board's forced-colors rule is read as well, wherever it stands.
+	assert.match(forcedColorProblems(`${styles}\n@media screen { @media (forced-colors: active) { .ms-other { border: 1px solid var(--ms-rule); } } }`, siteTokens).join(), /"\.ms-other" sets border with --ms-rule/);
+
+	const ALLOWED = [
+		[`${MARK} { stroke-width: 1px; border: none; outline: 0; background: transparent; }`, ''],
+		[`${MARK} { content: "red #fff"; fill: url(#red); inline-size: var(--ms-curve-dot-size); }`, ''],
+		[`${MARK} { border: 1px solid var(--ms-ink); }`, `${MARK} { border-color: CanvasText; }`],
+		[`${MARK} { --own: var(--ms-ink); stroke: var(--own); }`, `${MARK} { --own: CanvasText; stroke: CanvasText; }`],
+		['', `${DOT} { background: linear-gradient(Canvas, transparent); }`],
+	];
+	for (const [main, forced] of ALLOWED) assert.deepEqual(forcedColorProblems(planted(main, forced), siteTokens), [], `allowed: ${main || forced}`);
+}
+
 console.log('Board check passed.');
