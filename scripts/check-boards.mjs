@@ -32190,4 +32190,33 @@ async function importMarkdown() {
 	assert.match(`${rd.announcementFor({ ...atEdge, refusal: null }, east)} ${rd.announcementFor(atEdge, east)}`, /^dog at 5, 1\. .* dog is at the right edge of the board\. dog can't go further east: the board ends at 5\.$/);
 }
 
+// ---- Axis numbers with room (decision 0037): the search ends however narrow the plane is ----
+// Every nth number from 0 is kept, and 0 is a multiple of every n. Where 0 itself had no room the search never ended, and
+// the z-score page froze on a 375px phone at 200 % zoom. A plane in very large text is narrower than any the blocks above try.
+{
+	const { xNumbersWithRoom, yNumbersWithRoom } = await import('../src/components/react/boardScale.ts');
+	const never = () => false;
+	assert.deepEqual(xNumbersWithRoom([-1, 0, 1], 1, 1, String, never), [0], '0 stays, clear or not');
+	assert.deepEqual(yNumbersWithRoom([-4, -2, 0, 2, 4], 2, 1000, never), [0]);
+	assert.deepEqual(xNumbersWithRoom([1, 2, 3], 1, 1, String, never), [], 'without a 0 nothing is left');
+	assert.deepEqual(xNumbersWithRoom([], 1, 1, String), []);
+	assert.deepEqual(xNumbersWithRoom([0], 1, 1, String, never), [0]);
+
+	const { rulerTicks, rulerTicksWithRoom, rowCaptionX } = await import('../src/components/react/normalDistribution/model.ts');
+	const { Z_PRESETS } = await import('../src/components/react/normalDistribution/setups.ts');
+	const Z_WIDTH = 8;
+	let onlyMean = 0;
+	for (const [id, preset] of Object.entries(Z_PRESETS)) {
+		const all = rulerTicks(preset);
+		for (let size = 5; size < 100; size += 1) {
+			const ticks = rulerTicksWithRoom(preset, Z_WIDTH / size);
+			assert.ok(ticks.some(({ z }) => z === 0), `${id}: the mean stays at ${size}px`);
+			for (const tick of ticks) assert.deepEqual(tick, all.find(({ z }) => z === tick.z), `${id}: a tick that stays is unchanged`);
+			assert.ok(Number.isFinite(rowCaptionX(preset, Z_WIDTH / size)), `${id}: the caption has a place at ${size}px`);
+			if (ticks.length === 1) onlyMean += 1;
+		}
+	}
+	assert.ok(onlyMean > 0, 'the narrow planes that froze are among them');
+}
+
 console.log('Board check passed.');

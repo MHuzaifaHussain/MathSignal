@@ -27,11 +27,15 @@ const MIN_ROW_GAP = 2;
 /** The width of an axis number as drawn, in base px. */
 export const numberTextWidth = (text: string): number => Array.from(text).reduce((width, character) => width + (/[.,]/.test(character) ? AXIS_POINT_WIDTH : AXIS_CHARACTER_WIDTH), 0);
 
-/** The numbers on every nth grid line from 0, for the smallest n whose numbers keep apart and are each clear. */
+/**
+ * The numbers on every nth grid line from 0, for the smallest n whose numbers keep apart and are each clear. Past the
+ * farthest value only 0 is left, which every n keeps, so 0 stays even where it isn't clear, and the search always ends.
+ */
 function thinnedEvenly(values: readonly number[], step: number, keepApart: (one: number, next: number) => boolean, isClear: (value: number) => boolean = () => true): readonly number[] {
+	const farthest = Math.max(0, ...values.map((value) => Math.abs(Math.round(value / step))));
 	for (let nth = 1; ; nth += 1) {
 		const kept = values.filter((value) => Math.round(value / step) % nth === 0);
-		if (kept.every((value, index) => isClear(value) && (index === 0 || keepApart(kept[index - 1], value)))) return kept;
+		if (nth > farthest || kept.every((value, index) => isClear(value) && (index === 0 || keepApart(kept[index - 1], value)))) return kept;
 	}
 }
 
