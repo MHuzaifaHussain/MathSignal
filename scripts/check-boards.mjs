@@ -29901,18 +29901,18 @@ async function rankWords() {
 		farDog: [placed('animal-map', [1, [3, 3]]), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
 		lionAtOrigin: [placed('animal-map', [2, [0, 0]]), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
 		catAtOrigin: [placed('animal-map', [0, [0, 0]]), 'y-4 y-3 y-1 x1', 'y-4 y-3 y-1 x1', 'y-4 y-3 x1'],
-		shared: [placed('shared-offset'), 'x3 x4', '', ''],
+		shared: [placed('shared-offset'), '', '', ''],
 		centered: [centered(placed('shared-offset')), 'y-4 y-3', 'y-4 y-3', 'y-4 y-3'],
-		goldfish: [goldfish, 'y2 x3 y3 x4 x5', 'y2', ''],
+		goldfish: [goldfish, 'x2 x3 x4 x5', 'x3 x4 x5', ''],
 		goldfishCentered: [centered(goldfish), 'y-4 y-3', 'y-3', 'y-3'],
 		offBoard: [placed('shared-offset', [1, [-5, -5]]), '', '', ''],
 	};
 	for (const [name, [state, ...struck]] of Object.entries(PINNED)) {
 		[270, 325, 440].forEach((size, at) => {
-			const where = `${name} at ${size} px`;
+			const where = `${name} at ${size} px`, isPacked = name === 'goldfish' && size === 270;
 			const labels = rankLabels(state, size);
 			assert.deepEqual(labels.map(({ text }) => text), rd.planeLabels(state).map(({ text }) => text), where);
-			assert.equal(isCrowded(state, size), false, where);
+			assert.equal(isCrowded(state, size), isPacked, where);
 			assert.equal(struckNumbers(state, size).map(({ axis, n }) => `${axis}${n}`).join(' '), struck[at], where);
 			// At 150 % text the plane is laid out at its base size, so every name keeps its grid spot.
 			assert.deepEqual(rankLabels(state, layoutPlaneSize(size * 1.5, 1.5)), labels, where);
@@ -29926,7 +29926,7 @@ async function rankWords() {
 			boxes.forEach((box, own) => {
 				tips.forEach((tip, other) => {
 					const shares = tip.every((entry) => entry === 0) && tips[own].every((entry) => entry === 0);
-					if (other !== own && !shares) assert.ok(ll.segmentToBox([0, 0], tip, box) > px, `${where}: ${labels[own].text} on ${labels[other].text}'s arrow`);
+					if (other !== own && !shares && !isPacked) assert.ok(ll.segmentToBox([0, 0], tip, box) > px, `${where}: ${labels[own].text} on ${labels[other].text}'s arrow`);
 					if (rd.handlesFor(state).length > 0) assert.ok(ll.segmentToBox(tip, tip, box) >= 7.99 * px, `${where}: ${labels[own].text} on ${labels[other].text}'s handle`);
 				});
 				for (const [from, to] of marks) assert.ok(ll.segmentToBox(from, to, box) > px, `${where}: ${labels[own].text} on the ochre mark`);
@@ -29936,15 +29936,15 @@ async function rankWords() {
 	}
 
 	// One arrow at a time over the whole board, from the opening and from each preset. 270 px in full, every third state at
-	// the larger sizes; the full counts there, 11, 7 and 3 on shared-offset and else 0, were taken once outside this suite.
+	// the larger sizes; the full counts there, 164, 84 and 60 on shared-offset and else 15 at most, were taken once outside this suite.
 	// Each row: the counts in the arrows view, then with the average subtracted, where the setup has that switch.
 	const CROWDED = {
-		'three-scores from start': [[0, 0, 0, 0], null],
-		'three-scores from equal-lengths': [[0, 0, 0, 0], null],
-		'three-scores from move-origin': [[0, 0, 0, 0], null],
-		'three-scores from double-x3': [[0, 0, 0, 0], null],
-		'animal-map': [[0, 0, 0, 0], null],
-		'shared-offset': [[25, 6, 1, 0], [0, 0, 0, 0]],
+		'three-scores from start': [[17, 2, 2, 1], null],
+		'three-scores from equal-lengths': [[5, 0, 0, 0], null],
+		'three-scores from move-origin': [[4, 0, 0, 0], null],
+		'three-scores from double-x3': [[11, 0, 0, 0], null],
+		'animal-map': [[18, 3, 0, 0], null],
+		'shared-offset': [[206, 56, 26, 20], [1, 0, 0, 0]],
 	};
 	for (const [key, [inArrows, inCenter]] of Object.entries(CROWDED)) {
 		const [id, from] = key.split(' from ');
@@ -30846,7 +30846,7 @@ async function rankWords() {
 
 	// ---- The names, over every single-arrow drag ----
 	// At most this many clear layouts have a name a little nearer another tip, or over its own arrowhead, for want of room.
-	const RARE = { 'shared-offset arrows': { nearer: 10, onHead: 31 } };
+	const RARE = { 'three-scores arrows': { nearer: 1, onHead: 3 }, 'animal-map arrows': { nearer: 9, onHead: 0 }, 'shared-offset arrows': { nearer: 4, onHead: 78 } };
 	for (const [id, { presets }] of Object.entries(RANK_SETUPS)) {
 		const from = presets[0]?.id;
 		const looks = new Map(allRankStates(id, from ? { from } : {}).filter(({ tableOpen }) => !tableOpen).map((state) => [JSON.stringify([state.checked, state.view, state.arrows]), state]));
@@ -32407,6 +32407,49 @@ async function importMarkdown() {
 	const answer = { ...opening('cart-push'), checked: true };
 	const before = planeLabels(answer).map((label) => ({ text: label.text, ...fitLabel(label.at, label.away, label.text, 440) }));
 	assert.ok(layout.labelsCollide(before, 440) && !layout.labelsCollide(layout.placedLabels(answer, 440), 440));
+}
+
+// ---- VectorRank (decision 0037): no name behind another arrow ----
+// "shark" stood left of lion's line while its own tip was right of it, and read as lion's name. A name now keeps to its
+// own side of every other arrow, even if it must lie over a line there. One state in the sweep has no room for that.
+{
+	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed } = await rankWords();
+	const { rankLayout } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const ll = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const side = ([ax, ay], [bx, by], [px, py]) => (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+	const cross = (a, b, c, d) => side(a, b, c) * side(a, b, d) < -1e-9 && side(c, d, a) * side(c, d, b) < -1e-9;
+	/** The names with another arrow's line between them and their own tip. */
+	const behind = (state, size) => {
+		const tips = rd.planeLabels(state).map(({ tip }) => tip);
+		return rankLayout(state, size).labels.filter((label, own) => {
+			const { left, right, bottom, top } = ll.fittedBox(label, label.text, size);
+			const middle = [(left + right) / 2, (bottom + top) / 2];
+			const nearest = [Math.min(Math.max(tips[own][0], left), right), Math.min(Math.max(tips[own][1], bottom), top)];
+			return tips.some((tip) => tip.join() !== tips[own].join() && cross(tips[own], middle, [0, 0], tip) && cross(tips[own], nearest, [0, 0], tip));
+		}).map(({ text }) => text);
+	};
+	const NO_ROOM = '5,4 5,3 3,3 3,2 2,1';
+	for (const [id, { presets }] of Object.entries(RANK_SETUPS)) {
+		for (const size of [270, 325, 440]) {
+			allRankStates(id, presets[0] ? { from: presets[0].id } : {}).filter(({ tableOpen, refusal, feedback }) => !tableOpen && !refusal && !feedback).forEach((state, at) => {
+				if (size !== 270 && at % 3 !== 0) return;
+				const hidden = behind(state, size);
+				assert.ok(hidden.length === 0 || state.arrows.join(' ') === NO_ROOM, `${id} ${state.arrows.join(' ')} at ${size} px: ${hidden} behind another arrow`);
+			});
+		}
+		// Before Check the names are all a reader has, so there they keep to their side on the smallest plane too.
+		assert.deepEqual(behind(initialRankState(id), 164), [], `${id}, a 320px page with a 24px font`);
+	}
+	// The walk's case, and the average's tip: its arrow is the one without a name, so no name may stand there.
+	const walked = placed('shared-offset', [3, [4, 0]]);
+	const average = rd.ochreOf(walked).tip;
+	for (const size of [325, 440]) {
+		const tips = rd.planeLabels(walked).map(({ tip }) => tip);
+		rankLayout(walked, size).labels.forEach((label, own) => {
+			const box = ll.fittedBox(label, label.text, size);
+			assert.ok(ll.segmentToBox(tips[own], tips[own], box) <= ll.segmentToBox(average, average, box) + 1e-9, `${label.text} at ${size} px is nearer its own tip than the average's`);
+		});
+	}
 }
 
 console.log('Board check passed.');

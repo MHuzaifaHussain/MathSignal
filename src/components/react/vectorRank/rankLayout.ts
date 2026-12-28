@@ -1,9 +1,10 @@
 // Where VectorRank writes its arrows' names, at the plane's measured size. Names sit at the tips, because the stored
 // arrows often share a line with the query or with each other, where a name beside a shaft would fit two arrows. Each
-// tries 24 places around its tip, outward first, on each of four rings, and labelLayout.ts' search picks among them. An axis
-// number under a name gives way: every coordinate is also in the status line, the readouts or the table. These spots
-// belong to this board alone; the published vector setups keep theirs. Pure. Design and reasoning: decision 0030.
-import { VIEW_LIMIT, add, dot, equals, isZero, labelHalfSize, labelReach, lengthSquared, numberText, scale, type Vec2 } from '../vectorBoard/model.ts';
+// tries 24 places around its tip, outward first, on each of four rings, and labelLayout.ts' search picks among them. A name
+// never stands at another tip or beyond another arrow, where it reads as that arrow's: it lies over a line instead
+// (decision 0037). An axis number under a name gives way: every coordinate is also in the status line, the readouts or the
+// table. These spots belong to this board alone. Pure. Design and reasoning: decision 0030.
+import { VIEW_LIMIT, add, cross, dot, equals, isZero, labelHalfSize, labelReach, lengthSquared, numberText, scale, subtract, type Vec2 } from '../vectorBoard/model.ts';
 import {
 	ARROW_WEIGHT,
 	OCHRE_WEIGHT,
@@ -12,6 +13,7 @@ import {
 	boxesOverlap,
 	fittedBox,
 	handleObstacle,
+	labelsCollide,
 	layoutAmong,
 	lineObstacle,
 	segmentToBox,
@@ -32,6 +34,14 @@ const UP: Vec2 = [0, 1];
 const RING_GAPS_PX = [10, 14, 20, 26] as const;
 /** Places tried on each ring, 24 directions around the tip. */
 const PLACES_PER_RING = 24;
+/** How many places on each ring, and the rings' gaps in pixels. */
+interface PlaceSet {
+	perRing: number;
+	gapsPx: readonly number[];
+}
+const USUAL_PLACES: PlaceSet = { perRing: PLACES_PER_RING, gapsPx: RING_GAPS_PX };
+/** Closer together and a little farther out, for a plane where the usual places leave some name on a line. */
+const MORE_PLACES: PlaceSet = { perRing: 2 * PLACES_PER_RING, gapsPx: [10, 12, 14, 17, 20, 23, 26, 32, 40] };
 /** Two places this close to equally far from outward are a tie, so the order never hangs on a float's last digit. */
 const DIRECTION_TIE = 1e-9;
 
@@ -40,7 +50,7 @@ const DIRECTION_TIE = 1e-9;
  * `halfHeight` from the tip, because a name is a box too: from anywhere on it the whole name keeps its gap. The places
  * are evenly spaced along the edge, counterclockwise from the middle of its right side.
  */
-function ringSteps([halfWidth, halfHeight]: Vec2): readonly Vec2[] {
+function ringSteps([halfWidth, halfHeight]: Vec2, perRing: number): readonly Vec2[] {
 	const sides: readonly { from: Vec2; toward: Vec2; size: number }[] = [
 		{ from: [halfWidth, -halfHeight], toward: [0, 1], size: 2 * halfHeight },
 		{ from: [halfWidth, halfHeight], toward: [-1, 0], size: 2 * halfWidth },
@@ -48,8 +58,8 @@ function ringSteps([halfWidth, halfHeight]: Vec2): readonly Vec2[] {
 		{ from: [-halfWidth, -halfHeight], toward: [1, 0], size: 2 * halfWidth },
 	];
 	const around = 4 * (halfWidth + halfHeight);
-	return Array.from({ length: PLACES_PER_RING }, (_, place) => {
-		let along = (halfHeight + (place * around) / PLACES_PER_RING) % around;
+	return Array.from({ length: perRing }, (_, place) => {
+		let along = (halfHeight + (place * around) / perRing) % around;
 		for (const { from, toward, size } of sides) {
 			if (along <= size) return add(from, scale(along, toward));
 			along -= size;
@@ -61,12 +71,12 @@ function ringSteps([halfWidth, halfHeight]: Vec2): readonly Vec2[] {
 const unit = (v: Vec2): Vec2 => scale(1 / Math.sqrt(lengthSquared(v)), v);
 
 /** The places a name may take: ring by ring, and on each ring the arrow's own way first (straight up for a zero vector). */
-function tipSpots({ text, tip }: TipLabel, planeSize: number): LabelSpot[] {
+function tipSpots({ text, tip }: TipLabel, planeSize: number, { perRing, gapsPx }: PlaceSet): LabelSpot[] {
 	const [halfWidth, halfHeight] = labelHalfSize(text, planeSize);
 	const outward = isZero(tip) ? UP : unit(tip);
-	return RING_GAPS_PX.flatMap((gapPx) => {
+	return gapsPx.flatMap((gapPx) => {
 		const gap = gapPx * unitsPerPixel(planeSize);
-		const outwardFirst = [...ringSteps([halfWidth + gap, halfHeight + gap])].sort((one, two) => {
+		const outwardFirst = [...ringSteps([halfWidth + gap, halfHeight + gap], perRing)].sort((one, two) => {
 			const nearer = dot(unit(two), outward) - dot(unit(one), outward);
 			return Math.abs(nearer) < DIRECTION_TIE ? 0 : nearer;
 		});
@@ -77,19 +87,41 @@ function tipSpots({ text, tip }: TipLabel, planeSize: number): LabelSpot[] {
 /** How much nearer another arrow's tip may be than a name's own, in pixels, before the name reads as that arrow's. */
 const RIVAL_LEAD_PX = 4;
 
-/** The places that don't read as another arrow's name, measured where the name lands once it is kept inside the plane. */
-function ownSpots(label: TipLabel, labels: readonly TipLabel[], planeSize: number, leadPx: number): LabelSpot[] {
-	const rivals = labels.filter(({ tip }) => !equals(tip, label.tip));
+/** Products this close to 0 are a touch, so a float's last digit never makes a crossing. */
+const CROSSING_TIE = 1e-9;
+
+/** True when the lines from `a` to `b` and from the origin to `tip` cross. Lines that only touch don't. */
+function crossesArrow(a: Vec2, b: Vec2, tip: Vec2): boolean {
+	const between = cross(tip, a) * cross(tip, b);
+	const along = cross(subtract(b, a), subtract(ORIGIN, a)) * cross(subtract(b, a), subtract(tip, a));
+	return between < -CROSSING_TIE && along < -CROSSING_TIE;
+}
+
+/** An arrow that a name could be taken for, by its tip. With `keepsSide`, no name may stand beyond its line either. */
+interface Rival {
+	tip: Vec2;
+	keepsSide: boolean;
+}
+
+/**
+ * The places that don't read as another arrow's name, measured where the name lands once it is kept inside the plane: no
+ * other tip is nearer, and no other arrow runs between the tip and its name.
+ */
+function ownSpots(label: TipLabel, rivals: readonly Rival[], planeSize: number, leadPx: number, places: PlaceSet): LabelSpot[] {
 	const [halfWidth, halfHeight] = labelHalfSize(label.text, planeSize);
 	const reach = labelReach(planeSize);
 	const inside = (value: number, half: number) => Math.min(Math.max(value, half - reach), reach - half);
 	const lead = leadPx * unitsPerPixel(planeSize);
-	const spots = tipSpots(label, planeSize);
-	const own = spots.filter(({ at }) => {
-		const box = fittedBox({ at: [inside(at[0], halfWidth), inside(at[1], halfHeight)], attach: 'center' }, label.text, planeSize);
-		return rivals.every(({ tip }) => segmentToBox(tip, tip, box) + lead >= segmentToBox(label.tip, label.tip, box));
+	return tipSpots(label, planeSize, places).filter(({ at }) => {
+		const middle: Vec2 = [inside(at[0], halfWidth), inside(at[1], halfHeight)];
+		const box = fittedBox({ at: middle, attach: 'center' }, label.text, planeSize);
+		const ownDistance = segmentToBox(label.tip, label.tip, box);
+		return rivals.every(({ tip, keepsSide }) => {
+			if (equals(tip, label.tip)) return true;
+			if (keepsSide && crossesArrow(label.tip, middle, tip)) return false;
+			return segmentToBox(tip, tip, box) + lead >= ownDistance;
+		});
 	});
-	return own.length > 0 ? own : spots;
 }
 
 const arrowId = (index: number): string => `arrow ${index}`;
@@ -119,12 +151,6 @@ function rankObstacles(state: RankState, labels: readonly TipLabel[], planeSize:
 	];
 }
 
-/** True when two names share a spot, so neither can be read. */
-function namesCollide(names: readonly PlacedLabel[], planeSize: number): boolean {
-	const boxes = names.map((name) => fittedBox(name, name.text, planeSize));
-	return boxes.some((box, at) => boxes.slice(at + 1).some((other) => boxesOverlap(box, other)));
-}
-
 export interface RankLayout {
 	/** One name per arrow, in the arrows' order, always inside the plane and never on another name. */
 	labels: readonly PlacedLabel[];
@@ -132,45 +158,83 @@ export interface RankLayout {
 	crowded: boolean;
 }
 
+/**
+ * What a layout asks for. The average's arrow is the one without a name, so a name at its tip would be taken for it:
+ * `average` says whether names also keep to their own side of its line, only keep off its tip, or pay it no heed.
+ */
+interface LayoutRules {
+	average: 'side' | 'tip' | 'none';
+	/** Which part of its own arrow a name keeps off. */
+	offOwn?: 'arrow' | 'head';
+	/** How much nearer another tip may be, in pixels. */
+	leadPx?: number;
+	places?: PlaceSet;
+	/** The arrows whose names may also lie over `cover`, a list of obstacle ids. */
+	relaxed?: readonly number[];
+	cover?: readonly string[];
+}
+
+/** Every name clear of all that is drawn but its own arrow, the strictest rules first. */
+const CLEAR_RULES: readonly LayoutRules[] = [
+	{ average: 'side', offOwn: 'head' },
+	{ average: 'tip', offOwn: 'head' },
+	{ average: 'side' },
+	{ average: 'tip' },
+	{ average: 'tip', places: MORE_PLACES },
+	{ average: 'tip', leadPx: RIVAL_LEAD_PX },
+];
+
+/** Where names are packed: over another arrow's line, where a name can still be read, and off its own arrow if it can. */
+const PACKED_RULES: readonly LayoutRules[] = [{ average: 'tip', offOwn: 'arrow' }, { average: 'tip' }, { average: 'none' }];
+
 export function rankLayout(state: RankState, planeSize: number): RankLayout {
 	const labels = planeLabels(state);
 	const obstacles = rankObstacles(state, labels, planeSize);
 	const tips = labels.map(({ index, tip }) => ({ id: arrowId(index), from: tip, to: tip }));
 	const indices = labels.map(({ index }) => index);
-	const shafts = indices.map(arrowId);
-	const everything = obstacles.map(({ id }) => id);
-	/** A layout where the names of the `relaxed` arrows may also lie over `cover`. A name may lie over its own arrow, its head included unless `offOwnHead`. */
-	const layoutWith = (relaxed: readonly number[], cover: readonly string[], leadPx: number, offOwnHead = false) => {
+	const ochre = ochreOf(state);
+	const averageTip = ochre?.kind === 'average' ? ochre.tip : null;
+	const layoutWith = ({ average, offOwn, leadPx = 0, places = USUAL_PLACES, relaxed = [], cover = [] }: LayoutRules): RankLayout => {
+		const named = labels.map(({ tip }): Rival => ({ tip, keepsSide: true }));
+		const rivals = averageTip && average !== 'none' ? [...named, { tip: averageTip, keepsSide: average === 'side' }] : named;
 		const requests = labels.map((label): LabelRequest => {
 			// Its own arrow, and the one ring that several zero vectors share.
-			const own = labels.filter(({ index, tip }) => index === label.index || (isZero(tip) && isZero(label.tip))).flatMap(({ index }) => (offOwnHead ? [arrowId(index)] : [arrowId(index), headId(index)]));
-			return { id: arrowId(label.index), text: label.text, names: [label.tip, label.tip], spots: ownSpots(label, labels, planeSize, leadPx), mayCover: relaxed.includes(label.index) ? [...own, ...cover] : own };
+			const own = labels.filter(({ index, tip }) => index === label.index || (isZero(tip) && isZero(label.tip))).map(({ index }) => index);
+			const keptOff = [...(offOwn === 'arrow' ? own.map(arrowId) : []), ...(offOwn ? own.map(headId) : [])];
+			const mayCover = [...own.map(arrowId), ...own.map(headId), ...(relaxed.includes(label.index) ? cover : [])].filter((id) => !keptOff.includes(id));
+			// On a tiny plane there may be no such place at all. Then the average gives way first.
+			const spots = [rivals, named, []].map((others) => () => ownSpots(label, others, planeSize, leadPx, places)).reduce((found, next) => (found.length > 0 ? found : next()), [] as LabelSpot[]);
+			return { id: arrowId(label.index), text: label.text, names: [label.tip, label.tip], spots, mayCover };
 		});
 		return layoutAmong({ requests, obstacles, arrows: tips, planeSize, numbersCount: false });
 	};
-	// Nearest its own tip and off its own arrowhead where there is room for both, then over the head, then with another
-	// tip a little nearer.
-	const clearest = layoutWith([], [], 0, true);
-	if (!clearest.crowded) return clearest;
-	const nearestOwn = layoutWith([], [], 0);
-	if (!nearestOwn.crowded) return nearestOwn;
-	const first = layoutWith([], [], RIVAL_LEAD_PX);
-	if (!first.crowded) return first;
-	// One name gives in, or all of them: over another arrow's line first, where it can still be read. Names are packed here,
-	// so none may be even a little nearer another arrow's tip.
+	for (const rules of CLEAR_RULES) {
+		// Without an average's arrow, rules that differ from the ones before only in that ask the same again.
+		if (!averageTip && rules.average === 'tip' && !rules.leadPx && !rules.places) continue;
+		const layout = layoutWith(rules);
+		if (!layout.crowded) return layout;
+	}
+	// One name gives in, or all of them.
 	const givingIn = [...indices.map((index) => [index]), indices];
-	for (const relaxed of givingIn) {
-		const { labels: names, crowded } = layoutWith(relaxed, shafts, 0);
-		if (!crowded) return { labels: names, crowded: true };
+	const shafts = indices.map(arrowId);
+	for (const rules of PACKED_RULES) {
+		for (const relaxed of givingIn) {
+			const layout = layoutWith({ ...rules, relaxed, cover: shafts });
+			if (!layout.crowded) return { ...layout, crowded: true };
+		}
 	}
-	for (const layout of [nearestOwn, first]) {
-		if (!namesCollide(layout.labels, planeSize)) return { labels: layout.labels, crowded: true };
+	// Then whatever covers least, as long as no name lies on another; at the very last, at whichever tip.
+	const everything = obstacles.map(({ id }) => id);
+	const leastBad: readonly LayoutRules[] = [
+		{ average: 'tip' },
+		{ average: 'none' },
+		...givingIn.map((relaxed): LayoutRules => ({ average: 'none', relaxed, cover: everything })),
+	];
+	for (const rules of leastBad) {
+		const { labels: names } = layoutWith(rules);
+		if (!labelsCollide(names, planeSize)) return { labels: names, crowded: true };
 	}
-	for (const relaxed of givingIn) {
-		const { labels: names } = layoutWith(relaxed, everything, 0);
-		if (!namesCollide(names, planeSize)) return { labels: names, crowded: true };
-	}
-	return first;
+	return { labels: layoutWith({ average: 'none', leadPx: planeSize, relaxed: indices, cover: everything }).labels, crowded: true };
 }
 
 export const rankLabels = (state: RankState, planeSize: number): readonly PlacedLabel[] => rankLayout(state, planeSize).labels;
