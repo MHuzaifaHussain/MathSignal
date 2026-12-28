@@ -210,7 +210,7 @@ To undo the move, subtract the average vector from every vector. This is called 
 
 ((5 + 5 + 3 + 5 + 2) ÷ 5, (4 + 3 + 3 − 1 + 1) ÷ 5) = (4, 2),
 
-which is the shared arrow. On the board it is the one arrow without a name, in ochre. Switch on Subtract the average. Now ochre marks dog, the closest to cat, and the board says "Average of the five vectors: (4, 2). Every arrow moved back by it." Dog is back at about 0.9487 and shark at −0.8.
+which is the shared arrow. The board leaves its arrow unnamed, in ochre. Switch on Subtract the average. Now ochre marks dog, the closest to cat, and the board says "Average of the five vectors: (4, 2). Every arrow moved back by it." Dog is back at about 0.9487 and shark at −0.8.
 
 We got the first map back exactly because its own average was (0, 0). In general, centering removes whatever offset the vectors share, and the centered vectors always average to (0, 0). Take the average over the whole collection, such as every word the model knows, not just the few you compare: center two different vectors on their own and their cosine is always −1, since the average lies halfway between them. And centering doesn't prove that the new scores are the right ones. The research section looks at how well it works on real models.
 

@@ -31103,7 +31103,7 @@ async function pageQuoteRankBoard(setupId) {
 			{ on: moved, after: LION, text: 'shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778.', prose: "Shark's cosine jumped from −0.8 to about 0.9778" },
 			{ on: moved, after: LION, text: 'shark (2, 1): cosine with cat 14 ÷ (√41 × √5) ≈ 0.9778.', prose: 'On the moved map, shark scores about 0.9778 with cat.' },
 			{ on: moved, after: LION, text: 'lion (3, 3): cosine with cat 27 ÷ (', prose: '= 1 + 6 + 20 = 27$, the number on the board' },
-			{ on: moved, after: LION, text: 'The arrow without a name is the average of the five vectors: (4, 2).', prose: 'which is the shared arrow. On the board it is the one arrow without a name, in ochre.' },
+			{ on: moved, after: LION, text: 'The arrow without a name is the average of the five vectors: (4, 2).', prose: 'which is the shared arrow. The board leaves its arrow unnamed, in ochre.' },
 			{ on: moved, after: CENTERED, text: 'dog (1, 1): cosine with cat 3 ÷ (√5 × √2) ≈ 0.9487.', prose: BACK },
 			{ on: moved, after: CENTERED, text: 'shark (−2, −1): cosine with cat −4 ÷ (√5 × √5) = −0.8.', prose: BACK },
 		],
