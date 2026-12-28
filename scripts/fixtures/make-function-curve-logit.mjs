@@ -35,12 +35,25 @@ export function logitRecordStates() {
 	return states;
 }
 
+/**
+ * The drawing with decision 0037's one change undone: where the ruler runs to the y-axis, the point's coordinates try the
+ * point first and the axis second, and before they tried the same two places the other way around. So the fixture still
+ * holds every other part, and the labels' places with it. check-boards says in which states the change applies.
+ */
+function drawingBefore0037(drawing) {
+	const marks = drawing.marks.map((mark) => {
+		if (mark.kind !== 'point' || !mark.label?.alsoAttach) return mark;
+		const { alsoAttach, ...label } = mark.label;
+		return { ...mark, label: { ...label, at: label.alsoAt[0], attach: alsoAttach, alsoAt: [label.at] } };
+	});
+	return { ...drawing, marks };
+}
+
 /** A drawing as data: the marks optionalLabel leaves optional are listed by index, since a function can't be stored. */
-export const logitDrawingData = ({ plane, marks, optionalLabel }) => ({
-	plane,
-	marks,
-	optional: marks.flatMap((mark, index) => (optionalLabel(mark) ? [index] : [])),
-});
+export function logitDrawingData(drawing) {
+	const { plane, marks, optionalLabel } = drawingBefore0037(drawing);
+	return { plane, marks, optional: marks.flatMap((mark, index) => (optionalLabel(mark) ? [index] : [])) };
+}
 
 /** `of(size)` at each plane size, keyed '270', '325', '400'. */
 const perSize = (of) => Object.fromEntries(PLANE_SIZES.map((size) => [String(size), of(size)]));
@@ -48,7 +61,7 @@ const perSize = (of) => Object.fromEntries(PLANE_SIZES.map((size) => [String(siz
 /** Every record of the board, each keyed by the part of the state it shows. */
 export function logitRecord() {
 	return [...logitRecordStates()].map(([key, state]) => {
-		const drawing = logitDrawing(state);
+		const drawing = drawingBefore0037(logitDrawing(state));
 		return {
 			key,
 			drawing: logitDrawingData(drawing),
