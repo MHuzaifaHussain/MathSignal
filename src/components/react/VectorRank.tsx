@@ -13,7 +13,7 @@ import TableFold from "./guided/TableFold.tsx";
 import useGuidedBoard from "./guided/useGuidedBoard.ts";
 import { CONTROL_LABELS } from "./vectorBoard/describe.ts";
 import type { Vec2 } from "./vectorBoard/model.ts";
-import { createStepRun } from "./vectorBoard/stepRun.ts";
+import { createStepRun, placeThenRefusal } from "./vectorBoard/stepRun.ts";
 import useSquarePlane from "./vectorBoard/useSquarePlane.ts";
 import Plane from "./vectorRank/RankPlane.tsx";
 import RankSteppers from "./vectorRank/RankSteppers.tsx";
@@ -81,7 +81,8 @@ export default function VectorRank({ setup: setupId }: VectorRankProps) {
         if (action.type !== "step") stepRun.ended();
         else if (stepRun.pressed(current.refusal !== null, performance.now())) {
           // The edge came before the last steps were said: first where the arrow is, then why it can't go on.
-          return `${announcementFor({ ...current, refusal: null }, action)} ${said}`;
+          const place = announcementFor({ ...current, refusal: null }, action);
+          return place && said ? placeThenRefusal(place, said) : said;
         }
         return said;
       },

@@ -14,6 +14,9 @@ export interface StepRun {
 	ended(): void;
 }
 
+/** Where the arrow is, then why it can't go on. At a coordinate limit the place already ends with that reason. */
+export const placeThenRefusal = (place: string, refusal: string): string => (place.includes(refusal) ? place : `${place} ${refusal}`);
+
 export function createStepRun(): StepRun {
 	let lastStep: number | null = null;
 	return {

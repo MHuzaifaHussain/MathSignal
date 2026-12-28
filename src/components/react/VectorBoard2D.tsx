@@ -46,7 +46,7 @@ import {
 import type { Vec2 } from "./vectorBoard/model.ts";
 import { getSetup, type SetupId } from "./vectorBoard/setups.ts";
 import { handleIds, initialState, reducer, sliderWeights, stageAllowed, weightValue, type Action, type HandleId, type Weight } from "./vectorBoard/state.ts";
-import { createStepRun } from "./vectorBoard/stepRun.ts";
+import { createStepRun, placeThenRefusal } from "./vectorBoard/stepRun.ts";
 import useSquarePlane from "./vectorBoard/useSquarePlane.ts";
 
 /** "scale c, minus 2": some screen reader settings skip a minus sign (decision 0037). */
@@ -183,7 +183,7 @@ export default function VectorBoard2D({ setup: setupId }: VectorBoard2DProps) {
       announce(said, 0);
     } else if (stepRun.pressed(state.refusal !== null, performance.now())) {
       // The edge came before the last steps were said: first where the arrow is, then why it can't go on.
-      announce(`${announcementFor({ ...state, refusal: null }, action)} ${said}`, 0);
+      announce(placeThenRefusal(announcementFor({ ...state, refusal: null }, action), said), 0);
     } else announce(said, state.refusal ? 0 : KEYBOARD_COMMIT_DELAY_MS);
     // Check and "Show the answer" disappear once they've answered, so keyboard focus moves to the verdict.
     if ((action.type === "check" || action.type === "show-answer") && state.checked) feedbackRef.current?.focus();

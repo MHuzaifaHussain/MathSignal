@@ -32156,7 +32156,7 @@ async function importMarkdown() {
 // Quick steps are said once, after the last. A step the edge refuses speaks at once and would drop that line, so a listener
 // never heard where the arrow had gone. Now the place comes first, on the published boards and on VectorRank.
 {
-	const { createStepRun, STEP_LINE_WAIT_MS } = await import('../src/components/react/vectorBoard/stepRun.ts');
+	const { createStepRun, placeThenRefusal, STEP_LINE_WAIT_MS } = await import('../src/components/react/vectorBoard/stepRun.ts');
 	const { KEYBOARD_COMMIT_DELAY_MS } = await import('../src/components/react/boardTiming.ts');
 	assert.ok(STEP_LINE_WAIT_MS > KEYBOARD_COMMIT_DELAY_MS, 'the line still waits while the live region refills');
 	/** What each press answers: [refused, milliseconds since the press before it]. */
@@ -32180,14 +32180,14 @@ async function importMarkdown() {
 	for (const [file, state] of [['VectorBoard2D.tsx', 'state'], ['VectorRank.tsx', 'current']]) {
 		const source = readText(`src/components/react/${file}`).replace(/\r\n/g, '\n');
 		assert.ok(source.includes('const [stepRun] = useState(createStepRun);'), `${file} keeps one run`);
-		for (const part of ['stepRun.ended();', `stepRun.pressed(${state}.refusal !== null, performance.now())`, `\`\${announcementFor({ ...${state}, refusal: null }, action)} \${said}\``]) assert.equal(source.split(part).length, 2, `${file}: ${part}`);
+		for (const part of ['stepRun.ended();', `stepRun.pressed(${state}.refusal !== null, performance.now())`, `announcementFor({ ...${state}, refusal: null }, action)`, 'placeThenRefusal(']) assert.equal(source.split(part).length, 2, `${file}: ${part}`);
 	}
 	// The two sentences, as a listener gets them.
 	const { words: rd, placed, run } = await rankWords();
 	const east = { type: 'step', axis: 'x', direction: 1 };
 	const atEdge = run(placed('animal-map'), { type: 'mover', index: 1 }, east, east, east, east, east);
 	assert.ok(atEdge.refusal, 'five steps from (1, 1): the last is refused');
-	assert.match(`${rd.announcementFor({ ...atEdge, refusal: null }, east)} ${rd.announcementFor(atEdge, east)}`, /^dog at 5, 1\. .* dog is at the right edge of the board\. dog can't go further east: the board ends at 5\.$/);
+	assert.match(placeThenRefusal(rd.announcementFor({ ...atEdge, refusal: null }, east), rd.announcementFor(atEdge, east)), /^dog at 5, 1\. .* dog is at the right edge of the board\. dog can't go further east: the board ends at 5\.$/);
 }
 
 // ---- Axis numbers with room (decision 0037): the search ends however narrow the plane is ----
@@ -32652,6 +32652,33 @@ async function importMarkdown() {
 		['it has no minus', old, plane(crossed, number(-40, '−1'), number(40, ''))],
 		['it is another number', old, plane(crossed, number(-40, '−2'), number(40, '1'))],
 	]) assert.notEqual(markupBefore0037(before, found), before, `${what}: the compare still sees it`);
+}
+
+// ---- Vector boards: a refusal is said once (decision 0037) ----
+// At a coordinate limit the line that says where the arrow is already ends with why it can't go on. Put before the
+// refusal, it said "a can't go further north" twice.
+{
+	const { placeThenRefusal } = await import('../src/components/react/vectorBoard/stepRun.ts');
+	const { announcementFor } = await import('../src/components/react/vectorBoard/describe.ts');
+	const { initialState, reducer } = await import('../src/components/react/vectorBoard/state.ts');
+	const { SETUPS } = await import('../src/components/react/vectorBoard/setups.ts');
+	let refused = 0;
+	for (const id of Object.keys(SETUPS)) {
+		for (const handle of ['a', 'b']) {
+			for (const [axis, direction] of [['x', 1], ['x', -1], ['y', 1], ['y', -1]]) {
+				let state = { ...initialState(id), stage: 'arrows', checked: true };
+				const step = { type: 'step', id: handle, axis, direction };
+				for (let press = 0; press < 12 && !state.refusal; press += 1) state = reducer(state, step);
+				if (!state.refusal) continue;
+				refused += 1;
+				const said = placeThenRefusal(announcementFor({ ...state, refusal: null }, step), announcementFor(state, step));
+				const sentences = said.split(/(?<=\.) (?=[A-Za-z])/).filter((text) => text.includes("can't go further"));
+				assert.equal(new Set(sentences).size, sentences.length, `${id}, ${handle} ${axis} ${direction}: "${said}"`);
+				assert.ok(sentences.length > 0, `${id}, ${handle} ${axis} ${direction}: the reason is said`);
+			}
+		}
+	}
+	assert.ok(refused > 20, `${refused} edges reached`);
 }
 
 console.log('Board check passed.');
