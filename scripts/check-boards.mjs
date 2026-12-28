@@ -30592,7 +30592,7 @@ async function rankWords() {
 	const START = copies();
 	assert.deepEqual(rd.boardLabel(START), pair('The length-1 copies of q and the three stored arrows, on the circle of radius 1. Turn off Scale to length 1 to move the arrows.', 'The length 1 copies of q and the three stored arrows, on the circle of radius 1. Turn off Scale to length 1 to move the arrows.'));
 	assert.deepEqual(rd.statusLine(START), pair('Turn off Scale to length 1 to move the arrows.'));
-	assert.deepEqual([initialRankState('three-scores'), placed('three-scores'), START, placed('animal-map')].map(rd.viewSwitchLabel), [null, 'Scale to length 1', 'Scale to length 1', null]);
+	assert.deepEqual([initialRankState('three-scores'), placed('three-scores'), START, placed('animal-map')].map(rd.viewSwitchLabel), [null, 'Scale to length\u00a01', 'Scale to length\u00a01', null]);
 	assert.deepEqual(rd.controlsFor(START).map(({ kind }) => kind), ['switch', 'preset', 'preset', 'preset', 'preset', 'table'], 'Move and its buttons leave');
 	assert.deepEqual([rd.handlesFor(START), rd.chalkNote(START)], [[], null], 'no handle, and no "three rankings" over copies that all rank alike');
 	assert.deepEqual(rd.tableFor(START), rd.tableFor(placed('three-scores')), 'the table still lists the arrows');
@@ -30741,8 +30741,8 @@ async function rankWords() {
 	`).map((html) => html.replace(/<!-- -->/g, ''));
 	const [unitPage, refusedPage] = pages;
 	for (const [at, html] of pages.entries()) assertIdsResolve(html, `page ${at}`);
-	assert.match(unitPage, /role="switch" aria-checked="true"[^>]*>Scale to length 1<\/button>/);
-	assert.match(refusedPage, /role="switch" aria-checked="false"[^>]*aria-disabled="true" aria-describedby="([^"]+)"[^>]*>Scale to length 1<\/button><p id="\1" class="ms-board-refusal">Scale to length 1 needs q to have a direction\.<\/p>/);
+	assert.match(unitPage, /role="switch" aria-checked="true"[^>]*>Scale to length\u00a01<\/button>/);
+	assert.match(refusedPage, /role="switch" aria-checked="false"[^>]*aria-disabled="true" aria-describedby="([^"]+)"[^>]*>Scale to length\u00a01<\/button><p id="\1" class="ms-board-refusal">Scale to length 1 needs q to have a direction\.<\/p>/);
 	assert.ok(!/ms-vec-steppers|mafs-movable-point|ms-vec-feedback|>Move</.test(unitPage), 'nothing to move, and no verdict');
 	const circles = [...unitPage.matchAll(/<ellipse\b[^>]*>/g)].map(([tag]) => tag).filter((tag) => tag.includes('var(--ms-attention)'));
 	assert.equal(circles.length, 1, 'the one ochre element');

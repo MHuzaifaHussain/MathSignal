@@ -578,10 +578,13 @@ export function presetsFor(state: RankState): readonly PresetControl[] {
 	return setup.presets.map(({ id, label }) => ({ id, label: presetLabel(setup, label), pressed: id === state.activePreset }));
 }
 
-/** The view switch's name, or null where there is no switch: before Check, and on a setup with one view. */
+/**
+ * The view switch's name, or null where there is no switch: before Check, and on a setup with one view. Its number stays
+ * with the word before it, or a narrow button leaves "1" alone on a line, where it reads as an l (decision 0037).
+ */
 export function viewSwitchLabel(state: RankState): string | null {
 	const { view } = setupOf(state);
-	return state.checked && view ? VIEW_LABELS[view] : null;
+	return state.checked && view ? VIEW_LABELS[view].replace(' 1', `${NO_BREAK_SPACE}1`) : null;
 }
 
 /** Over the step buttons, for the eye only: "x (east)" and "y (north)". */
