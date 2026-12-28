@@ -49,7 +49,9 @@ import { handleIds, initialState, reducer, sliderWeights, stageAllowed, weightVa
 import { createStepRun } from "./vectorBoard/stepRun.ts";
 import useSquarePlane from "./vectorBoard/useSquarePlane.ts";
 
-const WEIGHT_DESCRIPTIONS: Readonly<Record<Weight, (value: number) => string>> = { c: weightDescription("c"), d: weightDescription("d") };
+/** "scale c, minus 2": some screen reader settings skip a minus sign (decision 0037). */
+const describeWeight = (weight: Weight) => (value: number) => spoken(weightDescription(weight)(value));
+const WEIGHT_DESCRIPTIONS: Readonly<Record<Weight, (value: number) => string>> = { c: describeWeight("c"), d: describeWeight("d") };
 
 /** The sliders whose late commits the guard keeps apart: the weights c and d, and city-walk's length r. */
 type SliderKey = Weight | "radius";

@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { RefusalNote, refusedBy } from "../guided/refusal.tsx";
 import SpokenText from "../guided/SpokenText.tsx";
-import { refusalKey, refusalNotes, refusalSpokenLine, stepperGroupName, stepperHeaders, stepperName, stepperRows, type TableRow } from "./describe.ts";
+import { refusalKey, refusalNotes, refusalSpokenLine, spokenLine, stepperGroupName, stepperHeaders, stepperName, stepperRows, type TableRow } from "./describe.ts";
 import { stepRefusal, type Action, type Axis, type Direction, type VectorId, type VectorState } from "./state.ts";
 
 const STEP_SYMBOLS: Readonly<Record<Direction, string>> = { [-1]: "−", 1: "+" };
@@ -17,7 +17,7 @@ interface AxisStepperProps {
   onStep: (direction: Direction) => void;
 }
 
-/** One coordinate with its − and + buttons. A refused button stays focusable and points at its note. */
+/** One coordinate, its minus said in words (decision 0037), with its − and + buttons. A refused button stays focusable and points at its note. */
 export function AxisStepper({ name, value, buttonName, refusedByNote, onStep }: AxisStepperProps) {
   const stepButton = (direction: Direction) => (
     <button
@@ -33,7 +33,9 @@ export function AxisStepper({ name, value, buttonName, refusedByNote, onStep }: 
   return (
     <span className="ms-vec-stepper" role="group" aria-label={name}>
       {stepButton(-1)}
-      <span className="ms-vec-value">{value}</span>
+      <span className="ms-vec-value">
+        <SpokenText line={spokenLine(value)} />
+      </span>
       {stepButton(1)}
     </span>
   );

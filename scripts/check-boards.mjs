@@ -26899,7 +26899,7 @@ async function pageQuoteCurveBoard(setupId) {
 	const steppers = readText('src/components/react/vectorBoard/VectorSteppers.tsx');
 	assert.match(steppers, /className="ms-vec-steppers-head" aria-hidden="true">\s*<span \/>\s*<span>\{headers\.x\}<\/span>\s*<span>\{headers\.y\}<\/span>/);
 	assert.match(steppers, /<span className="ms-vec-steppers-name" aria-hidden="true">\s*\{row\.name\}\s*<\/span>\s*\{stepper\(row\.stepId, "x", row\.x\)\}\s*\{stepper\(row\.stepId, "y", row\.y\)\}/);
-	assert.match(steppers, /\{stepButton\(-1\)\}\s*<span className="ms-vec-value">\{value\}<\/span>\s*\{stepButton\(1\)\}/);
+	assert.match(steppers, /\{stepButton\(-1\)\}\s*<span className="ms-vec-value">\s*<SpokenText line=\{spokenLine\(value\)\} \/>\s*<\/span>\s*\{stepButton\(1\)\}/);
 
 	// The note's rule finds city-walk by the start of the board's name: before Check, after it, and on no other setup.
 	const { SETUPS } = await import('../src/components/react/vectorBoard/setups.ts');
@@ -30374,7 +30374,7 @@ async function rankWords() {
 		const checkedRadios = [...html.matchAll(/<input type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => Number(input.match(/value="(\d+)"/)[1]));
 		assert.deepEqual(checkedRadios, state.checked ? (moves ? [state.mover] : []) : state.picks.filter((pick) => pick !== null), `${name}: chosen options`);
 
-		const values = [...html.matchAll(/class="ms-vec-value">([^<]*)</g)].map(([, value]) => value);
+		const values = [...html.matchAll(/class="ms-vec-value">(?:<span aria-hidden="true">)?([^<]*)</g)].map(([, value]) => value);
 		assert.deepEqual(values, moves ? state.arrows[state.mover].map((entry) => String(entry).replace('-', '−')) : [], `${name}: the step buttons show the chosen arrow`);
 
 		// The plane, bottom to top: marks, names, handles.
@@ -32526,6 +32526,25 @@ async function importMarkdown() {
 		for (const state of allRankStates(id).filter(({ tableOpen }) => !tableOpen)) {
 			const lines = [rd.boardLabel(state), rd.statusLine(state), ...rd.readoutLines(state), rd.feedbackLine(state)].filter(Boolean);
 			for (const { visible, spoken } of lines) assert.ok(!/ochre|yellow|orange/i.test(visible + spoken), visible);
+		}
+	}
+}
+
+// ---- Vector boards: a lone negative number is said with its minus (decision 0037) ----
+// Some screen reader settings skip "−", so a cell or a step's value of −4 was heard as 4.
+{
+	const { spoken, spokenLine, weightDescription } = await import('../src/components/react/vectorBoard/describe.ts');
+	const { words: rd, allRankStates } = await rankWords();
+	assert.deepEqual([spokenLine('−4'), spokenLine('4'), spokenLine('−0.5')], [{ visible: '−4', spoken: 'minus 4' }, { visible: '4', spoken: '4' }, { visible: '−0.5', spoken: 'minus 0.5' }]);
+	assert.equal(spoken(weightDescription('c')(-2)), 'scale c, minus 2');
+	const source = (file) => readText(`src/components/react/${file}`);
+	const table = source('vectorBoard/CoordinateTable.tsx');
+	assert.ok(['row.x', 'row.y', 'row.length'].every((cell) => table.includes(`<SpokenText line={spokenLine(${cell})} />`)) && !/<td>\{/.test(table), 'every cell has a spoken half');
+	assert.ok(source('VectorBoard2D.tsx').includes('spoken(weightDescription(weight)(value))'), 'so does the value of c and d');
+	assert.ok(source('vectorRank/RankSteppers.tsx').includes('<AxisStepper'), 'the ranking board steps with the same buttons and values');
+	for (const id of ['three-scores', 'animal-map', 'shared-offset']) {
+		for (const state of allRankStates(id).filter(({ tableOpen }) => !tableOpen)) {
+			for (const { visible, spoken: said } of rd.tableFor(state).rows.flat()) assert.ok(visible.split('−').length === said.split('minus ').length && !said.includes('−'), `${visible}: ${said}`);
 		}
 	}
 }
