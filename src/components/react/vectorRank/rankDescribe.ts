@@ -5,7 +5,7 @@
 // and reasoning: decision 0030.
 import { compareFractions, divideFractions, fraction, fractionSign, multiplyFractions, squareRoot, subtractFractions, toNumber, type Fraction } from '../boardMath.ts';
 import { capitalize, joinWords } from '../boardText.ts';
-import { EQUALS, PLUS, line, spokenSentences, type LinePart } from '../distributionBoard/spokenParts.ts';
+import { EQUALS, NO_BREAK_SPACE, PLUS, line, spokenSentences, type LinePart } from '../distributionBoard/spokenParts.ts';
 import type { ValueTableData } from '../distributionBoard/ValueTable.tsx';
 import { ROUNDED_VALUES_NOTE } from '../functionCurve/curveTable.ts';
 import { exactNumber, numberLine, type BoardNumber } from '../functionCurve/numbers.ts';
@@ -644,14 +644,14 @@ const TABLE_WORDS = {
 		covered: ['Arrow', 'Coordinates'],
 		body: 'It has a row for each stored arrow, with its coordinates',
 		more: ", length, dot product with q, cosine similarity and distance to q's tip",
-		columns: { dot: { visible: 'q · x', spoken: 'q dot x' }, cosine: 'Cosine', distance: 'Distance to q' },
+		columns: { dot: { visible: `q${NO_BREAK_SPACE}·${NO_BREAK_SPACE}x`, spoken: 'q dot x' }, cosine: 'Cosine', distance: 'Distance to q' },
 	},
 	animals: {
 		caption: 'Each animal compared with cat',
 		covered: ['Animal', 'Vector'],
 		body: 'It has a row for each animal, with its vector',
 		more: ', length, cosine with cat and distance from cat',
-		columns: { dot: { visible: 'cat · x', spoken: 'cat dot x' }, cosine: 'Cosine with cat', distance: 'Distance from cat' },
+		columns: { dot: { visible: `cat${NO_BREAK_SPACE}·${NO_BREAK_SPACE}x`, spoken: 'cat dot x' }, cosine: 'Cosine with cat', distance: 'Distance from cat' },
 	},
 } as const;
 
@@ -670,6 +670,9 @@ function scoreCell(measure: Measure, q: ExactVec, x: ExactVec): SpokenLine {
 	}
 }
 
+/** A table's text with no-break spaces inside a pair and after "≈", so a narrow cell never breaks inside a number (decision 0037). */
+const cellLine = ({ visible, spoken }: SpokenLine): SpokenLine => ({ visible: visible.replace(/(?<=[≈,]) /g, NO_BREAK_SPACE), spoken });
+
 /** One row per stored arrow, as drawn. Before Check only the coordinates, so the table can't answer a question. */
 function tableRows(state: RankState): readonly (readonly SpokenLine[])[] {
 	const setup = setupOf(state);
@@ -684,7 +687,7 @@ export function tableFor(state: RankState): ValueTableData {
 	const setup = setupOf(state);
 	const { caption, covered, columns } = tableWords(setup);
 	const headers = state.checked ? [...covered, 'Length', ...setup.readout.map((measure) => columns[measure])] : covered;
-	return { caption, headers, rows: tableRows(state), fit: true };
+	return { caption, headers, rows: tableRows(state).map((row) => row.map(cellLine)), fit: true };
 }
 
 /** What the table holds, said when Table view opens. */

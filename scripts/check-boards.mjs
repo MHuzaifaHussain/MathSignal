@@ -29411,7 +29411,7 @@ async function rankWords() {
 		const { visible, spoken } = pairOf(pin);
 		return visible.split(' | ').map((text, at) => ({ visible: text, spoken: spoken.split(' | ')[at] }));
 	};
-	const table = (state, caption, headers, rows) => assert.deepEqual(rd.tableFor(state), { caption, headers, rows: rows.map(cellsOf), fit: true });
+	const table = (state, caption, headers, rows) => assert.deepEqual(JSON.parse(JSON.stringify(rd.tableFor(state)).replaceAll('\u00a0', ' ')), { caption, headers, rows: rows.map(cellsOf), fit: true });
 	const [SCORES_CAPTION, ANIMALS_CAPTION] = ['Each stored arrow compared with q', 'Each animal compared with cat'];
 	const SCORES_ROWS = [
 		['x₁ | (3, 1) | √10 ≈ 3.1623 | 12 | ≈ 0.9487 | √2 ≈ 1.4142', 'x 1 | 3, 1 | the square root of 10, about 3.1623 | 12 | about 0.9487 | the square root of 2, about 1.4142'],
@@ -29436,9 +29436,9 @@ async function rankWords() {
 	table(STATES.centered, ANIMALS_CAPTION, ANIMAL_HEADERS, ANIMALS_ROWS);
 	for (const [id, caption, headers, rows] of [['three-scores', SCORES_CAPTION, ARROW_HEADERS, SCORES_ROWS], ['animal-map', ANIMALS_CAPTION, ANIMAL_HEADERS, ANIMALS_ROWS], ['shared-offset', ANIMALS_CAPTION, ANIMAL_HEADERS, SHARED_ROWS]]) {
 		const covered = rows.map((pin) => cellsOf(pin).slice(0, 2));
-		assert.deepEqual(rd.tableFor(initialRankState(id)), { caption, headers: headers.slice(0, 2), rows: covered, fit: true });
+		assert.deepEqual(JSON.parse(JSON.stringify(rd.tableFor(initialRankState(id))).replaceAll('\u00a0', ' ')), { caption, headers: headers.slice(0, 2), rows: covered, fit: true });
 	}
-	assert.deepEqual(rd.tableFor(STATES.x3AtOrigin).rows[2], cellsOf(['x₃ | (0, 0) | 0 | 0 | none | 4', 'x 3 | 0, 0 | 0 | 0 | none | 4']));
+	assert.deepEqual(JSON.parse(JSON.stringify(rd.tableFor(STATES.x3AtOrigin)).replaceAll('\u00a0', ' ')).rows[2], cellsOf(['x₃ | (0, 0) | 0 | 0 | none | 4', 'x 3 | 0, 0 | 0 | 0 | none | 4']));
 	assert.deepEqual(rd.tableFor(STATES.catAtOrigin).rows.map((row) => row[3].visible), ['none', 'none', 'none', 'none']);
 
 	// Handles, in drawing order: the query last, so the pointer takes it on a shared spot.
@@ -29656,7 +29656,7 @@ async function rankWords() {
 		const setup = RANK_SETUPS[state.setupId];
 		const halves = (...lines) => lines.filter(Boolean).flatMap(({ visible, spoken }) => [visible, spoken]);
 		const { caption, headers, rows } = rd.tableFor(state);
-		const words = (cell) => (typeof cell === 'string' ? [cell] : halves(cell));
+		const words = (cell) => (typeof cell === 'string' ? [cell] : halves(cell).map((text) => text.replaceAll('\u00a0', ' ')));
 		const actions = [
 			...setup.rows.flatMap((_, row) => setup.names.stored.map((_name, at) => ({ type: 'pick', row, index: at + 1 }))),
 			...state.arrows.map((to, index) => ({ type: 'move', index, to })),
@@ -30924,7 +30924,7 @@ async function pageQuoteRankBoard(setupId) {
 	const st = await import('../src/components/react/vectorRank/rankState.ts');
 	const rd = await import('../src/components/react/vectorRank/rankDescribe.ts');
 	const setup = getRankSetup(setupId);
-	const shownNames = (names) => names.map(({ visible }) => visible);
+	const shownNames = (names) => names.map(({ visible }) => pageQuoteNorm(visible));
 
 	const actionFor = (state, step) => {
 		const [name, value, tip] = step;
@@ -32468,6 +32468,26 @@ async function importMarkdown() {
 		for (const state of allRankStates(id).filter(({ tableOpen }) => !tableOpen)) assert.ok(numbersMissingMinus(state, 270).every(({ n }) => n < 0), 'only negative numbers have a minus to lose');
 	}
 	assert.ok(readText('src/components/react/vectorRank/RankPlane.tsx').includes('...numbersMissingMinus(state, baseSize)'), 'the plane leaves them out');
+}
+
+// ---- VectorRank (decision 0037): no table cell breaks inside a number ----
+// On a phone "≈ / 0.9910" and "(−2, / −1)" stood on two lines. A cell may break before "≈", and nowhere inside a value.
+{
+	const { words: rd, allRankStates } = await rankWords();
+	const seen = new Set();
+	for (const id of ['three-scores', 'animal-map', 'shared-offset']) {
+		for (const state of allRankStates(id).filter(({ tableOpen }) => !tableOpen)) {
+			const { headers, rows } = rd.tableFor(state);
+			for (const { visible, spoken } of rows.flat()) {
+				seen.add(visible.replace(/[\d.]+/g, '9'));
+				for (const piece of visible.split(' ')) assert.match(piece, /^(?:√?[−\d./]+|≈\u00a0−?[\d.]+|\(−?[\d./]+,\u00a0−?[\d./]+\)|none|[a-z]+|x[₁₂₃])$/, `${id}: "${visible}"`);
+				assert.ok(!spoken.includes('\u00a0'), 'the spoken half keeps its own spaces');
+			}
+			const dot = headers.find((header) => header.visible?.includes('·'));
+			assert.ok(!state.checked || !dot || !dot.visible.includes(' '), 'the header "q · x" stays whole');
+		}
+	}
+	assert.ok(seen.has('≈\u00a09') && seen.has('√9 ≈\u00a09') && seen.has('(9,\u00a0−9)'), [...seen].join(' | '));
 }
 
 console.log('Board check passed.');
