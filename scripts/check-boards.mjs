@@ -32879,4 +32879,109 @@ async function importMarkdown() {
 	assert.equal(fold.attributes.size, 0, 'no tab stop when the table fits');
 }
 
+// ---- Stylesheet checks (decision 0037): the compare of components.css reads rules, not lines ----
+// scripts/fixtures/diff-components-css.mjs shows that no rule of a published board moved. It needs the old commit, so it
+// can't run here; its comparison can, on a small stylesheet with one change at a time.
+{
+	const { cssDiffProblems } = await import('./fixtures/diff-components-css.mjs');
+	const { markedBlocks, parseCss, rulesOf, splitAtCommas } = await import('./lib/css-rules.mjs');
+
+	const BASE = [
+		'/* The board. Its handles block touch. */',
+		'.ms-board,',
+		'.ms-tray {',
+		'	color: red;',
+		'	gap: 1rem; /* between rows */',
+		'}',
+		'/* ---- Older board (decision 0027) ---- */',
+		'.ms-cols { gap: 0; }',
+		'/* ---- end Older board ---- */',
+		'@media (forced-colors: active) {',
+		'	.ms-cols { color: CanvasText; }',
+		'	.ms-pairs { color: Canvas; }',
+		'}',
+		'.ms-last::before { content: "a;  } /* b"; }',
+	].join('\n');
+	const CURVE = '/* ---- DistributionCurve (decision 0035) ---- */\n.ms-dist-curve .a, .ms-dist-curve:has(> .b + .c) > .d ~ .e { gap: 0; }\n@container (width > 9rem) { .ms-dist-curve { gap: 1rem; } }\n/* ---- end DistributionCurve ---- */\n';
+	const FORCED = '\t/* ---- DistributionCurve forced colors (decision 0035) ---- */\n\t.ms-dist-curve .a { color: Canvas; }\n\t/* ---- end DistributionCurve forced colors ---- */\n';
+	const LAST_FORCED = '\t.ms-pairs { color: Canvas; }\n';
+	const GROWN = BASE.replace('.ms-last', () => `${CURVE}.ms-last`).replace(LAST_FORCED, () => LAST_FORCED + FORCED);
+	/** GROWN with one text replaced, which must be there once. */
+	const withChange = (from, to) => {
+		assert.equal(GROWN.split(from).length, 2, `the made-up stylesheet holds this once: ${from}`);
+		return GROWN.replace(from, () => to);
+	};
+	const inCurve = (rule) => withChange('/* ---- end DistributionCurve ---- */', `${rule}\n/* ---- end DistributionCurve ---- */`);
+
+	const ALLOWED = [
+		['marked blocks added', GROWN],
+		['Windows line ends', GROWN.replaceAll('\n', '\r\n')],
+		['a corrected comment', withChange('/* The board. Its handles block touch. */', "/* The board. Browsers ignore\n   its handles' touch. */")],
+		['a comment gone, inside a rule too', withChange(' /* between rows */', '')],
+		['a comment before a value', withChange('color: red', 'color: /* { ; */ red')],
+		['another indent', withChange('.ms-tray {\n\tcolor: red;', '.ms-tray\n{ color:   red;')],
+		['one more marked block', withChange('.ms-last', '/* ---- New (decision 0037) ---- */\n.ms-new { gap: 0; }\n@media print { .ms-new { gap: 1rem; } }\n/* ---- end New ---- */\n.ms-last')],
+	];
+	for (const [what, css] of ALLOWED) assert.deepEqual(cssDiffProblems(BASE, css), [], `allowed: ${what}`);
+
+	const REFUSED = [
+		['a value changed', withChange('gap: 1rem; /*', 'gap: 2rem; /*'), /changed, moved or removed: "\.ms-board, \.ms-tray \{ color: red; gap: 1rem; \}"/],
+		['a declaration gone', withChange('\tcolor: red;\n', ''), /changed, moved or removed: "\.ms-board/],
+		['a declaration added', withChange('color: red;', 'color: red; margin: 0;'), /added outside a new marked block: "\.ms-board/],
+		['two declarations swapped', withChange('color: red;\n\tgap: 1rem;', 'gap: 1rem;\n\tcolor: red;'), /changed, moved or removed/],
+		['a declaration commented out', withChange('color: red;', '/* color: red; */'), /changed, moved or removed/],
+		['a rule commented out', withChange('.ms-cols { gap: 0; }', '/* .ms-cols { gap: 0; } */'), /changed, moved or removed: "\.ms-cols \{ gap: 0; \}"/],
+		['a comment that swallows a rule', withChange('/* ---- end Older board ---- */', '/* ---- end Older board ---- */ /* .x {} */ .y { gap: 0; }'), /line 9 is added outside a new marked block: "\.y/],
+		['a selector gone', withChange('.ms-board,\n', ''), /changed, moved or removed/],
+		['a space in a selector', withChange('.ms-pairs { color', '.ms-pairs .b { color'), /changed, moved or removed: "\.ms-pairs/],
+		['a space in a string', withChange('a;  }', 'a; }'), /changed, moved or removed: "\.ms-last::before/],
+		['a comment in place of a space', withChange('content: "a', 'content:"b" "a'), /changed, moved or removed/],
+		['a rule added outside a block', `${GROWN}\n.ms-new { gap: 0; }`, /line \d+ is added outside a new marked block: "\.ms-new/],
+		['a rule added to an older block', withChange('/* ---- end Older board ---- */', '.ms-new { gap: 0; }\n/* ---- end Older board ---- */'), /added outside a new marked block: "\.ms-new/],
+		['an older block under a new name', withChange('/* ---- Older board (decision 0027) ---- */\n.ms-cols { gap: 0; }\n/* ---- end Older board ---- */', '/* ---- Newer (decision 0027) ---- */\n.ms-cols { gap: 0; }\n/* ---- end Newer ---- */'), /"Older board \(decision 0027\)" of \w+ isn't there once/],
+		['an older rule moved into a new block', withChange('.ms-last::before { content: "a;  } /* b"; }', '/* ---- New (decision 0037) ---- */\n.ms-last::before { content: "a;  } /* b"; }\n/* ---- end New ---- */'), /changed, moved or removed: "\.ms-last/],
+		['an older rule moved out of its @media', withChange('\t.ms-pairs { color: Canvas; }\n', '').replace('.ms-last', '.ms-pairs { color: Canvas; }\n.ms-last'), /changed, moved or removed: "\.ms-pairs/],
+		['a condition changed', withChange('(forced-colors: active)', '(forced-colors: none)'), /changed, moved or removed: "@media \(forced-colors: active\) \{"/],
+		['a statement added', `@import "x.css";\n${GROWN}`, /line 1 is added outside a new marked block: "@import/],
+		['an unmarked block', withChange('/* ---- end Older board ---- */', '/* ---- end Older board ---- */\n/* New */\n.ms-new { gap: 0; }'), /added outside a new marked block/],
+		["a neighbor of the curve's board", inCurve('.ms-dist-curve ~ .ms-cols { gap: 0; }'), /"\.ms-dist-curve ~ \.ms-cols" reaches outside/],
+		['the next one', inCurve('.ms-dist-curve:not(.a .b)+.ms-cols { gap: 0; }'), /reaches outside/],
+		['a nested rule', inCurve('.ms-dist-curve .a { .ms-cols & { gap: 0; } }'), /"\.ms-dist-curve \.a" holds a nested rule/],
+		['another root', inCurve('.ms-dist-curve .a, .ms-cols { gap: 0; }'), /the selector "\.ms-cols" reaches outside/],
+		['a root that only starts the same', inCurve('.ms-dist-curves { gap: 0; }'), /reaches outside/],
+		['another root inside a condition', inCurve('@media print { .ms-cols { gap: 0; } }'), /reaches outside/],
+		['another condition', inCurve('@supports (gap: 0) { .ms-dist-curve { gap: 0; } }'), /neither @media nor @container/],
+		['keyframes', inCurve('@keyframes a { to { gap: 0; } }'), /reaches outside/],
+		["the curve's block gone", GROWN.replace(CURVE, ''), /"DistributionCurve" of decision 0035 is there 0 times/],
+		["the curve's block empty", GROWN.replace(CURVE, '/* ---- DistributionCurve (decision 0035) ---- */\n/* ---- end DistributionCurve ---- */\n'), /holds no rule/],
+	];
+	for (const [what, css, expected] of REFUSED) {
+		assert.notEqual(css, GROWN, `${what}: the change is made`);
+		assert.match(cssDiffProblems(BASE, css).join('\n'), expected, `refused: ${what}`);
+	}
+
+	const UNREADABLE = [
+		['a marker without its end', withChange('/* ---- end Older board ---- */\n', ''), /opens inside|never closed/],
+		['an end without its marker', withChange('/* ---- Older board (decision 0027) ---- */\n', ''), /closes no open block/],
+		['a marker inside a rule', withChange('/* between rows */', '/* ---- New (decision 0037) ---- */ margin: 0; /* ---- end New ---- */'), /stands inside a rule/],
+		['a block that ends in another condition', withChange('/* ---- end Older board ---- */\n@media (forced-colors: active) {', '@media (forced-colors: active) {\n/* ---- end Older board ---- */'), /closes no open block/],
+		['a brace too few', withChange('forced colors ---- */\n}', 'forced colors ---- */\n'), /never closed/],
+		['a brace too many', `${GROWN}\n}`, /"}" closes nothing/],
+		['an open comment', `${GROWN}\n/* never closed`, /comment is never closed/],
+		['an open string', withChange('/* b";', '/* b;'), /string is never closed/],
+		['no colon', withChange('color: red;', 'color red;'), /is no declaration/],
+	];
+	for (const [what, css, expected] of UNREADABLE) assert.throws(() => cssDiffProblems(BASE, css), expected, `can't be read: ${what}`);
+
+	// The reader itself: what looks like the end of something, inside strings, addresses, brackets and custom properties.
+	const [rule] = rulesOf(parseCss('a:is(b, c), d[e=","] {\n--f: { g: h; };\nbackground: url(data:x;y,//z) /**/ no-repeat;\nwidth: calc(1px\n+ 2px) }'));
+	assert.deepEqual(rule.selectors, ['a:is(b, c)', 'd[e=","]']);
+	assert.deepEqual(rule.declarations.map(({ property, value, line }) => [property, value, line]), [['--f', '{ g: h; }', 2], ['background', 'url(data:x;y,//z) no-repeat', 3], ['width', 'calc(1px + 2px)', 4]]);
+	assert.equal(rule.nested, false);
+	assert.notDeepEqual(rulesOf(parseCss('.a/**/.b {}'))[0].selectors, rulesOf(parseCss('.a .b {}'))[0].selectors, 'a comment is no space');
+	assert.deepEqual(splitAtCommas('a, "b, c", d(e, f)'), ['a', '"b, c"', 'd(e, f)']);
+	// The site's own stylesheet can be read whole, and its marked blocks are in order.
+	assert.ok(markedBlocks(parseCss(readText('src/styles/components.css'))).length > 0, "components.css's marked blocks are read");
+}
+
 console.log('Board check passed.');

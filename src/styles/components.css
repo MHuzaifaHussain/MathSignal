@@ -178,7 +178,8 @@
 }
 
 /* Mafs blocks all touch gestures on the whole plot; allow vertical page scrolling.
-   Handles keep Mafs' own touch-action: none, so dragging still works. */
+   Browsers ignore Mafs' touch-action on a handle, so letFingersDragHandles (planeLines.tsx) keeps a handle's drag
+   from scrolling. */
 .ms-board .MafsView {
 	touch-action: pan-y;
 }
