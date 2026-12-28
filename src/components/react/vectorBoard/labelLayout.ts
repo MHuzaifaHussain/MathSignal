@@ -494,8 +494,10 @@ const grow = (box: LabelBox, by: number): LabelBox => ({ left: box.left - by, ri
 /** Covering an arrow, ring or dot costs more than covering an axis number, when nothing is clear. */
 const DRAWN_HIT_COST = 3;
 
-/** How many partial layouts the search may try before it settles for the fewest overlaps. */
-const SEARCH_BUDGET = 4000;
+/** How many places the search for a clear layout may try. It passes over dead ends, so it needs a few hundred at the most. */
+const SEARCH_BUDGET = 500;
+/** The same for the layout that covers least, which weighs one against another. */
+const LEAST_CROWDED_BUDGET = 4000;
 
 interface Option {
 	fitted: FittedLabel;
@@ -516,26 +518,41 @@ const lazily = (make: () => Option): (() => Option) => {
 	return () => (made ??= make());
 };
 
+/** Each label in turn on its first free spot, or null when one is left without: mostly there is room, and few options are worked out. */
+function firstSpots(options: readonly LazyOptions[], isUsable: (option: Option) => boolean, boxOf: (option: Option) => LabelBox): readonly Option[] | null {
+	const chosen: Option[] = [];
+	for (const labelOptions of options) {
+		const free = labelOptions.find((make) => isUsable(make()) && !chosen.some((other) => boxesOverlap(boxOf(other), boxOf(make()))));
+		if (!free) return null;
+		chosen.push(free());
+	}
+	return chosen;
+}
+
 /**
- * The first layout, in spot order, where no label covers another label or anything drawn (a depth-first search over
- * each label's clear spots), or null when there is none within the budget or some label has no clear spot at all.
+ * The first layout, in spot order, where no label covers another label or anything drawn, or null when there is none
+ * within the budget or some label has no clear spot at all. A depth-first search over each label's clear spots, which
+ * passes over a spot at once when it leaves a later label nowhere to go.
  */
-function clearLayout(options: readonly LazyOptions[], boxOf: (option: Option) => LabelBox, nearestOnly: boolean): Option[] | null {
+function clearLayout(options: readonly LazyOptions[], boxOf: (option: Option) => LabelBox, nearestOnly: boolean): readonly Option[] | null {
 	const usable = (option: Option) => option.hits === 0 && (option.nearest || !nearestOnly);
 	if (options.some((labelOptions) => !labelOptions.some((option) => usable(option())))) return null;
+	const quick = firstSpots(options, usable, boxOf);
+	if (quick) return quick;
 	let budget = SEARCH_BUDGET;
-	const search = (index: number, chosen: readonly Option[]): Option[] | null => {
-		if (index === options.length) return [...chosen];
-		for (const make of options[index]) {
-			const option = make();
-			if (!usable(option) || chosen.some((other) => boxesOverlap(boxOf(other), boxOf(option)))) continue;
+	/** `left`: for each label still to place, its clear spots that no label in `chosen` covers. */
+	const search = (chosen: readonly Option[], left: readonly (readonly Option[])[]): readonly Option[] | null => {
+		if (left.length === 0) return chosen;
+		const [own, ...later] = left;
+		for (const option of own) {
 			if (--budget < 0) return null;
-			const found = search(index + 1, [...chosen, option]);
+			const stillLeft = later.map((spots) => spots.filter((other) => !boxesOverlap(boxOf(other), boxOf(option))));
+			const found = stillLeft.some((spots) => spots.length === 0) ? null : search([...chosen, option], stillLeft);
 			if (found) return found;
 		}
 		return null;
 	};
-	return search(0, []);
+	return search([], options.map((labelOptions) => labelOptions.map((make) => make()).filter(usable)));
 }
 
 const namesCollide = (chosen: readonly Option[]): boolean => chosen.some((option, index) => chosen.slice(index + 1).some((other) => boxesOverlap(option.box, other.box)));
@@ -552,7 +569,7 @@ function namesApartLayout(options: readonly LazyOptions[]): Option[] | null {
 			.sort((one, two) => one.hits - two.hits),
 	);
 	const leastHits = (left: readonly (readonly Option[])[]) => left.reduce((sum, [least]) => sum + least.hits, 0);
-	let budget = SEARCH_BUDGET;
+	let budget = LEAST_CROWDED_BUDGET;
 	let best: readonly Option[] | null = null;
 	let bestHits = Number.POSITIVE_INFINITY;
 	/** `left`: for each label still to place, its spots clear of every name in `chosen`. */
@@ -575,7 +592,7 @@ function namesApartLayout(options: readonly LazyOptions[]): Option[] | null {
 }
 
 /** When nothing is clear: the layout one label at a time gives, unless two names share a spot and needn't. */
-function leastCrowdedLayout(options: readonly LazyOptions[]): Option[] {
+function leastCrowdedLayout(options: readonly LazyOptions[]): readonly Option[] {
 	const greedy = oneByOneLayout(options);
 	return namesCollide(greedy) ? (namesApartLayout(options) ?? greedy) : greedy;
 }

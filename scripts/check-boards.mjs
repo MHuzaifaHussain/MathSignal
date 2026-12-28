@@ -4978,8 +4978,8 @@ const labelsOverlap = (first, second, size) => {
 				}
 			}
 		}
-		assert.deepEqual(draggedTally, { 270: 505, 325: 129, 440: 2 });
-		assert.deepEqual(nearerTally, { presets: 197, shape: 68, dragged: 631 });
+		assert.deepEqual(draggedTally, { 270: 487, 325: 119, 440: 2 });
+		assert.deepEqual(nearerTally, { presets: 197, shape: 68, dragged: 622 });
 	}
 	{
 		const flag = vd.planeLabels(reachOpen).find((label) => label.id === 'flag');
@@ -29744,7 +29744,7 @@ async function rankWords() {
 	const placeCrowdedAt = layoutSource.indexOf('function placeCrowded(');
 	assert.ok(placeCrowdedAt >= 0, 'labelLayout has placeCrowded');
 	assert.ok(layoutSource.slice(placeCrowdedAt, layoutSource.indexOf('\n}', placeCrowdedAt)).includes('layoutAmong('), 'placeCrowded calls layoutAmong');
-	assert.equal(layoutSource.match(/= 4000;/g)?.length, 1, 'one search limit, 4,000 steps');
+	assert.deepEqual(layoutSource.match(/BUDGET = \d+;/g), ['BUDGET = 500;', 'BUDGET = 4000;'], 'one limit for each search');
 	assert.deepEqual(readdirSync(VECTOR_FOLDER).filter((name) => readText(`${VECTOR_FOLDER}/${name}`).includes('<Mafs')), ['VectorPlane.tsx'], '<Mafs is in VectorPlane.tsx alone');
 
 	// ---- layoutAmong ----
@@ -29870,7 +29870,7 @@ async function rankWords() {
 // ---- VectorRank (decision 0030): names at the tips ----
 // A name is clear when its box covers no other name (8 px apart), no other arrow's line, head or ring, no handle (its own
 // included), not the ochre segment or average, and no other tip is clearly nearer. Lines count with their width and 2 px
-// more. A state is crowded when no layout is found that way within the search's 4,000 steps; the counts below are of
+// more. A state is crowded when no layout is found that way within the search's 500 steps; the counts below are of
 // that. Even then no name lies on another or leaves the plane, and an axis number under a name is left out.
 {
 	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, placed, run } = await rankWords();
@@ -29944,7 +29944,7 @@ async function rankWords() {
 		'three-scores from move-origin': [[0, 0, 0, 0], null],
 		'three-scores from double-x3': [[0, 0, 0, 0], null],
 		'animal-map': [[0, 0, 0, 0], null],
-		'shared-offset': [[27, 6, 1, 0], [0, 0, 0, 0]],
+		'shared-offset': [[25, 6, 1, 0], [0, 0, 0, 0]],
 	};
 	for (const [key, [inArrows, inCenter]] of Object.entries(CROWDED)) {
 		const [id, from] = key.split(' from ');
@@ -30143,7 +30143,7 @@ async function rankWords() {
 	const { rankLayout } = await import('../src/components/react/vectorRank/rankLayout.ts');
 	const { fittedBox, segmentToBox } = await import('../src/components/react/vectorBoard/labelLayout.ts');
 	const packed = allRankStates('shared-offset').filter((state) => state.checked && !state.tableOpen && state.view === 'arrows').map((state) => ({ state, layout: rankLayout(state, WIDTHS[0]) })).filter(({ layout }) => layout.crowded);
-	assert.ok(packed.length >= 27);
+	assert.ok(packed.length >= 25);
 	for (const { state, layout } of packed) {
 		layout.labels.forEach((label, own) => {
 			const box = fittedBox(label, label.text, WIDTHS[0]);
