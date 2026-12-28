@@ -110,23 +110,22 @@ function pageFigures(dist, chunks, page) {
 const figureText = ({ requests, bytes }) => `${requests} requests, ${bytes} B`;
 const isPast = (found, limit) => found.requests > limit.requests || found.bytes > limit.bytes;
 
-/** Prints every page's figures beside its baseline and limits; exits 1 past any limit, naming the page and the figure. */
+const againstLimit = (found, limit) => `${figureText(found)} (${isPast(found, limit) ? 'PAST' : 'within'} ${figureText(limit)})`;
+
+/** Prints every page's figures beside its baseline and limits, then each page once more in short; exits 1 past any limit. */
 function releaseLine(dist) {
 	const chunks = builtChunks(dist);
-	const failures = [];
 	console.log(`Release line (gzip level ${GZIP_LEVEL}): entry baseline ${figureText(BASELINE_ENTRY)}, limit ${figureText(ENTRY_LIMIT)}`);
-	for (const { page, baselineTotal, stubTotal, totalLimit } of RELEASE_PAGES) {
+	const measured = RELEASE_PAGES.map(({ page, baselineTotal, stubTotal, totalLimit }) => {
 		const { setups, entry, total } = pageFigures(dist, chunks, page);
 		console.log(`${page} (${setups.join(', ')}): entry ${figureText(entry)}; page total ${figureText(total)} (baseline ${figureText(baselineTotal)}${stubTotal ? `, stub ${figureText(stubTotal)}` : ''}, limit ${figureText(totalLimit)})`);
-		if (isPast(entry, ENTRY_LIMIT)) failures.push(`${page}: entry ${figureText(entry)} is past the limit ${figureText(ENTRY_LIMIT)}`);
-		if (isPast(total, totalLimit)) failures.push(`${page}: page total ${figureText(total)} is past the limit ${figureText(totalLimit)}`);
-	}
-	if (failures.length === 0) {
-		console.log('every DistributionBoard page is within its release limits');
-		return;
-	}
-	for (const failure of failures) console.error(failure);
-	process.exit(1);
+		return { page, entry, total, totalLimit };
+	});
+	console.log('For the release report:');
+	for (const { page, entry, total, totalLimit } of measured) console.log(`  ${page}: entry ${againstLimit(entry, ENTRY_LIMIT)}; page total ${againstLimit(total, totalLimit)}`);
+	const past = measured.filter(({ entry, total, totalLimit }) => isPast(entry, ENTRY_LIMIT) || isPast(total, totalLimit)).length;
+	console.log(`RESULT: ${measured.length} pages measured, ${past === 0 ? 'all within their limits' : `${past} past a limit`}`);
+	if (past > 0) process.exitCode = 1;
 }
 
 function main() {

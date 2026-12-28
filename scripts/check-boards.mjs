@@ -33143,4 +33143,48 @@ async function importMarkdown() {
 	}
 }
 
+// ---- Release line (decision 0037): every page, its entry and its total by name ----
+// measure-distribution-entry.mjs --release-line on a made-up site: the eight pages, each with one island and its lazy board.
+{
+	const { spawnSync } = await import('node:child_process');
+	const { randomBytes } = await import('node:crypto');
+	const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+	const { tmpdir } = await import('node:os');
+	const { join } = await import('node:path');
+	const SETUP_OF = {
+		'random-variables-and-distributions': 'candy-build', 'expectation-and-variance': 'candy-balance', 'linearity-of-expectation': 'hats-balance',
+		'binomial-distribution': 'coins-binomial', 'probability-density-functions': 'sand-pour', 'poisson-distribution': 'stars-slices',
+		'waiting-times-geometric-distribution': 'first-six', 'sums-of-random-variables': 'two-dice-sum',
+	};
+	const LAZY = ['FamilyBoard', 'DensityBoard', 'CountBoard', 'SumBoard'];
+	const dist = mkdtempSync(join(tmpdir(), 'release-line-'));
+	/** The site with `extra` in the sums page's lazy chunk; the script's exit code and what it printed. */
+	const measured = (extra) => {
+		mkdirSync(join(dist, '_astro'), { recursive: true });
+		writeFileSync(join(dist, '_astro/Island.js'), LAZY.map((name) => `import("./${name}.a1.js")`).join(';'));
+		for (const name of LAZY) writeFileSync(join(dist, `_astro/${name}.a1.js`), name === 'SumBoard' ? `/*${extra}*/` : '');
+		for (const [page, setup] of Object.entries(SETUP_OF)) {
+			mkdirSync(join(dist, 'probability', page), { recursive: true });
+			writeFileSync(join(dist, 'probability', page, 'index.html'), `<astro-island component-url="/_astro/Island.js" opts="{&quot;name&quot;:&quot;DistributionBoard&quot;}" props="{&quot;setup&quot;:[0,&quot;${setup}&quot;]}"></astro-island>`);
+		}
+		const { status, stdout, stderr } = spawnSync(process.execPath, ['scripts/fixtures/measure-distribution-entry.mjs', dist, '--release-line'], { encoding: 'utf8' });
+		assert.equal(stderr, '');
+		return { status, lines: stdout.trimEnd().split('\n') };
+	};
+	try {
+		const within = measured('');
+		assert.equal(within.status, 0);
+		assert.equal(within.lines.at(-1), 'RESULT: 8 pages measured, all within their limits');
+		const past = measured(randomBytes(60_000).toString('base64'));
+		assert.equal(past.status, 1);
+		assert.equal(past.lines.at(-1), 'RESULT: 8 pages measured, 1 past a limit');
+		const summary = past.lines.slice(past.lines.indexOf('For the release report:') + 1, -1);
+		assert.deepEqual(summary.map((line) => line.match(/^ {2}(\S+): /)[1]), Object.keys(SETUP_OF).map((page) => `probability/${page}`), 'one line for each page');
+		for (const line of summary) assert.match(line, /^ {2}\S+: entry 1 requests, \d+ B \(within 20 requests, 42967 B\); page total [12] requests, \d+ B \((?:within|PAST) \d+ requests, \d+ B\)$/);
+		assert.deepEqual(summary.filter((line) => line.includes('PAST')).map((line) => line.match(/^ {2}(\S+): .*page total .*PAST 28 requests, 58058 B/)?.[1]), ['probability/sums-of-random-variables'], 'the page and the figure that are past');
+	} finally {
+		rmSync(dist, { recursive: true, force: true });
+	}
+}
+
 console.log('Board check passed.');
