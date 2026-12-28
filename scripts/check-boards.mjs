@@ -32720,4 +32720,15 @@ async function importMarkdown() {
 	assert.ok(!layoutLabels(named('x'.repeat(60)), 75).some(({ text }) => text.startsWith('xx')));
 }
 
+// ---- Regression board: the plane keeps its room on the narrowest pages (decision 0037) ----
+{
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	const [open, close] = ['/* ---- Polish: the regression plane on the narrowest pages (decision 0037) ---- */', '/* ---- end Polish: the regression plane on the narrowest pages ---- */'];
+	assert.ok(css.split(open).length === 2 && css.split(close).length === 2, 'its rules stand once, between their marks');
+	const part = css.slice(css.indexOf(open), css.indexOf(close));
+	assert.match(part, /@container ms-reg-frame \(max-width: 6rem\) \{\s*\.ms-reg-figure \{\s*--ms-reg-gutter: 0rem;/);
+	assert.match(part, /\.ms-reg-ticks\.is-y \{\s*visibility: hidden;/, 'the numbers leave with their gutter, and the grid keeps its cells');
+	assert.ok(css.indexOf(open) > css.indexOf('--ms-reg-gutter: 2.25rem;'), 'after the rule it changes');
+}
+
 console.log('Board check passed.');

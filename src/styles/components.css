@@ -3531,6 +3531,20 @@
 }
 /* ---- end Polish: long names beside the step buttons ---- */
 
+/* ---- Polish: the regression plane on the narrowest pages (decision 0037) ---- */
+/* At 200 % zoom with a very large font the numbers' gutter took four fifths of the frame and left a plane 18px wide. The
+ * plane takes the whole frame there; the heights are also in the lines under it and in the table. */
+@container ms-reg-frame (max-width: 6rem) {
+	.ms-reg-figure {
+		--ms-reg-gutter: 0rem;
+	}
+
+	.ms-reg-ticks.is-y {
+		visibility: hidden;
+	}
+}
+/* ---- end Polish: the regression plane on the narrowest pages ---- */
+
 /* Every table fits the tray's 254px inner width at 320px without scrolling sideways. The ruler table has three
  * columns with the row header holding only h, which wraps " (shown)" under h; the gaps are 0.75rem, and the last
  * column has none. Every other cell keeps to one line, and so does a long week-3 cell marked ms-fncurve-wrap while its
