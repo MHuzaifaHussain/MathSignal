@@ -1,6 +1,6 @@
 # 0022: The regression board, rebuilt on an exact model (model now, UI later)
 
-Status: accepted, 2026-11-26, for the model and data sets. Amended by [0032](0032-regression-board-ui.md) (proposed). The board's UI (setups, reducer, copy, plane, table) follows once the week-3 and week-4 page specs exist; until then the existing `LinearRegression.tsx` is untouched and no page uses it.
+Status: accepted, 2026-11-26, for the model and data sets. Amended by [0032](0032-regression-board-ui.md), which builds the board's UI, prints r and ρ to 4 places and adds a Huber line for one setup.
 
 ## Context
 Six week-4 pages (correlation, simple linear regression, Pearson vs Spearman, correlation vs causation, Simpson's paradox, MSE vs MAE vs Huber), the week-3 loss functions page, OLS in week 5 and residual diagnostics in week 8 need one scatter board: residuals, r and R², a rank view, Anscombe's quartet and Simpson data. The current nine-point `LinearRegression` drags free floats, so nothing it prints can be asserted, and it reports R² = 1 when every y is equal, where R² is undefined. Writing the new board's copy before its page specs exist would repeat week 1's rework, so the owner ruled: shared math and the pure model now, the UI after the page specs.
