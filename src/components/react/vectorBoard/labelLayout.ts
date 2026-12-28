@@ -763,8 +763,22 @@ function placeApart(state: VectorState, planeSize: number): PlacedLabel[] {
 	];
 	const drawn = lines.filter(({ from, to }) => !equals(from, to));
 	const fixedFirst = [...requests.filter(({ spots }) => spots.length === 1), ...requests.filter(({ spots }) => spots.length > 1)];
-	const { labels } = layoutAmong({ requests: fixedFirst, obstacles, arrows: drawn, planeSize, numbersCount: state.stage !== 'trips' });
+	const placeAll = (named: readonly LabelRequest[]) => layoutAmong({ requests: named, obstacles, arrows: drawn, planeSize, numbersCount: state.stage !== 'trips' }).labels;
+	const labels = readableNames(fixedFirst, placeAll, planeSize);
 	return requests.flatMap(({ id }) => labels.filter((label) => label.id === id));
+}
+
+/**
+ * The labels of `requests`, less any that would have to lie on another on a plane too small for all of them (a 320px page
+ * with a 24px font): two names on one spot can't be read, and the readouts under the plane say what each names. The one
+ * that meets the most others gives way, of equals the later, and the rest are placed again in the room it leaves.
+ */
+function readableNames(requests: readonly LabelRequest[], placeAll: (named: readonly LabelRequest[]) => readonly PlacedLabel[], planeSize: number): readonly PlacedLabel[] {
+	const labels = placeAll(requests);
+	const boxes = labels.map((label) => fittedBox(label, label.text, planeSize));
+	const meets = boxes.map((box, index) => boxes.filter((other, at) => at !== index && boxesOverlap(box, other)).length);
+	const most = Math.max(...meets);
+	return most === 0 ? labels : readableNames(requests.filter((_, index) => index !== meets.lastIndexOf(most)), placeAll, planeSize);
 }
 
 /** True when two of these labels lie on each other. */

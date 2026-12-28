@@ -32571,4 +32571,30 @@ async function importMarkdown() {
 	for (const name of names) if (!moved.includes(name)) assert.ok(name.split(' ').every((word) => word.length <= LONGEST_KEPT_WORD), `"${name}" fits beside the buttons`);
 }
 
+// ---- Vector boards: a name with no place of its own is left out (decision 0037) ----
+// On a 320px page with a 24px font the cart board's three long names don't fit: "into the rails" lay on "moves the cart".
+{
+	const { labelsCollide, placedLabels } = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { planeLabels } = await import('../src/components/react/vectorBoard/describe.ts');
+	const { initialState } = await import('../src/components/react/vectorBoard/state.ts');
+	const SMALLEST_PLANE = 164;
+	const grid = Array.from({ length: 121 }, (_, at) => [(at % 11) - 5, Math.floor(at / 11) - 5]);
+	let left = 0;
+	for (const id of ['trips-add', 'cart-push', 'align']) {
+		for (const a of grid) {
+			const state = { ...initialState(id), checked: true, a };
+			for (const plane of [SMALLEST_PLANE, 200, 270]) {
+				const labels = placedLabels(state, plane);
+				const where = `${id}: a = (${a}), ${plane}px`;
+				assert.ok(!labelsCollide(labels, plane), `${where}: every name can be read`);
+				const all = planeLabels(state).map((label) => label.id);
+				assert.deepEqual(labels.map((label) => label.id), all.filter((name) => labels.some((label) => label.id === name)), `${where}: in their order`);
+				if (plane === 270) assert.equal(labels.length, all.length, `${where}: a 320px page at the usual size names everything`);
+				left += all.length - labels.length;
+			}
+		}
+	}
+	assert.ok(left > 0, 'some had to go on the smallest plane');
+}
+
 console.log('Board check passed.');
