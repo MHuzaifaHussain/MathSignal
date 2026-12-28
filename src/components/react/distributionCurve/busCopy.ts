@@ -10,7 +10,7 @@ import { byFormula, chanceOf, EQUALS, LAMBDA, line, MU, NO_BREAK_SPACE, PAUSE, S
 import { stopAt as axisStop, stopsOf, type ContinuousAxis } from './curveAxis.ts';
 import type { CurveCopy, CurveSliderId, CurveTable } from './curveDescribe.ts';
 import { exponentialMedian, shareBetween, type CurveShape } from './curveShapes.ts';
-import { activePreset, asksGuess, checkedPreset, curveSetupOf, minutesWaited, shapeOf, shapeOfPreset, toIsBeyond, type CurveState } from './curveState.ts';
+import { asksGuess, checkedPreset, curveSetupOf, minutesWaited, shapeOf, shapeOfPreset, toIsBeyond, type CurveState } from './curveState.ts';
 import { chanceOfShare, ghostLine, varianceOf } from './sharedCopy.ts';
 import { shareGiven, survivalGiven } from './waitedView.ts';
 
@@ -164,16 +164,13 @@ function verdict(state: CurveState): SpokenLine {
 function scope(state: CurveState): SpokenLine | null {
 	const checked = checkedPreset(state);
 	if (state.preset === checked.id) return null;
-	const now = activePreset(state);
 	const [first] = GUESSED_STRETCHES;
 	return line(
-		'That verdict is for buses every ',
-		amountLine(meanOf(shapeOfPreset(checked))),
-		' minutes, as on ',
+		'That verdict is for the preset ',
 		checked.label,
-		'. ',
-		now.label,
-		`, the curve is tallest at 0 too: ${stretchName(state, first)} holds `,
+		'. With buses every ',
+		amountLine(meanOf(shapeOf(state))),
+		` minutes, the curve is tallest at 0 too: ${stretchName(state, first)} holds `,
 		chanceLine(stretchShare(state, shapeOf(state), first)),
 		'.',
 	);

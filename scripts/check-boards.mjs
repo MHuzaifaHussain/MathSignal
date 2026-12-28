@@ -20687,12 +20687,12 @@ function curveRuntimeImports(start) {
 	assert.equal(say.feedbackLine(opening), null);
 	assert.equal(say.scopeLine(open), null, 'no scope line on the checked preset');
 	assert.deepEqual(say.scopeLine(run(open, { type: 'preset', id: 'every-5' })), {
-		visible: 'That verdict is for buses every 10 minutes, as on Every 10 minutes. Every 5 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds ≈ 0.3935.',
-		spoken: 'That verdict is for buses every 10 minutes, as on Every 10 minutes. Every 5 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds about 0.3935.',
+		visible: 'That verdict is for the preset Every 10 minutes. With buses every 5 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds ≈ 0.3935.',
+		spoken: 'That verdict is for the preset Every 10 minutes. With buses every 5 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds about 0.3935.',
 	});
 	assert.deepEqual(say.scopeLine(run(open, { type: 'preset', id: 'every-20' })), {
-		visible: 'That verdict is for buses every 10 minutes, as on Every 10 minutes. Every 20 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds ≈ 0.1175.',
-		spoken: 'That verdict is for buses every 10 minutes, as on Every 10 minutes. Every 20 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds about 0.1175.',
+		visible: 'That verdict is for the preset Every 10 minutes. With buses every 20 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds ≈ 0.1175.',
+		spoken: 'That verdict is for the preset Every 10 minutes. With buses every 20 minutes, the curve is tallest at 0 too: 0 to 2.5 minutes holds about 0.1175.',
 	});
 	const visibleReadouts = (state) => say.readoutLines(state).map((line) => line.visible);
 	assert.deepEqual(visibleReadouts(open), [
