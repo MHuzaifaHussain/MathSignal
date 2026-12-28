@@ -1,6 +1,6 @@
 # 0034: FunctionCurve: the sigmoid-logit setup, read by a probability
 
-Status: accepted, 2026-12-25, except the drawing, which is provisional until its browser pass. Proposed 2026-12-22. Amends [0026](0026-function-curve-float-curves.md) items 1, 3, 7, 8 and 9, and its Consequences line that a new setup in an existing family adds setup parameters, not reducer fields. Amended by [0036](0036-function-curve-honest-forecast.md) (proposed).
+Status: accepted, 2026-12-25, except the drawing, which is provisional until its browser pass. Proposed 2026-12-22. Amends [0026](0026-function-curve-float-curves.md) items 1, 3, 7, 8 and 9, and its Consequences line that a new setup in an existing family adds setup parameters, not reducer fields. Amended by [0036](0036-function-curve-honest-forecast.md) (an open registry, `LATER_SETUPS`, for new families) and [0037](0037-improvements-to-boards-and-pages.md) (where the point's coordinates stand).
 
 ## Context
 The sigmoid and logits page asks "how steep is the sigmoid at 0.75?" and then turns the same point three ways: the tangent there, the logit (p across, z up, the sigmoid's inverse), and the log loss for an outcome y. Its board, `sigmoid-logit`, reads sigmoid(z) at a probability the reader picks from a ladder of nine exact values (1/100, 1/10, 1/5, 1/4, 1/2, 3/4, 4/5, 9/10, 99/100), so the point sits at z = logit(p), a float everywhere except p = 1/2. The page was drafted for `<FunctionCurve setup="sigmoid-logit">` in the ruler family.

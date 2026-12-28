@@ -1,6 +1,6 @@
 # 0019: NormalDistribution z mode
 
-Status: accepted, 2026-11-25.
+Status: accepted, 2026-11-25. Amended by [0037](0037-improvements-to-boards-and-pages.md) (the numbers on the rulers).
 
 ## Context
 The z-scores worked example compares a 140 cm nine-year-old (class mean 134 cm, standard deviation 8 cm) with a 150 cm eleven-year-old (mean 144 cm, standard deviation 12 cm). Both stand 6 cm above their class's mean, so the question "who is taller for their age?" is answered by z = 6 / 8 = 0.75 against z = 6 / 12 = 0.5. The page's picture is a second ruler: standardizing relabels the ruler under a curve and keeps the area. The published `NormalDistribution` bell, on the home page and the Normal distribution page, drags μ and σ and moves the curve. It must render and behave exactly as before.

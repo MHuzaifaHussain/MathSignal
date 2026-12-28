@@ -1,6 +1,6 @@
 # 0009: Single sources of truth for topics, notation and references
 
-Status: accepted, 2026-11-23
+Status: accepted, 2026-11-23. Amended by [0037](0037-improvements-to-boards-and-pages.md) (a source's places are shown page by page).
 
 ## Context
 At 14–21 pages a week, facts repeated across pages drift: a prerequisite's recap written five times says five slightly different things, a symbol gets two conventions, a paper is cited with three spellings, and a "next topic" link points at a page that was renamed. The colour system already avoids this with one palette file and a build check.

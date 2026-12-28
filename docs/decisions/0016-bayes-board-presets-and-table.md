@@ -1,6 +1,6 @@
 # 0016: Page presets and a count table on the BayesTheorem board
 
-Status: accepted, 2026-11-25
+Status: accepted, 2026-11-25. Amended by [0037](0037-improvements-to-boards-and-pages.md) (a readout pair may break on the narrowest trays).
 
 ## Context
 BayesTheorem took no props: every page got the same three presets (Any two events, Medical test, Wet lawn). Three week-one drafts reuse it with their own numbers. The law of total probability page needed a late bus, a same-chance case and a fraud flag; the base rate page needed a screening test and a clinic. Without presets the reader reached those numbers with dozens of arrow presses, a weak keyboard path. Plan §5 also asks every board for 2–4 board-specific presets and a "Show as table" view unless the board is already a table, and BayesTheorem had neither.
