@@ -76,9 +76,8 @@ interface CurveCheckProps {
 }
 
 /**
- * GuessCheck's button and reason, drawn with CheckButtons. When this island was built, importing GuessCheck would have split
- * a chunk that every published DistributionBoard page loads (decision 0035). The regression board has since split it, so
- * this copy no longer saves a request.
+ * GuessCheck's button and reason, drawn with CheckButtons. That keeps guided.ts in the CheckButtons chunk: with GuessCheck
+ * here it splits off, and nearly every page with a board loads one more file (decision 0035 item 7).
  */
 export function CurveCheck({ label, reason, picked, onCheck }: CurveCheckProps) {
   const reasonId = useId();
