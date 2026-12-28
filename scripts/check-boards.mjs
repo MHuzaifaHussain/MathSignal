@@ -32681,4 +32681,24 @@ async function importMarkdown() {
 	assert.ok(refused > 20, `${refused} edges reached`);
 }
 
+// ---- Vector boards: marks without a name cover a minus too (decision 0037) ----
+// The other route on Add two trips and the shapes on City walk carry no name, so they were not among the marks that make a
+// negative number give way, and a dashed arrow or a circle could run over a minus that stayed.
+{
+	const { numbersWithoutMinus } = await import('../src/components/react/vectorBoard/axisNumbers.ts');
+	const { drawnMarks, lineObstacle, unitsPerPixel } = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { initialState } = await import('../src/components/react/vectorBoard/state.ts');
+	const missing = (state) => numbersWithoutMinus(drawnMarks(state, 440), [], 440).map(({ axis, n }) => `${axis}${n}`).join(' ');
+	const walk = { ...initialState('trips-add'), checked: true, a: [-4, 2], b: [1, -2] };
+	assert.deepEqual([missing(walk), missing({ ...walk, otherOrder: true })], ['', 'x-2'], 'the other route runs over the minus of −2');
+	const city = { ...initialState('city-walk'), stage: 'arrows', radius: 4 };
+	assert.equal(missing({ ...city, checked: false, measure: 'l2' }), '', 'no shape before Check');
+	for (const [measure, expected] of [['l1', ''], ['l2', 'x-4 y-4'], ['linf', 'x-4 y-4'], ['all', 'x-4 y-4']]) assert.equal(missing({ ...city, checked: true, measure }), expected, measure);
+	// Where the minus is: a thin upright line hides −2 from 12.5px left of the number's middle to 1px right of it.
+	const pixel = unitsPerPixel(440);
+	const hides = (offset) => numbersWithoutMinus(lineObstacle('line', [-2 + offset * pixel, -1], [-2 + offset * pixel, 1], 2.5, 440), [], 440).some(({ axis, n }) => axis === 'x' && n === -2);
+	const offsets = Array.from({ length: 121 }, (_, index) => index / 2 - 30).filter(hides);
+	assert.deepEqual([offsets[0], offsets.at(-1), offsets.length], [-12.5, 1, 28], 'a line over the digits alone, or beside the number, hides nothing');
+}
+
 console.log('Board check passed.');

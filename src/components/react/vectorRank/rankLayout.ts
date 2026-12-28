@@ -9,6 +9,7 @@ import {
 	ARROW_WEIGHT,
 	OCHRE_WEIGHT,
 	arrowObstacles,
+	circleObstacles,
 	axisNumberBoxes,
 	boxesOverlap,
 	fittedBox,
@@ -131,14 +132,6 @@ const headId = (index: number): string => `head ${index}`;
 /** An arrow's obstacles, its head under an id of its own: a name over a thin line can be read, one over a head can't. */
 const arrowParts = ({ index, tip }: TipLabel, planeSize: number): readonly Obstacle[] =>
 	arrowObstacles(arrowId(index), ORIGIN, tip, ARROW_WEIGHT, planeSize).map((part, at) => (at === 0 ? part : { ...part, id: headId(index) }));
-
-/** Enough straight pieces for a circle that none strays a tenth of a pixel from it. */
-const CIRCLE_PIECES = 72;
-
-function circleObstacles(radius: number, planeSize: number): readonly Obstacle[] {
-	const at = (piece: number): Vec2 => scale(radius, [Math.cos((2 * Math.PI * piece) / CIRCLE_PIECES), Math.sin((2 * Math.PI * piece) / CIRCLE_PIECES)]);
-	return Array.from({ length: CIRCLE_PIECES }, (_, piece) => lineObstacle('circle', at(piece), at(piece + 1), OCHRE_WEIGHT, planeSize)).flat();
-}
 
 /** Everything a name must not cover: each arrow or its ring, the handles, and the ochre segment, average or circle. */
 function rankObstacles(state: RankState, labels: readonly TipLabel[], planeSize: number): readonly Obstacle[] {

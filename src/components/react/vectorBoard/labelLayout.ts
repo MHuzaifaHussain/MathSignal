@@ -25,6 +25,8 @@ import {
 	type Vec2,
 } from './model.ts';
 import { cartShadow, combinePieces, planeLabels, spanLine, sumDot, type PlaneLabel } from './describe.ts';
+import { ballOutline } from './norms.ts';
+import { drawnMeasures } from './normsDescribe.ts';
 import { handleIds, handlePoint, requireFlag, setupOf, type VectorState } from './state.ts';
 
 /**
@@ -749,11 +751,31 @@ const lineObstacles = (state: VectorState, planeSize: number): Obstacle[] => [
 	...(setupOf(state).kind === 'add' && !state.checked ? [disk('guess', state.guess, GUESS_RING_RADIUS, OCHRE_WEIGHT, planeSize)] : []),
 ];
 
-/** Every line, arrow, ring and handle on the plane, on any setup, for what they hide of the axis numbers. */
+/** Enough straight pieces for a circle that none strays a tenth of a pixel from it. */
+const CIRCLE_PIECES = 72;
+
+/** A circle around the origin, as the chords of its outline. */
+export function circleObstacles(radius: number, planeSize: number): readonly Obstacle[] {
+	const at = (piece: number): Vec2 => scale(radius, [Math.cos((2 * Math.PI * piece) / CIRCLE_PIECES), Math.sin((2 * Math.PI * piece) / CIRCLE_PIECES)]);
+	return Array.from({ length: CIRCLE_PIECES }, (_, piece) => lineObstacle('circle', at(piece), at(piece + 1), OCHRE_WEIGHT, planeSize)).flat();
+}
+
+/** What is drawn without a name of its own: trips-add's other route, and city-walk's shapes. */
+function unnamedMarks(state: VectorState, planeSize: number): readonly Obstacle[] {
+	if (state.otherOrder) return [...arrowObstacles('other b', ORIGIN, state.b, ARROW_WEIGHT, planeSize), ...arrowObstacles('other a', state.b, add(state.a, state.b), ARROW_WEIGHT, planeSize)];
+	if (setupOf(state).kind !== 'norms') return [];
+	return drawnMeasures(state).flatMap((measure) => {
+		const outline = ballOutline(measure, state.radius);
+		if (outline.kind === 'circle') return circleObstacles(outline.radius, planeSize);
+		return outline.points.flatMap((from, at) => lineObstacle('shape', from, outline.points[(at + 1) % outline.points.length], OCHRE_WEIGHT, planeSize));
+	});
+}
+
+/** Every line, arrow, ring, shape and handle on the plane, on any setup, for what they hide of the axis numbers. */
 export function drawnMarks(state: VectorState, planeSize: number): readonly Obstacle[] {
 	const isSpan = ['combine', 'span-choice'].includes(setupOf(state).kind);
 	const handles = handleIds(state).map((id) => handleObstacle(id, handlePoint(state, id), planeSize));
-	return [...(isSpan ? planeObstacles(state, planeSize) : lineObstacles(state, planeSize)), ...handles];
+	return [...(isSpan ? planeObstacles(state, planeSize) : lineObstacles(state, planeSize)), ...unnamedMarks(state, planeSize), ...handles];
 }
 
 /**
