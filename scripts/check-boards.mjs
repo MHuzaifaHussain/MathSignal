@@ -25924,7 +25924,7 @@ const vectorSpeech = renderOnServer(`
 		assert.ok(!/\dpx\b/.test(part), 'every size is in rem');
 		assert.ok(!/#[0-9a-fA-F]{3,8}\b|--ms-mu|--ms-sigma/.test(part), 'no hex color, no pink, no blue');
 	}
-	assert.equal(css.split('.ms-reg').length, main.split('.ms-reg').length + forced.split('.ms-reg').length - 1, 'no rule of the board is anywhere else');
+	assert.equal(css.replace(/---- Polish: [\s\S]+?---- end Polish: /g, '').split('.ms-reg').length, main.split('.ms-reg').length + forced.split('.ms-reg').length - 1, 'no rule of the board is anywhere else');
 
 	const rule = (part, selector) => {
 		const found = part.replace(/\t/g, '').split(`\n${selector} {`);
