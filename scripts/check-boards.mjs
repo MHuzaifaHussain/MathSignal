@@ -30261,7 +30261,7 @@ async function rankWords() {
 // said once, a click is not said at all, and every control sends its own action.
 {
 	const { words: rd, allRankStates, initialRankState, RANK_SETUPS, answered, placed, run } = await rankWords();
-	const { rankLabels, struckNumbers } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const { numbersMissingMinus, rankLabels, struckNumbers } = await import('../src/components/react/vectorRank/rankLayout.ts');
 	const { rankMarks } = await import('../src/components/react/vectorRank/rankMarks.ts');
 	const SETUP_IDS = Object.keys(RANK_SETUPS);
 	const preset = (id) => ({ type: 'preset', id });
@@ -30395,7 +30395,7 @@ async function rankWords() {
 		const texts = [...plane.matchAll(/<text\b[^>]*>([^<]*)</g)].map(([, text]) => text);
 		assert.deepEqual(texts.slice(-state.arrows.length), rankLabels(state, PLANE_SIZE).map(({ text }) => text), `${name}: every arrow is named`);
 		const numbers = texts.slice(0, -state.arrows.length).filter((text) => text !== '' && !/[6-9]/.test(text));
-		assert.equal(numbers.length, 20 - struckNumbers(state, PLANE_SIZE).length, `${name}: an axis number under a name is left out`);
+		assert.equal(numbers.length, 20 - new Set([...struckNumbers(state, PLANE_SIZE), ...numbersMissingMinus(state, PLANE_SIZE)].map(({ axis, n }) => `${axis}${n}`)).size, `${name}: an axis number under a name, or without its minus, is left out`);
 		assert.equal(plane.match(/<g\b[^>]*class="mafs-movable-point[\s"]/g)?.length ?? 0, rd.handlesFor(state).length, `${name}: handles`);
 
 		// Refusals are visible and named by what they refuse; nothing is ever disabled.
@@ -32450,6 +32450,24 @@ async function importMarkdown() {
 			assert.ok(ll.segmentToBox(tips[own], tips[own], box) <= ll.segmentToBox(average, average, box) + 1e-9, `${label.text} at ${size} px is nearer its own tip than the average's`);
 		});
 	}
+}
+
+// ---- VectorRank (decision 0037): no axis number loses its minus under an arrow ----
+// On the animal map goldfish's arrow runs through the minus of −1 beside the y-axis, and on a small plane of −2, which then
+// read as 1 and 2. Such a number is left out. One whose digits alone are crossed stays.
+{
+	const { allRankStates, initialRankState, placed } = await rankWords();
+	const { numbersMissingMinus } = await import('../src/components/react/vectorRank/rankLayout.ts');
+	const missing = (state, size) => numbersMissingMinus(state, size).map(({ axis, n }) => `${axis}${n}`).join(' ');
+	const map = initialRankState('animal-map');
+	assert.deepEqual([164, 270, 325, 440].map((size) => missing(map, size)), ['y-3 x-2 y-2 x-1 y-1', 'y-2 x-1 y-1', 'x-1 y-1', 'y-1']);
+	for (const id of ['three-scores', 'shared-offset']) assert.equal(missing(initialRankState(id), 164), '', `${id}: no arrow of the opening goes near a negative number`);
+	// Goldfish straight down beside the numbers, and well away from them.
+	assert.equal(missing(placed('animal-map', [3, [5, -5]], [4, [-5, 5]]), 440), '');
+	for (const id of ['three-scores', 'animal-map', 'shared-offset']) {
+		for (const state of allRankStates(id).filter(({ tableOpen }) => !tableOpen)) assert.ok(numbersMissingMinus(state, 270).every(({ n }) => n < 0), 'only negative numbers have a minus to lose');
+	}
+	assert.ok(readText('src/components/react/vectorRank/RankPlane.tsx').includes('...numbersMissingMinus(state, baseSize)'), 'the plane leaves them out');
 }
 
 console.log('Board check passed.');

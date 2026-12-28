@@ -8,7 +8,7 @@ import { Arrow, PlaneFrame } from "../vectorBoard/VectorPlane.tsx";
 import { VIEW_LIMIT, snapInto, symmetricBox, type Vec2 } from "../vectorBoard/model.ts";
 import type { Axis } from "../vectorBoard/state.ts";
 import { handlesFor } from "./rankDescribe.ts";
-import { axisNumberText, numbersUnder, rankLabels, unitNumbers } from "./rankLayout.ts";
+import { axisNumberText, numbersMissingMinus, numbersUnder, rankLabels, unitNumbers } from "./rankLayout.ts";
 import { rankMarks, type MarkTone, type RankMark } from "./rankMarks.ts";
 import type { RankState } from "./rankState.ts";
 
@@ -47,7 +47,7 @@ export default function RankPlane({ state, size, onMove }: RankPlaneProps) {
   const baseSize = layoutPlaneSize(size, boardScale);
   // The names' places take a search, so it runs only for a new state or size.
   const labels = useMemo(() => rankLabels(state, baseSize), [state, baseSize]);
-  const struck = numbersUnder(labels, baseSize);
+  const struck = [...numbersUnder(labels, baseSize), ...numbersMissingMinus(state, baseSize)];
   const overCircle = unitNumbers(state, labels, baseSize);
   const arrowCount = state.arrows.length;
   const moveHandlers = useMemo(() => Array.from({ length: arrowCount }, (_, index) => (to: vec.Vector2) => onMove(index, to)), [arrowCount, onMove]);
