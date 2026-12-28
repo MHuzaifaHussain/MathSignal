@@ -277,7 +277,7 @@ function pointMark(state: CurveState): Mark {
 	return { kind: 'point', at: start, movable: !covered(state), color: 'ink', lineStyle: 'solid', weight: WEIGHTS.dot, label: markLabel(text, start, 'w') };
 }
 
-function axisNameMarks(state: CurveState): Mark[] {
+function stageAxisNames(state: CurveState): Mark[] {
 	const curveView = curveViewFor(state);
 	if (!curveView.axisNames || state.stage === 'slide') return [];
 	const right = toNumber(curveView.view.x[1]);
@@ -295,7 +295,7 @@ function axisNameMarks(state: CurveState): Mark[] {
 export function planeMarks(state: CurveState): readonly Mark[] {
 	const ochre = ochreElement(state);
 	const slope = curveSlope(curveFor(state), pointOf(state));
-	const marks: Mark[] = [...axisNameMarks(state), ...curveMarks(state), ...rulerMarks(state, ochre)];
+	const marks: Mark[] = [...stageAxisNames(state), ...curveMarks(state), ...rulerMarks(state, ochre)];
 	if (drawsTangent(state) && slope.kind === 'value') marks.push(tangentMark(state, slope.value));
 	if (state.linesOn) marks.push(cornerLineMark(state));
 	marks.push(pointMark(state));
