@@ -32364,4 +32364,49 @@ async function importMarkdown() {
 	assert.equal(turned.size, 18);
 }
 
+// ---- Vector boards: the names of every setup keep apart (decision 0037) ----
+// On trips-add, trips-scale, cart-push and align each name had one place, so "moves the cart" could stand on "your push",
+// on a full-size plane too. A name now moves along its arrow or to its other side, but only where two of them meet.
+{
+	const layout = await import('../src/components/react/vectorBoard/labelLayout.ts');
+	const { fitLabel, add } = await import('../src/components/react/vectorBoard/model.ts');
+	const { planeLabels } = await import('../src/components/react/vectorBoard/describe.ts');
+	const { initialState } = await import('../src/components/react/vectorBoard/state.ts');
+	const { getSetup } = await import('../src/components/react/vectorBoard/setups.ts');
+	const PLANES = [270, 325, 440];
+	const values = Array.from({ length: 11 }, (_, index) => index - 5);
+	const grid = values.flatMap((x) => values.map((y) => [x, y]));
+	const isOnBoard = (point) => Math.max(...point.map(Math.abs)) <= 5;
+	const opening = (id) => initialState(id);
+	const cart = getSetup('cart-push');
+	const weights = getSetup('trips-scale').scaleRange;
+	/** Every guess, push and vector a reader can drag to; of the pairs, one in seven. */
+	const STATES = {
+		'trips-add before Check': grid.map((guess) => ({ ...opening('trips-add'), guess })),
+		'trips-add': ['trips', 'arrows'].flatMap((stage) => grid.flatMap((a, i) => grid.filter((b, j) => (i + j) % 7 === 0 && isOnBoard(add(a, b))).map((b) => ({ ...opening('trips-add'), stage, checked: true, a, b })))),
+		'trips-scale': grid.filter((a) => Math.max(...a.map(Math.abs)) <= getSetup('trips-scale').limitA).flatMap((a) => Array.from({ length: (weights.max - weights.min) / weights.step + 1 }, (_, at) => ({ ...opening('trips-scale'), stage: 'arrows', checked: true, a, scalar: weights.min + at * weights.step }))),
+		'cart-push': [cart.opening, ...cart.presets].flatMap(({ b }) => [false, true].flatMap((checked) => grid.map((a) => ({ ...opening('cart-push'), checked, a, b })))),
+		align: grid.flatMap((a, i) => grid.filter((_, j) => (i + j) % 7 === 0).map((b) => ({ ...opening('align'), checked: true, a, b }))),
+	};
+	for (const [name, states] of Object.entries(STATES)) {
+		let moved = 0;
+		for (const state of states) {
+			for (const plane of PLANES) {
+				const where = `${name}: a = (${state.a}), b = (${state.b}), c = ${state.scalar}, guess (${state.guess}), ${plane}px`;
+				const labels = layout.placedLabels(state, plane);
+				const usual = planeLabels(state).map((label) => ({ id: label.id, text: label.text, ...fitLabel(label.at, label.away, label.text, plane) }));
+				assert.ok(!layout.labelsCollide(labels, plane), `${where}: two names share a spot`);
+				assert.deepEqual(labels.map(({ id, text }) => [id, text]), usual.map(({ id, text }) => [id, text]), `${where}: the same names in the same order`);
+				if (layout.labelsCollide(usual, plane)) moved += 1;
+				else assert.deepEqual(labels, usual, `${where}: names that don't meet stay where they were`);
+			}
+		}
+		assert.ok(moved > 0, `${name}: some names had to move`);
+	}
+	// The cart page's own answer, on a full-size plane: three names lay on one another.
+	const answer = { ...opening('cart-push'), checked: true };
+	const before = planeLabels(answer).map((label) => ({ text: label.text, ...fitLabel(label.at, label.away, label.text, 440) }));
+	assert.ok(layout.labelsCollide(before, 440) && !layout.labelsCollide(layout.placedLabels(answer, 440), 440));
+}
+
 console.log('Board check passed.');

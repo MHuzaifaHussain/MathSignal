@@ -9,6 +9,7 @@ import {
 	VIEW_LIMIT,
 	VIEW_PADDING,
 	add,
+	equals,
 	fitLabel,
 	fittedLabelSpan,
 	isZero,
@@ -18,11 +19,12 @@ import {
 	lengthSquared,
 	numberText,
 	scale,
+	shadowTip,
 	subtract,
 	type FittedLabel,
 	type Vec2,
 } from './model.ts';
-import { combinePieces, planeLabels, spanLine, sumDot, type PlaneLabel } from './describe.ts';
+import { cartShadow, combinePieces, planeLabels, spanLine, sumDot, type PlaneLabel } from './describe.ts';
 import { handleIds, requireFlag, setupOf, type VectorState } from './state.ts';
 
 /**
@@ -300,6 +302,8 @@ export function planeObstacles(state: VectorState, planeSize: number): Obstacle[
 export interface LabelSpot {
 	at: Vec2;
 	away: Vec2 | null;
+	/** Where the label is drawn for this place, when that is already known. */
+	fitted?: FittedLabel;
 }
 
 /** How far a label's center must sit from a line, along `normal`, for its box to clear the line. */
@@ -656,7 +660,7 @@ export function layoutAmong({ requests, obstacles, arrows, planeSize, numbersCou
 		const blocking = obstacles.filter((obstacle) => !mayCover.includes(obstacle.id));
 		if (spots.length === 0) throw new Error(`layoutAmong: the "${text}" label has no spot to try.`);
 		return spots.map((spot) => lazily((): Option => {
-			const fitted = spot.away === null ? centeredInside(spot.at, text, planeSize) : fitLabel(spot.at, spot.away, text, planeSize);
+			const fitted = spot.fitted ?? (spot.away === null ? centeredInside(spot.at, text, planeSize) : fitLabel(spot.at, spot.away, text, planeSize));
 			const box = fittedBox(fitted, text, planeSize);
 			// A spot too far from what it names is never taken, not even when nothing is clear.
 			const spaced = grow(box, (LABEL_AIR_PX / 2) * unitsPerPixel(planeSize));
@@ -687,9 +691,78 @@ function placeCrowded(state: VectorState, planeSize: number): PlacedLabel[] {
 	return layoutAmong({ requests, obstacles: planeObstacles(state, planeSize), arrows: arrowSegments(state), planeSize, numbersCount: true }).labels;
 }
 
-/** Every label the plane draws at this size, fitted inside the plane (fitLabel); span setups also keep them apart. */
+/** An arrow or a plain line on trips-add, trips-scale, cart-push or align, by the id of the name it carries. */
+interface NamedLine {
+	id: string;
+	from: Vec2;
+	to: Vec2;
+	weight: number;
+	head: boolean;
+}
+
+/** What those setups draw that a name can belong to or cover, as VectorPlane's scenes draw it. city-walk's names have a check of their own. */
+function namedLines(state: VectorState): readonly NamedLine[] {
+	const { a, b } = state;
+	const arrow = (id: string, from: Vec2, to: Vec2, weight = ARROW_WEIGHT): NamedLine => ({ id, from, to, weight, head: true });
+	const plain = (id: string, from: Vec2, to: Vec2, weight = OCHRE_WEIGHT): NamedLine => ({ id, from, to, weight, head: false });
+	switch (setupOf(state).kind) {
+		case 'add': {
+			const sum = add(a, b);
+			return [arrow('a', ORIGIN, a), arrow('b', a, sum), ...(state.checked ? [arrow('sum', ORIGIN, sum, OCHRE_WEIGHT)] : [])];
+		}
+		case 'scale':
+			return [arrow('a', ORIGIN, a), arrow('scaled', ORIGIN, scale(state.scalar, a), OCHRE_WEIGHT)];
+		case 'cart': {
+			const shadow = cartShadow(state);
+			return [arrow('track', ORIGIN, b), arrow('a', ORIGIN, a), ...(shadow ? [plain('shadow', ORIGIN, shadow.tip)] : []), ...(shadow?.onBoard ? [plain('rails', shadow.tip, a, ARROW_WEIGHT)] : [])];
+		}
+		case 'align': {
+			const tip = state.checked ? shadowTip(a, b) : null;
+			return [arrow('a', ORIGIN, a), arrow('b', ORIGIN, b), ...(tip ? [plain('shadow', ORIGIN, tip), plain('drop', tip, b, ARROW_WEIGHT)] : [])];
+		}
+		default:
+			return [];
+	}
+}
+
+/**
+ * The other setups' names keep the places describe.ts gives them, until two would lie on each other. Then each may move
+ * along its own arrow or to its other side, as on the span setups, the fixed names (east, the circle's length) staying put.
+ */
+function placeApart(state: VectorState, planeSize: number): PlacedLabel[] {
+	const lines = namedLines(state);
+	const isGuess = (id: string) => id === 'guess';
+	const requests = planeLabels(state).map((label): LabelRequest => {
+		const own: LabelSpot = { at: label.at, away: label.away, fitted: fitLabel(label.at, label.away, label.text, planeSize) };
+		const line = lines.find(({ id }) => id === label.id);
+		const [from, to] = line ? [line.from, line.to] : isGuess(label.id) ? [state.guess, state.guess] : [label.at, label.at];
+		const moves = (): LabelSpot[] => {
+			if (line && !equals(from, to)) return lineSpots(label.text, from, to, sideOf(from, to, label.away), ARROW_SPOTS, line.weight, planeSize, line.head);
+			if (!line && !isGuess(label.id)) return [];
+			return ringSpots(label.text, from, isGuess(label.id) ? GUESS_RING_RADIUS : ZERO_RING_RADIUS, planeSize);
+		};
+		return { id: label.id, text: label.text, names: [from, to], spots: [own, ...moves()], mayCover: [label.id] };
+	});
+	const obstacles = [
+		...lines.flatMap(({ id, from, to, weight, head }) => (head ? arrowObstacles(id, from, to, weight, planeSize) : lineObstacle(id, from, to, weight, planeSize))),
+		...(planeLabels(state).some(({ id }) => isGuess(id)) ? [disk('guess', state.guess, GUESS_RING_RADIUS, OCHRE_WEIGHT, planeSize)] : []),
+	];
+	const drawn = lines.filter(({ from, to }) => !equals(from, to));
+	const fixedFirst = [...requests.filter(({ spots }) => spots.length === 1), ...requests.filter(({ spots }) => spots.length > 1)];
+	const { labels } = layoutAmong({ requests: fixedFirst, obstacles, arrows: drawn, planeSize, numbersCount: state.stage !== 'trips' });
+	return requests.flatMap(({ id }) => labels.filter((label) => label.id === id));
+}
+
+/** True when two of these labels lie on each other. */
+export function labelsCollide(labels: readonly PlacedLabel[], planeSize: number): boolean {
+	const boxes = labels.map((label) => fittedBox(label, label.text, planeSize));
+	return boxes.some((box, index) => boxes.slice(index + 1).some((other) => boxesOverlap(box, other)));
+}
+
+/** Every label the plane draws at this size, fitted inside the plane (fitLabel) and apart from every other label. */
 export function placedLabels(state: VectorState, planeSize: number): PlacedLabel[] {
 	const kind = setupOf(state).kind;
 	if (kind === 'combine' || kind === 'span-choice') return placeCrowded(state, planeSize);
-	return planeLabels(state).map((label) => ({ id: label.id, text: label.text, ...fitLabel(label.at, label.away, label.text, planeSize) }));
+	const usual = planeLabels(state).map((label) => ({ id: label.id, text: label.text, ...fitLabel(label.at, label.away, label.text, planeSize) }));
+	return labelsCollide(usual, planeSize) ? placeApart(state, planeSize) : usual;
 }
