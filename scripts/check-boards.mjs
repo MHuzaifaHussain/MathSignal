@@ -30236,7 +30236,7 @@ async function rankWords() {
 	const tablesEnd = '/* ---- end VectorBoard2D tables ---- */';
 	assert.ok(css.indexOf(tablesEnd) < css.indexOf(open) && css.indexOf(close) < css.indexOf('/* Lists stage:'), "among the vector boards' own rules");
 	const part = css.slice(css.indexOf(open), css.indexOf(close)).replace(/\/\*[\s\S]*?\*\//g, '');
-	assert.equal(css.replace(/\/\* ---- Polish: [\s\S]*?\/\* ---- end Polish: [^\n]*/g, '').split('.ms-vec-rank').length, part.split('.ms-vec-rank').length, 'no rule of the board is anywhere else');
+	assert.equal(css.replace(/---- Polish: [\s\S]+?---- end Polish: /g, '').split('.ms-vec-rank').length, part.split('.ms-vec-rank').length, 'no rule of the board is anywhere else');
 	const selectors = [...part.matchAll(/([^{};]+)\{/g)].flatMap(([, selector]) => selector.split(',')).map((selector) => selector.trim()).filter((selector) => !selector.startsWith('@'));
 	assert.deepEqual([...new Set(selectors)], ['.ms-vec-rank .ms-vec-plane', '.ms-vec-rank .ms-vec-status[data-room]', '.ms-vec-rank .ms-vec-status[data-room] > span', '.ms-vec-rank .ms-vec-status[data-room]::after', '.ms-vec-rank .ms-vec-feedback', '.ms-vec-rank .ms-chalk-note', '.ms-vec-rank .ms-vec-plane:has(> .ms-chalk-note)', '.ms-vec-rank .ms-vec-steppers', '.ms-vec-rank .ms-chalk-note.is-away', '.ms-vec-rank .ms-vec-side > .ms-board-switch', '.ms-vec-rank .ms-vec-side > .ms-board-refusal', '.ms-vec-rank .ms-vec-side > .ms-choice', '.ms-vec-rank .ms-vec-side > .ms-vec-steppers', '.ms-vec-rank .ms-vec-side > .ms-board-presets'], 'a published vector board matches none');
 	assert.ok(!/\dpx\b|#[0-9a-fA-F]{3,8}\b|--ms-mu|--ms-sigma/.test(part), 'rem only, no color of its own');
