@@ -15,6 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asDifference, runCapture } from '../lib/capture-result.mjs';
 import { STRIPPED_ATTRIBUTES, compareByClass, fixtureEntries } from './capture-vector-islands.mjs';
 import { NORMS_SETUP, partsInForce } from './vector-board-classes.mjs';
 import { withoutUids } from './vector-board-0037.mjs';
@@ -453,6 +454,7 @@ async function writeSet(path, url, labUrl) {
 	compareByClass(first, second, NO_PARTS, {});
 	writeFileSync(path, fixtureText(first));
 	console.log(`wrote ${path}: ${first.length} entries, the same in two runs`);
+	return 'wrote';
 }
 
 async function compareSet(path, url, labUrl, parts) {
@@ -462,12 +464,15 @@ async function compareSet(path, url, labUrl, parts) {
 	const [entries] = await captureRuns(url, labUrl, 1);
 	const found = {};
 	const steady = (list) => list.map((entry) => ({ ...entry, html: withoutUids(entry.html) }));
-	compareByClass(steady(fixture), steady(entries), parts, found);
+	asDifference(() => compareByClass(steady(fixture), steady(entries), parts, found));
 	if (parts.length > 0) for (const [setupId, counts] of Object.entries(found)) console.log(`${setupId}: ${Object.entries(counts).map(([name, count]) => `${name} ${count}`).join(', ')}`);
-	console.log(`vector links match the fixture${parts.length > 0 ? ` by class, with parts (${parts.join(', ')}) in force` : ''}`);
+	return true;
 }
 
-const { write, set, expect, url, labUrl } = optionsOf(process.argv.slice(2));
-const path = fileURLToPath(new URL(`./${SETS[set]}-hydrated.html`, import.meta.url));
-if (write) await writeSet(path, url, labUrl);
-else await compareSet(path, url, labUrl, expect === 'classes' ? partsInForce() : NO_PARTS);
+function main() {
+	const { write, set, expect, url, labUrl } = optionsOf(process.argv.slice(2));
+	const path = fileURLToPath(new URL(`./${SETS[set]}-hydrated.html`, import.meta.url));
+	return write ? writeSet(path, url, labUrl) : compareSet(path, url, labUrl, expect === 'classes' ? partsInForce() : NO_PARTS);
+}
+
+await runCapture(SCRIPT, main);

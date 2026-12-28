@@ -33187,4 +33187,42 @@ async function importMarkdown() {
 	}
 }
 
+// ---- Captures (decision 0037): the last line says how a capture ended ----
+// A caller such as npx can lose the exit code, so the result has to be read from the text. A run that was too slow has
+// compared nothing: it is no match and no difference.
+{
+	const { spawnSync } = await import('node:child_process');
+	const { readdirSync } = await import('node:fs');
+	const run = (capture) => {
+		const { status, stdout, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', `
+			import { TooSlow, asDifference, runCapture } from './scripts/lib/capture-result.mjs';
+			await runCapture('sample', async () => { ${capture} });
+		`], { encoding: 'utf8' });
+		return { status, last: stdout.trimEnd().split('\n').at(-1), stderr };
+	};
+	const CASES = [
+		["console.log('some boards'); return true;", 0, 'sample RESULT: matched', /^$/],
+		["console.error('line 3 differs'); return false;", 1, 'sample RESULT: differs', /line 3 differs/],
+		["asDifference(() => { throw new Error('the cell'); });", 1, 'sample RESULT: differs', /the cell/],
+		["throw new TooSlow('412 ms between two keys');", 1, 'sample RESULT: too slow, nothing compared; run it again', /412 ms/],
+		["throw new Error('no server');", 1, 'sample RESULT: failed, nothing compared', /no server/],
+		["return 'wrote';", 0, 'sample RESULT: wrote the fixtures, nothing compared', /^$/],
+		['return undefined;', 1, 'sample RESULT: failed, nothing compared', /gave no result/],
+	];
+	for (const [capture, status, last, said] of CASES) {
+		const ended = run(capture);
+		assert.deepEqual([ended.status, ended.last], [status, last], capture);
+		assert.match(ended.stderr, said, capture);
+	}
+	// Every capture ends through it, and none ends the process by itself.
+	const captures = readdirSync('scripts/fixtures').filter((name) => /^capture-.*\.mjs$/.test(name));
+	assert.equal(captures.length, 6, 'six captures');
+	for (const name of captures) {
+		const script = readText(`scripts/fixtures/${name}`);
+		assert.match(script, /\bawait runCapture\(/, `${name} says how it ended`);
+		assert.ok(!script.includes('process.exit('), `${name} leaves the exit to it`);
+		assert.ok(!/new Error\([^\n]*too slow/.test(script), `${name} tells a slow run from a difference`);
+	}
+}
+
 console.log('Board check passed.');

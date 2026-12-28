@@ -11,6 +11,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { TooSlow, runCapture } from '../lib/capture-result.mjs';
 import { steadyHandleTags } from './handle-tags.mjs';
 import { KEYBOARD_COMMIT_DELAY_MS } from '../../src/components/react/boardTiming.ts';
 
@@ -273,7 +274,7 @@ const isRefused = async (control) => (await control.getAttribute('aria-disabled'
 function assertAheadOfCommit(sinceMs, where) {
 	const elapsed = performance.now() - sinceMs;
 	if (elapsed < KEYBOARD_COMMIT_DELAY_MS) return;
-	throw new Error(`capture-function-curve-islands: too slow, rerun: ${where} took ${Math.round(elapsed)} ms from a key to the next key or click, past the slider's ${KEYBOARD_COMMIT_DELAY_MS} ms announcement delay`);
+	throw new TooSlow(`${where} took ${Math.round(elapsed)} ms from a key to the next key or click, past the slider's ${KEYBOARD_COMMIT_DELAY_MS} ms announcement delay`);
 }
 
 /**
@@ -415,12 +416,10 @@ async function main() {
 		writeFileSync(SSR_FIXTURE, ssr);
 		writeFileSync(HYDRATED_FIXTURE, hydrated);
 		console.log(`wrote ${SSR_FIXTURE} and ${HYDRATED_FIXTURE}`);
-		return;
+		return 'wrote';
 	}
-	const same = [compare(SSR_FIXTURE, ssr), compare(HYDRATED_FIXTURE, hydrated, withLiveRegionEmptied)].every(Boolean);
-	if (!same) process.exit(1);
-	console.log('function curve islands match the fixtures');
+	return [compare(SSR_FIXTURE, ssr), compare(HYDRATED_FIXTURE, hydrated, withLiveRegionEmptied)].every(Boolean);
 }
 
 // check-boards imports STRIPPED_ATTRIBUTES, so the capture runs only when this file is the script node was given.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await runCapture('capture-function-curve-islands', main);

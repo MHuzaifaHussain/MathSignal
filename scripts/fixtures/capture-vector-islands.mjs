@@ -17,6 +17,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { TooSlow, asDifference, runCapture } from '../lib/capture-result.mjs';
 import { KEYBOARD_COMMIT_DELAY_MS } from '../../src/components/react/boardTiming.ts';
 import { markupBefore0037, withoutUids } from './vector-board-0037.mjs';
 import { NORMS_SETUP, addClasses, compareMarkup, expectedClasses, noClasses, partsInForce } from './vector-board-classes.mjs';
@@ -332,7 +333,7 @@ const isRefused = async (control) => (await control.getAttribute('aria-disabled'
 function assertAheadOfCommit(sinceMs, where) {
 	const elapsed = performance.now() - sinceMs;
 	if (elapsed < KEYBOARD_COMMIT_DELAY_MS) return;
-	throw new Error(`${SCRIPT}: too slow, rerun: ${where} took ${Math.round(elapsed)} ms from a press to the next, past the board's ${KEYBOARD_COMMIT_DELAY_MS} ms announcement delay`);
+	throw new TooSlow(`${where} took ${Math.round(elapsed)} ms from a press to the next, past the board's ${KEYBOARD_COMMIT_DELAY_MS} ms announcement delay`);
 }
 
 /**
@@ -507,17 +508,19 @@ async function main() {
 		writeFileSync(serverPath, fixtureText(server));
 		writeFileSync(hydratedPath, fixtureText(hydrated));
 		console.log(`wrote ${serverPath} and ${hydratedPath}`);
-		return;
+		return 'wrote';
 	}
 	if (expect === 'classes') {
 		const parts = partsInForce();
 		const found = {};
-		compareByClass(fixtureEntries(readFixture(serverPath)), server, parts, found);
-		compareByClass(fixtureEntries(readFixture(hydratedPath)), hydrated, parts, found);
-		if (!reportClasses(found, parts)) process.exit(1);
-	} else if (![compareExactly(serverPath, server), compareExactly(hydratedPath, hydrated)].every(Boolean)) process.exit(1);
-	console.log(`vector islands match the fixtures${expect === 'classes' ? ' by class' : ''}`);
+		asDifference(() => {
+			compareByClass(fixtureEntries(readFixture(serverPath)), server, parts, found);
+			compareByClass(fixtureEntries(readFixture(hydratedPath)), hydrated, parts, found);
+		});
+		return reportClasses(found, parts);
+	}
+	return [compareExactly(serverPath, server), compareExactly(hydratedPath, hydrated)].every(Boolean);
 }
 
 // check-boards imports STRIPPED_ATTRIBUTES, so the capture runs only when this file is the script node was given.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await runCapture(SCRIPT, main);
