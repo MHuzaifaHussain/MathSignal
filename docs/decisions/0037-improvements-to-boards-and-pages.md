@@ -23,7 +23,7 @@ They are fixed in one go and recorded here once, instead of in every board's own
 
 ### Boards: what the reader presses
 4. **Controls stay where they are between two presses.**
-   - A sleeping board is as tall as the board that wakes. The server doesn't know the page's width and wrote every square plane 343 px tall, so 19 of the 22 boards tried jumped up by 18 px at 375 px, and by 73 px at 320 px, as they loaded. The square now holds from the start.
+   - A sleeping board is as tall as the board that wakes. The server doesn't know the page's width and wrote every square plane 343 px tall, so 19 of the 22 boards tried jumped up by 18 px at 375 px, and by 73 px at 320 px, as they loaded. The square now holds from the start, and once awake it still grows with a handwritten note under it.
    - The forecast board keeps the room of the tangent's line ([0036](0036-function-curve-honest-forecast.md) item 7), and the ranking boards draw their switch, step buttons and presets right under the plane ([0030](0030-vector-rank.md) item 6).
 5. **A press takes the dot under it.** On the vector boards two dots can stand one square apart, about 25 px on a phone, where the grab circle of one covered the other. The circles now end short of the next grid point.
 6. **A slider's knob keeps clear of its label.** At the lowest stop it stood 1 px from the last letter of a long label, and its focus ring lay on that letter. The track now starts half a rem later, where the label shares its row.
@@ -40,7 +40,7 @@ They are fixed in one go and recorded here once, instead of in every board's own
 
 ### Boards: tables, units and print
 10. **Numbers stay whole.** On the regression board a number keeps its "cm" or "cm²" on the same line. The ranking boards' cells don't break inside "(−2, −1)" or after "≈", and the 1 in "Scale to length 1" stays with its word.
-11. **A table that scrolls in its box keeps its caption in view,** and the regression table keeps every line between its rows. In print the ranking boards drop their step buttons, and the regression table no longer leaves its header alone at the foot of a sheet.
+11. **A table that scrolls in its box keeps its caption in view,** and the regression table keeps every line between its rows. In print the ranking boards drop their step buttons, and the regression table no longer leaves its header alone at the foot of a sheet. A program longer than a sheet may break between sheets, with its file name beside its first lines.
 
 ### Pages
 12. **Punctuation stays with its formula.** A browser may break a line on either side of a formula, so a full stop could start a line alone, or an opening parenthesis end one. On the 48 pages with formulas that happened 29 times at 1,280 px, 67 times at 375 px and 149 times at 320 px with a 24 px font; now never. A build step (`src/design/formula-marks.mjs`) puts the formula and the marks that touch it in one span that doesn't break. A long formula still breaks between its other pieces. The build reads every finished page and fails on a loose mark (`src/design/loose-marks.mjs`).

@@ -3487,9 +3487,10 @@
 /* ---- end Polish: trays on the narrowest pages ---- */
 /* ---- Polish: a sleeping plane fills its square (decision 0037) ---- */
 /* The server can't measure the page, so it writes a height for the drawing that is right at one width only. Without the
- * zero minimum that height stretched a phone's square until the board woke, and everything under it moved up then. */
-.ms-vec-plane,
-.ms-fncurve-plane {
+ * zero minimum that height stretched a phone's square until the board woke, and everything under it moved up then. Only
+ * while it sleeps: once awake the plane must grow with a handwritten note under it, or the note lies on the readouts. */
+.ms-vec-plane:has(> .MafsView:empty),
+.ms-fncurve-plane:has(> .MafsView:empty) {
 	min-block-size: 0;
 }
 

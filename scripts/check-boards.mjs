@@ -32291,7 +32291,10 @@ async function importMarkdown() {
 	assert.deepEqual([...planes].sort(), ['ms-fncurve-plane', 'ms-reg-plane', 'ms-vec-plane']);
 	for (const plane of planes) {
 		const own = declarationsOf(`.${plane}`);
-		assert.ok(own.includes('aspect-ratio: 1;') && own.includes('min-block-size: 0;'), `.${plane} is square whatever is inside`);
+		// The regression board's plane holds nothing but its drawing, so there the zero may stay when it wakes.
+		const zeroOn = plane === 'ms-reg-plane' ? own : declarationsOf(`.${plane}:has(> .MafsView:empty)`);
+		assert.ok(own.includes('aspect-ratio: 1;') && zeroOn.includes('min-block-size: 0;'), `.${plane} is square whatever is inside while it sleeps`);
+		if (plane !== 'ms-reg-plane') assert.ok(!own.includes('min-block-size'), `.${plane} grows with a note under it once it is awake`);
 		const asleep = declarationsOf(`.${plane} > .MafsView:empty`);
 		assert.ok(asleep.includes('min-block-size: 100%;') && asleep.includes('max-block-size: 100%;'), `.${plane}: an empty drawing is as tall as the square`);
 	}
