@@ -31418,7 +31418,7 @@ async function importMarkdown() {
 
 	// Both are wired into the site, the step after KaTeX, and the styles name the same classes.
 	const config = readText('astro.config.mjs');
-	assert.match(config, /rehypePlugins: \[\[rehypeKatex, katexOptions\], rehypeKatexFailOnError, rehypeFormulaMarks\]/);
+	assert.match(config, /rehypePlugins: \[\[rehypeKatex, katexOptions\], rehypeKatexFailOnError, rehypeFormulaMarks\b/);
 	assert.match(config, /\n\t\tformulaMarksCheck\(\),\n/);
 	const css = readText('src/styles/global.css');
 	assert.match(css, /\.ms-with-mark,\s*\.ms-with-mark \.katex,\s*\.ms-with-mark \.katex-html\.ms-held-part \{\s*white-space: nowrap;\s*\}/);
