@@ -193,7 +193,7 @@ The board-wide rules win over every page flow, as in 0018 and 0027: one ochre el
   - 0032's column holds the finger drags as well, which are what the bell and the z board pay for. It also holds small label fixes made between the two boards, 14 to 230 bytes on the FunctionCurve pages.
   - 0036 added at most 1 request and 231 bytes, on activation functions, within its limits.
   - 0030 added 1 request and 1,110 bytes to each vector page, past its limit of 459 bytes, because two islands now share the plane, the step buttons and the label search. The growth was accepted: the route inside VectorBoard2D cost more, and the third route needed an import that only the bundler uses (0030).
-  - 0037 added 2,427 bytes to each vector page, 465 to 523 bytes to each FunctionCurve page, and 1 request and 691 bytes to the home, normal distribution and z-scores pages. Every other page got at most 148 bytes more.
+  - 0037 added 2,478 bytes to each vector page, 465 to 523 bytes to each FunctionCurve page, and 1 request and 691 bytes to the home, normal distribution and z-scores pages. Every other page got at most 187 bytes more.
   - The limits of item 9 held this record's own growth, and were met. Later boards have since taken the entry (22 requests, 43,257 bytes) and every page total past them. Each later board is held by the limits in its own record, against the build before it. So `--release-line` now exits with 1 on all eight pages, by decision and not by accident.
 
 ## Alternatives considered
