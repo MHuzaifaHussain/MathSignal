@@ -141,6 +141,19 @@ starlight-toc a[aria-current='true']:hover {
 	text-underline-offset: 0.3em;
 }
 
+/* ── The "On this page" panel scrolls by itself under the fixed header. Without this room, stepping back through a long list
+ * with Shift+Tab put the focused link under the header (WCAG 2.4.11, decision 0037). ── */
+.right-sidebar {
+	scroll-padding-block: calc(var(--sl-nav-height) + 0.5rem) 0.5rem;
+}
+
+/* ── Row headers in text tables (src/design/row-headers.mjs, decision 0037) look like the cells they were: they are there
+ * for screen readers, and a page that wants a bold label writes one. ── */
+.sl-markdown-content tbody th:not(:where(.not-content *)) {
+	color: inherit;
+	font-weight: inherit;
+}
+
 /* ── "On this page" panel (desktop): a quiet label instead of an 18px heading, and a hanging indent so a
  * wrapped entry ("Where the normal distribution / shows up in ML") reads as one item, not two.
  * --depth and --pad-inline come from Starlight's TableOfContentsList; recheck on upgrade. ── */

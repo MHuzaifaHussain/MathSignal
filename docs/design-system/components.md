@@ -64,7 +64,7 @@ The components behind the spine-and-folds template ([decision 0008](../decisions
 | `Simpler` | `label`, `id?` | A new picture, analogy or numbers for a beginner. Never a repeat of the spine |
 | `GoDeeper` | `label`, `id?` | Derivations, edge cases, generalizations |
 | `Analogy` | `breaks` (required) | The everyday section's text, followed by a bold "Where this picture breaks." paragraph from `breaks`. Plain prose, no box |
-| `NotationKey` | `symbols` (ids from `src/data/notation.mjs`) | Symbol / Say it / Meaning table. Unknown ids fail the build |
+| `NotationKey` | `symbols` (ids from `src/data/notation.mjs`) | Symbol / Say it / Meaning table; on a phone each symbol is a small block, with the meaning at full width. Unknown ids fail the build |
 | `PreciseStatement` | none | The always-visible exact definition with its conditions (`id="precise-statement"`) |
 | `StepThrough` | `title`, `rigor?` (`sketch` \| `full`) | A numbered derivation, labeled "sketch" unless it is a full proof. Put an ordered list in the slot |
 | `WorkedExample` | `number`, `title`, `faded?` | A worked example. With `faded`, the solution goes in `<div slot="solution">` and sits behind an "Answer" fold |

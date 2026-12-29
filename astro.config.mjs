@@ -9,6 +9,7 @@ import { katexOptions, rehypeKatexFailOnError } from './src/design/katex.mjs';
 import { remarkFormulaQuotes } from './src/design/formula-quotes.mjs';
 import { formulaQuotesCheck } from './src/design/formula-quotes-check.mjs';
 import { rehypeFormulaMarks } from './src/design/formula-marks.mjs';
+import rehypeRowHeaders from './src/design/row-headers.mjs';
 import { formulaMarksCheck } from './src/design/loose-marks.mjs';
 import { DOMAINS } from './src/design/domains.mjs';
 import { REPOSITORY_URL, SITE_DESCRIPTION, SITE_URL, SOCIAL_CARD } from './src/seo/site.mjs';
@@ -33,7 +34,7 @@ export default defineConfig({
 		// The unified pipeline keeps remark-math + rehype-katex working.
 		processor: unified({
 			remarkPlugins: [remarkMath, remarkFormulaQuotes],
-			rehypePlugins: [[rehypeKatex, katexOptions], rehypeKatexFailOnError, rehypeFormulaMarks],
+			rehypePlugins: [[rehypeKatex, katexOptions], rehypeKatexFailOnError, rehypeFormulaMarks, rehypeRowHeaders],
 		}),
 	},
 	integrations: [

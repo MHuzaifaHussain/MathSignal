@@ -22103,8 +22103,8 @@ function curveRuntimeImports(start) {
 		assert.deepEqual(scope && both(scope), state.preset === 'coins-10' ? SCOPE : null, `${where}: the scope line, only off the preset asked about`);
 		assert.deepEqual(say.statusLine(state).visible, `${COINS[state.preset].name} are flipped. X counts the heads.${answered ? '' : ASK}`);
 		keep(say.statusLine(state), say.boardLabel(state), say.readoutLines(state), say.feedbackLine(state), scope, cells(table), say.tableFoldBody(state));
-		// ReadPair takes plain text, so the page speaks this output from its visible form ("u = 0.5, not in use yet."): the
-		// gate's NVDA pass listens to it in browse mode, and this keeps the words any later spoken form would use.
+		// The page says this output in words of its own since decision 0037 ("u equals 0.5, not in use yet."). The gate's NVDA
+		// pass listens to it in browse mode, and this keeps those words.
 		if (st.controlsFor(state).includes('readBack')) keep(say.readBackOutput(state));
 	};
 	for (const x of stops(COINS['coins-4'])) for (const guess of GUESSES) for (const tableOpen of [false, true]) sweepState({ ...before(x, guess), tableOpen }, `cdf-stairs before Check, ${x}, guess ${guess}`);
@@ -33291,6 +33291,28 @@ async function importMarkdown() {
 	const side = board.slice(board.indexOf('<div className="ms-vec-side">'), board.indexOf('<VectorSteppers'));
 	assert.ok(side.includes('ms-vec-readouts') && side.includes('ms-vec-lists') && !/tabIndex|<button|<a |TraySlider|TrayChoice/.test(side), 'nothing to focus between the plane and the buttons');
 	assert.ok(!/tabIndex|<button|<a /.test(readText('src/components/react/vectorBoard/ColumnVector.tsx')), 'a column vector takes no focus');
+}
+
+// ---- Text tables: every row has its header (decision 0037) ----
+{
+	const { default: rehypeRowHeaders } = await import('../src/design/row-headers.mjs');
+	const text = (value) => ({ type: 'text', value });
+	const element = (tagName, ...children) => ({ type: 'element', tagName, properties: {}, children });
+	const rowOf = (...cells) => element('tr', text('\n'), ...cells);
+	const formula = element('td', element('span', text('n')));
+	formula.properties = { align: 'right' };
+	const table = element('table', element('thead', rowOf(element('th', text('Rule')), element('th', text('Formula')))), element('tbody', rowOf(element('td', text('Power')), element('td', text('x'))), rowOf(formula, element('td', text('y'))), rowOf(element('td'), element('td', text('z'))), rowOf(element('th', text('own')), element('td', text('w')))));
+	rehypeRowHeaders()({ type: 'root', children: [element('div', table)] });
+	const cells = table.children[1].children.map((row) => row.children.filter(({ type }) => type === 'element').map(({ tagName, properties }) => `${tagName}${properties.scope ? ` ${properties.scope}` : ''}`));
+	assert.deepEqual(cells, [['th row', 'td'], ['th row', 'td'], ['td', 'td'], ['th', 'td']], 'the first cell, unless it is empty or a header already');
+	assert.deepEqual(formula.properties, { align: 'right', scope: 'row' }, 'a cell keeps its own alignment');
+	assert.match(readText('astro.config.mjs'), /rehypePlugins: \[[^\n]*\brehypeRowHeaders\]/, 'the build runs it');
+	assert.match(readText('src/styles/global.css'), /\.sl-markdown-content tbody th:not\(:where\(\.not-content \*\)\) \{\s*color: inherit;\s*font-weight: inherit;/, 'a row header looks like the cell it was');
+
+	const notation = readText('src/components/NotationKey.astro').replace(/\r\n/g, '\n');
+	assert.match(notation, /<th scope="row" role="rowheader" class:list=/);
+	for (const role of ['table', 'rowgroup', 'row', 'columnheader', 'rowheader', 'cell']) assert.ok(notation.includes(`role="${role}"`), `the notation table says its role ${role}, since a phone's layout changes display`);
+	assert.match(notation, /@media \(max-width: 40rem\) \{[\s\S]*\.notation-key \.meaning \{\s*flex: 1 1 100%;/, 'on a phone the meaning has the full width');
 }
 
 console.log('Board check passed.');

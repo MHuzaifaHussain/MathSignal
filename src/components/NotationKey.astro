@@ -16,21 +16,23 @@ const rows = symbols.map((key) => {
 });
 ---
 
-<table class="notation-key" aria-label="Notation">
-	<thead>
-		<tr>
-			<th scope="col">Symbol</th>
-			<th scope="col">Say it</th>
-			<th scope="col">Meaning</th>
+{/* The roles are the elements' own. They are written out because the phone layout below changes `display`, and a browser may then stop
+   treating the elements as a table. */}
+<table class="notation-key" role="table" aria-label="Notation">
+	<thead role="rowgroup">
+		<tr role="row">
+			<th scope="col" role="columnheader">Symbol</th>
+			<th scope="col" role="columnheader">Say it</th>
+			<th scope="col" role="columnheader">Meaning</th>
 		</tr>
 	</thead>
-	<tbody>
+	<tbody role="rowgroup">
 		{
 			rows.map((row) => (
-				<tr>
-					<td class:list={['symbol', { 'symbol-wraps': row.wraps }]} set:html={row.html} />
-					<td>{row.say}</td>
-					<td>
+				<tr role="row">
+					<th scope="row" role="rowheader" class:list={['symbol', { 'symbol-wraps': row.wraps }]} set:html={row.html} />
+					<td role="cell">{row.say}</td>
+					<td role="cell" class="meaning">
 						{row.meaning}
 						{row.note && <span class="note">{row.note}</span>}
 					</td>
@@ -52,5 +54,45 @@ const rows = symbols.map((key) => {
 		margin-block-start: 0.25rem;
 		font-size: 0.9375rem;
 		color: var(--ms-ink-muted);
+	}
+
+	/* On a phone three columns leave the meaning about 126px, so a table of 20 symbols grew to eight screens. There each
+	 * symbol and how to say it share a line, and the meaning has the full width under them (decision 0037). */
+	@media (max-width: 40rem) {
+		.notation-key thead {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.notation-key tbody {
+			display: block;
+		}
+
+		.notation-key tbody tr {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 0.25rem 1rem;
+			padding-block: 0.75rem;
+			border-block-end: 1px solid var(--ms-rule);
+		}
+
+		.notation-key tbody :is(th, td) {
+			margin: 0;
+			padding: 0;
+			border: 0;
+		}
+
+		.notation-key td:not(.meaning) {
+			flex: 1 1 8rem;
+		}
+
+		.notation-key .meaning {
+			flex: 1 1 100%;
+		}
 	}
 </style>

@@ -55,6 +55,10 @@ They are fixed in one go and recorded here once, instead of in every board's own
     - **Steppers and the code runner.** A row of the candy steppers puts the count beside its face and the minus and plus under them. The runner's status goes under its button, where an empty one takes no room. Line numbers give the code its room back, and a long file name wraps.
     - The forecast board vanished from pages narrower still, because its axis name "average" was wider than the plane and that counted as an error. Now a label wider than its plane is left out on planes under 76 px. From 76 px on it still stops the board, on purpose: there it is a mistake in the setup.
     - The regression board's plane takes the whole frame when the frame is at most 6rem wide, without the numbers beside it. They had left it 18 px of 90.
+17. **Every row of a text table has a header.** Markdown writes plain cells only, so a screen reader that moved down a column never said which row it was in. A build step (`src/design/row-headers.mjs`) makes the first cell of each row its header; on this site the first column always names the row. It looks as before. Considered: a mark in the page for tables that want it, which every new table could forget.
+18. **On a phone each symbol of the notation table is a small block:** the symbol and how to say it on one line, the meaning under them at full width. Three columns had left the meaning about 126 px, so 20 symbols took 6,900 px. Over all pages the notation is 44% shorter at 375 px, and the same as before on wider pages.
+19. **Focus stays in sight in the "On this page" panel.** Shift+Tab through a long list put the focused link under the fixed header.
+20. **Long program output takes focus while it scrolls,** because Safari gives such a box no tab stop of its own.
 
 ## Consequences
 - **What the pages pay,** all of this together (gzip level 9, without React's client script, against the build with the last week-3 board):
