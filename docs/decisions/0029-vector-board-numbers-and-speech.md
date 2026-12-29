@@ -49,7 +49,7 @@ Three published pages use this board: vectors, the dot product, and linear combi
   | every other page with a board | | the same | nothing |
 
   The vector pages were expected to grow by 0.8 to 1.3 KB, with a limit of 1.5 KB. The measured growth is past both, without a new request, and the owner accepted it. [0035](0035-distribution-curve.md)'s Consequences hold the account of every page, board by board.
-- Heights of `city-walk` at 375 px with the table folded (0021 estimated 800 and 1,120 px)): 933 px before Check, on the pin (−5, −5), and 1,394 px after it, on Nested shapes with Blocks.
+- Heights of `city-walk` at 375 px with the table folded (0021 estimated 800 and 1,120 px)): 933 px before Check, on the pin (−5, −5), and 1,426 px after it, on Nested shapes with Blocks.
 - Widest tables at 320 px, against the tray's inner width of 254, 238 and 222 px at 16, 20 and 24 px default fonts:
 
   | Setup | 16 px | 20 px | 24 px |

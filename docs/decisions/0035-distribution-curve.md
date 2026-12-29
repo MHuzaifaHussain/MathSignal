@@ -179,9 +179,9 @@ The board-wide rules win over every page flow, as in 0018 and 0027: one ochre el
   | integrals | 17, 70,719 | 18, 71,595 | 18, 71,826 | 19, 72,090 | 20, 72,310 | 21, 72,521 | 21, 72,986 |
   | logarithms and exponentials | 19, 75,492 | 20, 76,301 | 20, 76,529 | 21, 77,023 | 22, 77,243 | 23, 77,470 | 23, 77,969 |
   | activation functions | 19, 74,110 | 20, 74,996 | 20, 75,224 | 21, 75,494 | 22, 75,725 | 23, 75,942 | 23, 76,441 |
-  | vectors, dot product, linear combinations and span | 16, 67,681 | 17, 67,898 | 17, 70,416 | 18, 70,675 | 19, 70,838 | 20, 71,948 | 20, 74,375 |
+  | vectors, dot product, linear combinations and span | 16, 67,681 | 17, 67,898 | 17, 70,416 | 18, 70,675 | 19, 70,838 | 20, 71,948 | 20, 74,426 |
   | Bayes' theorem, base rate fallacy, law of total probability, naive Bayes | 9, 42,307 | 10, 42,522 | the same | the same | the same | the same | 10, 42,636 |
-  | sample spaces, probability axioms, conditional probability, independence, independence vs mutual exclusivity, Monty Hall | 11, 22,170 | 12, 22,389 | the same | the same | 13, 22,563 | the same | 13, 22,711 |
+  | sample spaces, probability axioms, conditional probability, independence, independence vs mutual exclusivity, Monty Hall | 11, 22,170 | 12, 22,389 | the same | the same | 13, 22,563 | the same | 13, 22,750 |
   | random variables, expectation and variance, linearity of expectation | 19, 42,467 | 20, 42,822 | the same | 20, 42,860 | 21, 43,040 | 22, 43,140 | 22, 43,257 |
   | binomial distribution | 19, 42,467; total 22, 51,799 | 20, 42,822; total 24, 52,432 | the same | 20, 42,860; total 25, 52,649 | 21, 43,040; total 26, 52,846 | 22, 43,140; total 27, 52,940 | 22, 43,257; total 27, 53,052 |
   | density functions | 19, 42,467; total 21, 50,835 | 20, 42,822; total 23, 51,746 | the same | 20, 42,860; total 24, 51,961 | 21, 43,040; total 25, 52,140 | 22, 43,140; total 26, 52,237 | 22, 43,257; total 26, 52,350 |
