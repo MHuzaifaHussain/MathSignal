@@ -30838,7 +30838,9 @@ async function rankWords() {
 		const orderOf = (part) => Number(css.match(new RegExp(`\\.ms-vec-rank \\.ms-vec-side > \\.${part}(?:, [^{]*)? \\{ order: (-\\d);`))?.[1]);
 		assert.deepEqual(['ms-board-switch', 'ms-choice', 'ms-board-presets'].map(orderOf), [-3, -2, -1], 'right under the plane: the switch, Move and the step buttons, the presets, and only then what changes length');
 		assert.ok(css.includes('.ms-vec-rank .ms-vec-side > .ms-choice, .ms-vec-rank .ms-vec-side > .ms-vec-steppers { order: -2; }'));
-		assert.equal(css.match(/\.ms-vec[^{}]*\{[^{}]*\border: /g).length, 3, 'no other rule changes the order of a vector board');
+		const ordered = [...css.matchAll(/([^{}]*\.ms-vec[^{}]*)\{[^{}]*\border: /g)].map(([, selector]) => selector.trim());
+		assert.deepEqual(ordered.filter((selector) => !selector.includes('.ms-vec-rank ')), ['.ms-vec-side > .ms-vec-steppers'], 'beside these three only the step buttons of every vector board (decision 0037), a weaker rule than this board\'s own');
+		assert.equal(ordered.length, 4, 'no other rule changes the order of a vector board');
 		assert.match(css, /\.ms-vec-side \{ display: grid;/);
 		assert.ok(css.includes('.ms-vec-rank .ms-chalk-note.is-away { visibility: hidden; }'));
 	}
