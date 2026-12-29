@@ -335,7 +335,7 @@ assert F(dot(q, x2), 4 * 5) == F(4, 5) and F(dot(q, x3), 4 * 2) == 1
 assert [squared_distance(q, x) for x in stored] == [2, 9, 4]
 assert four(math.sqrt(2)) == "1.4142" and four(math.sqrt(10)) == "3.1623"
 assert winners(q, stored) == (1, 2, 0)  # three measures, three winners
-assert cosine_squared((1, 1), (1, 2)) == F(9, 10)  # the textbook's pair, same cosine as q and x1
+assert cosine_squared((1, 1), (1, 2)) == F(9, 10)  # another pair with the same cosine as q and x1
 
 # One identity ties the three together.
 for x in stored:
