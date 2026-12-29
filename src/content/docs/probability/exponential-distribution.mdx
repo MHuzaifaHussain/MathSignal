@@ -228,7 +228,7 @@ If you reach the stop at a random moment, your average wait is the full 10 minut
 
 <GoDeeper label="why you land in a long gap" id="bus-paradox">
 
-Long gaps cover more of the clock than short ones, so a random moment is more likely to fall in a long gap. A gap's chance of catching you is proportional to its length, which makes the average length of the gap you land in 𝔼[T²]/𝔼[T] = 200/10 = 20 minutes, twice the average gap. You land halfway through it on average, so you wait 10. The 20 is this page's own calculation, and the simulation below checks it.
+Long gaps cover more of the clock than short ones, so a random moment is more likely to fall in a long gap. A gap's chance of catching you is proportional to its length, which makes the average length of the gap you land in 𝔼[T²]/𝔼[T] = (100 + 10²)/10 = 20 minutes, twice the average gap. You land halfway through it on average, so you wait 10. The 20 is this page's own calculation, and the simulation below checks it.
 
 The same thing happens whenever you sample things by the time they cover. Look at the user sessions open right now, and long sessions are over-represented.
 
@@ -625,7 +625,7 @@ The email. The wait for a six is counted in whole rolls, so it is geometric. Rol
     The density is tallest at 0. With buses every 10 minutes, the first 2.5 minutes hold 0.2212 of the chance and 10 to 12.5 minutes only 0.0814.
   </Mistake>
   <Mistake wrong="After a long wait, the next bus is due.">
-    For an exponential wait, the chance of 10 more minutes is 0.3679 however long you have waited. Only a timetable makes a bus due.
+    With buses every 10 minutes on average, the chance of waiting more than 10 more minutes is 0.3679, however long you have waited. Only a timetable makes a bus due.
   </Mistake>
   <Mistake wrong="λ is the average wait.">
     λ is a rate, in events per minute, and the mean wait is 1/λ. A rate of 0.1 a minute means 10 minutes on average.

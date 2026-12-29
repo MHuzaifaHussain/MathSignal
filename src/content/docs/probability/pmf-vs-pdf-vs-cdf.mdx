@@ -64,7 +64,7 @@ import DistributionCurve from "../../../components/react/DistributionCurve.tsx";
 
 <Analogy breaks="A real staircase has a top step. A running total may not: for a count with no largest value, like the number of rolls until a first six, the climb gets closer and closer to the top without ever reaching it. And some quantities need both pictures at once, a step and then a ramp. Rainfall is one: it is exactly 0 on many days, and any amount above 0 on the others.">
 
-Picture a staircase whose steps have different heights. Each step stands at one possible value, say a number of heads, and its height is how likely that value is. All the heights together make 1, the whole climb. You can ask two questions about any step. How tall is it? That is the chance of that one value, which the probability mass function (PMF) gives. And how high have you climbed once you are on it, counting every step so far? That is the running total, the CDF. A tall step means a likely value.
+Picture a staircase whose steps have different heights. Each step stands at one possible value, say a number of heads, and its height is how likely that value is. All the heights together make 1, the whole climb. You can ask two questions about any step. How tall is it? That is the chance of that one value, which the probability mass function (PMF) gives. And how high have you climbed once you are on it, counting every step so far? That is the running total, the CDF.
 
 Some quantities have no steps. Pour a bag of sand along a 4 cm ruler, then walk along the ruler with a scoop and collect all the sand to your left. The amount in your scoop rises smoothly, from nothing at the start of the ruler to the whole bag at the end, so this climb is a ramp. The height of the pile at each point is the probability density function (PDF), and the share of the bag in your scoop is the CDF. Only the shape of the climb differs.
 
@@ -352,7 +352,7 @@ Solving F(x) = u gives x = 2√u for u up to 1/4, and x = 4 − √(12(1 − u))
 
 ### Quantiles and the pinball loss
 
-The τ-quantile of X is the value where the CDF first reaches τ, written F⁻¹(τ). At τ = 1/2 it is the median. For a continuous variable, that is where the CDF equals 0.5 (Deisenroth and coauthors, §6.4.1, p. 188) <Cite id="deisenroth2020" />. Stairs can jump past 0.5, as four coins do at 2 heads. At τ = 0.9 it is the 90th percentile.
+The τ-quantile of X is the value where the CDF first reaches τ, written F⁻¹(τ). At τ = 1/2 it is the median. For a continuous variable, that is where the CDF equals 0.5 (Deisenroth and coauthors, §6.4.1, p. 188) <Cite id="deisenroth2020" />. Stairs can jump past 0.5, as four coins do at 2 heads. The 0.9-quantile is also called the 90th percentile.
 
 A model trained on [squared error](/ml/loss-functions/#each-prediction-gets-a-penalty) predicts a mean. To predict a quantile, train it on the pinball loss. For an outcome y and a guess ŷ,
 
