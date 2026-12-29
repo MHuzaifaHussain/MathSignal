@@ -33258,4 +33258,13 @@ async function importMarkdown() {
 	for (const changed of CHANGES) assert.throws(() => compareFormatterOnly(record(drawn), record(changed), []), /drawing\.(?:arc|dots)/, JSON.stringify(changed));
 }
 
+// ---- Print: a program's file name stays with its first lines (decision 0037) ----
+{
+	const css = readText('src/styles/global.css').replace(/\r\n/g, '\n');
+	const start = css.indexOf('@media print {');
+	const print = css.slice(start, css.indexOf('\n}\n', start));
+	assert.match(print, /\.expressive-code,\s*\.sl-markdown-content \.expressive-code figure,\s*\.sl-markdown-content \.expressive-code pre \{\s*break-inside: auto;/, 'code may break between sheets');
+	assert.match(print, /\.expressive-code figcaption \{\s*break-after: avoid;/, 'its name goes with it');
+}
+
 console.log('Board check passed.');

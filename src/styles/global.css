@@ -202,6 +202,18 @@ starlight-toc a[aria-current='true']:hover {
 	.sl-markdown-content .ms-ui-label {
 		break-after: avoid;
 	}
+
+	/* A program longer than a sheet can't stay whole. Starlight's print rule tries, and leaves the file's name alone on one
+	 * sheet and the program on the next. So code may break, and its name stays with the first lines (decision 0037). */
+	.sl-markdown-content .expressive-code,
+	.sl-markdown-content .expressive-code figure,
+	.sl-markdown-content .expressive-code pre {
+		break-inside: auto;
+	}
+
+	.sl-markdown-content .expressive-code figcaption {
+		break-after: avoid;
+	}
 }
 
 /* ── Buttons: 4px corners like every other control (no pills), 44px tall ── */
