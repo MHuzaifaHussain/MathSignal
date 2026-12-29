@@ -177,7 +177,7 @@ export default function CurveBoard({ setup: setupId }: { setup: string }) {
       {readBack && draws("readBack") && (
         <ReadPair
           label={controlLabels.readBack}
-          output={readBackOutput(state).visible}
+          output={<SpokenText line={readBackOutput(state)} />}
           names={{ fewer: chanceButtons.smaller, more: chanceButtons.larger }}
           refused={{ fewer: chanceRefusal(-1), more: chanceRefusal(1) }}
           ids={chanceIds}

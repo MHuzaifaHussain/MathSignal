@@ -1,10 +1,11 @@
+import type { ReactNode } from "react";
 import { RefusalNote, refusedBy } from "../guided/refusal.tsx";
 
 interface ReadPairProps {
   /** The group's name, e.g. "Read the bar for". */
   label: string;
   /** "Reading the bar for 2 heads.": shown between the buttons. */
-  output: string;
+  output: ReactNode;
   names: { fewer: string; more: string };
   /** The refusal text for each direction right now, or null when that press would go through. */
   refused: { fewer: string | null; more: string | null };

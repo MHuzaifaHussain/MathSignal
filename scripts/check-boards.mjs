@@ -33315,4 +33315,13 @@ async function importMarkdown() {
 	assert.match(notation, /@media \(max-width: 40rem\) \{[\s\S]*\.notation-key \.meaning \{\s*flex: 1 1 100%;/, 'on a phone the meaning has the full width');
 }
 
+// ---- Accessibility: focus in the page list, a spoken chance, and long program output (decision 0037) ----
+{
+	const css = readText('src/styles/global.css').replace(/\r\n/g, '\n');
+	assert.match(css, /\n\.right-sidebar \{\s*scroll-padding-block: calc\(var\(--sl-nav-height\) \+ 0\.5rem\) 0\.5rem;/, 'a focused link of "On this page" stops below the fixed header');
+	assert.match(readText('src/components/react/distributionCurve/CurveBoard.tsx'), /output=\{<SpokenText line=\{readBackOutput\(state\)\} \/>\}/, 'Read back says "u equals 0.5"');
+	const runner = readText('src/components/react/PyRunControls.tsx').replace(/\r\n/g, '\n');
+	assert.ok(runner.includes('setOutputScrolls(box !== null && box.scrollHeight > box.clientHeight + 1);') && runner.includes('tabIndex={outputScrolls ? 0 : undefined}'), 'output that scrolls takes focus, and only then');
+}
+
 console.log('Board check passed.');

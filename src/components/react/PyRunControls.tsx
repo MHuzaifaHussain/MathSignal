@@ -32,6 +32,13 @@ export default function PyRunControls({ code }: PyRunControlsProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [output, setOutput] = useState<OutputChunk[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
+  /** Safari gives a box that scrolls no tab stop of its own, so long output gets one here while it overflows (decision 0037). */
+  const [outputScrolls, setOutputScrolls] = useState(false);
+  const outputRef = useRef<HTMLOutputElement | null>(null);
+  useEffect(() => {
+    const box = outputRef.current;
+    setOutputScrolls(box !== null && box.scrollHeight > box.clientHeight + 1);
+  }, [output, errorMessage]);
 
   const terminateWorker = useCallback(() => {
     workerRef.current?.terminate();
@@ -107,7 +114,7 @@ export default function PyRunControls({ code }: PyRunControlsProps) {
         </p>
       </div>
       {hasOutput && (
-        <output className="ms-runner-output" aria-label="Program output">
+        <output ref={outputRef} className="ms-runner-output" aria-label="Program output" tabIndex={outputScrolls ? 0 : undefined}>
           {output.map((chunk, index) => (
             <span key={index} className={chunk.stream === "stderr" ? "ms-runner-stderr" : undefined}>
               {chunk.text}
