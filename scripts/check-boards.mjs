@@ -33267,4 +33267,28 @@ async function importMarkdown() {
 	assert.match(print, /\.expressive-code figcaption \{\s*break-after: avoid;/, 'its name goes with it');
 }
 
+// ---- Polish: Reset stays beside Table view (decision 0037) ----
+{
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	const [open, close] = ['/* ---- Polish: Reset stays beside Table view (decision 0037) ---- */', '/* ---- end Polish: Reset stays beside Table view ---- */'];
+	assert.ok(css.split(open).length === 2 && css.split(close).length === 2, 'its rule stands once, between its marks');
+	assert.match(css.slice(css.indexOf(open), css.indexOf(close)), /\n\.ms-board-tray \.ms-board-table-fold \{\s*order: 1;\s*\}/, 'on every board, also where a wrapper holds the tray');
+	const board = readText('src/components/react/Board.tsx').replace(/\r\n/g, '\n');
+	assert.ok(board.indexOf('{tray}') < board.indexOf('onClick={onReset}'), 'Reset is the last control of the tray, with no order of its own');
+}
+
+// ---- Polish: step buttons right under the plane on every vector board (decision 0037) ----
+{
+	const css = readText('src/styles/components.css').replace(/\r\n/g, '\n');
+	const [open, close] = ['/* ---- Polish: step buttons right under the plane (decision 0037) ---- */', '/* ---- end Polish: step buttons right under the plane ---- */'];
+	assert.ok(css.split(open).length === 2 && css.split(close).length === 2, 'its rule stands once, between its marks');
+	assert.match(css.slice(css.indexOf(open), css.indexOf(close)), /\n\.ms-vec-side > \.ms-vec-steppers \{\s*order: -1;\s*\}/);
+	assert.match(css, /\n\.ms-vec-side \{\s*display: grid;/, 'order works on the items of a grid');
+	// Drawn before the readouts and the lists, the buttons come after them in the page: neither may take focus.
+	const board = readText('src/components/react/VectorBoard2D.tsx').replace(/\r\n/g, '\n');
+	const side = board.slice(board.indexOf('<div className="ms-vec-side">'), board.indexOf('<VectorSteppers'));
+	assert.ok(side.includes('ms-vec-readouts') && side.includes('ms-vec-lists') && !/tabIndex|<button|<a |TraySlider|TrayChoice/.test(side), 'nothing to focus between the plane and the buttons');
+	assert.ok(!/tabIndex|<button|<a /.test(readText('src/components/react/vectorBoard/ColumnVector.tsx')), 'a column vector takes no focus');
+}
+
 console.log('Board check passed.');

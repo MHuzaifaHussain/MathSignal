@@ -50,7 +50,7 @@ interface VectorSteppersProps {
 }
 
 /**
- * The keyboard path for every handle, always visible under the readouts: one group per movable vector, named by it,
+ * The keyboard path for every handle, always visible and drawn right under the plane: one group per movable vector, named by it,
  * with − / + buttons per axis in normal tab order. Refused presses stay focusable with aria-disabled and point at a
  * visible note. Focus or hover on a row links it to its arrow on the plane. The read-only coordinate table is
  * behind Table view (decision 0017); these buttons never fold with it.

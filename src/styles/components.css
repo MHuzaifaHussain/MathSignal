@@ -3547,6 +3547,23 @@
 }
 /* ---- end Polish: the regression plane on the narrowest pages ---- */
 
+/* ---- Polish: Reset stays beside Table view (decision 0037) ---- */
+/* An open table pushed Reset to the next line, and a slider in the switch's row grew into its place. Closing the table
+ * then brought Reset under the pointer, where a double click wiped the board. The table is drawn after both buttons. */
+.ms-board-tray .ms-board-table-fold {
+	order: 1;
+}
+/* ---- end Polish: Reset stays beside Table view ---- */
+
+/* ---- Polish: step buttons right under the plane (decision 0037) ---- */
+/* Under the readouts, the first press after a preset moved them by up to 200px, because the preset's own lines went, and
+ * the next press landed on something else. The ranking boards draw them here already (decision 0030). Nothing between the
+ * two takes focus, so Tab keeps the order that is drawn. */
+.ms-vec-side > .ms-vec-steppers {
+	order: -1;
+}
+/* ---- end Polish: step buttons right under the plane ---- */
+
 /* Every table fits the tray's 254px inner width at 320px without scrolling sideways. The ruler table has three
  * columns with the row header holding only h, which wraps " (shown)" under h; the gaps are 0.75rem, and the last
  * column has none. Every other cell keeps to one line, and so does a long week-3 cell marked ms-fncurve-wrap while its
