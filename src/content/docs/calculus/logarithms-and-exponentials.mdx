@@ -293,11 +293,11 @@ Softmax turns scores into probabilities with eˣ, so large scores overflow and v
 
 ### A probability as a cost in nats or bits
 
-−log P turns a probability into a cost: 0 for a certainty, growing without bound as P shrinks, and adding for independent events. Goodfellow et al. call it self-information and measure it in nats with the natural log; base-2 logs give bits instead, a rescaling (§3.13, equation (3.48), pp. 71–72) <Cite id="goodfellow2016prob" />. A prediction of 1/4 for what happened costs log 4 ≈ 1.3863 nats, which is exactly 2 bits. Averaged over examples, this cost is log loss, the subject of the loss functions and cross-entropy pages (coming soon).
+−log P turns a probability into a cost: 0 for a certainty, growing without bound as P shrinks, and adding for independent events. Goodfellow et al. call it self-information and measure it in nats with the natural log; base-2 logs give bits instead, a rescaling (§3.13, equation (3.48), pp. 71–72) <Cite id="goodfellow2016prob" />. A prediction of 1/4 for what happened costs log 4 ≈ 1.3863 nats, which is exactly 2 bits. Averaged over examples, this cost is log loss, the subject of the [loss functions](/ml/loss-functions/#log-loss-the-price-of-surprise) page.
 
 ### The log in the loss undoes the exp
 
-Many models end in an exp, inside a softmax or a sigmoid, and the −log in the loss cancels it. So the loss stays steep, and its gradient large, where the model is wrong (§6.2.1.1, p. 175, and §6.2.2.2, p. 179) <Cite id="goodfellow2016" />. Libraries fuse the two steps: PyTorch's BCEWithLogitsLoss, which takes the raw scores before the sigmoid (the logits), is more numerically stable than a separate sigmoid and loss, using the log-sum-exp trick <Cite id="pytorch-bcewithlogits" />. The sigmoid page (coming soon) works through that pair.
+Many models end in an exp, inside a softmax or a sigmoid, and the −log in the loss cancels it. So the loss stays steep, and its gradient large, where the model is wrong (§6.2.1.1, p. 175, and §6.2.2.2, p. 179) <Cite id="goodfellow2016" />. Libraries fuse the two steps: PyTorch's BCEWithLogitsLoss, which takes the raw scores before the sigmoid (the logits), is more numerically stable than a separate sigmoid and loss, using the log-sum-exp trick <Cite id="pytorch-bcewithlogits" />. The [sigmoid page](/ml/sigmoid-and-logits/#pass-logits-not-probabilities-to-the-library) works through that pair.
 
 ## Compute logs and exponentials in code
 
@@ -502,7 +502,7 @@ The Python documentation says `math.log2` and `math.log10` are usually more accu
 
 <ResearchFrontier reviewed="2026-11-28">
 
-Where this goes next: the log of a probability is the start of entropy and cross-entropy, the log of a ratio of probabilities is the logit, and softmax with its log-sum-exp shift sits under every classifier's last layer. Maximum likelihood turns the sum of logs into a way to fit models <Cite id="goodfellow2016ml" />. Those pages are coming soon.
+Where this goes next: the log of a probability is the start of entropy and cross-entropy, the log of a ratio of probabilities is [the logit](/ml/sigmoid-and-logits/#step-2-from-odds-to-the-logit), and softmax with its log-sum-exp shift sits under every classifier's last layer. Maximum likelihood turns the sum of logs into a way to fit models <Cite id="goodfellow2016ml" />. The other pages are coming soon.
 
 </ResearchFrontier>
 

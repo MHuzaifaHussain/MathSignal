@@ -131,7 +131,7 @@ The board draws **a** as a solid arrow and **b** as a dashed one, both from the 
   <VectorBoard2D client:visible setup="align" />
 </div>
 
-Negative, though only just. The board shows "a · b = 4 × (−1) + 1 × 3 = −1." and "Angle: about 94.4°." The arrows are a little more than a right angle apart. Your eye can't tell 94 degrees from 90, but the sum can, and it is an exact whole number. An ochre segment along **a**'s line shows the shadow of **b** on that line, and here it points backward: "Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.24." Here ‖**a**‖ means the length of **a**, √17 for **a** = (4, 1); the next sections explain the shadow and the angle θ the board marks.
+Negative, though only just. The board shows "a · b = 4 × (−1) + 1 × 3 = −1." and "Angle: about 94.4°." The arrows are a little more than a right angle apart. Your eye can't tell 94 degrees from 90, but the sum can, and it is an exact whole number. An ochre segment along **a**'s line shows the shadow of **b** on that line, and here it points backward: "Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.2425." Here ‖**a**‖ means the length of **a**, √17 for **a** = (4, 1); the next sections explain the shadow and the angle θ the board marks.
 
 Short b and Long b answer the second question. Both have **a** = (3, 1) and an angle of exactly 45 degrees. Short b has **b** = (1, 2) and **a** · **b** = 5. Long b doubles **b** to (2, 4), and the board says "Before: a · b = 5 at exactly 45°. Same angle, b twice as long, so a · b doubled." The angle stays the same and the dot product doubles, so the size of **a** · **b** mixes the angle with the lengths.
 
@@ -163,17 +163,17 @@ cos θ = **a** · **b** / (‖**a**‖ ‖**b**‖).
 
 ### The shadow of one arrow on the other
 
-Dividing by one length gives the signed length of a shadow. **a** · **b** / ‖**a**‖ is how far **b** reaches along **a**'s line: 24 / 5 = 4.8 for the running pair, the board's ochre segment. It is negative when **b** leans backward, as with the opening −0.24. When the arrow you divide by has length 1, the division does nothing and the dot product is the shadow itself, which is why the cart got exactly 3. A later page on projections turns this length into the shadow vector.
+Dividing by one length gives the signed length of a shadow. **a** · **b** / ‖**a**‖ is how far **b** reaches along **a**'s line: 24 / 5 = 4.8 for the running pair, the board's ochre segment. It is negative when **b** leans backward, as with the opening −0.2425. When the arrow you divide by has length 1, the division does nothing and the dot product is the shadow itself, which is why the cart got exactly 3. A later page on projections turns this length into the shadow vector.
 
 ## Alignment, or just long arrows?
 
-A larger dot product does not always mean two arrows point more nearly the same way, because length counts too. Take **a** = (3, 4). Its dot product with itself is 25, but with (6, 8), which points the same way and is twice as long, it is 50. Both pairs have an angle of 0, yet one number is twice the other. To compare directions only, divide by both lengths, which gives the cosine, called cosine similarity in ML. A later comparison page sets the dot product, cosine similarity and Euclidean distance side by side.
+A larger dot product does not always mean two arrows point more nearly the same way, because length counts too. Take **a** = (3, 4). Its dot product with itself is 25, but with (6, 8), which points the same way and is twice as long, it is 50. Both pairs have an angle of 0, yet one number is twice the other. To compare directions only, divide by both lengths, which gives the cosine, called cosine similarity in ML. The [comparison page](/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance/) sets the dot product, cosine similarity and Euclidean distance side by side.
 
 The dot product is also tied to distance. Writing the length squared as a dot product and multiplying it out with the rules above (steps 2 to 4 of the derivation in the formal definition) gives
 
 ‖**a** − **b**‖² = ‖**a**‖² + ‖**b**‖² − 2 **a** · **b**.
 
-For the running pair, **a** − **b** = (−1, 1), so ‖**a** − **b**‖² = 1 + 1 = 2, and the right side is 25 + 25 − 48 = 2. When every vector in a collection has the same length, the one with the largest dot product with a query is also the nearest one. When lengths differ, the two can disagree, which matters for search in ML below.
+For the running pair, **a** − **b** = (−1, 1), so ‖**a** − **b**‖² = 1 + 1 = 2, and the right side is 25 + 25 − 48 = 2. When every vector in a collection has the same length, the one with the largest dot product with a query is also the [nearest one](/linear-algebra/vector-norms/#distance-is-the-norm-of-a-difference). When lengths differ, the two can [disagree](/linear-algebra/dot-product-vs-cosine-vs-euclidean-distance/#when-the-three-measures-agree), which matters for search in ML below.
 
 ## Notation
 
@@ -302,7 +302,7 @@ The authors suspect that for large $d_k$ the dot products grow large in size and
 
 ### Similarity search
 
-Search over embeddings often asks for the stored vector with the largest dot product with a query, a task called maximum inner product search (on $\mathbb{R}^n$ the usual inner product is the dot product). It differs from nearest-neighbor search, because
+Search over [embeddings](/ml/embeddings/) often asks for the stored vector with the largest dot product with a query, a task called maximum inner product search (on $\mathbb{R}^n$ the usual inner product is the dot product). It differs from nearest-neighbor search, because
 
 $$
 \arg\min_{\mathbf{x}} \lVert \mathbf{q} - \mathbf{x} \rVert^2 = \arg\min_{\mathbf{x}} \big( \lVert \mathbf{x} \rVert^2 - 2\,\mathbf{q}^\top \mathbf{x} \big),
@@ -381,7 +381,7 @@ assert 3 * 3 + 4 * 4 == 25
 # The align board.
 assert dot((4, 1), (-1, 3)) == -1
 assert round(math.degrees(math.atan2(abs(4 * 3 - 1 * (-1)), -1)), 1) == 94.4
-assert round(-1 / math.sqrt(17), 2) == -0.24
+assert round(-1 / math.sqrt(17), 4) == -0.2425
 assert dot((3, 1), (-1, 3)) == 0
 assert dot((2, 1), (-4, -2)) == -10
 assert dot((3, 1), (1, 2)) == 5 and dot((3, 1), (2, 4)) == 10

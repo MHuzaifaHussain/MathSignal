@@ -150,7 +150,7 @@ The posterior is the prior times the likelihood, divided by the total over every
 
 ### A second test: the posterior becomes the prior
 
-Evidence can come in one piece at a time, and after each piece the posterior becomes the prior for the next. Suppose you test positive, then take a second, different test that is also right 9 times in 10 either way, and it is positive too. Assume the two tests' errors are independent given whether you have the condition: among people who have it, the second test is positive 9 times in 10 whatever the first said, and among people who don't, 1 time in 10 whatever the first said. Then Bayes' theorem uses the new prior 1/12 for having the condition, and 1 − 1/12 = 11/12 for not having it:
+Evidence can come in one piece at a time, and after each piece the posterior becomes the prior for the next. For an unknown chance, such as a coin's, the prior is a whole curve, often a [beta distribution](/probability/beta-distribution/). Suppose you test positive, then take a second, different test that is also right 9 times in 10 either way, and it is positive too. Assume the two tests' errors are independent given whether you have the condition: among people who have it, the second test is positive 9 times in 10 whatever the first said, and among people who don't, 1 time in 10 whatever the first said. Then Bayes' theorem uses the new prior 1/12 for having the condition, and 1 − 1/12 = 11/12 for not having it:
 
 P(has it | both positive) = (0.9 × 1/12) ÷ (0.9 × 1/12 + 0.1 × 11/12) = 0.9 ÷ (0.9 + 1.1) = 9/20 = 0.45.
 

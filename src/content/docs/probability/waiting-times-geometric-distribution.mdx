@@ -2,7 +2,7 @@
 title: "The geometric distribution and waiting times"
 description: "The geometric distribution counts the tries until a first success. Find the chance a first six takes k rolls or more than k, and the mean wait of 1/p."
 sidebar:
-  order: 21
+  order: 22
 topic: probability/waiting-times-geometric-distribution
 type: C
 objectives:
@@ -144,7 +144,7 @@ $$
 P(T > r + k \mid T > r) = \frac{(1 - p)^{r+k}}{(1 - p)^r} = (1 - p)^k = P(T > k).
 $$
 
-Such a wait is called **memoryless** (Example 5.1, p. 186) <Cite id="grinstead2003" />. The exponential distribution is the continuous version.
+Such a wait is called **memoryless** (Example 5.1, p. 186) <Cite id="grinstead2003" />. [The exponential distribution](/probability/exponential-distribution/#already-waiting) is the continuous version.
 
 The starting chart can seem to disagree, since its bar at roll 6 is only (5/6)⁵ × 1/6 ≈ 0.0670. But that chance includes five misses that still have to happen. Once they have, only the factor 1/6 is left. Expecting the die to make up for misses is the gambler's fallacy.
 

@@ -2,7 +2,7 @@
 title: "Poisson distribution and the binomial limit"
 description: "The Poisson distribution counts events that happen at a steady average rate. Slice an hour of shooting stars ever finer and watch the binomial turn into it."
 sidebar:
-  order: 19
+  order: 20
 topic: probability/poisson-distribution
 type: B
 objectives:
@@ -626,13 +626,13 @@ assert abs(mean(counts) - 3) < 0.02 and abs(sample_variance(counts) - 3) < 0.05
 `}
 />
 
-The last part simulates 100,000 hours of sky without the formula: it draws random gaps between stars, 20 minutes on average, until the hour is full. The gaps follow the exponential distribution (Grinstead and Snell, §5.2, pp. 207–208) <Cite id="grinstead2003" />. The mean and the sample variance both come out near 3.
+The last part simulates 100,000 hours of sky without the formula: it draws random gaps between stars, 20 minutes on average, until the hour is full. The gaps follow [the exponential distribution](/probability/exponential-distribution/) (Grinstead and Snell, §5.2, pp. 207–208) <Cite id="grinstead2003" />. The mean and the sample variance both come out near 3.
 
 ## Research frontier
 
 <ResearchFrontier reviewed="2026-11-28">
 
-Where this goes next: the gaps between Poisson events follow the exponential distribution, and counts that spread more than their mean lead to the negative binomial and to generalized linear models for counts.
+Where this goes next: the gaps between Poisson events follow [the exponential distribution](/probability/exponential-distribution/), and counts that spread more than their mean lead to the negative binomial and to generalized linear models for counts.
 
 </ResearchFrontier>
 

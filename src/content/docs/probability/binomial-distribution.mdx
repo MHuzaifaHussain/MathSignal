@@ -316,7 +316,7 @@ A classifier is right on each test example with chance 0.9, independently. On 1,
 
 ### Test accuracy is a count of successes
 
-Score a model on n test examples, right on each with chance p, independently. The number right is binomial, and the accuracy is that count divided by n. Goodfellow and coauthors work this case in §5.4, writing θ for p and m for n: the share of successes is, on average, exactly the true chance, its variance is θ(1 − θ)/m, and its standard deviation, the standard error, is √(θ(1 − θ)/m) <Cite id="goodfellow2016ml" />.
+Score a model on n test examples, right on each with chance p, independently. The number right is binomial, and the accuracy is that count divided by n. When p itself is unknown, a [beta distribution](/probability/beta-distribution/) describes it. Goodfellow and coauthors work this case in §5.4, writing θ for p and m for n: the share of successes is, on average, exactly the true chance, its variance is θ(1 − θ)/m, and its standard deviation, the standard error, is √(θ(1 − θ)/m) <Cite id="goodfellow2016ml" />.
 
 Bouthillier and coauthors use this model for the noise a test set adds: with independent errors on n test samples the measured accuracy is binomial, and with correlated errors its distribution is wider (§2.2) <Cite id="bouthillier2021" />. So 1,000 test examples at 90% accuracy give a standard error of about 0.0095, roughly 1 point. A half-point gain is about half of one standard error, smaller than the noise one test set adds, so on its own it does not show the model got better. The spread from retraining the same model with different random starting points, on the [variance page](/statistics/variance-and-standard-deviation/#reporting-results-a-mean-and-its-spread), comes on top.
 
@@ -350,7 +350,7 @@ With 7 ones in 10 labels the log-likelihood 7 log p + 3 log(1 − p) peaks at p 
 
 </Simpler>
 
-A classifier makes p depend on the input: a sigmoid output unit gives P(y = 1 | x), as on the [random variables page](/probability/random-variables-and-distributions/#labels-become-numbers-by-a-choice). Its loss, the negative log-likelihood of the Bernoulli label, is equations (6.24)–(6.26) in Goodfellow and coauthors' §6.2.2.2 <Cite id="goodfellow2016" />. This is binary cross-entropy.
+A classifier makes p depend on the input: a [sigmoid output unit](/ml/sigmoid-and-logits/#a-sigmoid-output-unit) gives P(y = 1 | x), as on the [random variables page](/probability/random-variables-and-distributions/#labels-become-numbers-by-a-choice). Its loss, the negative log-likelihood of the Bernoulli label, is equations (6.24)–(6.26) in Goodfellow and coauthors' §6.2.2.2 <Cite id="goodfellow2016" />. This is binary cross-entropy.
 
 ## Check the binomial in code
 
