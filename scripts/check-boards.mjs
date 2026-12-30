@@ -21142,7 +21142,7 @@ function curveRuntimeImports(start) {
 		let state = start;
 		let waiting = null;
 		const heard = [];
-		for (const [ms, action] of steps) {
+		for (const [ms, action] of steps.map(([at, act]) => [at * 1.6, act])) { // 200 ms apart must outlast the live region's gap of 300 ms, 500 ms must not end a run
 			if (waiting && waiting.due <= ms) heard.push(waiting.said);
 			const pressed = action.type === 'readBack';
 			if (pressed) live.pressed(state, ms, st.readBackBlocked(state, action.direction) !== null);
