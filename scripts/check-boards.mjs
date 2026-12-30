@@ -33340,4 +33340,81 @@ async function importMarkdown() {
 	assert.deepEqual([shown, waits], [['', 'Press Check first.', '', 'Press Check first.'], [0, REANNOUNCE_GAP_MS, 0, REANNOUNCE_GAP_MS]], 'the region is empty that long before the same words come back');
 }
 
+// ---- Batches 4 and 5: page quotes, vectors and dot product ----
+// Both pages quote lengths and angles that their boards round. The boards moved from 2 to 4 decimals (decision 0029), so
+// each quote is checked against the board in the state the prose sends the reader to, and against the exact number. Any
+// quoted number with a "≈" or an "about" has to be on the list, so a new one can't go unchecked.
+{
+	const vst = await import('../src/components/react/vectorBoard/state.ts');
+	const vd = await import('../src/components/react/vectorBoard/describe.ts');
+	const VECTORS = 'src/content/docs/linear-algebra/vectors.mdx';
+	const DOT_PRODUCT = 'src/content/docs/linear-algebra/dot-product.mdx';
+	const LENGTH_PLACES = 4;
+	const ANGLE_PLACES = 1;
+
+	const press = (state, step) => {
+		const [name, value] = step;
+		const preset = () => {
+			const presets = vd.presetsFor(state);
+			return presets[pageQuoteIndex(presets.map(({ label }) => label), value, name)].id;
+		};
+		const actionFor = {
+			'Move the ring': () => ({ type: 'move', id: 'guess', to: value }),
+			'Drag a': () => ({ type: 'move', id: 'a', to: value }),
+			'Drag b': () => ({ type: 'move', id: 'b', to: value }),
+			c: () => ({ type: 'scalar', weight: 'c', value }),
+			Guess: () => ({ type: 'sign', sign: value }),
+			Check: () => ({ type: 'check' }),
+			'Show as': () => ({ type: 'stage', stage: value }),
+			Presets: () => ({ type: 'preset', id: preset() }),
+		}[name];
+		return pageQuotePress(state, vst.reducer(state, actionFor()), step);
+	};
+	const linesAt = ({ on, after }) => {
+		const state = after.reduce(press, vst.initialState(on));
+		return [vd.statusSpokenLine(state), ...vd.readoutSpokenLines(state), vd.feedbackSpokenLine(state)].filter(Boolean).map(({ visible }) => pageQuoteNorm(visible));
+	};
+	const shows = (quote) => linesAt(quote).some((line) => line.includes(quote.text));
+
+	const ADDED = [['Move the ring', [4, 5]], ['Check']];
+	const SCALED = [['c', -1], ['Check']];
+	const SIGNED = [['Guess', 'negative'], ['Check']];
+	const degrees = ([ax, ay], [bx, by]) => (Math.atan2(Math.abs(ax * by - ay * bx), ax * bx + ay * by) * 180) / Math.PI;
+	// `exact` holds the numbers the quote rounds, in its order.
+	const QUOTES = [
+		{ page: VECTORS, on: 'trips-add', after: [...ADDED, ['Show as', 'arrows']], text: "Length of a + b: √41 ≈ 6.4031. The two trips' lengths add to √13 + √10 ≈ 6.7678.", exact: [Math.sqrt(41), Math.sqrt(13) + Math.sqrt(10)] },
+		{ page: VECTORS, on: 'trips-add', after: [...ADDED, ['Show as', 'arrows'], ['Presets', 'Square corner']], text: "Length of a + b: 5. The two trips' lengths add to 3 + 4 = 7.", exact: [] },
+		{ page: VECTORS, on: 'trips-scale', after: [...SCALED, ['Presets', 'Double']], text: '2 × a = (4, 2): same direction as a, 2 times as long. Length 2 × √5 ≈ 4.4721.', exact: [2 * Math.sqrt(5)] },
+		{ page: DOT_PRODUCT, on: 'align', after: SIGNED, text: 'Angle: about 94.4°.', exact: [degrees([4, 1], [-1, 3])] },
+		{ page: DOT_PRODUCT, on: 'align', after: SIGNED, text: 'Shadow of b along a: a · b ÷ ‖a‖ = −1 ÷ √17 ≈ −0.2425.', exact: [-1 / Math.sqrt(17)] },
+		{ page: DOT_PRODUCT, on: 'align', after: [...SIGNED, ['Drag a', [3, 4]], ['Drag b', [4, 3]]], text: 'Angle: about 16.3°.', exact: [degrees([3, 4], [4, 3])] },
+	];
+	const ROUNDED = /(?:≈|about) (−?)(\d+\.\d+)(°?)/g;
+	const pages = Object.fromEntries([VECTORS, DOT_PRODUCT].map((path) => [path, pageQuoteSource(path)]));
+	for (const quote of QUOTES) {
+		assert.ok(pages[quote.page].written.includes(`"${quote.text}"`), `${quote.page} no longer quotes "${quote.text}"`);
+		assert.ok(shows(quote), `${quote.on} doesn't show "${quote.text}" where ${quote.page} sends the reader`);
+		const rounded = [...quote.text.matchAll(ROUNDED)].map(([, minus, digits, degree]) => `${minus}${digits}${degree}`);
+		const expected = quote.exact.map((value) => {
+			const isAngle = quote.text.startsWith('Angle');
+			return `${value < 0 ? '−' : ''}${Math.abs(value).toFixed(isAngle ? ANGLE_PLACES : LENGTH_PLACES)}${isAngle ? '°' : ''}`;
+		});
+		assert.deepEqual(rounded, expected, `"${quote.text}" rounds its numbers as the boards do`);
+	}
+	const listed = new Set(QUOTES.map(({ text }) => text));
+	for (const [path, { spans }] of Object.entries(pages)) {
+		assert.deepEqual(spans.map(({ text }) => text).filter((text) => text.match(ROUNDED) && !listed.has(text)), [], `${path}: every quote with a rounded number is checked`);
+	}
+	// The dot product page names the shadow's length once more, outside quotation marks.
+	assert.ok(pages[DOT_PRODUCT].written.includes('as with the opening −0.2425.'), "the dot product page gives the opening shadow's length as the board does");
+
+	// Deliberately wrong: each must fail, or the matcher is too loose.
+	for (const wrong of [
+		{ ...QUOTES[0], text: QUOTES[0].text.replace('6.7678', '6.7679') },
+		{ ...QUOTES[0], after: ADDED },
+		{ ...QUOTES[2], after: SCALED },
+		{ ...QUOTES[5], after: SIGNED },
+	]) assert.ok(!shows(wrong), `the matcher is too loose: "${wrong.text}"`);
+}
+
 console.log('Board check passed.');
