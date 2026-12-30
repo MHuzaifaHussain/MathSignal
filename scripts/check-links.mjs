@@ -3,12 +3,14 @@
 //     (Cloudflare serves URLs case-sensitively even though Windows finds files in any case)
 //   - every #anchor exists on the page it points to (folds, references, headings)
 //   - page links end with a slash, matching `trailingSlash: 'always'` (docs/seo/README.md)
+//   - every link, ours or not, has a name a screen reader can say: a formula alone is none (scripts/lib/link-names.mjs)
 // External links are not fetched: that would make the build depend on other sites being up.
 import { readdir, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SITE_URL } from '../src/seo/site.mjs';
+import { namelessLinks } from './lib/link-names.mjs';
 
 const DIST_DIR = fileURLToPath(new URL('../dist/', import.meta.url));
 const SITE_ORIGIN = new URL(SITE_URL).origin;
@@ -86,6 +88,7 @@ async function main() {
 
 	for (const page of pages) {
 		const pagePath = servedPath(page.sitePath);
+		for (const href of namelessLinks(page.html)) problems.add(`${pagePath}: "${href}" has no name for a screen reader; put words inside the link`);
 		const links = [...page.html.matchAll(LINK_ATTRIBUTE), ...page.html.matchAll(SOCIAL_IMAGE)].map((match) => match[1]);
 		for (const link of links) {
 			const target = internalTarget(link, pagePath);
@@ -97,7 +100,7 @@ async function main() {
 	}
 
 	if (problems.size > 0) {
-		console.error(`Link check failed with ${problems.size} broken link(s):`);
+		console.error(`Link check failed with ${problems.size} broken or nameless link(s):`);
 		for (const problem of problems) console.error(`  - ${problem}`);
 		process.exit(1);
 	}

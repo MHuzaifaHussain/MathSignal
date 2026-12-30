@@ -33417,4 +33417,16 @@ async function importMarkdown() {
 	]) assert.ok(!shows(wrong), `the matcher is too loose: "${wrong.text}"`);
 }
 
+// ---- Links: every link has a name (WCAG 2.4.4) ----
+{
+	const { namelessLinks } = await import('./lib/link-names.mjs');
+	const formula = '<span class="katex"><span class="katex-mathml"><math><mi>n</mi><annotation>n</annotation></math></span><span class="katex-html" aria-hidden="true"><span class="base">n</span></span></span>';
+	const link = (inside, attributes = '') => `<p>See <a href="/x/"${attributes}>${inside}</a> here.</p>`;
+	for (const inside of ['', ' ', '&nbsp;', formula, '<svg aria-hidden="true"><title>Up</title></svg>', '<img src="a.png" alt="">', `<em>${formula}</em>`]) assert.deepEqual(namelessLinks(link(inside)), ['/x/'], `no name: ${inside}`);
+	for (const inside of ['the density page', `variance ${formula}`, `${formula} again`, '<img src="a.png" alt="The curve">', '<svg role="img" aria-label="GitHub"></svg>', '<br>one']) assert.deepEqual(namelessLinks(link(inside)), [], `named: ${inside}`);
+	assert.deepEqual(namelessLinks(link(formula, ' aria-label="Variance"')), []);
+	assert.deepEqual(namelessLinks(`<a id="top"></a>${link(formula)}${link('words')}<a href="/y/"></a>`), ['/x/', '/y/'], 'an anchor without an address is no link, and each link is judged alone');
+	assert.match(readText('scripts/check-links.mjs'), /for \(const href of namelessLinks\(page\.html\)\) problems\.add\(/, 'the check after every build runs it');
+}
+
 console.log('Board check passed.');
