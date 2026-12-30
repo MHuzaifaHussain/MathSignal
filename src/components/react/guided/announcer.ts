@@ -1,8 +1,12 @@
 // The live-region pattern every board uses, without React, so scripts/check-boards.mjs checks its timing with a
 // fake clock. useAnnouncer.ts wraps it for the boards. Design and reasoning: decision 0013.
 
-/** Gap between emptying and refilling the live region, so a repeated message is spoken again. */
-export const REANNOUNCE_GAP_MS = 50;
+/**
+ * Gap between emptying and refilling the live region, so a repeated message is spoken again. Tried with NVDA in Chromium on
+ * 2026-12-30: after 50, 100 and 150 ms it took the refilled region for unchanged and said nothing, from 200 ms on it always
+ * spoke. The rest is room for a slower computer (decision 0037).
+ */
+export const REANNOUNCE_GAP_MS = 300;
 
 export interface Clock {
 	setTimeout(run: () => void, ms: number): number;

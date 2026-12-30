@@ -47,7 +47,7 @@ const ACTION_WAIT_MS = 300;
 const REPEAT_WAIT_MS = 100;
 /**
  * After every step, before the capture: past the commit delay of sliders and step buttons (KEYBOARD_COMMIT_DELAY_MS)
- * and the live region's refill gap (50 ms, announcer.ts), so no announcement is still on its way.
+ * and the live region's refill gap (REANNOUNCE_GAP_MS, announcer.ts), so no announcement is still on its way.
  */
 const STEP_SETTLE_MS = 1000;
 const HYDRATION_TIMEOUT_MS = 30000;

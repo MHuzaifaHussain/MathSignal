@@ -33324,4 +33324,20 @@ async function importMarkdown() {
 	assert.ok(runner.includes('setOutputScrolls(box !== null && box.scrollHeight > box.clientHeight + 1);') && runner.includes('tabIndex={outputScrolls ? 0 : undefined}'), 'output that scrolls takes focus, and only then');
 }
 
+// ---- Live region: a repeated message is heard again (decision 0037) ----
+// NVDA in Chromium said nothing when the same text came back after 50, 100 or 150 ms, and always spoke from 200 ms on.
+{
+	const { createAnnouncer, REANNOUNCE_GAP_MS } = await import('../src/components/react/guided/announcer.ts');
+	const { KEYBOARD_COMMIT_DELAY_MS } = await import('../src/components/react/boardTiming.ts');
+	const SHORTEST_HEARD_GAP_MS = 200;
+	assert.ok(REANNOUNCE_GAP_MS > SHORTEST_HEARD_GAP_MS, 'with room for a slower computer');
+	assert.ok(REANNOUNCE_GAP_MS < KEYBOARD_COMMIT_DELAY_MS, 'shorter than the pause that ends a burst of keys');
+	const waits = [];
+	const shown = [];
+	const announcer = createAnnouncer((text) => shown.push(text), { setTimeout: (run, ms) => { waits.push(ms); run(); return waits.length; }, clearTimeout: () => {} });
+	announcer.announce('Press Check first.');
+	announcer.announce('Press Check first.');
+	assert.deepEqual([shown, waits], [['', 'Press Check first.', '', 'Press Check first.'], [0, REANNOUNCE_GAP_MS, 0, REANNOUNCE_GAP_MS]], 'the region is empty that long before the same words come back');
+}
+
 console.log('Board check passed.');

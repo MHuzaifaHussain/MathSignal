@@ -27,7 +27,7 @@ const VIEWPORT = { width: 1280, height: 1000 };
 const ACTION_WAIT_MS = 300;
 /**
  * After every step, before the capture: past the keyboard commit delay of − / + bursts and sliders (600 ms,
- * boardTiming.ts) and the live region's refill gap (50 ms, announcer.ts), so no announcement is still on its way.
+ * boardTiming.ts) and the live region's refill gap (REANNOUNCE_GAP_MS, announcer.ts), so no announcement is still on its way.
  */
 const STEP_SETTLE_MS = 1000;
 const HYDRATION_TIMEOUT_MS = 30000;
