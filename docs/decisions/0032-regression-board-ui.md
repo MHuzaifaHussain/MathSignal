@@ -1,6 +1,6 @@
 # 0032: The regression board's UI: setup families, an HTML frame around the plane, and exact r and Huber lines
 
-Status: accepted, 2026-12-25, except the drawing, which is provisional until its browser pass. Proposed 2026-12-24. Amends [0022](0022-regression-board-model.md): it adds the UI that record left for later, replaces its 2-place rounding of r and ρ, and reverses its rejected Huber line for one setup. Items 8 to 12 are built in week 4. Amended by [0037](0037-improvements-to-boards-and-pages.md) (units, the table and a press on the hidden plane).
+Status: accepted, 2026-12-25, in full since the browser, NVDA and high-contrast passes of 2026-12-30. Proposed 2026-12-24. Amends [0022](0022-regression-board-model.md): it adds the UI that record left for later, replaces its 2-place rounding of r and ρ, and reverses its rejected Huber line for one setup. Items 8 to 12 are built in week 4. Amended by [0037](0037-improvements-to-boards-and-pages.md) (units, the table and a press on the hidden plane).
 
 ## Context
 0022 built the regression board's exact model and data sets, and left the UI until its pages were specified. They now are: the loss functions page in week 3 and six pages in week 4 (correlation, simple linear regression, Pearson vs Spearman, correlation vs causation, Simpson's paradox, and MSE vs MAE vs Huber). They need eight setups. This record covers all eight, because the first one fixes the shared parts. `arm-span-loss`, for the loss functions page, is built first; the other seven follow in week 4.
@@ -71,7 +71,7 @@ Three facts shape the design:
   - A pinch that starts on a plane doesn't zoom the page, as before this change.
   - On `corner` and `exp-slope` the page can still shift by 20 to 74 px during a drag to the side. Text elsewhere on the board changes height, and the browser moves the page to keep its place.
   - A mouse click on a handle made Edge list the hidden plane's texts for screen readers, here and on the published boards. [0037](0037-improvements-to-boards-and-pages.md) fixed it in `Board`.
-  - NVDA, VoiceOver and Windows high contrast are still to be tried on this board; forced colors were emulated.
+  - NVDA and Windows high contrast were tried on this board on 2026-12-30; VoiceOver is still to be tried.
 - Week 4 adds its heights and chunk sizes as a dated amendment. Its first commit stores what `arm-span-loss` renders, so the later families are proven to leave it alone.
 - The tests check setups one by one and never pin the list of setups or files as a whole, so week 4 can add to them.
 - If week 4 runs late, "Predict height" is cut first, then the Huber line.

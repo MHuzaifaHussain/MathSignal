@@ -1,6 +1,6 @@
 # 0036: FunctionCurve: honest-forecast, a guess of where a curve is lowest
 
-Status: accepted, 2026-12-27, except the drawing, which is provisional until its browser pass. Proposed 2026-12-24. Amends [0026](0026-function-curve-float-curves.md) (its list of islands and families, and float curves drawn only from the catalog) and [0034](0034-function-curve-sigmoid-logit.md) (its Consequences line that a new family adds a registry beside the frozen ones). Amended by [0037](0037-improvements-to-boards-and-pages.md) (room for the tangent's line, axis numbers in large text, and a sleeping board as tall as the one that wakes).
+Status: accepted, 2026-12-27, in full since the browser, NVDA and high-contrast passes of 2026-12-30. Proposed 2026-12-24. Amends [0026](0026-function-curve-float-curves.md) (its list of islands and families, and float curves drawn only from the catalog) and [0034](0034-function-curve-sigmoid-logit.md) (its Consequences line that a new family adds a registry beside the frozen ones). Amended by [0037](0037-improvements-to-boards-and-pages.md) (room for the tangent's line, axis numbers in large text, and a sleeping board as tall as the one that wakes).
 
 ## Context
 The loss functions page asks a question about forecasts. It rains on 7 days in 10, and a forecaster is charged by how far her stated chance q lands from what happens. Which q keeps her average charge smallest? Under this absolute rule the answer is 1, not 0.7, so the rule doesn't reward honesty. The squared and log rules do.
@@ -65,7 +65,7 @@ The board, `honest-forecast`, draws the average charge against q. It fits none o
 - Known limits:
   - On a 320 px page with a 24 px default font the word "honest" is left out where there is no room for it: on Squared at a forecast of 0.6, and on Log with a chance of 0.9. The sentence above the plane says where the honest forecast is.
   - Two faults of the first version are fixed in [0037](0037-improvements-to-boards-and-pages.md): the numbers under the x-axis ran into each other in large text, and the board was 18 px taller until it had loaded.
-  - NVDA, a real phone and Windows high contrast are still to be tried on this board; forced colors and finger drags were emulated.
+  - NVDA and Windows high contrast were tried on this board on 2026-12-30. A real phone is still to be tried; finger drags were emulated.
 - [components.md](../design-system/components.md), [math-plots-code.md](../design-system/math-plots-code.md) and [accessibility.md](../design-system/accessibility.md) hold the seventh island, a curve hidden before Check, a straight line as its own tangent, and how to add a family through `LATER_SETUPS`.
 
 ## Alternatives considered

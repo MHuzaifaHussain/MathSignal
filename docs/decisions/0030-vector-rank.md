@@ -1,6 +1,6 @@
 # 0030: VectorRank: a query and stored arrows, ranked by dot product, cosine and distance
 
-Status: accepted, 2026-12-27, except the drawing, which is provisional until its browser pass. Proposed 2026-12-24. Amends [0014](0014-vector-board.md), whose Consequences expect later vector pages to add setups to VectorBoard2D. Amended by [0037](0037-improvements-to-boards-and-pages.md) (where names may stand, short arrowheads, and axis numbers that give way).
+Status: accepted, 2026-12-27, in full since the browser, NVDA and high-contrast passes of 2026-12-30. Proposed 2026-12-24. Amends [0014](0014-vector-board.md), whose Consequences expect later vector pages to add setups to VectorBoard2D. Amended by [0037](0037-improvements-to-boards-and-pages.md) (where names may stand, short arrowheads, and axis numbers that give way).
 
 ## Context
 Two pages compare one query arrow with several stored ones. "Dot product vs cosine vs Euclidean distance" asks which of three arrows each measure picks, and its opening gives three different answers. The embeddings page places animals on a map, asks which is most and least similar to cat, and then shows what happens to cosines when every arrow points roughly the same way.
@@ -94,7 +94,7 @@ VectorBoard2D holds exactly two vectors, a and b. A query with three or four sto
 - Known limits:
   - In the crowded states a name lies over another arrow's line.
   - On a 188 px wide page with a 24 px default font, an eight-letter name or the step buttons are wider than the board.
-  - NVDA, a real phone and Windows high contrast are still to be tried on this board; forced colors and finger drags were emulated.
+  - NVDA and Windows high contrast were tried on this board on 2026-12-30. A real phone is still to be tried; finger drags were emulated.
 - [components.md](../design-system/components.md), [math-plots-code.md](../design-system/math-plots-code.md) and [accessibility.md](../design-system/accessibility.md) hold the island, its setups and views and how to add one, labels at tips, the casing, and the order of the controls.
 
 ## Alternatives considered

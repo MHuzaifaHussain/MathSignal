@@ -1,6 +1,6 @@
 # 0034: FunctionCurve: the sigmoid-logit setup, read by a probability
 
-Status: accepted, 2026-12-25, except the drawing, which is provisional until its browser pass. Proposed 2026-12-22. Amends [0026](0026-function-curve-float-curves.md) items 1, 3, 7, 8 and 9, and its Consequences line that a new setup in an existing family adds setup parameters, not reducer fields. Amended by [0036](0036-function-curve-honest-forecast.md) (an open registry, `LATER_SETUPS`, for new families) and [0037](0037-improvements-to-boards-and-pages.md) (where the point's coordinates stand).
+Status: accepted, 2026-12-25, in full since the browser, NVDA and high-contrast passes of 2026-12-30. Proposed 2026-12-22. Amends [0026](0026-function-curve-float-curves.md) items 1, 3, 7, 8 and 9, and its Consequences line that a new setup in an existing family adds setup parameters, not reducer fields. Amended by [0036](0036-function-curve-honest-forecast.md) (an open registry, `LATER_SETUPS`, for new families) and [0037](0037-improvements-to-boards-and-pages.md) (where the point's coordinates stand).
 
 ## Context
 The sigmoid and logits page asks "how steep is the sigmoid at 0.75?" and then turns the same point three ways: the tangent there, the logit (p across, z up, the sigmoid's inverse), and the log loss for an outcome y. Its board, `sigmoid-logit`, reads sigmoid(z) at a probability the reader picks from a ladder of nine exact values (1/100, 1/10, 1/5, 1/4, 1/2, 3/4, 4/5, 9/10, 99/100), so the point sits at z = logit(p), a float everywhere except p = 1/2. The page was drafted for `<FunctionCurve setup="sigmoid-logit">` in the ruler family.
@@ -124,7 +124,7 @@ The record takes number 0034 although 0029 to 0033 are free: those numbers are r
 - The page writes `<FunctionCurveLogit client:visible setup="sigmoid-logit" />`, not `FunctionCurve`.
 - A new family adds a registry beside the frozen ones, as this one does, rather than entering them.
 - [components.md](../design-system/components.md), [math-plots-code.md](../design-system/math-plots-code.md) and [accessibility.md](../design-system/accessibility.md) describe the sixth island, the Logit and Loss planes, the rule "exactness keyed by a probability grid", and the spoken forms "sigmoid of z", "logit of p" and "minus log 0.75".
-- Until the browser pass, the drawing is provisional, as 0020's and 0026's were. The family's "1" beside Mafs' own "0.5" on the sigmoid plane, print and Windows high contrast are on that pass's list; the screen reader pass listens for "sigmoid of z", "logit of p" and "minus log 0.75".
+- The browser pass of 2026-12-30 looked at the family's "1" beside Mafs' own "0.5" on the sigmoid plane, print and Windows high contrast, and NVDA said "sigmoid of z", "logit of p" and "minus log 0.75". Nothing had to change.
 
 ## Alternatives considered
 - **Extending the ruler family** with a probability-grid point kind: one island fewer, but it edits `state.ts`, `model.ts`, `describe.ts` and the published island, adds Logit and Loss planes and an outcome field to a reducer whose other four setups never use them, and breaks four frozen asserts.

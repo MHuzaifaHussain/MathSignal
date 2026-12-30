@@ -1,6 +1,6 @@
 # 0035: DistributionCurve, a second island for running totals, the exponential wait and beta curves
 
-Status: accepted, 2026-12-25, except the drawing, which is provisional until its browser pass. Proposed 2026-12-22. Amends [0018](0018-distribution-families-and-density.md) items 2 and 4, and [0027](0027-distribution-board-counts-and-sums.md) items 2 and 4 and its Consequences note on the room left for the next DistributionBoard pages. Amended 2026-12-29 with what each later board added to every published page (Consequences). Amended by [0037](0037-improvements-to-boards-and-pages.md) (one verdict's words).
+Status: accepted, 2026-12-25, in full since the browser, NVDA and high-contrast passes of 2026-12-30. Proposed 2026-12-22. Amends [0018](0018-distribution-families-and-density.md) items 2 and 4, and [0027](0027-distribution-board-counts-and-sums.md) items 2 and 4 and its Consequences note on the room left for the next DistributionBoard pages. Amended 2026-12-29 with what each later board added to every published page (Consequences). Amended by [0037](0037-improvements-to-boards-and-pages.md) (one verdict's words).
 
 ## Context
 Three probability pages need DistributionBoard's charts: PMF vs PDF vs CDF, the exponential distribution and memorylessness, and the beta distribution for unknown chances. They need a running total (the CDF) drawn as stairs for a discrete variable and as a ramp for a density, read at a value or back from a chance; a wait for a bus over 40 minutes with a column for "more than 40 minutes"; a view of minutes already waited; and beta curves whose shape follows the heads and tails seen. Fifteen setups are published on DistributionBoard across eight pages, so none of this may change a byte of what they render.
@@ -161,13 +161,12 @@ The board-wide rules win over every page flow, as in 0018 and 0027: one ochre el
 - Pages that use the new setups name a second island, `DistributionCurve`, instead of `DistributionBoard`.
 - Running totals and the waited view are drawn by `CurveOverlay.tsx` (lines, in one SVG) and `CurveMarks.tsx` (dots, in HTML, so they stay round and forced colors can style them), both positioned from the same percent data.
 - The dot sizes, the ring and the filled-dot-only steps are asserted at every area and scale 0027 checks; their look at 320 px with a 24 px default font (First six; 10 coins at 1 head; First six at roll 12), the forced-colors ring, and the reading switch on `cdf-stairs` are checked in the browser and screen reader passes.
-- Known limits of the drawing, for the browser pass:
+- Known limits of the drawing, seen and kept in the browser pass of 2026-12-30:
   - In Bars the lower half of the ochre dot lies on the ink bar, where ochre on ink is only 1.20:1 in dark and 2.22:1 in light. The upper half stands on the board, at 9.37:1 and 4.89:1, and it is the only round shape on the chart.
   - At 320 px the raised outline on `bus-memory` partly touches the curve where it is steepest, just after the wait; from about 3 minutes on the two read as a pair.
   - On `beta-sure`, 30 heads 10 tails, the area from 0 to 1/2 is too thin to see; only its two edges show, and the sentence gives it as ≈ 0.0007.
   - With `Read at` on 0 the ring's lower edge touches the axis's "0", and the ghost σ from No flips to 30 heads 10 tails runs 2.7% past 1, into the board's padding.
 - [components.md](../design-system/components.md), [math-plots-code.md](../design-system/math-plots-code.md) and [accessibility.md](../design-system/accessibility.md) describe the new island, its stages and readings, the stairs, ramp and outlines, and the `stage` and `controls` covers.
-- Until the browser pass, the drawing of the new setups is provisional, as 0018's and 0027's were.
 - **What each new board added to every published page (amended 2026-12-29).** The boards share modules, and each new one makes the bundler cut the shared chunks differently, so a page can pay for a board it doesn't show. Each cell is one production build: JavaScript requests and gzip bytes (level 9), without React's client script. Where the page total differs from the entry, it follows after "total".
 
   | Pages | Before 0034 | After [0034](0034-function-curve-sigmoid-logit.md) and this record | After [0029](0029-vector-board-numbers-and-speech.md) | After [0032](0032-regression-board-ui.md) | After [0036](0036-function-curve-honest-forecast.md) | After [0030](0030-vector-rank.md) | After [0037](0037-improvements-to-boards-and-pages.md) |
